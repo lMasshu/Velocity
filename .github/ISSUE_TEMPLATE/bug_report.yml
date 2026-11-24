@@ -1,0 +1,56 @@
+---
+name: "🐛 Rapport de Bug"
+description: "Signaler un comportement inattendu ou un dysfonctionnement"
+title: "[BUG]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de prendre le temps de signaler ce problème pour **Stride Quest** !
+  - type: textarea
+    id: description
+    attributes:
+      label: Description du problème
+      description: Une description claire et concise de ce qui ne fonctionne pas.
+      placeholder: "Ex: Le chrono de course se fige lors du passage en arrière-plan..."
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Composant / Périmètre concerné
+      options:
+        - "Mobile (Ionic / React)"
+        - "Backend API (Fastify / Node)"
+        - "Base de données (PostGIS / Postgres)"
+        - "GPS & Géolocalisation"
+        - "Coach IA (Ollama / Guilde)"
+        - "Montre connectée (Health Connect / Apple Santé)"
+        - "Autre / Infra"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes pour reproduire
+      description: Décrivez pas à pas comment déclencher l'anomalie.
+      value: |
+        1. Aller sur l'onglet '...'
+        2. Cliquer sur '...'
+        3. Constater l'erreur
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportement attendu
+      description: Ce qui aurait dû se passer normalement.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environnement & Matériel
+      description: "OS, version du navigateur / téléphone, version de l'application..."
+      placeholder: "Ex: Android 14, Pixel 7, Chrome 124, branch develop..."

@@ -1,0 +1,42 @@
+---
+name: "✨ Demande de Fonctionnalité"
+description: "Proposer une nouvelle idée, une amélioration ou une mécanique RPG"
+title: "[FEAT]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Partagez vos idées pour enrichir **Stride Quest** !
+  - type: textarea
+    id: goal
+    attributes:
+      label: Objectif & Besoin utilisateur
+      description: "En tant que [rôle], je veux [action] afin de [bénéfice]..."
+      placeholder: "Ex: En tant que coureur, je veux pouvoir voir mon allure en direct..."
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Solution proposée / Comportement souhaité
+      description: Décrivez comment vous imaginez la fonctionnalité et son intégration dans l'application.
+    validations:
+      required: true
+  - type: dropdown
+    id: pilier
+    attributes:
+      label: Pilier Stride Quest ciblé
+      options:
+        - "Cœur Tracking Sportif (GPS, allures, historique)"
+        - "Exploration & Quêtes (POI, parcours intelligents, boucles)"
+        - "Communautaire & Raids (Boss géo-localisés, dégâts d'effort)"
+        - "Progression RPG (XP, niveaux, badges, cosmétiques)"
+        - "Coach de Guilde (Conseils IA, bilans hebdo)"
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives ou contournements envisagés
+      description: D'autres solutions ont-elles été considérées ?
