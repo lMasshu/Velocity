@@ -109,7 +109,13 @@ export class SocialService {
    * plus quelques-uns de la zone de ma dernière sortie. Ni moi, ni les joueurs déjà suivis.
    */
   async suggestions(playerId: string): Promise<RankedSuggestion[]> {
-    const zones = homeZones(await this.social.activityStarts(playerId, STARTS_LIMIT));
+    const starts = await this.social.activityStarts(playerId, STARTS_LIMIT);
+    const anonymizedStarts = starts.map((s) => ({
+      ...s,
+      latitude: Math.round(s.latitude * 100) / 100,
+      longitude: Math.round(s.longitude * 100) / 100,
+    }));
+    const zones = homeZones(anonymizedStarts);
     if (!zones) return [];
 
     const following = await this.social.listFollowing(playerId);
