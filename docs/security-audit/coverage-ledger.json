@@ -1,0 +1,2485 @@
+[
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23POST%20%2Fapi%2Factivities::apps%2Fapi%2Fsrc%2Fcore%2Fservices%2FactivityService.ts%23createActivity::apps%2Fapi%2Factivity-raids::ATTACK-CLASSES.md%23Business%20logic",
+    "canonical_refs": {
+      "surface": "apps/api/src/infrastructure/http/app.ts#POST /api/activities",
+      "boundary": "apps/api/src/core/services/activityService.ts#createActivity",
+      "subsystem": "apps/api/activity-raids",
+      "attack_class": "ATTACK-CLASSES.md#Business logic"
+    },
+    "surface": "apps/api/src/infrastructure/http/app.ts#POST /api/activities",
+    "boundary": "apps/api/src/core/services/activityService.ts#createActivity",
+    "subsystem": "apps/api/activity-raids",
+    "attack_class": "Business logic",
+    "starting_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services/activityService.ts",
+      "apps/api/src/core/services/antiCheatService.ts",
+      "apps/api/src/core/services/recordingValidationService.ts",
+      "apps/api/src/infrastructure/events",
+      "database",
+      "packages"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Business logic",
+    "selected_companion_blocks": [
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Replay, ordering, and transaction attack classes",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Universal moves",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Validation rules"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunt-activity",
+    "reviewed_paths": [
+      "apps/api/src/core/entities/activity.ts",
+      "apps/api/src/core/entities/player.ts",
+      "apps/api/src/core/ports/activityRepository.ts",
+      "apps/api/src/core/services/activityService.test.ts",
+      "apps/api/src/core/services/activityService.ts",
+      "apps/api/src/core/services/antiCheatService.ts",
+      "apps/api/src/core/services/recordingValidation.test.ts",
+      "apps/api/src/core/services/recordingValidation.ts",
+      "apps/api/src/index.ts",
+      "apps/api/src/infrastructure/events/inMemoryEventPublisher.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemoryActivityRepo.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts",
+      "database/init.sql",
+      "database/migrations/001_activities_external_device.sql"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-activity",
+        "reviewed_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/core/services/activityService.ts",
+          "apps/api/src/core/services/antiCheatService.ts",
+          "apps/api/src/core/services/recordingValidation.ts",
+          "apps/api/src/core/services/activityService.test.ts",
+          "apps/api/src/core/services/recordingValidation.test.ts",
+          "apps/api/src/core/entities/activity.ts",
+          "apps/api/src/core/ports/activityRepository.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryActivityRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts",
+          "database/init.sql",
+          "database/migrations/001_activities_external_device.sql"
+        ],
+        "invariant": "La progression doit respecter les contrôles anti-triche et une référence de séance de montre ne doit créditer l'XP qu'une fois.",
+        "method": "source",
+        "result": "L'identité est imposée depuis le JWT. La validation recording contrôle transitions, temps, indices et projection mais accepte l'absence de journal et ne lie pas le dénivelé récompensé aux échantillons. L'anti-triche contrôle seulement ordre début/fin et vitesse moyenne déclarée. Le dénivelé alimente directement l'XP. PostgreSQL protège les références externes par index unique avant attribution et incrémente l'XP atomiquement. En mémoire, le contrôle de doublon dans create comporte un await entre lecture et insertion : deux créations concurrentes peuvent franchir le contrôle. Les tests lus couvrent le doublon séquentiel, pas cette concurrence. Aucune exécution effectuée.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verify-01",
+        "reviewed_paths": [
+          "apps/api/src/core/services/activityService.test.ts",
+          "apps/api/src/core/services/activityService.ts",
+          "apps/api/src/index.ts",
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryActivityRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+          "database/init.sql"
+        ],
+        "invariant": "Independent candidate validation: activity/inmemory-external-reference-check-await-insert",
+        "method": "source",
+        "result": "rejected: Rejet du scénario de sécurité présenté, pas affirmation que le dépôt mémoire est sûr pour toute composition interne. En JavaScript, les continuations de promesses déjà résolues sont vidées avant le prochain callback d'entrée-sortie. Le chemin mémoire visible ne contient pas d'attente externe entre l'appel HTTP à recordActivity et son insertion : deux envois réseau simultanés ne suffisent donc pas à établir les deux créations internes simultanément suspendues supposées par le candidat. Le harnais Promise.all proposé testerait une propriété de concurrence du service, sans démontrer sa joignabilité depuis l'entrée moins fiable revendiquée. JWT, rattachement au joueur et refus séquentiel restent effectifs ; PostgreSQL ajoute l'unicité atomique. Aucun résultat runtime n'a été produit, aucun réseau ni code cible exécuté. En l'absence de franchissement concret, la seule absence de sandbox ne justifie pas needs_validation.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verify-02",
+        "reviewed_paths": [
+          "apps/api/src/core/entities/player.ts",
+          "apps/api/src/core/services/activityService.test.ts",
+          "apps/api/src/core/services/activityService.ts",
+          "apps/api/src/core/services/antiCheatService.ts",
+          "apps/api/src/core/services/recordingValidation.ts",
+          "apps/api/src/infrastructure/events/inMemoryEventPublisher.ts",
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts",
+          "database/init.sql"
+        ],
+        "invariant": "Independent candidate validation: activity/unchecked-elevation-to-xp",
+        "method": "source",
+        "result": "needs_validation: Le schéma HTTP accepte elevationGainMeters comme nombre sans borne de plausibilité. validateRecording autorise l'absence de journal et, lorsqu'il existe, valide sa cohérence sans attester l'effort physique ni comparer le dénivelé récompensé aux altitudes. L'anti-triche annonce une plausibilité humaine mais ne contrôle que l'ordre des dates et la vitesse moyenne distance/durée. ActivityService transforme ensuite ce champ en XP sans autre validation. Le stockage PostgreSQL arrondit le dénivelé, impose un INTEGER non négatif et crédite l'expérience atomiquement ; ces protections ne rejettent pas la valeur bornée proposée pour un joueur neuf.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "activity/unchecked-elevation-to-xp",
+      "activity/inmemory-external-reference-check-await-insert"
+    ],
+    "unresolved": [
+      "Les deux hypothèses exigent une observation locale bornée ; aucune sandbox approuvée ni exécution cible autorisée."
+    ],
+    "assignment_owner": "hunt-activity",
+    "hardening": [
+      "Les starting_paths supposés recordingValidationService.ts et createActivity ne correspondent pas aux symboles effectifs : recordingValidation.ts et recordActivity ont été suivis. Le répertoire packages est absent ; le contrat effectif est défini dans core/entities et core/ports.",
+      "Une transaction activité/XP et un outbox peuvent améliorer la récupération après panne ; aucune exploitation inter-principal ni livraison broker effective n'a été établie ici.",
+      "Les activités sans référence externe n'ont pas de clé d'idempotence ; cela mérite une décision produit explicite, mais la possibilité de déclarer plusieurs activités ne suffit pas seule à prouver une violation du contrat."
+    ],
+    "uncovered_leads": [],
+    "independent_decisions": {
+      "activity/inmemory-external-reference-check-await-insert": {
+        "agent_id": "verify-01",
+        "verdict": "rejected"
+      },
+      "activity/unchecked-elevation-to-xp": {
+        "agent_id": "verify-02",
+        "verdict": "needs_validation"
+      }
+    }
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23POST%20%2Fapi%2Factivities::apps%2Fapi%2Fsrc%2Fcore%2Fservices%2FactivityService.ts%23createActivity::apps%2Fapi%2Factivity-raids::ATTACK-CLASSES.md%23Chained%20vulnerabilities%20and%20trust%20boundaries",
+    "canonical_refs": {
+      "surface": "apps/api/src/infrastructure/http/app.ts#POST /api/activities",
+      "boundary": "apps/api/src/core/services/activityService.ts#createActivity",
+      "subsystem": "apps/api/activity-raids",
+      "attack_class": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries"
+    },
+    "surface": "apps/api/src/infrastructure/http/app.ts#POST /api/activities",
+    "boundary": "apps/api/src/core/services/activityService.ts#createActivity",
+    "subsystem": "apps/api/activity-raids",
+    "attack_class": "Chained vulnerabilities and trust boundaries",
+    "starting_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services/activityService.ts",
+      "apps/api/src/core/services/antiCheatService.ts",
+      "apps/api/src/core/services/recordingValidationService.ts",
+      "apps/api/src/infrastructure/events",
+      "database",
+      "packages"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries",
+    "selected_companion_blocks": [
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Framing, schema, and interpretation attack classes",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Universal moves",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Validation rules",
+      "PROTOCOLS-RPC-AND-MESSAGING.md#Broker and queue isolation attack classes"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunt-activity",
+    "reviewed_paths": [
+      "apps/api/src/core/entities/player.ts",
+      "apps/api/src/core/ports/eventPublisher.ts",
+      "apps/api/src/core/services/activityService.test.ts",
+      "apps/api/src/core/services/activityService.ts",
+      "apps/api/src/core/services/antiCheatService.ts",
+      "apps/api/src/core/services/recordingValidation.ts",
+      "apps/api/src/index.ts",
+      "apps/api/src/infrastructure/events/README.md",
+      "apps/api/src/infrastructure/events/inMemoryEventPublisher.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/infrastructure/http/recordingSchema.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts",
+      "database/init.sql",
+      "database/queries_workers.sql",
+      "database/redis/apply_raid_damage.lua"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-activity",
+        "reviewed_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/infrastructure/http/recordingSchema.ts",
+          "apps/api/src/core/services/recordingValidation.ts",
+          "apps/api/src/core/services/antiCheatService.ts",
+          "apps/api/src/core/services/activityService.ts",
+          "apps/api/src/core/ports/eventPublisher.ts",
+          "apps/api/src/infrastructure/events/inMemoryEventPublisher.ts",
+          "apps/api/src/infrastructure/events/README.md",
+          "apps/api/src/index.ts",
+          "database/queries_workers.sql",
+          "database/redis/apply_raid_damage.lua",
+          "database/init.sql"
+        ],
+        "invariant": "Une garantie de forme du journal ne doit pas devenir une preuve de dénivelé ; toute conséquence de raid doit disposer d'une chaîne producteur-consommateur réelle.",
+        "method": "source",
+        "result": "La chaîne HTTP vers progression est complète : dénivelé client, validations sans contrôle de ce dénivelé, calcul XP puis mutation joueur. Le même dénivelé est copié dans activity.completed. Toutefois index.ts ne fournit aucun publisher RabbitMQ et buildApp sélectionne le publisher mémoire, qui ajoute seulement un objet dans un tableau. Les scripts SQL/Lua sont présents mais aucun appel depuis apps n'a été trouvé. Le Lua possède un ensemble processed avant mutation ; le SQL utilise une mise à jour atomique des PV et une unicité raid/activité, sans intégration transactionnelle démontrée. Aucun dommage de raid, livraison broker ou divergence de consommateurs n'est revendiqué.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verify-02",
+        "reviewed_paths": [
+          "apps/api/src/core/entities/player.ts",
+          "apps/api/src/core/services/activityService.test.ts",
+          "apps/api/src/core/services/activityService.ts",
+          "apps/api/src/core/services/antiCheatService.ts",
+          "apps/api/src/core/services/recordingValidation.ts",
+          "apps/api/src/infrastructure/events/inMemoryEventPublisher.ts",
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts",
+          "database/init.sql"
+        ],
+        "invariant": "Independent candidate validation: activity/unchecked-elevation-to-xp",
+        "method": "source",
+        "result": "needs_validation: Le schéma HTTP accepte elevationGainMeters comme nombre sans borne de plausibilité. validateRecording autorise l'absence de journal et, lorsqu'il existe, valide sa cohérence sans attester l'effort physique ni comparer le dénivelé récompensé aux altitudes. L'anti-triche annonce une plausibilité humaine mais ne contrôle que l'ordre des dates et la vitesse moyenne distance/durée. ActivityService transforme ensuite ce champ en XP sans autre validation. Le stockage PostgreSQL arrondit le dénivelé, impose un INTEGER non négatif et crédite l'expérience atomiquement ; ces protections ne rejettent pas la valeur bornée proposée pour un joueur neuf.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "activity/unchecked-elevation-to-xp"
+    ],
+    "unresolved": [
+      "Validation locale du crédit XP bloquée par l'absence de sandbox approuvée ; les scripts de raid ne constituent pas une chaîne active démontrée."
+    ],
+    "assignment_owner": "hunt-activity",
+    "hardening": [
+      "Les starting_paths supposés recordingValidationService.ts et createActivity ne correspondent pas aux symboles effectifs : recordingValidation.ts et recordActivity ont été suivis. Le répertoire packages est absent ; le contrat effectif est défini dans core/entities et core/ports.",
+      "Une transaction activité/XP et un outbox peuvent améliorer la récupération après panne ; aucune exploitation inter-principal ni livraison broker effective n'a été établie ici.",
+      "Les activités sans référence externe n'ont pas de clé d'idempotence ; cela mérite une décision produit explicite, mais la possibilité de déclarer plusieurs activités ne suffit pas seule à prouver une violation du contrat."
+    ],
+    "uncovered_leads": [],
+    "independent_decisions": {
+      "activity/unchecked-elevation-to-xp": {
+        "agent_id": "verify-02",
+        "verdict": "needs_validation"
+      }
+    }
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23POST%20%2Fapi%2Factivities::apps%2Fapi%2Fsrc%2Fcore%2Fservices%2FactivityService.ts%23createActivity::apps%2Fapi%2Factivity-raids::ATTACK-CLASSES.md%23Resource%20and%20file%20handling",
+    "canonical_refs": {
+      "surface": "apps/api/src/infrastructure/http/app.ts#POST /api/activities",
+      "boundary": "apps/api/src/core/services/activityService.ts#createActivity",
+      "subsystem": "apps/api/activity-raids",
+      "attack_class": "ATTACK-CLASSES.md#Resource and file handling"
+    },
+    "surface": "apps/api/src/infrastructure/http/app.ts#POST /api/activities",
+    "boundary": "apps/api/src/core/services/activityService.ts#createActivity",
+    "subsystem": "apps/api/activity-raids",
+    "attack_class": "Resource and file handling",
+    "starting_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services/activityService.ts",
+      "apps/api/src/core/services/antiCheatService.ts",
+      "apps/api/src/core/services/recordingValidationService.ts",
+      "apps/api/src/infrastructure/events",
+      "database",
+      "packages"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Resource and file handling",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunt-activity",
+    "reviewed_paths": [
+      "apps/api/src/core/services/activityService.ts",
+      "apps/api/src/core/services/antiCheatService.ts",
+      "apps/api/src/core/services/recordingValidation.ts",
+      "apps/api/src/infrastructure/events/inMemoryEventPublisher.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/infrastructure/http/recordingSchema.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemoryActivityRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-activity",
+        "reviewed_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/infrastructure/http/recordingSchema.ts",
+          "apps/api/src/core/services/activityService.ts",
+          "apps/api/src/core/services/recordingValidation.ts",
+          "apps/api/src/core/services/antiCheatService.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryActivityRepo.ts",
+          "apps/api/src/infrastructure/events/inMemoryEventPublisher.ts"
+        ],
+        "invariant": "Les champs d'activité ne doivent pas sélectionner un fichier, une destination réseau ou un objet désérialisé exécutable.",
+        "method": "source",
+        "result": "Le chemin inspecté traite du JSON, construit un GeoJSON et utilise des requêtes PostgreSQL paramétrées ou des copies mémoire. Aucun champ n'atteint une opération filesystem, extraction d'archive, chargement de code ou requête HTTP. Le JSON.parse de parseTrack lit du GeoJSON renvoyé par PostGIS et n'effectue pas de désérialisation exécutable. La limite HTTP est 32 Mio ; les collections recording ont des bornes. Aucun défaut de la classe assignée n'a survécu.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [],
+    "assignment_owner": "hunt-activity",
+    "hardening": [
+      "Les starting_paths supposés recordingValidationService.ts et createActivity ne correspondent pas aux symboles effectifs : recordingValidation.ts et recordActivity ont été suivis. Le répertoire packages est absent ; le contrat effectif est défini dans core/entities et core/ports.",
+      "Une transaction activité/XP et un outbox peuvent améliorer la récupération après panne ; aucune exploitation inter-principal ni livraison broker effective n'a été établie ici.",
+      "Les activités sans référence externe n'ont pas de clé d'idempotence ; cela mérite une décision produit explicite, mais la possibilité de déclarer plusieurs activités ne suffit pas seule à prouver une violation du contrat."
+    ],
+    "uncovered_leads": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23auth::apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23authenticate::apps%2Fapi%2Fauth::ATTACK-CLASSES.md%23Access%20control",
+    "canonical_refs": {
+      "surface": "apps/api/src/infrastructure/http/app.ts#auth",
+      "boundary": "apps/api/src/infrastructure/http/app.ts#authenticate",
+      "subsystem": "apps/api/auth",
+      "attack_class": "ATTACK-CLASSES.md#Access control"
+    },
+    "surface": "apps/api/src/infrastructure/http/app.ts#auth",
+    "boundary": "apps/api/src/infrastructure/http/app.ts#authenticate",
+    "subsystem": "apps/api/auth",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services/authService.ts",
+      "apps/api/src/core/services/passwordHasher.ts",
+      "apps/api/src/infrastructure/auth",
+      "apps/api/src/core/entities/player.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+      "WEB-PROTOCOL-AND-AUTH.md#Federated-identity attack classes",
+      "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+      "WEB-PROTOCOL-AND-AUTH.md#Validation rules",
+      "WEB-PROTOCOL-AND-AUTH.md#Account linking and identity collision"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunt-auth",
+    "reviewed_paths": [
+      "apps/api/src/core/entities/player.ts",
+      "apps/api/src/core/ports/playerRepository.ts",
+      "apps/api/src/core/services/authService.test.ts",
+      "apps/api/src/core/services/authService.ts",
+      "apps/api/src/core/services/passwordHasher.ts",
+      "apps/api/src/index.ts",
+      "apps/api/src/infrastructure/auth/auth0IdentityVerifier.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts",
+      "database/init.sql"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-auth",
+        "reviewed_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/core/services/authService.ts",
+          "apps/api/src/infrastructure/auth/auth0IdentityVerifier.ts",
+          "apps/api/src/core/entities/player.ts",
+          "apps/api/src/core/ports/playerRepository.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts",
+          "database/init.sql"
+        ],
+        "invariant": "Une connexion fédérée ne doit pas donner accès à un compte conservant un facteur local installé par un tiers non propriétaire de l'adresse.",
+        "method": "source",
+        "result": "Le bearer API est vérifié et les identifiants propriétaires proviennent de sub ; les projections excluent les secrets. Toutefois, register accepte une adresse sans preuve de propriété, puis loginWithGoogle fusionne automatiquement sur cette adresse et conserve le mot de passe local. La vérification RS256/issuer/audience/email_verified du jeton fédéré ne prouve pas que le créateur du facteur local était le propriétaire de l'adresse.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verify-04",
+        "reviewed_paths": [
+          "apps/api/src/core/services/authService.test.ts",
+          "apps/api/src/core/services/authService.ts",
+          "apps/api/src/core/services/passwordHasher.ts",
+          "apps/api/src/index.ts",
+          "apps/api/src/infrastructure/auth/auth0IdentityVerifier.ts",
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts",
+          "database/init.sql"
+        ],
+        "invariant": "Independent candidate validation: authService/register-unverified-email/google-auto-link-retains-password",
+        "method": "source",
+        "result": "needs_validation: L'égalité des adresses normalisées déclenche une liaison automatique alors que la création locale n'établit pas la possession de l'adresse. Le contrôle emailVerified porte sur la nouvelle identité fédérée, pas sur la légitimité du mot de passe local conservé.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "authService/register-unverified-email/google-auto-link-retains-password"
+    ],
+    "unresolved": [
+      "Le scénario de pré-enregistrement puis fusion et reconnexion locale n'a pas été exécuté : aucun sandbox approuvé."
+    ],
+    "assignment_owner": "hunt-auth",
+    "hardening": [
+      "La déconnexion mobile efface le bearer localement sans révocation serveur ; les JWT restent conçus pour expirer à sept jours. Sans scénario source-grounded d'obtention du jeton d'autrui ou exigence de révocation établie, cette observation n'est pas présentée comme vulnérabilité indépendante.",
+      "Les paramètres scrypt proviennent du hash stocké et ne sont pas plafonnés au-delà de leur positivité entière ; aucun chemin d'écriture de ces paramètres par un principal moins fiable n'a été identifié à cette frontière."
+    ],
+    "uncovered_leads": [],
+    "independent_decisions": {
+      "authService/register-unverified-email/google-auto-link-retains-password": {
+        "agent_id": "verify-04",
+        "verdict": "needs_validation"
+      }
+    }
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23auth::apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23authenticate::apps%2Fapi%2Fauth::ATTACK-CLASSES.md%23Business%20logic",
+    "canonical_refs": {
+      "surface": "apps/api/src/infrastructure/http/app.ts#auth",
+      "boundary": "apps/api/src/infrastructure/http/app.ts#authenticate",
+      "subsystem": "apps/api/auth",
+      "attack_class": "ATTACK-CLASSES.md#Business logic"
+    },
+    "surface": "apps/api/src/infrastructure/http/app.ts#auth",
+    "boundary": "apps/api/src/infrastructure/http/app.ts#authenticate",
+    "subsystem": "apps/api/auth",
+    "attack_class": "Business logic",
+    "starting_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services/authService.ts",
+      "apps/api/src/core/services/passwordHasher.ts",
+      "apps/api/src/infrastructure/auth",
+      "apps/api/src/core/entities/player.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Business logic",
+    "selected_companion_blocks": [
+      "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+      "WEB-PROTOCOL-AND-AUTH.md#MFA, passkey, and account-transition attack classes",
+      "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+      "WEB-PROTOCOL-AND-AUTH.md#Validation rules"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunt-auth",
+    "reviewed_paths": [
+      "apps/api/src/core/services/authService.test.ts",
+      "apps/api/src/core/services/authService.ts",
+      "apps/api/src/core/services/passwordHasher.ts",
+      "apps/api/src/index.ts",
+      "apps/api/src/infrastructure/auth/auth0IdentityVerifier.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts",
+      "database/init.sql"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-auth",
+        "reviewed_paths": [
+          "apps/api/src/core/services/authService.ts",
+          "apps/api/src/core/services/authService.test.ts",
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts",
+          "database/init.sql"
+        ],
+        "invariant": "La transition compte local vers compte fédéré doit préserver une propriété cohérente de tous les facteurs de connexion.",
+        "method": "source",
+        "result": "Les contraintes PostgreSQL empêchent les doublons d'adresse et de sub, mais n'établissent pas la propriété initiale de l'adresse. Le test de rattachement exige explicitement la conservation de passwordHash. Les deux dépôts modifient seulement auth0Sub ; login continue de vérifier le mot de passe initial après fusion. Les conflits de création concurrente sont traités par contraintes en PostgreSQL ; aucun flux de récupération, MFA ou changement de mot de passe n'est défini dans le routeur examiné.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verify-04",
+        "reviewed_paths": [
+          "apps/api/src/core/services/authService.test.ts",
+          "apps/api/src/core/services/authService.ts",
+          "apps/api/src/core/services/passwordHasher.ts",
+          "apps/api/src/index.ts",
+          "apps/api/src/infrastructure/auth/auth0IdentityVerifier.ts",
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts",
+          "database/init.sql"
+        ],
+        "invariant": "Independent candidate validation: authService/register-unverified-email/google-auto-link-retains-password",
+        "method": "source",
+        "result": "needs_validation: L'égalité des adresses normalisées déclenche une liaison automatique alors que la création locale n'établit pas la possession de l'adresse. Le contrôle emailVerified porte sur la nouvelle identité fédérée, pas sur la légitimité du mot de passe local conservé.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "authService/register-unverified-email/google-auto-link-retains-password"
+    ],
+    "unresolved": [
+      "Validation locale bornée de la transition de propriété non autorisée dans cet environnement source-only."
+    ],
+    "assignment_owner": "hunt-auth",
+    "hardening": [
+      "La déconnexion mobile efface le bearer localement sans révocation serveur ; les JWT restent conçus pour expirer à sept jours. Sans scénario source-grounded d'obtention du jeton d'autrui ou exigence de révocation établie, cette observation n'est pas présentée comme vulnérabilité indépendante.",
+      "Les paramètres scrypt proviennent du hash stocké et ne sont pas plafonnés au-delà de leur positivité entière ; aucun chemin d'écriture de ces paramètres par un principal moins fiable n'a été identifié à cette frontière."
+    ],
+    "uncovered_leads": [],
+    "independent_decisions": {
+      "authService/register-unverified-email/google-auto-link-retains-password": {
+        "agent_id": "verify-04",
+        "verdict": "needs_validation"
+      }
+    }
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23auth::apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23authenticate::apps%2Fapi%2Fauth::ATTACK-CLASSES.md%23Cryptography%20and%20secrets",
+    "canonical_refs": {
+      "surface": "apps/api/src/infrastructure/http/app.ts#auth",
+      "boundary": "apps/api/src/infrastructure/http/app.ts#authenticate",
+      "subsystem": "apps/api/auth",
+      "attack_class": "ATTACK-CLASSES.md#Cryptography and secrets"
+    },
+    "surface": "apps/api/src/infrastructure/http/app.ts#auth",
+    "boundary": "apps/api/src/infrastructure/http/app.ts#authenticate",
+    "subsystem": "apps/api/auth",
+    "attack_class": "Cryptography and secrets",
+    "starting_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services/authService.ts",
+      "apps/api/src/core/services/passwordHasher.ts",
+      "apps/api/src/infrastructure/auth",
+      "apps/api/src/core/entities/player.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Cryptography and secrets",
+    "selected_companion_blocks": [
+      "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+      "WEB-PROTOCOL-AND-AUTH.md#JWT verification and claim binding",
+      "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+      "WEB-PROTOCOL-AND-AUTH.md#Validation rules",
+      "WEB-PROTOCOL-AND-AUTH.md#Browser-session attack classes"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunt-auth",
+    "reviewed_paths": [
+      "apps/api/src/core/services/authService.ts",
+      "apps/api/src/core/services/passwordHasher.ts",
+      "apps/api/src/index.ts",
+      "apps/api/src/infrastructure/auth/auth0IdentityVerifier.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "mobile-ionic/src/auth/AuthProvider.tsx"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-auth",
+        "reviewed_paths": [
+          "apps/api/src/core/services/passwordHasher.ts",
+          "apps/api/src/core/services/authService.ts",
+          "apps/api/src/infrastructure/auth/auth0IdentityVerifier.ts",
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/index.ts",
+          "mobile-ionic/src/auth/AuthProvider.tsx"
+        ],
+        "invariant": "Les sessions doivent être signées avec une clé serveur, les identités fédérées vérifiées cryptographiquement et les mots de passe protégés par une dérivation salée.",
+        "method": "source",
+        "result": "HS256 est fixé pour signature et vérification API, avec expiration de sept jours. Le secret doit comporter au moins 32 caractères ; en production son absence arrête le serveur, sinon randomBytes génère une clé temporaire. Auth0 utilise un JWKS configuré côté serveur et fixe issuer, audience et RS256. Les mots de passe utilisent scrypt N=32768/r=8/p=1, sel aléatoire de 16 octets, clé de 64 octets et timingSafeEqual ; le compte inconnu passe par un hash factice. Math.random sert seulement au suffixe public du pseudo. Aucun contournement cryptographique source-grounded identifié ; aucune assertion runtime sur les bibliothèques ou le déploiement.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [],
+    "assignment_owner": "hunt-auth",
+    "hardening": [
+      "La déconnexion mobile efface le bearer localement sans révocation serveur ; les JWT restent conçus pour expirer à sept jours. Sans scénario source-grounded d'obtention du jeton d'autrui ou exigence de révocation établie, cette observation n'est pas présentée comme vulnérabilité indépendante.",
+      "Les paramètres scrypt proviennent du hash stocké et ne sont pas plafonnés au-delà de leur positivité entière ; aucun chemin d'écriture de ces paramètres par un principal moins fiable n'a été identifié à cette frontière."
+    ],
+    "uncovered_leads": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23coach::apps%2Fapi%2Fsrc%2Fcore%2Fservices%2FcoachService.ts%23player-context::apps%2Fapi%2Fcoach::ATTACK-CLASSES.md%23Access%20control",
+    "canonical_refs": {
+      "surface": "apps/api/src/infrastructure/http/app.ts#coach",
+      "boundary": "apps/api/src/core/services/coachService.ts#player-context",
+      "subsystem": "apps/api/coach",
+      "attack_class": "ATTACK-CLASSES.md#Access control"
+    },
+    "surface": "apps/api/src/infrastructure/http/app.ts#coach",
+    "boundary": "apps/api/src/core/services/coachService.ts#player-context",
+    "subsystem": "apps/api/coach",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services/coachService.ts",
+      "apps/api/src/core/services/coachPrompts.ts",
+      "apps/api/src/core/services/ollamaClient.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts",
+      "mobile-ionic/src/components/GuildMasterModal.tsx"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "AI-AND-LLM.md#Core discipline",
+      "AI-AND-LLM.md#Context, retrieval, and memory attack classes",
+      "AI-AND-LLM.md#Universal moves",
+      "AI-AND-LLM.md#Validation rules"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunt-coach",
+    "reviewed_paths": [
+      "apps/api/src/core/services/coachService.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemoryActivityRepo.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemoryCoachRepo.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-coach",
+        "reviewed_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/core/services/coachService.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryCoachRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryActivityRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts"
+        ],
+        "invariant": "Un joueur ne peut sélectionner ni lire ni modifier le contexte coach d'un autre joueur.",
+        "method": "source",
+        "result": "Toutes les routes coach utilisent authenticate puis req.user.sub, sans sélecteur propriétaire fourni par le client. Les lectures, écritures et purges PostgreSQL sont paramétrées et liées au player_id ; les variantes mémoire filtrent ou indexent par joueur. Les paramètres et agrégats sportifs restent liés à cette même identité. Aucun chemin inter-joueur identifié.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [],
+    "assignment_owner": "hunt-coach",
+    "hardening": [],
+    "uncovered_leads": [
+      {
+        "surface": "apps/api/src/infrastructure/http/app.ts#coach",
+        "boundary": "apps/api/src/core/services/ollamaClient.ts#shared-inference",
+        "subsystem": "apps/api/coach",
+        "attack_class": "Resource exhaustion and availability",
+        "starting_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/core/services/coachService.ts",
+          "apps/api/src/core/services/ollamaClient.ts",
+          "mobile-ionic/src/services/apiClient.ts"
+        ],
+        "reason": "À rattacher à hunt-availability sans dupliquer son analyse : génération paresseuse du bilan sans limitation de route visible, appels concurrents avant création du cache, annulation des flux et répétition synchrone après échec réseau concernent les ressources partagées. Aucun impact de disponibilité confirmé ni test exécuté dans cette revue."
+      }
+    ]
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23coach::apps%2Fapi%2Fsrc%2Fcore%2Fservices%2FcoachService.ts%23player-context::apps%2Fapi%2Fcoach::ATTACK-CLASSES.md%23Business%20logic",
+    "canonical_refs": {
+      "surface": "apps/api/src/infrastructure/http/app.ts#coach",
+      "boundary": "apps/api/src/core/services/coachService.ts#player-context",
+      "subsystem": "apps/api/coach",
+      "attack_class": "ATTACK-CLASSES.md#Business logic"
+    },
+    "surface": "apps/api/src/infrastructure/http/app.ts#coach",
+    "boundary": "apps/api/src/core/services/coachService.ts#player-context",
+    "subsystem": "apps/api/coach",
+    "attack_class": "Business logic",
+    "starting_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services/coachService.ts",
+      "apps/api/src/core/services/coachPrompts.ts",
+      "apps/api/src/core/services/ollamaClient.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts",
+      "mobile-ionic/src/components/GuildMasterModal.tsx"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Business logic",
+    "selected_companion_blocks": [
+      "AI-AND-LLM.md#Core discipline",
+      "AI-AND-LLM.md#Cross-session or cross-tenant context bleed",
+      "AI-AND-LLM.md#Universal moves",
+      "AI-AND-LLM.md#Validation rules"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunt-coach",
+    "reviewed_paths": [
+      "apps/api/src/core/services/coachService.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemoryCoachRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts",
+      "database/migrations/002_coach_guild_master.sql",
+      "mobile-ionic/src/services/apiClient.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-coach",
+        "reviewed_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/core/services/coachService.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryCoachRepo.ts",
+          "database/migrations/002_coach_guild_master.sql",
+          "mobile-ionic/src/services/apiClient.ts"
+        ],
+        "invariant": "Les variantes bilan, conversation, streaming et repli ne doivent pas transférer de contexte ou d'autorité entre principaux.",
+        "method": "source",
+        "result": "Le bilan vérifie coachEnabled et son cache est indexé par joueur, année et semaine, avec contrainte unique correspondante. La conversation utilise uniquement le profil et l'historique du joueur courant ; les rôles enregistrés sont imposés par le service. Streaming et synchrone conservent la même portée. Les courses de génération, réponses entrelacées et reprises possibles ne démontrent pas de franchissement inter-principal. L'accès volontaire à sa propre conversation sans opt-in du bilan n'est pas retenu comme faille.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [],
+    "assignment_owner": "hunt-coach",
+    "hardening": [],
+    "uncovered_leads": [
+      {
+        "surface": "apps/api/src/infrastructure/http/app.ts#coach",
+        "boundary": "apps/api/src/core/services/ollamaClient.ts#shared-inference",
+        "subsystem": "apps/api/coach",
+        "attack_class": "Resource exhaustion and availability",
+        "starting_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/core/services/coachService.ts",
+          "apps/api/src/core/services/ollamaClient.ts",
+          "mobile-ionic/src/services/apiClient.ts"
+        ],
+        "reason": "À rattacher à hunt-availability sans dupliquer son analyse : génération paresseuse du bilan sans limitation de route visible, appels concurrents avant création du cache, annulation des flux et répétition synchrone après échec réseau concernent les ressources partagées. Aucun impact de disponibilité confirmé ni test exécuté dans cette revue."
+      }
+    ]
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23coach::apps%2Fapi%2Fsrc%2Fcore%2Fservices%2FcoachService.ts%23player-context::apps%2Fapi%2Fcoach::ATTACK-CLASSES.md%23Injection",
+    "canonical_refs": {
+      "surface": "apps/api/src/infrastructure/http/app.ts#coach",
+      "boundary": "apps/api/src/core/services/coachService.ts#player-context",
+      "subsystem": "apps/api/coach",
+      "attack_class": "ATTACK-CLASSES.md#Injection"
+    },
+    "surface": "apps/api/src/infrastructure/http/app.ts#coach",
+    "boundary": "apps/api/src/core/services/coachService.ts#player-context",
+    "subsystem": "apps/api/coach",
+    "attack_class": "Injection",
+    "starting_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services/coachService.ts",
+      "apps/api/src/core/services/coachPrompts.ts",
+      "apps/api/src/core/services/ollamaClient.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts",
+      "mobile-ionic/src/components/GuildMasterModal.tsx"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Injection",
+    "selected_companion_blocks": [
+      "AI-AND-LLM.md#Core discipline",
+      "AI-AND-LLM.md#Output and disclosure attack classes",
+      "AI-AND-LLM.md#Universal moves",
+      "AI-AND-LLM.md#Validation rules",
+      "AI-AND-LLM.md#Tool and action attack classes"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunt-coach",
+    "reviewed_paths": [
+      "apps/api/src/core/services/coachService.ts",
+      "apps/api/src/core/services/ollamaClient.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts",
+      "mobile-ionic/src/components/GuildMasterModal.tsx",
+      "mobile-ionic/src/services/apiClient.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-coach",
+        "reviewed_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/core/services/coachService.ts",
+          "apps/api/src/core/services/ollamaClient.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts",
+          "mobile-ionic/src/components/GuildMasterModal.tsx",
+          "mobile-ionic/src/services/apiClient.ts"
+        ],
+        "invariant": "Les entrées et sorties LLM ne doivent pas acquérir une capacité SQL, HTML, réseau arbitraire ou outil privilégié.",
+        "method": "source",
+        "result": "coachPrompts.ts n'existe pas : les prompts effectifs sont buildWeeklyReportPrompt et buildChatSystemPrompt dans coachService.ts. Le message HTTP est une chaîne bornée à 2000 caractères ; le client ne choisit pas son rôle. Ollama reçoit un JSON vers une URL issue de configuration, sans dispatcher d'outils. Les textes sont persistés par requêtes SQL paramétrées. Les événements SSE emploient JSON.stringify, puis JSON.parse côté client. Rapports et messages sont rendus comme enfants texte JSX, sans HTML brut, moteur Markdown ou chargement automatique de liens. Une manipulation du prompt ne dispose ici d'aucune capacité privilégiée ni contexte d'un autre joueur.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [],
+    "assignment_owner": "hunt-coach",
+    "hardening": [],
+    "uncovered_leads": [
+      {
+        "surface": "apps/api/src/infrastructure/http/app.ts#coach",
+        "boundary": "apps/api/src/core/services/ollamaClient.ts#shared-inference",
+        "subsystem": "apps/api/coach",
+        "attack_class": "Resource exhaustion and availability",
+        "starting_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/core/services/coachService.ts",
+          "apps/api/src/core/services/ollamaClient.ts",
+          "mobile-ionic/src/services/apiClient.ts"
+        ],
+        "reason": "À rattacher à hunt-availability sans dupliquer son analyse : génération paresseuse du bilan sans limitation de route visible, appels concurrents avant création du cache, annulation des flux et répétition synchrone après échec réseau concernent les ressources partagées. Aucun impact de disponibilité confirmé ni test exécuté dans cette revue."
+      }
+    ]
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23players-friends-activities-read::apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23owner-and-public-projections::apps%2Fapi%2Fdata::ATTACK-CLASSES.md%23Access%20control",
+    "canonical_refs": {
+      "surface": "apps/api/src/infrastructure/http/app.ts#players-friends-activities-read",
+      "boundary": "apps/api/src/infrastructure/http/app.ts#owner-and-public-projections",
+      "subsystem": "apps/api/data",
+      "attack_class": "ATTACK-CLASSES.md#Access control"
+    },
+    "surface": "apps/api/src/infrastructure/http/app.ts#players-friends-activities-read",
+    "boundary": "apps/api/src/infrastructure/http/app.ts#owner-and-public-projections",
+    "subsystem": "apps/api/data",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services/socialService.ts",
+      "apps/api/src/infrastructure/repositories",
+      "apps/api/src/core/entities",
+      "database"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunt-data",
+    "reviewed_paths": [
+      "apps/api/src/core/entities/player.ts",
+      "apps/api/src/core/services/activityService.ts",
+      "apps/api/src/core/services/socialService.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemoryActivityRepo.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemorySocialRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgSocialRepo.ts",
+      "database/init.sql",
+      "database/migrations/003_follows.sql"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-data",
+        "reviewed_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/core/entities/player.ts",
+          "apps/api/src/core/services/activityService.ts",
+          "apps/api/src/core/services/socialService.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgSocialRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryActivityRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemorySocialRepo.ts",
+          "database/init.sql",
+          "database/migrations/003_follows.sql"
+        ],
+        "invariant": "Les détails GPS et les lectures propres restent liés au propriétaire authentifié ; une relation sociale ne permet de modifier que les suivis de son auteur.",
+        "method": "source",
+        "result": "jwtVerify précède les routes propres. L'identité des créations, listes, résumés et suivis provient exclusivement de req.user.sub. GET /api/activities/:id compare activity.playerId au sujet authentifié et renvoie le même 404 pour absence et non-propriété. Les deux dépôts filtrent listes, résumés et références externes par propriétaire. Les requêtes sociales filtrent follower_id et les suppressions identifient les deux extrémités. Les projections publiques sont des listes explicites sans email, hash, identité Auth0 ni paramètres coach. Le suivi unilatéral, les métriques du fil et le classement sont intentionnels, pas des violations. L'oracle spatial dérivé est traité séparément dans l'unité disclosure.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [],
+    "assignment_owner": "hunt-data",
+    "hardening": [],
+    "uncovered_leads": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23players-friends-activities-read::apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23owner-and-public-projections::apps%2Fapi%2Fdata::ATTACK-CLASSES.md%23Feature%20abuse%20and%20data%20leakage",
+    "canonical_refs": {
+      "surface": "apps/api/src/infrastructure/http/app.ts#players-friends-activities-read",
+      "boundary": "apps/api/src/infrastructure/http/app.ts#owner-and-public-projections",
+      "subsystem": "apps/api/data",
+      "attack_class": "ATTACK-CLASSES.md#Feature abuse and data leakage"
+    },
+    "surface": "apps/api/src/infrastructure/http/app.ts#players-friends-activities-read",
+    "boundary": "apps/api/src/infrastructure/http/app.ts#owner-and-public-projections",
+    "subsystem": "apps/api/data",
+    "attack_class": "Feature abuse and data leakage",
+    "starting_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services/socialService.ts",
+      "apps/api/src/infrastructure/repositories",
+      "apps/api/src/core/entities",
+      "database"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Feature abuse and data leakage",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Derived-data and disclosure attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunt-data",
+    "reviewed_paths": [
+      "apps/api/src/core/entities/player.ts",
+      "apps/api/src/core/ports/socialRepository.ts",
+      "apps/api/src/core/services/activityService.ts",
+      "apps/api/src/core/services/antiCheatService.ts",
+      "apps/api/src/core/services/homeZone.ts",
+      "apps/api/src/core/services/recordingValidation.ts",
+      "apps/api/src/core/services/socialService.test.ts",
+      "apps/api/src/core/services/socialService.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemorySocialRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgSocialRepo.ts",
+      "database/init.sql"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-data",
+        "reviewed_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/core/ports/socialRepository.ts",
+          "apps/api/src/core/services/socialService.ts",
+          "apps/api/src/core/services/homeZone.ts",
+          "apps/api/src/core/services/activityService.ts",
+          "apps/api/src/core/services/recordingValidation.ts",
+          "apps/api/src/core/services/antiCheatService.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgSocialRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemorySocialRepo.ts",
+          "apps/api/src/core/entities/player.ts",
+          "database/init.sql"
+        ],
+        "invariant": "Les suggestions de proximité ne doivent pas transformer les départs GPS privés en oracle spatial interrogeable à centres choisis.",
+        "method": "source",
+        "result": "Les réponses sociales excluent réellement coordonnées, recording et références de montre. Cependant, suggestions renvoie identité et compte exact de départs dans un disque de 10 km centré sur les propres départs soumis par le demandeur. Aucun enregistrement détaillé n'est obligatoire ; son absence passe validateRecording, et l'anti-triche ne lie pas les coordonnées à une position physique vérifiée. Les deux dépôts calculent le compte sur les points de départ privés. La limite de dix résultats, l'exclusion des suivis et le classement sont de vrais obstacles à une exploitation universelle ; ils n'empêchent pas le cas borné d'une cible seule ou suffisamment bien classée. Aucun test exécuté.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verify-03",
+        "reviewed_paths": [
+          "apps/api/src/core/ports/socialRepository.ts",
+          "apps/api/src/core/services/activityService.ts",
+          "apps/api/src/core/services/homeZone.ts",
+          "apps/api/src/core/services/recordingValidation.ts",
+          "apps/api/src/core/services/socialService.test.ts",
+          "apps/api/src/core/services/socialService.ts",
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemorySocialRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgSocialRepo.ts"
+        ],
+        "invariant": "Independent candidate validation: api/social/suggestions-private-start-spatial-oracle",
+        "method": "source",
+        "result": "needs_validation: Le rayon de 10 km ne quantifie pas le centre : homeZones conserve le départ exact de la sortie la plus récente de chaque groupe. Les comptes spatiaux par identité sont renvoyés sans quantification supplémentaire. La restriction aux 200 départs récents du demandeur, les exclusions, le classement et les dix résultats bornent la visibilité mais ne réfutent pas le scénario d'une cible seule. Les coordonnées soumises ne sont pas une preuve de présence physique.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "api/social/suggestions-private-start-spatial-oracle"
+    ],
+    "unresolved": [
+      "Démonstration locale bornée du gain de précision au-delà de la proximité intentionnelle non exécutée : aucun sandbox approuvé."
+    ],
+    "assignment_owner": "hunt-data",
+    "hardening": [],
+    "uncovered_leads": [],
+    "independent_decisions": {
+      "api/social/suggestions-private-start-spatial-oracle": {
+        "agent_id": "verify-03",
+        "verdict": "needs_validation"
+      }
+    }
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23players-friends-activities-read::apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23owner-and-public-projections::apps%2Fapi%2Fdata::ATTACK-CLASSES.md%23Injection",
+    "canonical_refs": {
+      "surface": "apps/api/src/infrastructure/http/app.ts#players-friends-activities-read",
+      "boundary": "apps/api/src/infrastructure/http/app.ts#owner-and-public-projections",
+      "subsystem": "apps/api/data",
+      "attack_class": "ATTACK-CLASSES.md#Injection"
+    },
+    "surface": "apps/api/src/infrastructure/http/app.ts#players-friends-activities-read",
+    "boundary": "apps/api/src/infrastructure/http/app.ts#owner-and-public-projections",
+    "subsystem": "apps/api/data",
+    "attack_class": "Injection",
+    "starting_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services/socialService.ts",
+      "apps/api/src/infrastructure/repositories",
+      "apps/api/src/core/entities",
+      "database"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Injection",
+    "selected_companion_blocks": [
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Export, backup, restore, and migration attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunt-data",
+    "reviewed_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemoryActivityRepo.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemorySocialRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgSocialRepo.ts",
+      "database/init.sql",
+      "database/migrations/001_activities_external_device.sql",
+      "database/migrations/003_follows.sql"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-data",
+        "reviewed_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgSocialRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryActivityRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemorySocialRepo.ts",
+          "database/init.sql",
+          "database/migrations/001_activities_external_device.sql",
+          "database/migrations/003_follows.sql"
+        ],
+        "invariant": "Les identifiants, recherches, dates, limites et données enregistrées restent des valeurs et ne deviennent pas de la syntaxe SQL ou une opération d'import inter-propriétaires.",
+        "method": "source",
+        "result": "Les requêtes utilisent des paramètres pg pour toutes les valeurs contrôlables. Les interpolations COLUMNS et PUBLIC_COLUMNS sont des constantes source. Les caractères LIKE %, _ et antislash sont échappés ; la variante mémoire utilise includes sans interprétation. GeoJSON et recording sont sérialisés puis passés en paramètres, sans concaténation SQL. Les noms de colonnes et clauses de tri ne proviennent pas du client. Les schémas bornent recherche, limites et périodes. Les migrations inspectées sont statiques et préservent les clés propriétaire et les cascades des suivis ; aucune route d'export/restauration ni sink shell/template/fichier n'est présente à cette frontière.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [],
+    "assignment_owner": "hunt-data",
+    "hardening": [],
+    "uncovered_leads": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23request-work::apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23resource-limits::apps%2Fapi%2Favailability::ATTACK-CLASSES.md%23Access%20control",
+    "canonical_refs": {
+      "surface": "apps/api/src/infrastructure/http/app.ts#request-work",
+      "boundary": "apps/api/src/infrastructure/http/app.ts#resource-limits",
+      "subsystem": "apps/api/availability",
+      "attack_class": "ATTACK-CLASSES.md#Access control"
+    },
+    "surface": "apps/api/src/infrastructure/http/app.ts#request-work",
+    "boundary": "apps/api/src/infrastructure/http/app.ts#resource-limits",
+    "subsystem": "apps/api/availability",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services",
+      "apps/api/src/infrastructure/repositories",
+      "mobile-ionic/src/services/apiClient.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Quota and scheduling attack classes",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Universal moves",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Validation rules",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Failure and recovery attack classes"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunt-availability",
+    "reviewed_paths": [
+      "apps/api/src/core/services/authService.ts",
+      "apps/api/src/core/services/passwordHasher.ts",
+      "apps/api/src/index.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-availability",
+        "reviewed_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/core/services/authService.ts",
+          "apps/api/src/core/services/passwordHasher.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts",
+          "apps/api/src/index.ts"
+        ],
+        "invariant": "Les entrées anonymes ne sélectionnent pas librement le coût cryptographique et les fonctions coûteuses authentifiées utilisent une identité signée.",
+        "method": "source",
+        "result": "Les trois routes d'authentification ont une limite configurée de 10/minute/IP, les mots de passe sont bornés à 128 caractères et le jeton Google à 8192. Scrypt est asynchrone avec paramètres fixes pour les hashes créés; les paramètres de vérification proviennent du stockage, sans chemin de modification par le demandeur identifié. Le hash factice est mémorisé par une Promise partagée. Les routes coach et activités vérifient le JWT. Aucun contournement d'autorité produisant une amplification cryptographique n'a été établi; une absence de quota global n'est pas considérée comme un DoS.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [],
+    "assignment_owner": "hunt-availability",
+    "hardening": [
+      "Ajouter une borne explicite au nombre de coordonnées du chemin sans recording rendrait le contrat plus clair; le corps HTTP de 32 Mio constitue déjà une borne effective, donc aucune entrée infinie ni amplification superlinéaire n'est revendiquée.",
+      "Paginer la liste des suivis et prévoir des quotas de stockage faciliterait la maîtrise des coûts; les listes non paginées et les activités persistantes ne démontrent pas seules un DoS.",
+      "Les limites SQL de sortie ne bornent pas toutes les lignes examinées. Sans plan pathologique, volumétrie et coût partagé établis, les agrégations sociales restent une observation de durcissement, pas un candidat.",
+      "La purge des messages intervient après succès et peut être sautée en cas d'erreur de flux. Sans preuve de croissance persistante significative sous les limites existantes, aucune vulnérabilité de stockage distincte n'est retenue."
+    ],
+    "uncovered_leads": []
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23request-work::apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23resource-limits::apps%2Fapi%2Favailability::ATTACK-CLASSES.md%23Business%20logic",
+    "canonical_refs": {
+      "surface": "apps/api/src/infrastructure/http/app.ts#request-work",
+      "boundary": "apps/api/src/infrastructure/http/app.ts#resource-limits",
+      "subsystem": "apps/api/availability",
+      "attack_class": "ATTACK-CLASSES.md#Business logic"
+    },
+    "surface": "apps/api/src/infrastructure/http/app.ts#request-work",
+    "boundary": "apps/api/src/infrastructure/http/app.ts#resource-limits",
+    "subsystem": "apps/api/availability",
+    "attack_class": "Business logic",
+    "starting_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services",
+      "apps/api/src/infrastructure/repositories",
+      "mobile-ionic/src/services/apiClient.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Business logic",
+    "selected_companion_blocks": [
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Computational amplification attack classes",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Universal moves",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Validation rules",
+      "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Resource accumulation attack classes"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunt-availability",
+    "reviewed_paths": [
+      "apps/api/src/core/services/activityService.ts",
+      "apps/api/src/core/services/antiCheatService.ts",
+      "apps/api/src/core/services/coachService.ts",
+      "apps/api/src/core/services/ollamaClient.ts",
+      "apps/api/src/core/services/recordingValidation.ts",
+      "apps/api/src/core/services/socialService.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/infrastructure/http/recordingSchema.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgSocialRepo.ts",
+      "database/init.sql",
+      "infrastructure/docker-compose.yml"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-availability",
+        "reviewed_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/infrastructure/http/recordingSchema.ts",
+          "apps/api/src/core/services/activityService.ts",
+          "apps/api/src/core/services/recordingValidation.ts",
+          "apps/api/src/core/services/antiCheatService.ts",
+          "apps/api/src/core/services/socialService.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgSocialRepo.ts",
+          "database/init.sql"
+        ],
+        "invariant": "Une entrée GPS ou une requête de lecture ne doit pas déclencher un coût superlinéaire non borné caché par les limites de sortie.",
+        "method": "source",
+        "result": "Le corps activité est plafonné à 32 Mio; samples à 100000, events et segments à 10000. Malgré les maxima imbriqués du schéma, le validateur impose 100000 indices au total et parcourt les événements par curseur monotone: aucune amplification quadratique établie. Les coordonnées seules restent bornées par le corps HTTP et leur traitement observé est linéaire. Historique: 20 activités; résumés: 2000, période maximale 370 jours; recherche et feed: 50. SQL paramétré et index propriétaires/spatiaux présents. Les agrégations sociales peuvent lire davantage que leur LIMIT de sortie, mais aucun plan pathologique ni impact partagé démontré; pas de candidat SQL fondé seulement sur absence de statement_timeout.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunt-availability",
+        "reviewed_paths": [
+          "apps/api/src/core/services/coachService.ts",
+          "apps/api/src/core/services/ollamaClient.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts"
+        ],
+        "invariant": "Un même bilan joueur/semaine en cours de génération doit partager le travail, pas seulement dédupliquer le stockage final.",
+        "method": "source",
+        "result": "La lecture du cache précède l'inférence sans réservation ni Promise en vol. Des lectures concurrentes du même cache absent atteignent chacune chat(); l'upsert ne tranche qu'après génération. Les limites de 100 résumés, 450 tokens et 120 secondes bornent chaque appel mais pas le nombre de générations simultanées pour la même clé. Impact réel sur le scheduler Ollama non validé.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verify-06",
+        "reviewed_paths": [
+          "apps/api/src/core/services/coachService.ts",
+          "apps/api/src/core/services/ollamaClient.ts",
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts",
+          "infrastructure/docker-compose.yml"
+        ],
+        "invariant": "Independent candidate validation: coachService.getWeeklyReport/cache-miss-inference-fanout",
+        "method": "source",
+        "result": "rejected: Rejet comme vulnérabilité, sans nier la course de cache. N lectures concurrentes manquantes produisent au plus N appels chat sur ce chemin : aucune amplification superlinéaire, rétention anormale, défaillance fatale ou violation de quota n'est identifiée. L'effet cesse pour les nouvelles lectures après sauvegarde du rapport, y compris du fallback usuel. Le candidat ne donne aucun seuil, budget, slot protégé ou comportement de queue concret dont ces doublons franchiraient la frontière au détriment d'un autre joueur. Les limites de déploiement inconnues et l'absence de sandbox ne sont donc pas des blockers décisifs d'une hypothèse de sécurité déjà établie ; un faux client comptant deux appels ne prouverait que l'inefficacité. Le partage single-flight et une admission explicite restent des améliorations de robustesse, pas un finding needs_validation sur ces seules preuves.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "coachService.getWeeklyReport/cache-miss-inference-fanout"
+    ],
+    "unresolved": [
+      "Observer sous fixture isolée le nombre d'appels pour deux requêtes simultanées de même clé et vérifier les limites effectives d'admission Ollama avant toute conclusion de disponibilité."
+    ],
+    "assignment_owner": "hunt-availability",
+    "hardening": [
+      "Ajouter une borne explicite au nombre de coordonnées du chemin sans recording rendrait le contrat plus clair; le corps HTTP de 32 Mio constitue déjà une borne effective, donc aucune entrée infinie ni amplification superlinéaire n'est revendiquée.",
+      "Paginer la liste des suivis et prévoir des quotas de stockage faciliterait la maîtrise des coûts; les listes non paginées et les activités persistantes ne démontrent pas seules un DoS.",
+      "Les limites SQL de sortie ne bornent pas toutes les lignes examinées. Sans plan pathologique, volumétrie et coût partagé établis, les agrégations sociales restent une observation de durcissement, pas un candidat.",
+      "La purge des messages intervient après succès et peut être sautée en cas d'erreur de flux. Sans preuve de croissance persistante significative sous les limites existantes, aucune vulnérabilité de stockage distincte n'est retenue."
+    ],
+    "uncovered_leads": [],
+    "independent_decisions": {
+      "coachService.getWeeklyReport/cache-miss-inference-fanout": {
+        "agent_id": "verify-06",
+        "verdict": "rejected"
+      }
+    }
+  },
+  {
+    "coverage_id": "apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23request-work::apps%2Fapi%2Fsrc%2Finfrastructure%2Fhttp%2Fapp.ts%23resource-limits::apps%2Fapi%2Favailability::ATTACK-CLASSES.md%23Wildcard",
+    "canonical_refs": {
+      "surface": "apps/api/src/infrastructure/http/app.ts#request-work",
+      "boundary": "apps/api/src/infrastructure/http/app.ts#resource-limits",
+      "subsystem": "apps/api/availability",
+      "attack_class": "ATTACK-CLASSES.md#Wildcard"
+    },
+    "surface": "apps/api/src/infrastructure/http/app.ts#request-work",
+    "boundary": "apps/api/src/infrastructure/http/app.ts#resource-limits",
+    "subsystem": "apps/api/availability",
+    "attack_class": "Wildcard",
+    "starting_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services",
+      "apps/api/src/infrastructure/repositories",
+      "mobile-ionic/src/services/apiClient.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Wildcard",
+    "selected_companion_blocks": [],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunt-availability",
+    "reviewed_paths": [
+      "apps/api/src/core/services/coachService.ts",
+      "apps/api/src/core/services/ollamaClient.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "infrastructure/docker-compose.yml",
+      "mobile-ionic/src/services/apiClient.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-availability",
+        "reviewed_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/core/services/coachService.ts",
+          "apps/api/src/core/services/ollamaClient.ts",
+          "mobile-ionic/src/services/apiClient.ts",
+          "infrastructure/docker-compose.yml"
+        ],
+        "invariant": "La fermeture d'un consommateur SSE doit propager l'annulation au travail d'inférence partagé.",
+        "method": "source",
+        "result": "Aucun listener close/aborted ne relie la connexion SSE au service; IOllamaClient ne reçoit aucun AbortSignal externe. Le fetch possède uniquement son timeout de 120 secondes, la génération est limitée à 1000 tokens et le reader est relâché en finally. Les callbacks continuent de tenter raw.write sans contrôle de fermeture ni backpressure. Le repli mobile est limité à un appel synchrone, sans boucle de retry. Une rétention après fermeture est source-grounded, mais sa durée effective et la récupération du slot Ollama exigent validation isolée.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verify-05",
+        "reviewed_paths": [
+          "apps/api/src/core/services/coachService.ts",
+          "apps/api/src/core/services/ollamaClient.ts",
+          "apps/api/src/infrastructure/http/app.ts",
+          "infrastructure/docker-compose.yml",
+          "mobile-ionic/src/services/apiClient.ts"
+        ],
+        "invariant": "Independent candidate validation: coach-stream/client-disconnect-not-propagated-to-ollama",
+        "method": "source",
+        "result": "rejected: Rejet comme vulnérabilité, non réfutation de l'absence de cancellation. Les contrôles et callbacks ont été relus : le callback n'annule pas, ses exceptions synchrones sont avalées dans le parseur NDJSON, et le timeout aval reste indépendant du client. Cependant fermer la connexion n'augmente pas le nombre d'inférences autorisées ni leur plafond source-visible ; aucune amplification, indisponibilité d'une ressource partagée ou atteinte à un autre principal n'est établie. Une hypothèse de concurrence ou de saturation du scheduler serait un ajout spéculatif au candidat. L'absence de sandbox interdit toute exécution, mais ne transforme pas cette seule observation de durcissement en needs_validation. Aucun réseau ni code cible exécuté.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "coach-stream/client-disconnect-not-propagated-to-ollama"
+    ],
+    "unresolved": [
+      "Aucun sandbox approuvé pour observer fermeture HTTP, signal fetch et libération de la génération; quotas et politique de queue Ollama déployés inconnus."
+    ],
+    "assignment_owner": "hunt-availability",
+    "hardening": [
+      "Ajouter une borne explicite au nombre de coordonnées du chemin sans recording rendrait le contrat plus clair; le corps HTTP de 32 Mio constitue déjà une borne effective, donc aucune entrée infinie ni amplification superlinéaire n'est revendiquée.",
+      "Paginer la liste des suivis et prévoir des quotas de stockage faciliterait la maîtrise des coûts; les listes non paginées et les activités persistantes ne démontrent pas seules un DoS.",
+      "Les limites SQL de sortie ne bornent pas toutes les lignes examinées. Sans plan pathologique, volumétrie et coût partagé établis, les agrégations sociales restent une observation de durcissement, pas un candidat.",
+      "La purge des messages intervient après succès et peut être sautée en cas d'erreur de flux. Sans preuve de croissance persistante significative sous les limites existantes, aucune vulnérabilité de stockage distincte n'est retenue."
+    ],
+    "uncovered_leads": [],
+    "independent_decisions": {
+      "coach-stream/client-disconnect-not-propagated-to-ollama": {
+        "agent_id": "verify-05",
+        "verdict": "rejected"
+      }
+    }
+  },
+  {
+    "coverage_id": "infrastructure%2Fdocker-compose.yml%23services-and-build::apps%2Fapi%2Fsrc%2Findex.ts%23configuration::infrastructure-and-release::ATTACK-CLASSES.md%23Chained%20vulnerabilities%20and%20trust%20boundaries",
+    "canonical_refs": {
+      "surface": "infrastructure/docker-compose.yml#services-and-build",
+      "boundary": "apps/api/src/index.ts#configuration",
+      "subsystem": "infrastructure-and-release",
+      "attack_class": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries"
+    },
+    "surface": "infrastructure/docker-compose.yml#services-and-build",
+    "boundary": "apps/api/src/index.ts#configuration",
+    "subsystem": "infrastructure-and-release",
+    "attack_class": "Chained vulnerabilities and trust boundaries",
+    "starting_paths": [
+      "infrastructure",
+      ".github",
+      "apps/api/src/index.ts",
+      "mobile-ionic/vite.config.ts",
+      "mobile-ionic/package.json",
+      "mobile-ionic/package-lock.json",
+      "apps/api/package.json",
+      "apps/api/package-lock.json",
+      ".gitignore",
+      "mobile-ionic/android",
+      "README.md"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries",
+    "selected_companion_blocks": [
+      "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+      "SUPPLY-CHAIN-AND-RELEASE.md#Dependency and build-input attack classes",
+      "SUPPLY-CHAIN-AND-RELEASE.md#Universal moves",
+      "SUPPLY-CHAIN-AND-RELEASE.md#Validation rules",
+      "SUPPLY-CHAIN-AND-RELEASE.md#CI and automation attack classes",
+      "SUPPLY-CHAIN-AND-RELEASE.md#Release and update attack classes"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunt-infra",
+    "reviewed_paths": [
+      ".github/workflows/ci.yml",
+      ".npmrc",
+      "README.md",
+      "apps/api/package-lock.json",
+      "apps/api/package.json",
+      "apps/api/src/infrastructure/http/app.ts",
+      "mobile-ionic/.npmrc",
+      "mobile-ionic/android/app/build.gradle",
+      "mobile-ionic/android/app/capacitor.build.gradle",
+      "mobile-ionic/android/build.gradle",
+      "mobile-ionic/android/gradle/wrapper/gradle-wrapper.properties",
+      "mobile-ionic/android/settings.gradle",
+      "mobile-ionic/capacitor.config.ts",
+      "mobile-ionic/package-lock.json",
+      "mobile-ionic/package.json",
+      "mobile-ionic/vite.config.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-infra",
+        "reviewed_paths": [
+          ".github/workflows/ci.yml",
+          ".npmrc",
+          "mobile-ionic/.npmrc",
+          "apps/api/package.json",
+          "apps/api/package-lock.json",
+          "mobile-ionic/package.json",
+          "mobile-ionic/package-lock.json"
+        ],
+        "invariant": "Les entrées de contribution et de dépendances ne doivent pas acquérir une autorité de publication ou des secrets protégés.",
+        "method": "source",
+        "result": "Workflow push/pull_request, permissions contents:read, runner ubuntu-latest, npm ci puis contrôles et build mobile ; aucune publication, promotion, utilisation explicite de secrets ou interpolation de métadonnées non fiables dans le shell. Les deux lockfiles v3 actuels, modifications dirty incluses, résolvent respectivement 189 et 798 paquets sur registry.npmjs.org avec intégrité pour chaque résolution. Scripts d'installation signalés dans les métadonnées : esbuild/fsevents côté API et browser-tabs-lock/core-js/cypress/fsevents côté mobile. Aucun franchissement privilégié identifié ; aucune recherche CVE distante ni installation effectuée.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunt-infra",
+        "reviewed_paths": [
+          "mobile-ionic/vite.config.ts",
+          "README.md"
+        ],
+        "invariant": "Le serveur de développement ne doit pas accepter un Host arbitraire permettant à une origine hostile de lire les sources locales.",
+        "method": "source",
+        "result": "La commande de développement documentée sélectionne Vite ; host:true et allowedHosts:true suppriment la restriction de nom d'hôte. Le proxy dirty /api pointe vers localhost:3000, sans constituer à lui seul une preuve de contournement de l'authentification API. La lecture de sources par rebinding reste à valider dans un navigateur isolé.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunt-infra",
+        "reviewed_paths": [
+          "mobile-ionic/capacitor.config.ts",
+          "mobile-ionic/android/app/build.gradle",
+          "mobile-ionic/android/build.gradle",
+          "mobile-ionic/android/settings.gradle",
+          "mobile-ionic/android/app/capacitor.build.gradle",
+          "mobile-ionic/android/gradle/wrapper/gradle-wrapper.properties"
+        ],
+        "invariant": "Les entrées de build Android et les assets livrés doivent conserver leur provenance sans promotion depuis une source moins fiable.",
+        "method": "source",
+        "result": "Capacitor consomme dist ; Gradle référence les modules locaux Capacitor et les dépôts google/mavenCentral. Les versions du plugin Android et de Gradle sont explicites ; le téléchargement Gradle utilise HTTPS mais sans distributionSha256Sum. Aucune chaîne de signature, publication ou mise à jour privilégiée exploitable n'est présente dans ces fichiers. L'équivalence des assets générés à une livraison active n'est pas établie.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verify-09",
+        "reviewed_paths": [
+          "README.md",
+          "apps/api/src/infrastructure/http/app.ts",
+          "mobile-ionic/capacitor.config.ts",
+          "mobile-ionic/package-lock.json",
+          "mobile-ionic/package.json",
+          "mobile-ionic/vite.config.ts"
+        ],
+        "invariant": "Independent candidate validation: mobile-ionic/vite.config.ts:unrestricted-dev-host",
+        "method": "source",
+        "result": "needs_validation: La configuration retire explicitement la restriction de nom d'hôte du serveur Vite tout en demandant une écoute sur toutes les interfaces ; cela pourrait supprimer une défense contre la lecture de sources par DNS rebinding si les autres conditions réseau et navigateur sont réunies.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "mobile-ionic/vite.config.ts:unrestricted-dev-host"
+    ],
+    "unresolved": [
+      "Aucun navigateur ni serveur cible exécuté : sandbox approuvé absent.",
+      "Reachability du serveur Vite et comportement DNS/origine du navigateur non observés."
+    ],
+    "assignment_owner": "hunt-infra",
+    "hardening": [
+      "Restreindre les publications Compose aux interfaces voulues ; Redis et Ollama sont également publiés, mais leur accessibilité et leurs garanties runtime ne sont pas établies.",
+      "Épingler les actions CI et images par digest, ajouter un checksum Gradle et conserver npm ci : absence d'épinglage seule non retenue comme compromission supply-chain.",
+      "Étendre les exclusions racine aux variantes .env non locales et aux keystores Android ; aucun fichier secret réel suivi identifié dans l'inventaire ciblé.",
+      "Limiter envPrefix aux variables publiques nécessaires ; aucun secret Mapbox effectif lu ni fuite de secret démontrée.",
+      "Réduire les chemins FileProvider et définir une politique Android de sauvegarde adaptée ; aucun grant abusif ni extraction de sauvegarde démontré.",
+      "La présence de dépendances à plages de versions et de scripts d'installation ne démontre pas une vulnérabilité ; aucune affirmation CVE ni version déployée déduite des manifests."
+    ],
+    "uncovered_leads": [],
+    "independent_decisions": {
+      "mobile-ionic/vite.config.ts:unrestricted-dev-host": {
+        "agent_id": "verify-09",
+        "verdict": "needs_validation"
+      }
+    }
+  },
+  {
+    "coverage_id": "infrastructure%2Fdocker-compose.yml%23services-and-build::apps%2Fapi%2Fsrc%2Findex.ts%23configuration::infrastructure-and-release::ATTACK-CLASSES.md%23Cryptography%20and%20secrets",
+    "canonical_refs": {
+      "surface": "infrastructure/docker-compose.yml#services-and-build",
+      "boundary": "apps/api/src/index.ts#configuration",
+      "subsystem": "infrastructure-and-release",
+      "attack_class": "ATTACK-CLASSES.md#Cryptography and secrets"
+    },
+    "surface": "infrastructure/docker-compose.yml#services-and-build",
+    "boundary": "apps/api/src/index.ts#configuration",
+    "subsystem": "infrastructure-and-release",
+    "attack_class": "Cryptography and secrets",
+    "starting_paths": [
+      "infrastructure",
+      ".github",
+      "apps/api/src/index.ts",
+      "mobile-ionic/vite.config.ts",
+      "mobile-ionic/package.json",
+      "mobile-ionic/package-lock.json",
+      "apps/api/package.json",
+      "apps/api/package-lock.json",
+      ".gitignore",
+      "mobile-ionic/android",
+      "README.md"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Cryptography and secrets",
+    "selected_companion_blocks": [
+      "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+      "CLOUD-AND-DEPLOYMENT.md#Container and orchestration attack classes",
+      "CLOUD-AND-DEPLOYMENT.md#Universal moves",
+      "CLOUD-AND-DEPLOYMENT.md#Validation rules"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunt-infra",
+    "reviewed_paths": [
+      ".gitignore",
+      "README.md",
+      "apps/api/src/index.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "docs/architecture.md",
+      "infrastructure/docker-compose.yml",
+      "mobile-ionic/.gitignore",
+      "mobile-ionic/android/.gitignore",
+      "mobile-ionic/vite.config.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-infra",
+        "reviewed_paths": [
+          "infrastructure/docker-compose.yml"
+        ],
+        "invariant": "Les identifiants de démonstration ne doivent pas permettre à un acteur réseau non autorisé d'accéder au stockage applicatif.",
+        "method": "source",
+        "result": "Compose fixe un identifiant PostgreSQL de développement dans la source et publie 5432 sans adresse loopback explicite ; l'initialisation et le seed sont montés automatiquement. La valeur n'est pas reproduite ici. L'utilisation effective du manifeste, les volumes déjà initialisés et les contrôles réseau restent inconnus : exposition de configuration, pas preuve d'accès déployé.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunt-infra",
+        "reviewed_paths": [
+          "apps/api/src/index.ts",
+          "apps/api/src/infrastructure/http/app.ts"
+        ],
+        "invariant": "Une absence de secret ou de fournisseur d'identité ne doit pas désactiver la vérification cryptographique.",
+        "method": "source",
+        "result": "JWT_SECRET trop court ou absent entraîne un arrêt en NODE_ENV=production ; sinon randomBytes(48) produit un secret éphémère, sans journaliser sa valeur. buildApp impose aussi une longueur minimale, signe HS256 et restreint la vérification à HS256. Auth0 absent désactive Google, sans accepter une identité non vérifiée. Le repli mémoire ne désactive pas le bearer signé.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunt-infra",
+        "reviewed_paths": [
+          ".gitignore",
+          "mobile-ionic/.gitignore",
+          "mobile-ionic/android/.gitignore",
+          "mobile-ionic/vite.config.ts"
+        ],
+        "invariant": "Les secrets locaux ne doivent pas être suivis ou incorporés involontairement dans les artefacts clients.",
+        "method": "source",
+        "result": "Inventaire git ls-files des chemins env/pem/key : seulement des .env.example, aucun .env réel lu. Les exclusions racine couvrent .env et variantes locales ; le mobile couvre .env.* sauf exemple. Les exclusions de keystore Android sont commentées. envPrefix expose VITE_ et MAPBOX_, mais aucune valeur secrète effectivement incorporée n'est établie ; aucun secret ambiant recherché ou affiché.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verify-07",
+        "reviewed_paths": [
+          "README.md",
+          "apps/api/src/index.ts",
+          "docs/architecture.md",
+          "infrastructure/docker-compose.yml"
+        ],
+        "invariant": "Independent candidate validation: infrastructure/docker-compose.yml:published-development-postgres",
+        "method": "source",
+        "result": "needs_validation: Association, dans le manifeste de développement documenté, d'un identifiant fixe et d'une publication de port sans restriction loopback explicite. Cette configuration pourrait franchir la frontière entre réseau non autorisé et stockage si les contrôles effectifs du déploiement et du volume le permettent.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "infrastructure/docker-compose.yml:published-development-postgres"
+    ],
+    "unresolved": [
+      "Consommation effective du manifeste, overlays, filtrage réseau et état du volume PostgreSQL non observables en source-only."
+    ],
+    "assignment_owner": "hunt-infra",
+    "hardening": [
+      "Restreindre les publications Compose aux interfaces voulues ; Redis et Ollama sont également publiés, mais leur accessibilité et leurs garanties runtime ne sont pas établies.",
+      "Épingler les actions CI et images par digest, ajouter un checksum Gradle et conserver npm ci : absence d'épinglage seule non retenue comme compromission supply-chain.",
+      "Étendre les exclusions racine aux variantes .env non locales et aux keystores Android ; aucun fichier secret réel suivi identifié dans l'inventaire ciblé.",
+      "Limiter envPrefix aux variables publiques nécessaires ; aucun secret Mapbox effectif lu ni fuite de secret démontrée.",
+      "Réduire les chemins FileProvider et définir une politique Android de sauvegarde adaptée ; aucun grant abusif ni extraction de sauvegarde démontré.",
+      "La présence de dépendances à plages de versions et de scripts d'installation ne démontre pas une vulnérabilité ; aucune affirmation CVE ni version déployée déduite des manifests."
+    ],
+    "uncovered_leads": [],
+    "independent_decisions": {
+      "infrastructure/docker-compose.yml:published-development-postgres": {
+        "agent_id": "verify-07",
+        "verdict": "needs_validation"
+      }
+    }
+  },
+  {
+    "coverage_id": "infrastructure%2Fdocker-compose.yml%23services-and-build::apps%2Fapi%2Fsrc%2Findex.ts%23configuration::infrastructure-and-release::ATTACK-CLASSES.md%23Obvious%20things",
+    "canonical_refs": {
+      "surface": "infrastructure/docker-compose.yml#services-and-build",
+      "boundary": "apps/api/src/index.ts#configuration",
+      "subsystem": "infrastructure-and-release",
+      "attack_class": "ATTACK-CLASSES.md#Obvious things"
+    },
+    "surface": "infrastructure/docker-compose.yml#services-and-build",
+    "boundary": "apps/api/src/index.ts#configuration",
+    "subsystem": "infrastructure-and-release",
+    "attack_class": "Obvious things",
+    "starting_paths": [
+      "infrastructure",
+      ".github",
+      "apps/api/src/index.ts",
+      "mobile-ionic/vite.config.ts",
+      "mobile-ionic/package.json",
+      "mobile-ionic/package-lock.json",
+      "apps/api/package.json",
+      "apps/api/package-lock.json",
+      ".gitignore",
+      "mobile-ionic/android",
+      "README.md"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Obvious things",
+    "selected_companion_blocks": [
+      "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+      "CLOUD-AND-DEPLOYMENT.md#Ingress, network, and control-plane attack classes",
+      "CLOUD-AND-DEPLOYMENT.md#Universal moves",
+      "CLOUD-AND-DEPLOYMENT.md#Validation rules",
+      "CLOUD-AND-DEPLOYMENT.md#Configuration and secret lifecycle attack classes"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunt-infra",
+    "reviewed_paths": [
+      "README.md",
+      "apps/api/src/index.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "docs/architecture.md",
+      "infrastructure/docker-compose.yml",
+      "mobile-ionic/android/app/src/main/AndroidManifest.xml",
+      "mobile-ionic/android/app/src/main/java/io/ionic/starter/MainActivity.java",
+      "mobile-ionic/android/app/src/main/res/xml/file_paths.xml",
+      "mobile-ionic/android/gradle.properties",
+      "mobile-ionic/capacitor.config.ts",
+      "mobile-ionic/package-lock.json",
+      "mobile-ionic/package.json",
+      "mobile-ionic/vite.config.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-infra",
+        "reviewed_paths": [
+          "infrastructure/docker-compose.yml",
+          "README.md",
+          "apps/api/src/index.ts",
+          "mobile-ionic/vite.config.ts"
+        ],
+        "invariant": "Les services internes et outils de développement ne doivent pas devenir accessibles à des principaux réseau non autorisés.",
+        "method": "source",
+        "result": "Le démarrage local documenté consomme Compose ; PostgreSQL, Redis et Ollama publient leurs ports sans adresse loopback explicite. Aucune configuration d'authentification Redis/Ollama n'est ajoutée par le manifeste. L'API écoute par défaut sur 0.0.0.0 ; Vite accepte tout Host. Le README décrit une séparation privée et TLS mais ne fournit pas ici les attachments réseau/proxy correspondants. Aucun accès public effectif déduit de ces seules déclarations.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunt-infra",
+        "reviewed_paths": [
+          "apps/api/src/infrastructure/http/app.ts"
+        ],
+        "invariant": "Les routes de diagnostic et politiques web ne doivent pas divulguer de secrets ni conférer une identité implicite.",
+        "method": "source",
+        "result": "Les routes / et /health exposent seulement nom du service, état, liens locaux et horodatage. CORS origin:* sans credentials n'accorde pas le bearer requis par authenticate ; aucun cookie de session ni redirection dynamique identifié. Plusieurs réponses d'erreur réutilisent err.message, sans preuve ici d'une divulgation sensible traversant cette frontière. Aucun endpoint /env, /debug ou /admin identifié dans le fichier des routes.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunt-infra",
+        "reviewed_paths": [
+          "mobile-ionic/android/app/src/main/AndroidManifest.xml",
+          "mobile-ionic/android/app/src/main/java/io/ionic/starter/MainActivity.java",
+          "mobile-ionic/android/app/src/main/res/xml/file_paths.xml",
+          "mobile-ionic/android/gradle.properties"
+        ],
+        "invariant": "La configuration native ne doit pas offrir directement une capacité de lecture externe ou de code privilégié.",
+        "method": "source",
+        "result": "MainActivity exportée uniquement avec filtre launcher et sans code personnalisé ; FileProvider non exporté, grants URI activés et chemins larges external/cache, mais aucun émetteur de grant non autorisé établi. allowBackup=true sans règles dédiées : risque dépendant du packaging et de l'OS, pas une preuve de lecture inter-applications. Aucun flag debuggable explicite. Recherche source ciblée de primitives d'exécution dynamique, marqueurs de clé privée et TODO/FIXME auth/sécurité dans les chemins assignés sans correspondance ; valeurs .env exclues.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verify-07",
+        "reviewed_paths": [
+          "README.md",
+          "apps/api/src/index.ts",
+          "docs/architecture.md",
+          "infrastructure/docker-compose.yml"
+        ],
+        "invariant": "Independent candidate validation: infrastructure/docker-compose.yml:published-development-postgres",
+        "method": "source",
+        "result": "needs_validation: Association, dans le manifeste de développement documenté, d'un identifiant fixe et d'une publication de port sans restriction loopback explicite. Cette configuration pourrait franchir la frontière entre réseau non autorisé et stockage si les contrôles effectifs du déploiement et du volume le permettent.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verify-09",
+        "reviewed_paths": [
+          "README.md",
+          "apps/api/src/infrastructure/http/app.ts",
+          "mobile-ionic/capacitor.config.ts",
+          "mobile-ionic/package-lock.json",
+          "mobile-ionic/package.json",
+          "mobile-ionic/vite.config.ts"
+        ],
+        "invariant": "Independent candidate validation: mobile-ionic/vite.config.ts:unrestricted-dev-host",
+        "method": "source",
+        "result": "needs_validation: La configuration retire explicitement la restriction de nom d'hôte du serveur Vite tout en demandant une écoute sur toutes les interfaces ; cela pourrait supprimer une défense contre la lecture de sources par DNS rebinding si les autres conditions réseau et navigateur sont réunies.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "infrastructure/docker-compose.yml:published-development-postgres",
+      "mobile-ionic/vite.config.ts:unrestricted-dev-host"
+    ],
+    "unresolved": [
+      "Les ACL hôte, interfaces réellement publiées, overlays et politiques d'authentification effectives des services ne sont pas observées.",
+      "Aucune exécution cible ou vérification navigateur autorisée."
+    ],
+    "assignment_owner": "hunt-infra",
+    "hardening": [
+      "Restreindre les publications Compose aux interfaces voulues ; Redis et Ollama sont également publiés, mais leur accessibilité et leurs garanties runtime ne sont pas établies.",
+      "Épingler les actions CI et images par digest, ajouter un checksum Gradle et conserver npm ci : absence d'épinglage seule non retenue comme compromission supply-chain.",
+      "Étendre les exclusions racine aux variantes .env non locales et aux keystores Android ; aucun fichier secret réel suivi identifié dans l'inventaire ciblé.",
+      "Limiter envPrefix aux variables publiques nécessaires ; aucun secret Mapbox effectif lu ni fuite de secret démontrée.",
+      "Réduire les chemins FileProvider et définir une politique Android de sauvegarde adaptée ; aucun grant abusif ni extraction de sauvegarde démontré.",
+      "La présence de dépendances à plages de versions et de scripts d'installation ne démontre pas une vulnérabilité ; aucune affirmation CVE ni version déployée déduite des manifests."
+    ],
+    "uncovered_leads": [],
+    "independent_decisions": {
+      "infrastructure/docker-compose.yml:published-development-postgres": {
+        "agent_id": "verify-07",
+        "verdict": "needs_validation"
+      },
+      "mobile-ionic/vite.config.ts:unrestricted-dev-host": {
+        "agent_id": "verify-09",
+        "verdict": "needs_validation"
+      }
+    }
+  },
+  {
+    "coverage_id": "mobile-ionic%2Fsrc%2Fcomponents%2FGuildMasterModal.tsx%23handleSendMessage::mobile-ionic%2Fsrc%2Fservices%2FapiClient.ts%23streamCoachMessage::mobile-ionic%2Fcoach-session-lifecycle::ATTACK-CLASSES.md%23Feature%20abuse%20and%20data%20leakage",
+    "canonical_refs": {
+      "surface": "mobile-ionic/src/components/GuildMasterModal.tsx#handleSendMessage",
+      "boundary": "mobile-ionic/src/services/apiClient.ts#streamCoachMessage",
+      "subsystem": "mobile-ionic/coach-session-lifecycle",
+      "attack_class": "ATTACK-CLASSES.md#Feature abuse and data leakage"
+    },
+    "surface": "mobile-ionic/src/components/GuildMasterModal.tsx#handleSendMessage",
+    "boundary": "mobile-ionic/src/services/apiClient.ts#streamCoachMessage",
+    "subsystem": "mobile-ionic/coach-session-lifecycle",
+    "attack_class": "Feature abuse and data leakage",
+    "starting_paths": [
+      "mobile-ionic/src/components/GuildMasterModal.tsx",
+      "mobile-ionic/src/services/apiClient.ts",
+      "mobile-ionic/src/auth/AuthProvider.tsx",
+      "mobile-ionic/src/App.tsx",
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/core/services/coachService.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Feature abuse and data leakage",
+    "selected_companion_blocks": [
+      "AI-AND-LLM.md#Core discipline",
+      "AI-AND-LLM.md#Cross-session or cross-tenant context bleed",
+      "AI-AND-LLM.md#Universal moves",
+      "AI-AND-LLM.md#Validation rules",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Application-state and device-lifecycle attack classes",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 3,
+    "status": "candidate",
+    "agent_id": "hunt-coach-session",
+    "reviewed_paths": [
+      "apps/api/src/core/services/coachService.ts",
+      "apps/api/src/infrastructure/http/app.ts",
+      "apps/api/src/infrastructure/repositories/inMemory/inMemoryCoachRepo.ts",
+      "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts",
+      "mobile-ionic/src/App.tsx",
+      "mobile-ionic/src/auth/AuthProvider.tsx",
+      "mobile-ionic/src/components/GuildMasterModal.tsx",
+      "mobile-ionic/src/services/apiClient.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-coach-session",
+        "reviewed_paths": [
+          "mobile-ionic/src/components/GuildMasterModal.tsx",
+          "mobile-ionic/src/services/apiClient.ts",
+          "mobile-ionic/src/auth/AuthProvider.tsx",
+          "mobile-ionic/src/App.tsx",
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/core/services/coachService.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryCoachRepo.ts"
+        ],
+        "invariant": "Une reprise automatique de message privé doit conserver le principal initial ou être abandonnée au changement de session.",
+        "method": "source",
+        "result": "Le message est capturé sous A, mais le catch de streamCoachMessage rappelle sendCoachMessage qui relit authToken. Logout/login remplace ce jeton sans annuler l'opération. Une erreur réseau ou HTTP non-401 retardée après la connexion B conduit donc au POST synchrone sous B. Le serveur vérifie correctement le JWT B puis persiste le texte A sous B; GET historique et contexte LLM relisent ensuite ce texte pour B. AuthGate démonte l'UI à la déconnexion, pas la promesse ApiClient. Une erreur SSE après réception des en-têtes ne déclenche pas ce repli; le if !res.ok est normalement inatteignable car authorizedFetch rejette déjà les erreurs. Aucun test exécuté.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verify-08",
+        "reviewed_paths": [
+          "apps/api/src/core/services/coachService.ts",
+          "apps/api/src/infrastructure/http/app.ts",
+          "apps/api/src/infrastructure/repositories/inMemory/inMemoryCoachRepo.ts",
+          "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts",
+          "mobile-ionic/src/App.tsx",
+          "mobile-ionic/src/auth/AuthProvider.tsx",
+          "mobile-ionic/src/components/GuildMasterModal.tsx",
+          "mobile-ionic/src/services/apiClient.ts"
+        ],
+        "invariant": "Independent candidate validation: mobile-ionic/ApiClient/streamCoachMessage/cross-principal-fallback",
+        "method": "source",
+        "result": "needs_validation: streamCoachMessage conserve le message mais pas la génération de session ; son catch appelle sendCoachMessage, dont authorizedFetch reconstruit Authorization depuis authToken mutable. endSession/startSession modifient ce champ sans annulation des opérations en cours. Une génération capturée au début, vérifiée avant toute reprise, et une annulation au logout empêcheraient cette réattribution ; conserver puis réutiliser l'ancien bearer après logout ne serait pas un correctif approprié.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "mobile-ionic/ApiClient/streamCoachMessage/cross-principal-fallback"
+    ],
+    "unresolved": [
+      "Validation déterministe A/B et observation de persistance interdites par le mandat source-only sans sandbox approuvé."
+    ],
+    "assignment_owner": "hunt-coach-session",
+    "critic_reason": "La reprise synchrone après échec du flux coach relit le bearer mutable ; examiner la liaison du principal entre tentative A et reprise après connexion B, distincte du seul coût d'annulation.",
+    "hardening": [],
+    "uncovered_leads": [],
+    "independent_decisions": {
+      "mobile-ionic/ApiClient/streamCoachMessage/cross-principal-fallback": {
+        "agent_id": "verify-08",
+        "verdict": "needs_validation"
+      }
+    }
+  },
+  {
+    "coverage_id": "mobile-ionic%2Fsrc%2Fhooks%2FuseActiveWorkout.ts%23useActiveWorkout::mobile-ionic%2Fsrc%2Fhooks%2FuseGeolocationTracker.ts%23useGeolocationTracker::mobile-ionic%2Fgeolocation::ATTACK-CLASSES.md%23Feature%20abuse%20and%20data%20leakage",
+    "canonical_refs": {
+      "surface": "mobile-ionic/src/hooks/useActiveWorkout.ts#useActiveWorkout",
+      "boundary": "mobile-ionic/src/hooks/useGeolocationTracker.ts#useGeolocationTracker",
+      "subsystem": "mobile-ionic/geolocation",
+      "attack_class": "ATTACK-CLASSES.md#Feature abuse and data leakage"
+    },
+    "surface": "mobile-ionic/src/hooks/useActiveWorkout.ts#useActiveWorkout",
+    "boundary": "mobile-ionic/src/hooks/useGeolocationTracker.ts#useGeolocationTracker",
+    "subsystem": "mobile-ionic/geolocation",
+    "attack_class": "Feature abuse and data leakage",
+    "starting_paths": [
+      "mobile-ionic/src/hooks/useActiveWorkout.ts",
+      "mobile-ionic/src/hooks/useGeolocationTracker.ts",
+      "mobile-ionic/src/pages/Map.tsx",
+      "mobile-ionic/src/App.tsx",
+      "mobile-ionic/src/components/GeolocationDebugConsole.tsx"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Feature abuse and data leakage",
+    "selected_companion_blocks": [
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Application-state and device-lifecycle attack classes",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 2,
+    "status": "covered",
+    "agent_id": "hunt-geo",
+    "reviewed_paths": [
+      "mobile-ionic/src/App.tsx",
+      "mobile-ionic/src/auth/AuthProvider.tsx",
+      "mobile-ionic/src/components/GeolocationDebugConsole.tsx",
+      "mobile-ionic/src/components/QuestRunHud.tsx",
+      "mobile-ionic/src/hooks/useActiveWorkout.ts",
+      "mobile-ionic/src/hooks/useGeolocationTracker.test.ts",
+      "mobile-ionic/src/hooks/useGeolocationTracker.ts",
+      "mobile-ionic/src/hooks/useQuestRun.ts",
+      "mobile-ionic/src/pages/Map.tsx",
+      "mobile-ionic/src/services/workoutRecording.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-geo",
+        "reviewed_paths": [
+          "mobile-ionic/src/hooks/useActiveWorkout.ts",
+          "mobile-ionic/src/hooks/useGeolocationTracker.ts",
+          "mobile-ionic/src/pages/Map.tsx",
+          "mobile-ionic/src/App.tsx",
+          "mobile-ionic/src/auth/AuthProvider.tsx",
+          "mobile-ionic/src/services/workoutRecording.ts",
+          "mobile-ionic/src/components/GeolocationDebugConsole.tsx",
+          "mobile-ionic/src/hooks/useQuestRun.ts",
+          "mobile-ionic/src/components/QuestRunHud.tsx",
+          "mobile-ionic/src/hooks/useGeolocationTracker.test.ts"
+        ],
+        "invariant": "Les callbacks GPS annulés ne doivent pas alimenter une session ultérieure ; distinguer suivi de position, journal sportif et changement de compte.",
+        "method": "source",
+        "result": "useGeolocationTracker.ts:227 vérifie cancelled après les permissions, :233 protège le résultat getCurrentPosition, :244 rejette les callbacks tardifs, :298-301 nettoie un watch résolu après annulation et :343-348 annule/nettoie au démontage. useActiveWorkout.ts:118 active le suivi tant que non simulé, même idle/paused/finished ; ce n'est pas une preuve d'enregistrement permanent : workoutRecording.ts:117 ignore les samples hors recording et :127-129 refuse les mesures antérieures à la transition ou dupliquées. La page Ionic peut rester montée entre onglets ; aucune garantie de fin du GPS à chaque navigation n'a été inventée. AuthProvider.ts:48-53 rend anonymous à la déconnexion et AuthGate (App.tsx:154-159) retire tout le routeur authentifié, donc son état Map/GPS. Le HUD reçoit la position externe, empêchant un second tracker via useQuestRun.ts:54-55. Le journal debug reste en état React, limité à 20 entrées, et son accès Map est déclenché par un bouton DEV ; aucun lecteur d'un autre compte ni stockage partagé de ce journal trouvé. Les tests de nettoyage ont été lus, pas exécutés. Aucun chemin complet de divulgation inter-principal ne subsiste dans cette unité.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [],
+    "assignment_owner": "hunt-geo",
+    "critic_reason": "La collecte GPS et ses annulations constituent un cycle parallèle non couvert par le seul import santé ; suivre les gardes cancelled existantes.",
+    "hardening": [
+      "Clarifier dans l'interface que pause/fin du journal sportif ne désactive pas le suivi de position de la carte ; ne pas assimiler la conservation Ionic entre onglets à une fuite inter-compte.",
+      "Documenter les fournisseurs de repli et renommer offline-line ou prévoir un mode strict sans appels externes : ce repli tente encore Open-Meteo. Aucun engagement de confidentialité violé n'a été trouvé.",
+      "Une annulation propagée aux requêtes de génération éviterait des recalculs après fermeture ; aucun effet non autorisé sur un autre principal n'est établi."
+    ],
+    "uncovered_leads": []
+  },
+  {
+    "coverage_id": "mobile-ionic%2Fsrc%2Fmain.tsx%23application::mobile-ionic%2Fsrc%2Fauth%2FAuthProvider.tsx%23session-and-origin::mobile-ionic::ATTACK-CLASSES.md%23Access%20control",
+    "canonical_refs": {
+      "surface": "mobile-ionic/src/main.tsx#application",
+      "boundary": "mobile-ionic/src/auth/AuthProvider.tsx#session-and-origin",
+      "subsystem": "mobile-ionic",
+      "attack_class": "ATTACK-CLASSES.md#Access control"
+    },
+    "surface": "mobile-ionic/src/main.tsx#application",
+    "boundary": "mobile-ionic/src/auth/AuthProvider.tsx#session-and-origin",
+    "subsystem": "mobile-ionic",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "mobile-ionic/src",
+      "mobile-ionic/android",
+      "mobile-ionic/capacitor.config.ts",
+      "mobile-ionic/index.html",
+      "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/Bridge.java",
+      "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/MessageHandler.java",
+      "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/BridgeWebViewClient.java",
+      "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/AndroidManifest.xml"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Deep-link, callback, and navigation attack classes",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Webview and native-bridge attack classes",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Local IPC and exported-component attack classes",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Privileged-helper and local-file attack classes"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [
+      {
+        "wave": 1,
+        "status": "blocked",
+        "agent_id": "hunt-client",
+        "reviewed_paths": [
+          "mobile-ionic/android/app/build.gradle",
+          "mobile-ionic/android/app/capacitor.build.gradle",
+          "mobile-ionic/android/app/src/main/AndroidManifest.xml",
+          "mobile-ionic/android/app/src/main/assets/capacitor.config.json",
+          "mobile-ionic/android/app/src/main/java/io/ionic/starter/MainActivity.java",
+          "mobile-ionic/android/app/src/main/res/xml/file_paths.xml",
+          "mobile-ionic/android/capacitor.settings.gradle",
+          "mobile-ionic/capacitor.config.ts",
+          "mobile-ionic/src/App.tsx",
+          "mobile-ionic/src/auth/AuthProvider.tsx",
+          "mobile-ionic/src/services/apiClient.ts"
+        ],
+        "local_checks": [
+          {
+            "agent_id": "hunt-client",
+            "reviewed_paths": [
+              "mobile-ionic/src/auth/AuthProvider.tsx",
+              "mobile-ionic/src/App.tsx",
+              "mobile-ionic/src/services/apiClient.ts"
+            ],
+            "invariant": "Les routes clientes ne confèrent pas à elles seules une autorité API et les callbacks ne doivent pas sélectionner arbitrairement un compte.",
+            "method": "source",
+            "result": "AuthGate démonte le routeur lors de la déconnexion. Le client transmet un bearer à une base configurée au build ; les routes sensibles ne prennent pas de principal propriétaire fourni par la navigation. /callback est une redirection constante, pas un import de jeton. Le popup Google est délégué au SDK Auth0. Le mode hors ligne peut afficher l'application sans profil, mais ne crée aucun bearer valide.",
+            "artifact": null
+          },
+          {
+            "agent_id": "hunt-client",
+            "reviewed_paths": [
+              "mobile-ionic/capacitor.config.ts",
+              "mobile-ionic/android/app/build.gradle",
+              "mobile-ionic/android/capacitor.settings.gradle",
+              "mobile-ionic/android/app/capacitor.build.gradle",
+              "mobile-ionic/android/app/src/main/AndroidManifest.xml",
+              "mobile-ionic/android/app/src/main/java/io/ionic/starter/MainActivity.java",
+              "mobile-ionic/android/app/src/main/res/xml/file_paths.xml",
+              "mobile-ionic/android/app/src/main/assets/capacitor.config.json"
+            ],
+            "invariant": "Une autre application ou une origine distante ne doit pas obtenir une opération native privilégiée par intention, navigation ou URI de fichier.",
+            "method": "source",
+            "result": "MainActivity exportée est une BridgeActivity vide, avec seulement MAIN/LAUNCHER dans le manifeste source. Aucun gestionnaire métier d'intention ou de deep link personnalisé identifié. FileProvider est non exporté et exige un grant URI ; ses chemins larges ne suffisent pas à démontrer un lecteur non autorisé. Les configurations Capacitor ne déclarent ni server.url ni allowNavigation. Gradle relie effectivement les plugins app, géolocalisation, haptique, clavier, status-bar et santé, mais leurs implémentations natives ne sont pas disponibles au chemin node_modules référencé.",
+            "artifact": null
+          }
+        ],
+        "result_fingerprints": [],
+        "unresolved": [
+          "Aucun manifeste fusionné trouvé : vérifier les composants, permissions et règles de navigation réellement livrés dans l'APK.",
+          "La classe BridgeActivity et les implémentations des plugins référencées dans node_modules ne sont pas disponibles ; impossible de conclure sur les contrôles d'origine du bridge ou les opérations accessibles par intentions sans ces sources et le packaging final."
+        ],
+        "reassignment_reason": "Independent candidate verification cited a readable installed Health Connect manifest; direct reads also find Bridge.java, BridgeActivity.java, MessageHandler.java and WebViewLocalServer.java. The previous claim that native implementations are unavailable is disproved. Read explicit node_modules paths rather than an ignore-filtered glob."
+      }
+    ],
+    "wave": 4,
+    "status": "blocked",
+    "agent_id": "hunt-native",
+    "reviewed_paths": [
+      "mobile-ionic/android/app/capacitor.build.gradle",
+      "mobile-ionic/android/app/src/main/AndroidManifest.xml",
+      "mobile-ionic/android/app/src/main/assets/capacitor.config.json",
+      "mobile-ionic/android/app/src/main/assets/capacitor.plugins.json",
+      "mobile-ionic/android/app/src/main/java/io/ionic/starter/MainActivity.java",
+      "mobile-ionic/capacitor.config.ts",
+      "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/Bridge.java",
+      "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/BridgeActivity.java",
+      "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/BridgeWebViewClient.java",
+      "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/CapConfig.java",
+      "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/MessageHandler.java",
+      "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/PluginHandle.java",
+      "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/WebViewLocalServer.java",
+      "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/AndroidManifest.xml",
+      "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/java/app/capgo/plugin/health/HealthManager.kt",
+      "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/java/app/capgo/plugin/health/HealthPlugin.kt",
+      "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/java/app/capgo/plugin/health/PermissionsRationaleActivity.kt"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-native",
+        "reviewed_paths": [
+          "mobile-ionic/capacitor.config.ts",
+          "mobile-ionic/android/app/src/main/assets/capacitor.config.json",
+          "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/Bridge.java",
+          "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/BridgeWebViewClient.java",
+          "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/MessageHandler.java",
+          "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/CapConfig.java",
+          "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/WebViewLocalServer.java",
+          "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/PluginHandle.java"
+        ],
+        "invariant": "Une origine distante ou une sous-frame non fiable ne doit pas obtenir les capacités du bridge natif réservé au contenu embarqué.",
+        "method": "source",
+        "result": "Les sources installées sont présentes et ont été lues directement. CapConfig utilise localhost/https par défaut ; les deux configurations applicatives ne définissent ni server.url, ni allowNavigation, ni errorPath. Bridge.java:236-254 construit les règles d'origine à partir de ces paramètres ; MessageHandler.java:26-36 utilise ces règles et refuse les messages hors main frame sur WEB_MESSAGE_LISTENER. BridgeWebViewClient:27-29 délègue la navigation à launchIntent ; Bridge.java:389-426 bloque le chemin proxy HTTP avant les plugins et ouvre les autres origines via ACTION_VIEW plutôt que dans le WebView. WebViewLocalServer.java:187-191 exige CapacitorHttp.enabled et refuse les requêtes document du proxy ; cette option n'est pas activée dans les configurations examinées. PluginHandle.java:133-157 limite la réflexion aux méthodes annotées PluginMethod, pas aux méthodes Java arbitraires. Limite importante : MessageHandler.java:37-42 revient à addJavascriptInterface sur ancienne implémentation WebView ou exception ; ce repli ne vérifie pas origine/frame dans postMessage. Aucun chemin applicatif vers un document/frame distant contrôlé par un attaquant n'a été établi : ce repli seul n'est pas un candidat.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunt-native",
+        "reviewed_paths": [
+          "mobile-ionic/android/app/src/main/assets/capacitor.plugins.json",
+          "mobile-ionic/android/app/capacitor.build.gradle",
+          "mobile-ionic/android/app/src/main/AndroidManifest.xml",
+          "mobile-ionic/android/app/src/main/java/io/ionic/starter/MainActivity.java",
+          "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/BridgeActivity.java",
+          "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/AndroidManifest.xml",
+          "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/java/app/capgo/plugin/health/PermissionsRationaleActivity.kt"
+        ],
+        "invariant": "Les composants Android externes et intentions ne doivent pas fournir une entrée vers des opérations santé ou une navigation privilégiée choisie par un autre processus.",
+        "method": "source",
+        "result": "MainActivity est une BridgeActivity vide, exportée avec seulement MAIN/LAUNCHER ; aucun sélecteur d'URL métier dans cette classe. BridgeActivity:34-38 charge les classes du registre assets ; ce registre énumère App, Geolocation, Haptics, Keyboard et StatusBar, MAIS PAS Health, tandis que capacitor.build.gradle:17 lie la bibliothèque Health. Il ne faut donc pas assimiler dépendance Gradle et plugin JS effectivement enregistré. Le manifeste source Health déclare seulement PermissionsRationaleActivity exportée et ViewPermissionUsageActivity, alias exporté protégé par android.permission.START_VIEW_PERMISSION_USAGE. PermissionsRationaleActivity.kt:29-55 crée un WebView distinct avec JavaScript désactivé, aucun bridge, et une URL issue d'une ressource de package ou d'un asset constant ; elle ne lit pas l'intention pour choisir un fichier, un compte ou une opération santé. Aucun service/receiver/provider santé n'y est déclaré. Le FileProvider applicatif est non exporté avec grants URI ; aucune lecture externe non autorisée n'est démontrée.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunt-native",
+        "reviewed_paths": [
+          "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/java/app/capgo/plugin/health/HealthPlugin.kt",
+          "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/java/app/capgo/plugin/health/HealthManager.kt",
+          "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/AndroidManifest.xml"
+        ],
+        "invariant": "Les opérations santé appelables ne doivent pas contourner disponibilité du fournisseur, consentement OS ou contrôle des permissions par Health Connect.",
+        "method": "source",
+        "result": "HealthPlugin expose, si enregistré, isAvailable, requestAuthorization, checkAuthorization, readSamples, saveSample, queryWorkouts, queryAggregated, getPluginVersion, openHealthConnectSettings et showPrivacyPolicy. Ce n'est donc pas intrinsèquement un plugin en lecture seule : saveSample existe et le manifeste bibliothèque demande de nombreuses permissions WRITE. requestAuthorization:95-128 vérifie la disponibilité, consulte les grants effectifs puis lance le contrat de consentement Health Connect ; le callback:152-155 relit les permissions du fournisseur plutôt que de croire un champ retourné par une intention. getClientOrReject:335-342 exige SDK_AVAILABLE avant les accès. HealthManager délègue les lectures à client.readRecords (487,1089), écritures à client.insertRecords (529 et suivantes) et agrégations à client.aggregate ; ces appels restent sous autorité et permissions du fournisseur OS, sans client alternatif ou accès direct à sa base identifié. Les refus sont rejetés par les handlers ; queryAggregated traite explicitement SecurityException:501-503. La disponibilité d'accès historique est vérifiée avant sa demande. Une déclaration uses-permission n'est pas un grant et l'activité rationale exportée ne donne pas accès à ces méthodes. Aucun contournement de permission ni accès par une autre application n'est établi.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [
+      "Packaging uniquement : aucun manifeste fusionné ni APK livré vérifié. Le propriétaire doit examiner hors ligne le manifeste final, les composants/permissions, les assets capacitor.config.json et capacitor.plugins.json et la variante release effectivement distribuée.",
+      "Le registre source actuel omet Health malgré sa liaison Gradle. Vérifier dans l'APK si Health est réellement enregistré ; ne pas affirmer que ses opérations sont exposées au bridge livré sur la seule présence de ses sources.",
+      "Aucun runtime exécuté conformément au mandat source-only. La version et les capacités du WebView livré déterminent l'utilisation de WEB_MESSAGE_LISTENER ou du repli legacy ; aucune exploitation du repli n'est démontrée."
+    ],
+    "assignment_owner": "hunt-native",
+    "hardening": [
+      "Réduire les permissions santé WRITE inutilisées et, si Health doit être enregistré, sa surface native d'écriture : la bibliothèque expose saveSample, indépendamment de l'usage lecture seule du produit. Pas de violation d'autorité prouvée sans appelant non fiable et grant OS.",
+      "Préférer un échec fermé au repli addJavascriptInterface ou imposer explicitement un WebView compatible ; le repli n'applique pas les contrôles origine/main frame du chemin moderne. Aucun contenu attaquant atteignant ce chemin n'a été établi.",
+      "allowBackup=true et chemins FileProvider larges ne prouvent pas à eux seuls une fuite inter-application ; ne pas les transformer en constat sans lecteur moins autorisé et accès effectif."
+    ],
+    "uncovered_leads": [],
+    "critic_reason": "Independent candidate verification cited a readable installed Health Connect manifest; direct reads also find Bridge.java, BridgeActivity.java, MessageHandler.java and WebViewLocalServer.java. The previous claim that native implementations are unavailable is disproved. Read explicit node_modules paths rather than an ignore-filtered glob."
+  },
+  {
+    "coverage_id": "mobile-ionic%2Fsrc%2Fmain.tsx%23application::mobile-ionic%2Fsrc%2Fauth%2FAuthProvider.tsx%23session-and-origin::mobile-ionic::ATTACK-CLASSES.md%23Feature%20abuse%20and%20data%20leakage",
+    "canonical_refs": {
+      "surface": "mobile-ionic/src/main.tsx#application",
+      "boundary": "mobile-ionic/src/auth/AuthProvider.tsx#session-and-origin",
+      "subsystem": "mobile-ionic",
+      "attack_class": "ATTACK-CLASSES.md#Feature abuse and data leakage"
+    },
+    "surface": "mobile-ionic/src/main.tsx#application",
+    "boundary": "mobile-ionic/src/auth/AuthProvider.tsx#session-and-origin",
+    "subsystem": "mobile-ionic",
+    "attack_class": "Feature abuse and data leakage",
+    "starting_paths": [
+      "mobile-ionic/src",
+      "mobile-ionic/android",
+      "mobile-ionic/capacitor.config.ts",
+      "mobile-ionic/index.html"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Feature abuse and data leakage",
+    "selected_companion_blocks": [
+      "CLIENT-SIDE.md#Core discipline",
+      "CLIENT-SIDE.md#Service-worker and browser-storage attack classes",
+      "CLIENT-SIDE.md#Universal moves",
+      "CLIENT-SIDE.md#Validation rules",
+      "CLIENT-SIDE.md#Cross-site information leak classes",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Application-state and device-lifecycle attack classes",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunt-client",
+    "reviewed_paths": [
+      "apps/api/src/infrastructure/http/app.ts",
+      "mobile-ionic/android/app/src/main/AndroidManifest.xml",
+      "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/AndroidManifest.xml",
+      "mobile-ionic/src/App.tsx",
+      "mobile-ionic/src/auth/AuthProvider.tsx",
+      "mobile-ionic/src/auth/sessionStorage.ts",
+      "mobile-ionic/src/components/GuildMasterModal.tsx",
+      "mobile-ionic/src/hooks/useWatchLink.ts",
+      "mobile-ionic/src/pages/Profile.tsx",
+      "mobile-ionic/src/services/apiClient.ts",
+      "mobile-ionic/src/services/watchLink.ts",
+      "mobile-ionic/src/services/watchSync.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-client",
+        "reviewed_paths": [
+          "mobile-ionic/src/auth/AuthProvider.tsx",
+          "mobile-ionic/src/auth/sessionStorage.ts",
+          "mobile-ionic/src/App.tsx",
+          "mobile-ionic/src/pages/Profile.tsx",
+          "mobile-ionic/src/services/watchSync.ts",
+          "mobile-ionic/src/services/watchLink.ts",
+          "mobile-ionic/src/services/apiClient.ts",
+          "mobile-ionic/src/hooks/useWatchLink.ts"
+        ],
+        "invariant": "Une tâche santé commencée sous A doit être annulée ou rester liée à A après une déconnexion et une connexion B.",
+        "method": "source",
+        "result": "La clé de dédoublonnage inclut correctement playerId, mais save ferme sur le singleton apiClient dont le bearer est mutable. Les attentes de lecture santé et la boucle d'import n'ont aucun signal d'annulation ni contrôle de génération de session. Démonter Profile ne termine pas cette promesse. Une continuation commencée sous A peut donc envoyer ses séances avec le bearer de B et inscrire le dédoublonnage sous A.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunt-client",
+        "reviewed_paths": [
+          "mobile-ionic/src/components/GuildMasterModal.tsx",
+          "mobile-ionic/android/app/src/main/AndroidManifest.xml"
+        ],
+        "invariant": "Les copies locales privées et les permissions de l'appareil ne doivent pas être assimilées à une autorisation durable d'un autre compte.",
+        "method": "source",
+        "result": "Les conversations et bilans sont conservés en état React, sans stockage persistant dans ce composant. allowBackup=true est visible, mais aucune lecture par une application moins privilégiée n'est démontrée. Le comportement de sauvegarde/restauration et les permissions santé finales nécessitent le packaging et un appareil ; aucune fuite de backup n'est retenue sur cette seule déclaration.",
+        "artifact": null
+      },
+      {
+        "agent_id": "verify-10",
+        "reviewed_paths": [
+          "apps/api/src/infrastructure/http/app.ts",
+          "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/AndroidManifest.xml",
+          "mobile-ionic/src/App.tsx",
+          "mobile-ionic/src/auth/AuthProvider.tsx",
+          "mobile-ionic/src/pages/Profile.tsx",
+          "mobile-ionic/src/services/apiClient.ts",
+          "mobile-ionic/src/services/watchLink.ts",
+          "mobile-ionic/src/services/watchSync.ts"
+        ],
+        "invariant": "Independent candidate validation: mobile-ionic/watchSync/importWatchWorkouts/mutable-session-save",
+        "method": "source",
+        "result": "rejected: Le défaut de liaison temporelle au compte est visible, mais il ne suffit pas à démontrer la fuite annoncée. Dans le scénario proposé, A et B partagent le même profil OS et la même autorisation santé de l'application ; un import démarré directement sous B lit la même source. Aucun contrôle applicatif réservant ces séances à A, aucune identité santé distincte de B et aucune révocation intermédiaire ne sont établis. Introduire une révocation ou un changement de profil OS serait une autre hypothèse non démontrée, pas un blocage du candidat actuel. La dissociation du cache et du bearer reste un risque de cohérence à durcir, sans frontière de sécurité établie ici. Aucun réseau, test ou code cible n'a été exécuté ; aucun impact ni sévérité n'est revendiqué.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "mobile-ionic/watchSync/importWatchWorkouts/mutable-session-save"
+    ],
+    "unresolved": [
+      "La course de changement de compte n'a pas été exécutée : aucun sandbox approuvé et toute exécution cible est interdite.",
+      "Pour la variante native, confirmer les permissions santé et le bundle réellement livrés."
+    ],
+    "assignment_owner": "hunt-client",
+    "hardening": [
+      "Le bearer dans localStorage n'est pas à lui seul une fuite : aucun lecteur inter-origine ou inter-application moins autorisé n'a été établi.",
+      "allowBackup=true et les chemins FileProvider larges méritent une réduction de surface, mais ne démontrent pas seuls un accès non autorisé ; le provider est non exporté et les grants effectifs ne sont pas établis.",
+      "Les clés de dédoublonnage santé sont correctement séparées par playerId ; cette séparation ne lie toutefois pas les tâches en vol à une session."
+    ],
+    "uncovered_leads": [],
+    "independent_decisions": {
+      "mobile-ionic/watchSync/importWatchWorkouts/mutable-session-save": {
+        "agent_id": "verify-10",
+        "verdict": "rejected"
+      }
+    }
+  },
+  {
+    "coverage_id": "mobile-ionic%2Fsrc%2Fmain.tsx%23application::mobile-ionic%2Fsrc%2Fauth%2FAuthProvider.tsx%23session-and-origin::mobile-ionic::ATTACK-CLASSES.md%23Injection",
+    "canonical_refs": {
+      "surface": "mobile-ionic/src/main.tsx#application",
+      "boundary": "mobile-ionic/src/auth/AuthProvider.tsx#session-and-origin",
+      "subsystem": "mobile-ionic",
+      "attack_class": "ATTACK-CLASSES.md#Injection"
+    },
+    "surface": "mobile-ionic/src/main.tsx#application",
+    "boundary": "mobile-ionic/src/auth/AuthProvider.tsx#session-and-origin",
+    "subsystem": "mobile-ionic",
+    "attack_class": "Injection",
+    "starting_paths": [
+      "mobile-ionic/src",
+      "mobile-ionic/android",
+      "mobile-ionic/capacitor.config.ts",
+      "mobile-ionic/index.html"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Injection",
+    "selected_companion_blocks": [
+      "CLIENT-SIDE.md#Core discipline",
+      "CLIENT-SIDE.md#DOM and object-state attack classes",
+      "CLIENT-SIDE.md#Universal moves",
+      "CLIENT-SIDE.md#Validation rules",
+      "CLIENT-SIDE.md#Cross-origin messaging and network attack classes",
+      "CLIENT-SIDE.md#UI-redress and navigation attack classes"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "MEMORY-SAFETY-AND-BINARY.md",
+        "reason": "No custom native parser/kernel/unsafe code at this assigned boundary."
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "blocked",
+    "agent_id": "hunt-client",
+    "reviewed_paths": [
+      "mobile-ionic/android/app/build.gradle",
+      "mobile-ionic/android/app/src/main/assets/public/index.html",
+      "mobile-ionic/capacitor.config.ts",
+      "mobile-ionic/package.json",
+      "mobile-ionic/src/components/GuildMasterModal.tsx",
+      "mobile-ionic/src/main.tsx",
+      "mobile-ionic/src/pages/Map.tsx",
+      "mobile-ionic/src/pages/Profile.tsx",
+      "mobile-ionic/src/services/apiClient.ts",
+      "mobile-ionic/src/services/questMarker.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-client",
+        "reviewed_paths": [
+          "mobile-ionic/src/main.tsx",
+          "mobile-ionic/src/pages/Map.tsx",
+          "mobile-ionic/src/services/questMarker.ts",
+          "mobile-ionic/src/components/GuildMasterModal.tsx",
+          "mobile-ionic/src/pages/Profile.tsx",
+          "mobile-ionic/src/services/apiClient.ts"
+        ],
+        "invariant": "Les titres géographiques, identités, messages API et sorties LLM ne doivent pas atteindre un rendu HTML exécutant.",
+        "method": "source",
+        "result": "Le seul innerHTML identifié dans src est une chaîne constante pour le marqueur du joueur, Map.tsx:488. Le titre de quête passe par createQuestMarkerElement et textContent, questMarker.ts:12. Les messages LLM et bilans passent par des enfants JSX, GuildMasterModal.tsx:327-328 et 388-389 ; nom, email et provenance de montre sont également rendus en JSX dans Profile. Aucun setHTML, dangerouslySetInnerHTML, gestionnaire postMessage ou évaluation de chaîne identifié dans les sources examinées. Le parsing JSON SSE n'est pas un sink d'exécution.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunt-client",
+        "reviewed_paths": [
+          "mobile-ionic/package.json",
+          "mobile-ionic/capacitor.config.ts",
+          "mobile-ionic/android/app/build.gradle",
+          "mobile-ionic/android/app/src/main/assets/public/index.html"
+        ],
+        "invariant": "Un artefact généré ne doit être traité comme rendu actif qu'après identification de sa chaîne de chargement et de packaging.",
+        "method": "source",
+        "result": "Le build web exécute tsc puis vite build et Capacitor désigne dist. Côté Android, Gradle utilise les assets standards de src/main/assets et index.html charge explicitement index-ENYlM-A7.js, avec une entrée legacy distincte. Cela établit un chemin de packaging potentiel pour les assets Android présents, pas leur livraison effective ni leur équivalence aux sources TypeScript actuelles. Aucun script de synchronisation Capacitor n'apparaît dans package.json.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [
+      "L'équivalence entre les bundles Android référencés dans assets/public/index.html et les sources TypeScript examinées n'est pas établie. Fournir la provenance du build/sync et le contenu de l'APK livré avant d'étendre la conclusion d'absence de sink dynamique à cette variante.",
+      "Aucun test de navigateur ou WebView autorisé ; aucune XSS confirmée ni hypothèse de sink généré actif n'est retenue."
+    ],
+    "assignment_owner": "hunt-client",
+    "hardening": [
+      "Le bearer dans localStorage n'est pas à lui seul une fuite : aucun lecteur inter-origine ou inter-application moins autorisé n'a été établi.",
+      "allowBackup=true et les chemins FileProvider larges méritent une réduction de surface, mais ne démontrent pas seuls un accès non autorisé ; le provider est non exporté et les grants effectifs ne sont pas établis.",
+      "Les clés de dédoublonnage santé sont correctement séparées par playerId ; cette séparation ne lie toutefois pas les tâches en vol à une session."
+    ],
+    "uncovered_leads": []
+  },
+  {
+    "coverage_id": "mobile-ionic%2Fsrc%2Fpages%2FMap.tsx%23MapPage::mobile-ionic%2Fsrc%2Fservices%2FmapboxDirections.ts%23fetchMultiPointRoute::mobile-ionic%2Fgeolocation::ATTACK-CLASSES.md%23Feature%20abuse%20and%20data%20leakage",
+    "canonical_refs": {
+      "surface": "mobile-ionic/src/pages/Map.tsx#MapPage",
+      "boundary": "mobile-ionic/src/services/mapboxDirections.ts#fetchMultiPointRoute",
+      "subsystem": "mobile-ionic/geolocation",
+      "attack_class": "ATTACK-CLASSES.md#Feature abuse and data leakage"
+    },
+    "surface": "mobile-ionic/src/pages/Map.tsx#MapPage",
+    "boundary": "mobile-ionic/src/services/mapboxDirections.ts#fetchMultiPointRoute",
+    "subsystem": "mobile-ionic/geolocation",
+    "attack_class": "Feature abuse and data leakage",
+    "starting_paths": [
+      "mobile-ionic/src/pages/Map.tsx",
+      "mobile-ionic/src/components/QuestGeneratorModal.tsx",
+      "mobile-ionic/src/services/questGenerator.ts",
+      "mobile-ionic/src/services/mapboxDirections.ts",
+      "mobile-ionic/src/services/mapboxGeocoding.ts"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Feature abuse and data leakage",
+    "selected_companion_blocks": [
+      "CLIENT-SIDE.md#Core discipline",
+      "CLIENT-SIDE.md#Cross-origin messaging and network attack classes",
+      "CLIENT-SIDE.md#Universal moves",
+      "CLIENT-SIDE.md#Validation rules",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Derived-data and disclosure attack classes",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 2,
+    "status": "covered",
+    "agent_id": "hunt-geo",
+    "reviewed_paths": [
+      "mobile-ionic/src/components/QuestGeneratorModal.tsx",
+      "mobile-ionic/src/pages/Map.tsx",
+      "mobile-ionic/src/services/mapboxDirections.ts",
+      "mobile-ionic/src/services/mapboxGeocoding.ts",
+      "mobile-ionic/src/services/questGenerator.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunt-geo",
+        "reviewed_paths": [
+          "mobile-ionic/src/pages/Map.tsx",
+          "mobile-ionic/src/components/QuestGeneratorModal.tsx",
+          "mobile-ionic/src/services/questGenerator.ts",
+          "mobile-ionic/src/services/mapboxDirections.ts",
+          "mobile-ionic/src/services/mapboxGeocoding.ts"
+        ],
+        "invariant": "Les coordonnées ne doivent pas atteindre un destinataire contrôlé par un autre joueur ou contourner une garantie explicite de confidentialité, de fournisseur ou de révocation.",
+        "method": "source",
+        "result": "Map.tsx initialise une carte et centre le viewport sur le GPS ; les requêtes de tuiles concernent Mapbox ou les replis HTTPS fixes CARTO/OSM/Esri, pas un hôte choisi par un joueur. Le modal commence fermé ; aucun setShowQuestModal(true) dans Map.tsx : ne pas déclarer son bouton de génération accessible sur cette page. Le chemin actif de génération rapide est le panneau DEV (Map.tsx:595-601, :859). QuestGeneratorModal.tsx:55-77 génère uniquement sur action, pas au montage. questGenerator.ts transmet l'origine et les étapes à fetchMultiPointRoute et effectue des recalculs bornés par ses branches. mapboxDirections.ts:198-202 transmet les étapes à Mapbox avec le jeton configuré ; :261-263 reprend les mêmes étapes vers OSRM sans lui transmettre le jeton ; :126-128 transmet des points du trajet arrondis à cinq décimales à Open-Meteo, y compris dans le repli nommé offline-line (:311). mapboxGeocoding.ts envoie la recherche encodée à Open-Meteo puis éventuellement à Mapbox (avec proximité) puis Nominatim (sans proximité). Les hôtes sont fixes, les recherches et jetons encodés, aucun bearer API ni identité joueur n'est joint par ces appels fetch. Aucun contrôle ou engagement source de fournisseur exclusif/offline strict, ni lecteur non autorisé d'un autre compte, n'a été établi. Les transmissions voulues aux fournisseurs et l'absence d'AbortSignal ne constituent donc pas seules une vulnérabilité. Aucun accès réseau ni exécution cible réalisé.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": [],
+    "assignment_owner": "hunt-geo",
+    "critic_reason": "La transmission des coordonnées aux fournisseurs externes, ses déclencheurs UI et les changements de destinataire en repli ne sont pas consignés dans les contrôles de la vague 1.",
+    "hardening": [
+      "Clarifier dans l'interface que pause/fin du journal sportif ne désactive pas le suivi de position de la carte ; ne pas assimiler la conservation Ionic entre onglets à une fuite inter-compte.",
+      "Documenter les fournisseurs de repli et renommer offline-line ou prévoir un mode strict sans appels externes : ce repli tente encore Open-Meteo. Aucun engagement de confidentialité violé n'a été trouvé.",
+      "Une annulation propagée aux requêtes de génération éviterait des recalculs après fermeture ; aucun effet non autorisé sur un autre principal n'est établi."
+    ],
+    "uncovered_leads": []
+  }
+]
