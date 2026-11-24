@@ -98,7 +98,7 @@ const createActivitySchema = z.object({
 export const MIN_PASSWORD_LENGTH = 12;
 
 const emailSchema = z
-  .string({ required_error: "L'e-mail est obligatoire" })
+  .string({ error: "L'e-mail est obligatoire" })
   .trim()
   .max(254, 'E-mail trop long')
   .email('E-mail invalide');
@@ -106,7 +106,7 @@ const emailSchema = z
 const registerSchema = z.object({
   email: emailSchema,
   password: z
-    .string({ required_error: 'Le mot de passe est obligatoire' })
+    .string({ error: 'Le mot de passe est obligatoire' })
     .min(MIN_PASSWORD_LENGTH, `Le mot de passe doit contenir au moins ${MIN_PASSWORD_LENGTH} caractères`)
     .max(128, 'Le mot de passe est trop long (128 caractères maximum)')
     .regex(/[A-Z]/, 'Le mot de passe doit contenir au moins une lettre majuscule')
@@ -115,7 +115,7 @@ const registerSchema = z.object({
     .regex(/[^A-Za-z0-9]/, 'Le mot de passe doit contenir au moins un caractère spécial')
     .refine((value) => value.trim().length > 0, 'Le mot de passe ne peut pas être vide'),
   username: z
-    .string({ required_error: 'Le pseudo est obligatoire' })
+    .string({ error: 'Le pseudo est obligatoire' })
     .trim()
     .min(3, 'Le pseudo doit contenir au moins 3 caractères')
     .max(40, 'Le pseudo doit contenir au plus 40 caractères')
@@ -137,10 +137,10 @@ const MAX_SUMMARY_SPAN_MS = 370 * 24 * 60 * 60 * 1000;
 const summaryQuerySchema = z
   .object({
     from: z
-      .string({ required_error: 'Paramètre from obligatoire (date ISO)' })
+      .string({ error: 'Paramètre from obligatoire (date ISO)' })
       .datetime({ offset: true, message: 'Paramètre from invalide (date ISO)' }),
     to: z
-      .string({ required_error: 'Paramètre to obligatoire (date ISO)' })
+      .string({ error: 'Paramètre to obligatoire (date ISO)' })
       .datetime({ offset: true, message: 'Paramètre to invalide (date ISO)' }),
   })
   .refine((q) => Date.parse(q.to) > Date.parse(q.from), {
@@ -159,7 +159,7 @@ const coachSettingsSchema = z.object({
 
 const coachMessageSchema = z.object({
   message: z
-    .string({ required_error: 'Le message est obligatoire' })
+    .string({ error: 'Le message est obligatoire' })
     .trim()
     .min(1, 'Le message ne peut pas être vide')
     .max(2000, 'Message trop long (2000 caractères maximum)'),

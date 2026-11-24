@@ -25,7 +25,8 @@ import {
 } from "ionicons/icons";
 import { Auth0Provider } from "@auth0/auth0-react";
 import Home from "./pages/Home";
-import MapPage from "./pages/Map";
+import { lazy, Suspense } from "react";
+const MapPage = lazy(() => import("./pages/Map"));
 import Defis from "./pages/Defis";
 import Parcours from "./pages/Parcours";
 import Profile from "./pages/Profile";
@@ -41,7 +42,6 @@ import "@ionic/react/css/normalize.css";
 import "@ionic/react/css/structure.css";
 import "@ionic/react/css/typography.css";
 import "@ionic/react/css/padding.css";
-import "@ionic/react/css/float-elements.css";
 import "@ionic/react/css/text-alignment.css";
 import "@ionic/react/css/text-transformation.css";
 import "@ionic/react/css/flex-utils.css";
@@ -69,7 +69,20 @@ const AppTabs: React.FC = () => {
         <Route path="/" element={<Navigate to="/accueil" replace />} />
         <Route path="/accueil" element={<Home />} />
         <Route path="/parcours" element={<Parcours />} />
-        <Route path="/enregistrer" element={<MapPage />} />
+        <Route
+          path="/enregistrer"
+          element={
+            <Suspense
+              fallback={
+                <div role="status" aria-label="Chargement de la carte">
+                  <IonSpinner name="crescent" />
+                </div>
+              }
+            >
+              <MapPage />
+            </Suspense>
+          }
+        />
         <Route path="/defis" element={<Defis />} />
         <Route path="/amis" element={<FriendSearch />} />
         <Route path="/profil" element={<Profile />} />
