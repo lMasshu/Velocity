@@ -6,7 +6,49 @@ import { defineConfig } from "vitest/config";
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react(), legacy()],
+  plugins: [
+    react(),
+    legacy(),
+    {
+      name: "stride-bundle-budgets",
+      writeBundle(_options, bundle) {
+        for (const output of Object.values(bundle)) {
+          if (output.type !== "chunk") continue;
+          const mapboxOnly = Object.keys(output.modules).every(
+            (id) =>
+              id.includes("/node_modules/mapbox-gl/") || id.startsWith("\0"),
+          );
+          const limit =
+            output.name.startsWith("mapbox") && mapboxOnly
+              ? 2_100_000
+              : 500_000;
+          if (Buffer.byteLength(output.code, "utf8") > limit) {
+            this.error(
+              `Bundle ${output.fileName} dépasse son budget de ${limit} octets`,
+            );
+          }
+        }
+      },
+    },
+  ],
+  build: {
+    // The plugin above enforces 500 kB for every chunk except isolated Mapbox.
+    chunkSizeWarningLimit: 2100,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            { name: "mapbox", test: /node_modules\/mapbox-gl/, priority: 100 },
+            { name: "ionic", test: /node_modules\/@ionic/ },
+            { name: "react-dom", test: /node_modules\/react-dom/ },
+            { name: "ionicons", test: /node_modules\/ionicons/ },
+          ],
+          maxSize: 450_000,
+        },
+      },
+    },
+  },
   envPrefix: ["VITE_", "MAPBOX_"],
   server: {
     host: "127.0.0.1",

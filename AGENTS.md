@@ -208,6 +208,13 @@ Toute contribution de code par un agent doit scrupuleusement respecter les règl
 
 ## 5. Commandes Essentielles
 
+### Budgets des bundles frontend
+
+- L'écran d'enregistrement est chargé avec `React.lazy` et un état de chargement accessible.
+- `stride-bundle-budgets` dans `mobile-ionic/vite.config.ts` fait échouer le build au-delà de 500 000 octets par chunk JavaScript.
+- Seul le chunk nommé `mapbox`, contenant exclusivement Mapbox et les modules virtuels du bundler, dispose d'un budget de 2 100 000 octets : la distribution Mapbox est précompilée et indivisible.
+- Les bundles modernes et legacy sont contrôlés. Ne pas désactiver ce contrôle ni relever les budgets pour contourner un échec.
+
 | Action | Commande |
 | :--- | :--- |
 | **Démarrage Infrastructure (Docker)** | `docker compose -f infrastructure/docker-compose.yml up -d` |
