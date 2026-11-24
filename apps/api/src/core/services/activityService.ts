@@ -90,7 +90,8 @@ export class ActivityService {
     // 3. Calcul de l'XP
     // 100 XP par km (10m = 1 XP) + 2 XP par mètre de D+
     const distanceXp = Math.floor(input.distanceMeters / 10);
-    const elevationXp = Math.floor((input.elevationGainMeters || 0) * 2);
+    const clampedElevation = Math.min(Math.max(input.elevationGainMeters || 0, 0), 10000);
+    const elevationXp = Math.floor(clampedElevation * 2);
     const xpEarned = distanceXp + elevationXp;
 
     // 4. Persistance de l'activité AVANT le gain d'XP : si la base refuse un doublon
