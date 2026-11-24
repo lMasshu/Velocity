@@ -129,12 +129,7 @@ export class AuthService {
     const email = normalizeEmail(identity.email);
 
     const sameEmail = await this.players.findByEmail(email);
-    if (sameEmail) {
-      if (sameEmail.passwordHash) {
-        throw new EmailAlreadyUsedError();
-      }
-      return this.players.linkAuth0Sub(sameEmail.id, identity.sub);
-    }
+    if (sameEmail) return this.players.linkAuth0Sub(sameEmail.id, identity.sub);
 
     return this.createGooglePlayer(identity, email);
   }
