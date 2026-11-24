@@ -215,6 +215,7 @@ export class ApiClient {
   private readonly baseUrl: string;
   private authToken?: string;
   private unauthorizedHandler?: () => void;
+  private sessionVersion = 0;
 
   constructor(baseUrl?: string) {
     this.baseUrl =
@@ -227,6 +228,7 @@ export class ApiClient {
   /** Définit (ou efface) le jeton envoyé avec chaque requête authentifiée. */
   setAuthToken(token?: string): void {
     this.authToken = token;
+    this.sessionVersion += 1;
   }
 
   /** Appelé quand l'API rejette la session (401) : expirée, révoquée ou compte supprimé. */
@@ -384,6 +386,15 @@ export class ApiClient {
     message: string,
     onChunk: (delta: string) => void,
   ): Promise<CoachMessageDto> {
+    const sessionVersion = this.sessionVersion;
+    const ensureSameSession = (): void => {
+      if (this.sessionVersion !== sessionVersion) {
+        throw new Error(
+          "La session a changé pendant l'envoi du message coach.",
+        );
+      }
+    };
+
     let res: Response;
     try {
       res = await this.authorizedFetch("/api/coach/messages/stream", {
@@ -392,6 +403,8 @@ export class ApiClient {
         body: JSON.stringify({ message }),
       });
     } catch {
+      // Ne jamais réattribuer un message rédigé sous une autre session.
+      ensureSameSession();
       // Repli transparent sur la route synchrone si le streaming échoue au niveau réseau
       const fallback = await this.sendCoachMessage(message);
       onChunk(fallback.content);
@@ -399,6 +412,7 @@ export class ApiClient {
     }
 
     if (!res.ok) {
+      ensureSameSession();
       // Repli transparent si la route stream renvoie une erreur ou n'est pas encore rechargée
       const fallback = await this.sendCoachMessage(message);
       onChunk(fallback.content);
