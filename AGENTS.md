@@ -181,11 +181,14 @@ Toute contribution de code par un agent doit scrupuleusement respecter les règl
 1. **Documentation Vivante (`AGENTS.md`)** :
    - Tout agent modifiant une architecture, ajoutant une commande essentielle ou instaurant un nouveau standard (sécurité, validation, schéma BD) doit **proactivement mettre à jour ce document `AGENTS.md`** dans sa livraison.
 
+   - **Clôture des tâches alpha** : à la complétion de chaque tâche, mettre à jour **à la fois `AGENTS.md` et [`docs/ALPHA_CHECKLIST.md`](docs/ALPHA_CHECKLIST.md)** dans la même livraison. Consigner ici les changements pertinents d'état, d'architecture ou de conventions ; dans la checklist, cocher uniquement les tâches validées, renseigner les preuves de validation, `Fait par : @nom_user_github` et l'IA / modèle utilisé (ou `sans IA`). Ne jamais inventer une attribution ni déclarer terminée une tâche non vérifiée.
+
 2. **TypeScript Strict & Typage aux Frontières** :
    - Typage explicite des paramètres, retours de fonctions et structures de données. Aucun `any` implicite.
    - Validation systématique à l'exécution avec des schémas Zod aux frontières (API REST, formulaires).
 
 3. **Tests Automatisés Systématiques** :
+   - Backend : `apps/api/vitest.config.mts` limite la découverte aux tests sources `src/**/*.test.ts`. Le build TypeScript exclut ces tests ; les anciennes copies éventuellement présentes dans `dist/` ne doivent jamais être exécutées par Vitest.
    - Tout nouveau service, endpoint ou composant sensible **doit** s'accompagner d'un fichier de test unitaire Vitest (`*.test.ts` ou `*.test.tsx`).
    - Le build et l'intégralité des tests doivent passer au vert avant de considérer une tâche terminée.
 
