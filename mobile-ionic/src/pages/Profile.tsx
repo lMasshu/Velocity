@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  cacheRemoteActivities,
+  getLocalActivities,
+  mergeActivities,
+  WORKOUT_OUTBOX_CHANGED,
+} from "../services/workoutOutbox";
+import {
   IonButton,
   IonContent,
   IonIcon,
@@ -218,6 +224,26 @@ const Profile: React.FC = () => {
   });
 
   const playerId = player?.id;
+  const [localActivities, setLocalActivities] = useState<ActivityDto[]>([]);
+  useEffect(() => {
+    setLocalActivities([]);
+    if (!playerId) return;
+    let current = true;
+    const loadLocal = (): void => {
+      void getLocalActivities(playerId).then(
+        (activities) => {
+          if (current) setLocalActivities(activities);
+        },
+        () => undefined,
+      );
+    };
+    loadLocal();
+    window.addEventListener(WORKOUT_OUTBOX_CHANGED, loadLocal);
+    return () => {
+      current = false;
+      window.removeEventListener(WORKOUT_OUTBOX_CHANGED, loadLocal);
+    };
+  }, [playerId]);
 
   const loadProfileData = useCallback(async () => {
     setIsLoading(true);
@@ -242,6 +268,10 @@ const Profile: React.FC = () => {
       }
       if (activitiesData) {
         setApiActivities(activitiesData);
+        if (playerId)
+          void cacheRemoteActivities(playerId, activitiesData).catch(
+            () => undefined,
+          );
       }
     } catch (error) {
       console.warn("Impossible de synchroniser les données du profil :", error);
@@ -290,8 +320,13 @@ const Profile: React.FC = () => {
   // Pour l'instant, niveau, XP, statistiques et historique restent les valeurs de
   // démo tant qu'aucune vraie sortie n'existe ; seule l'identité vient du compte connecté.
   const accountPlayer = apiPlayer ?? player;
-  const hasRealActivities = Boolean(apiActivities && apiActivities.length > 0);
-  const realActivities = hasRealActivities ? apiActivities! : [];
+  const realActivities = mergeActivities(localActivities, apiActivities ?? []);
+  const hasRealActivities = realActivities.length > 0;
+  const pendingIds = new Set(
+    realActivities
+      .filter((activity) => activity.pendingSync)
+      .map((activity) => activity.id),
+  );
   // Niveau et XP viennent toujours du compte connecté (un nouveau compte est niveau 1, 0 XP).
   const progress = levelProgress(
     accountPlayer?.experience ?? DEMO_USER_PROFILE.experience,
@@ -528,9 +563,15 @@ const Profile: React.FC = () => {
                               <h3 className="sq-activity-title">
                                 {activity.title}
                               </h3>
-                              <span className="sq-activity-xp sq-tabular">
-                                +{activity.xpEarned} XP
-                              </span>
+                              {pendingIds.has(activity.id) ? (
+                                <span className="sq-activity-source">
+                                  En attente de synchronisation
+                                </span>
+                              ) : (
+                                <span className="sq-activity-xp sq-tabular">
+                                  +{activity.xpEarned} XP
+                                </span>
+                              )}
                             </div>
                             <div className="sq-activity-sub">
                               <span>{getActivityTypeLabel(activity.type)}</span>

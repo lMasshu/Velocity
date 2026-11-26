@@ -1,12 +1,27 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { AuthContext } from "../auth/authContext";
+import {
+  enqueueQuest,
+  WORKOUT_OUTBOX_CHANGED,
+} from "../services/workoutOutbox";
 import { IonAlert, IonIcon } from "@ionic/react";
-import { flagOutline, timeOutline } from "ionicons/icons";
+import {
+  flagOutline,
+  locationOutline,
+  navigateOutline,
+  repeatOutline,
+  timeOutline,
+} from "ionicons/icons";
 import { Haptics, NotificationType } from "@capacitor/haptics";
 import mapboxgl from "mapbox-gl";
 import type { GeneratedQuest } from "../services/questGenerator";
 import { useQuestRun } from "../hooks/useQuestRun";
-import { apiClient } from "../services/apiClient";
-import type { TrackedPosition } from "../hooks/useGeolocationTracker";
+import { apiClient, DAILY_QUEST_COMPLETED_EVENT } from "../services/apiClient";
+import type {
+  GeolocationStatus,
+  TrackedPosition,
+} from "../hooks/useGeolocationTracker";
+import { MAX_ACCEPTED_ACCURACY_METERS } from "../services/questProgress";
 import GeolocationDebugConsole from "./GeolocationDebugConsole";
 import "./QuestRunHud.css";
 
@@ -15,6 +30,8 @@ interface QuestRunHudProps {
   map?: mapboxgl.Map | null;
   onFinish: () => void;
   currentPosition?: TrackedPosition | null;
+  trackingStatus?: GeolocationStatus;
+  trackingError?: string | null;
   simulating?: boolean;
   showDebugConsole?: boolean;
   debugDefaultExpanded?: boolean;
@@ -41,6 +58,8 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
   map = null,
   onFinish,
   currentPosition,
+  trackingStatus,
+  trackingError,
   simulating = false,
   showDebugConsole = false,
   debugDefaultExpanded = true,
@@ -54,8 +73,10 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
     fixes,
   } = useQuestRun(quest, currentPosition, simulating);
   const userMarkerRef = useRef<mapboxgl.Marker | null>(null);
+  const playerId = useContext(AuthContext)?.player?.id;
+  const questDay = quest.attempt?.day;
   const [confirmation, setConfirmation] = useState<
-    "idle" | "sending" | "confirmed" | "error"
+    "idle" | "sending" | "pending" | "confirmed" | "error"
   >("idle");
   const needsConfirmation =
     Boolean(quest.attempt) && state.status === "success";
@@ -66,11 +87,31 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
   useEffect(() => {
     if (!needsConfirmation || confirmation !== "idle") return;
     setConfirmation("sending");
-    void apiClient.finishDailyQuest(quest.id, fixes).then(
+    if (playerId && questDay) {
+      void enqueueQuest(playerId, quest.id, questDay, fixes).then(
+        () =>
+          setConfirmation((previous) =>
+            previous === "confirmed" ? previous : "pending",
+          ),
+        () => setConfirmation("error"),
+      );
+      return;
+    }
+    void apiClient.finishDailyQuest(quest.id, fixes, questDay).then(
       () => setConfirmation("confirmed"),
       () => setConfirmation("error"),
     );
-  }, [confirmation, fixes, needsConfirmation, quest.id]);
+  }, [confirmation, fixes, needsConfirmation, playerId, quest.id, questDay]);
+
+  useEffect(() => {
+    const confirm = (event: Event): void => {
+      if ((event as CustomEvent<{ id: string }>).detail?.id === quest.id)
+        setConfirmation("confirmed");
+    };
+    window.addEventListener(DAILY_QUEST_COMPLETED_EVENT, confirm);
+    return () =>
+      window.removeEventListener(DAILY_QUEST_COMPLETED_EVENT, confirm);
+  }, [quest.id]);
 
   const abandon = async (): Promise<void> => {
     if (quest.attempt && state.status === "running") {
@@ -129,9 +170,16 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
 
   const gpsMessage = (() => {
     if (isSimulating) return "Marche simulée (Admin)";
-    if (gpsStatus === "denied") return gpsError ?? "Localisation refusée";
-    if (gpsStatus === "waiting") return "Recherche du signal GPS…";
-    if (gpsError) return gpsError;
+    const status = trackingStatus ?? gpsStatus;
+    const error = trackingError ?? gpsError;
+    if (status === "denied") return error ?? "Localisation refusée";
+    if (status === "waiting" || !position) return "Recherche du signal GPS…";
+    if (error) return error;
+    const accuracyLimit =
+      quest.type === "distance" ? 25 : MAX_ACCEPTED_ACCURACY_METERS;
+    if (position.accuracy === null || position.accuracy > accuracyLimit) {
+      return "GPS trop imprécis : la progression attend une meilleure position.";
+    }
     if (state.remainingMeters === null) return "En attente d'une position…";
 
     return null;
@@ -146,11 +194,16 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
             <div className="quest-hud-title-col">
               <div className="quest-hud-badge-line">
                 <span className="quest-hud-type-icon">
-                  {quest.type === "loop"
-                    ? "🔄"
-                    : quest.type === "poi"
-                      ? "📍"
-                      : "⚡"}
+                  <IonIcon
+                    icon={
+                      quest.type === "loop"
+                        ? repeatOutline
+                        : quest.type === "poi"
+                          ? locationOutline
+                          : navigateOutline
+                    }
+                    aria-hidden="true"
+                  />
                 </span>
                 <span className="quest-hud-badge">Quête active</span>
                 {!quest.attempt && (
@@ -164,7 +217,11 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
               type="button"
               className="quest-hud-close-btn"
               onClick={() => void abandon()}
-              disabled={needsConfirmation && confirmation !== "confirmed"}
+              disabled={
+                needsConfirmation &&
+                confirmation !== "confirmed" &&
+                confirmation !== "pending"
+              }
               title="Abandonner la quête"
               aria-label="Fermer la quête"
             >
@@ -193,9 +250,11 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
                 <IonIcon icon={flagOutline} />
                 {quest.type === "distance" ? (
                   <small>Distance restante</small>
+                ) : quest.type === "poi" ? (
+                  <small>Destination</small>
                 ) : (
                   <small>
-                    Point{" "}
+                    Étape{" "}
                     {Math.min(
                       state.checkpointIndex + 1,
                       state.totalCheckpoints,
@@ -215,6 +274,19 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
           {gpsMessage && <p className="quest-run-message">{gpsMessage}</p>}
           {confirmation === "sending" && (
             <p role="status">Validation de la quête…</p>
+          )}
+          {confirmation === "pending" && (
+            <p role="status" className="quest-run-message">
+              Objectif atteint · en attente de synchronisation.{" "}
+              <button
+                type="button"
+                onClick={() =>
+                  window.dispatchEvent(new Event(WORKOUT_OUTBOX_CHANGED))
+                }
+              >
+                Réessayer maintenant
+              </button>
+            </p>
           )}
           {confirmation === "error" && (
             <p role="alert">

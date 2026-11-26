@@ -234,6 +234,23 @@ describe('Fastify REST API', () => {
     expect(listRes.json().activities[0].distanceMeters).toBe(5000);
   });
 
+  it('rejoue deux envois concurrents du même enregistrement sans dupliquer la course ni son XP', async () => {
+    const { headers } = await registerPlayer(app);
+    const payload = {
+      clientActivityId: '8aaa4c3e-7cf4-437f-8d95-e55f01d3dddd',
+      activityType: 'run', startedAt: '2026-11-07T10:00:00.000Z',
+      endedAt: '2026-11-07T10:30:00.000Z', durationSeconds: 1800,
+      distanceMeters: 5000, coordinates: [[2.3522, 48.8566], [2.353, 48.8575]],
+    };
+    const send = () => app.inject({ method: 'POST', url: '/api/activities', headers, payload });
+    const results = await Promise.all([send(), send()]);
+    expect(results.map((response) => response.statusCode)).toEqual([201, 201]);
+    expect(results.map((response) => response.json().activityId)).toEqual([payload.clientActivityId, payload.clientActivityId]);
+    expect(results.map((response) => response.json().xpEarned).sort((a, b) => a - b)).toEqual([0, 500]);
+    const list = await app.inject({ method: 'GET', url: '/api/activities/me', headers });
+    expect(list.json().activities).toHaveLength(1);
+  });
+
   it('POST /api/activities rejects invalid velocity payloads', async () => {
     const { headers } = await registerPlayer(app);
     const response = await app.inject({

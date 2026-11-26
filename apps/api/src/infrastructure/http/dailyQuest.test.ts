@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { DailyQuest } from '../../core/services/dailyQuest.js';
 import { buildTestApp, registerPlayer } from '../../test/testApp.js';
+import { MemoryDailyQuestRepository, newDailyQuest } from '../../core/services/dailyQuest.js';
 
 describe('quota de quête quotidienne', () => {
   let app: FastifyInstance;
@@ -10,6 +11,29 @@ describe('quota de quête quotidienne', () => {
 
   beforeAll(async () => { app = await buildTestApp(); });
   afterAll(async () => { await app.close(); });
+
+  it('confirme une preuve reçue un autre jour et conserve le quota courant', async () => {
+    const questRepo = new MemoryDailyQuestRepository();
+    const isolatedApp = await buildTestApp({ questRepo });
+    try {
+      const { headers, playerId } = await registerPlayer(isolatedApp);
+      const start = Date.parse('2025-01-01T12:00:00Z');
+      const quest = newDailyQuest({ type: 'poi', checkpoints: [[2, 49]] }, 300, start);
+      await questRepo.start(playerId, quest);
+      await questRepo.start(playerId, newDailyQuest(quest.goal, 300, start + 301_000));
+      const finish = () => isolatedApp.inject({
+        method: 'PUT', url, headers, payload: {
+          id: quest.id, day: quest.day, status: 'completed',
+          fixes: [{ coords: [2, 49], accuracy: 5, timestamp: start + 1000 }],
+        },
+      });
+      expect((await finish()).statusCode).toBe(200);
+      expect((await finish()).statusCode).toBe(200);
+      expect((await isolatedApp.inject({ method: 'GET', url, headers })).json()).toEqual({ quest: null });
+    } finally {
+      await isolatedApp.close();
+    }
+  });
 
   it('refuse une boucle dont les étapes se confondent avec l’arrivée', async () => {
     const { headers } = await registerPlayer(app);

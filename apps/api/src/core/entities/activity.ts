@@ -40,6 +40,7 @@ export interface Activity {
 export type ActivitySummary = Omit<Activity, 'coordinates' | 'recording'>;
 
 export interface CreateActivityInput {
+  clientActivityId?: string;
   playerId: string;
   activityType: ActivityType;
   startedAt: Date;

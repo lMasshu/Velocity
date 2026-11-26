@@ -77,6 +77,7 @@ export interface AppDependencies {
 export const SESSION_TTL = '7d';
 
 const createActivitySchema = z.object({
+  clientActivityId: z.string().uuid().optional(),
   activityType: z.enum(['walk', 'run', 'bike', 'hike']),
   startedAt: z.string().datetime(),
   endedAt: z.string().datetime(),
@@ -447,6 +448,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       try {
         const result = await activityService.recordActivity({
           playerId: req.user.sub,
+          clientActivityId: body.clientActivityId,
           activityType: body.activityType,
           startedAt: new Date(body.startedAt),
           endedAt: new Date(body.endedAt),
@@ -491,7 +493,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   const startQuest = z.object({ goal: questGoal, seconds: z.number().int().min(300).max(14_400) });
   const finishQuest = z.discriminatedUnion('status', [
     z.object({ id: z.string().uuid(), status: z.literal('abandoned') }),
-    z.object({ id: z.string().uuid(), status: z.literal('completed'), fixes: z.array(z.object({
+    z.object({ id: z.string().uuid(), status: z.literal('completed'), day: z.string().date().optional(), fixes: z.array(z.object({
       coords: questPoint, accuracy: z.number().finite().nonnegative(), timestamp: z.number().int().positive(),
     })).min(1).max(15_000) }),
   ]);
@@ -520,10 +522,11 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     if (!parsed.success) return reply.code(400).send({ error: 'Résultat de quête invalide.' });
     const { id, status } = parsed.data;
     const now = Date.now();
-    const quest = await questRepo.get(req.user.sub, questDay(now));
+    const day = parsed.data.status === 'completed' ? parsed.data.day ?? questDay(now) : questDay(now);
+    const quest = await questRepo.get(req.user.sub, day, id);
     if (quest?.id !== id) return reply.code(404).send({ error: 'Quête introuvable.' });
     if (quest.status === status) return { quest };
-    if (parsed.data.status === 'completed' && (now >= quest.expiresAt || !verifiesQuest(quest, parsed.data.fixes, now))) {
+    if (parsed.data.status === 'completed' && !verifiesQuest(quest, parsed.data.fixes, now)) {
       return reply.code(422).send({ error: 'Objectif GPS non validé dans le délai.' });
     }
     if (await questRepo.finish(req.user.sub, quest, status, now)) return { quest: { ...quest, status } };

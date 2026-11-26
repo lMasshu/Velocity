@@ -12,11 +12,10 @@ import {
   buildOutline,
 } from "ionicons/icons";
 import { useEffect, useRef, useState, useCallback } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { PoiResult } from "../services/mapboxGeocoding";
-import QuestGeneratorModal from "../components/QuestGeneratorModal";
 import QuestRunHud from "../components/QuestRunHud";
 import GeolocationDebugConsole from "../components/GeolocationDebugConsole";
 import LivePaceMetric from "../components/LivePaceMetric";
@@ -27,10 +26,9 @@ import {
 import { useActiveWorkout } from "../hooks/useActiveWorkout";
 import { useThemeMode } from "../hooks/useThemeMode";
 import { apiClient } from "../services/apiClient";
-import {
-  getQuestCheckpoints,
-  getQuestTimeLimitSeconds,
-} from "../services/questProgress";
+import { AuthContext } from "../auth/authContext";
+import { enqueueActivity } from "../services/workoutOutbox";
+import { useContext } from "react";
 import { createQuestMarkerElement } from "../services/questMarker";
 import { getLivePaceCaption } from "../services/livePacePresentation";
 import { createActivityPayload } from "../services/activityPayload";
@@ -133,9 +131,9 @@ const MapPage: React.FC = () => {
 
   // Navigation & Auto-Start depuis l'accueil
   const location = useLocation();
+  const navigate = useNavigate();
 
   // Quêtes procédurales & défis
-  const [showQuestModal, setShowQuestModal] = useState(false);
   const [activeQuest, setActiveQuest] = useState<GeneratedQuest | null>(null);
 
   // État de course & Télémétrie unifiée (avec quête ou libre)
@@ -149,23 +147,28 @@ const MapPage: React.FC = () => {
   const [showAdminPanel, setShowAdminPanel] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const savingRef = useRef(false);
+  const playerId = useContext(AuthContext)?.player?.id;
 
   const handleSaveWorkout = useCallback(async () => {
     if (savingRef.current || !workout.metrics.recordingSnapshot) return;
     const savedSessionId = workout.metrics.recordingSessionId;
     savingRef.current = true;
     try {
-      // La session du joueur connecté est jointe automatiquement par apiClient.
-      const res = await apiClient.saveActivity(
-        createActivityPayload(workout.metrics.recordingSnapshot, "run"),
+      const payload = createActivityPayload(
+        workout.metrics.recordingSnapshot,
+        "run",
       );
-
-      const levelUpText = res.levelUp
-        ? ` 🌟 NIVEAU SUPÉRIEUR : Niveau ${res.newLevel} !`
-        : "";
-      setToastMessage(
-        `Course enregistrée sur l'API ! +${res.xpEarned} XP.${levelUpText}`,
-      );
+      if (playerId) {
+        await enqueueActivity(playerId, crypto.randomUUID(), payload);
+        setToastMessage(
+          "Course enregistrée sur cet appareil. Synchronisation automatique dès que l’API répond.",
+        );
+      } else {
+        const result = await apiClient.saveActivity(payload);
+        setToastMessage(
+          `Course enregistrée sur l'API ! +${result.xpEarned} XP.`,
+        );
+      }
       if (
         latestWorkoutRef.current.metrics.recordingSessionId === savedSessionId
       ) {
@@ -180,7 +183,7 @@ const MapPage: React.FC = () => {
     } finally {
       savingRef.current = false;
     }
-  }, [workout]);
+  }, [playerId, workout]);
 
   // Centrage & Suivi automatique du joueur (Follow-me)
   const hasInitialCenteredRef = useRef(false);
@@ -526,54 +529,57 @@ const MapPage: React.FC = () => {
   };
 
   // Acceptation d'une quête générée
-  const handleAcceptQuest = (quest: GeneratedQuest) => {
-    setActiveQuest(quest);
-    currentCoordsRef.current = quest.route.coordinates;
+  const handleAcceptQuest = useCallback(
+    (quest: GeneratedQuest) => {
+      setActiveQuest(quest);
+      currentCoordsRef.current = quest.route.coordinates;
 
-    if (mapInstance.current) {
-      const map = mapInstance.current;
-      renderRouteOnMap(quest.route.coordinates);
+      if (mapInstance.current) {
+        const map = mapInstance.current;
+        renderRouteOnMap(quest.route.coordinates);
 
-      if (quest.route.coordinates.length > 0) {
-        const bounds = new mapboxgl.LngLatBounds(
-          quest.route.coordinates[0],
-          quest.route.coordinates[0],
-        );
-        for (const coord of quest.route.coordinates) {
-          bounds.extend(coord);
+        if (quest.route.coordinates.length > 0) {
+          const bounds = new mapboxgl.LngLatBounds(
+            quest.route.coordinates[0],
+            quest.route.coordinates[0],
+          );
+          for (const coord of quest.route.coordinates) {
+            bounds.extend(coord);
+          }
+          map.fitBounds(bounds, {
+            padding: { top: 120, bottom: 200, left: 50, right: 50 },
+            maxZoom: 16,
+            duration: 1200,
+          });
         }
-        map.fitBounds(bounds, {
-          padding: { top: 120, bottom: 200, left: 50, right: 50 },
-          maxZoom: 16,
-          duration: 1200,
-        });
-      }
 
-      // Marqueur objectif POI de quête
-      if (quest.type === "poi") {
-        if (questDestinationMarkerRef.current) {
-          questDestinationMarkerRef.current.remove();
+        // Marqueur objectif POI de quête
+        if (quest.type === "poi") {
+          if (questDestinationMarkerRef.current) {
+            questDestinationMarkerRef.current.remove();
+          }
+          const el = createQuestMarkerElement(quest.title);
+          questDestinationMarkerRef.current = new mapboxgl.Marker({
+            element: el,
+          })
+            .setLngLat(quest.destination)
+            .addTo(map);
         }
-        const el = createQuestMarkerElement(quest.title);
-        questDestinationMarkerRef.current = new mapboxgl.Marker({ element: el })
-          .setLngLat(quest.destination)
-          .addTo(map);
       }
-    }
-  };
+    },
+    [renderRouteOnMap],
+  );
 
-  const startDailyQuest = async (quest: GeneratedQuest): Promise<void> => {
-    if (quest.type === "linear") return;
-    const goal =
-      quest.type === "distance"
-        ? { type: quest.type, meters: quest.targetDistanceMeters! }
-        : { type: quest.type, checkpoints: getQuestCheckpoints(quest) };
-    const attempt = await apiClient.startDailyQuest(
-      goal,
-      getQuestTimeLimitSeconds(quest),
-    );
-    handleAcceptQuest({ ...quest, id: attempt.id, attempt });
-  };
+  useEffect(() => {
+    const quest = (location.state as { dailyQuest?: GeneratedQuest } | null)
+      ?.dailyQuest;
+    if (!quest?.attempt) return;
+    handleAcceptQuest(quest);
+    navigate(location.pathname + location.search + location.hash, {
+      replace: true,
+      state: null,
+    });
+  }, [handleAcceptQuest, location, navigate]);
 
   // Génération rapide de quête sur commande depuis le panel Admin
   const [isGeneratingAdminQuest, setIsGeneratingAdminQuest] = useState(false);
@@ -675,15 +681,6 @@ const MapPage: React.FC = () => {
                 Carte GPS
               </button>
             </div>
-            {!activeQuest && (
-              <button
-                type="button"
-                className="map-workout-segment-btn"
-                onClick={() => setShowQuestModal(true)}
-              >
-                Quêtes du jour
-              </button>
-            )}
           </div>
 
           {/* Fiche Point d'Intérêt sélectionné */}
@@ -844,6 +841,8 @@ const MapPage: React.FC = () => {
               quest={activeQuest}
               map={mapInstance.current}
               currentPosition={workout.metrics.currentPosition}
+              trackingStatus={workout.metrics.gpsStatus}
+              trackingError={workout.metrics.gpsError}
               simulating={workout.metrics.simulating}
               showDebugConsole={false}
               onFinish={() => {
@@ -1051,17 +1050,6 @@ const MapPage: React.FC = () => {
               : "Aucun jeton Mapbox n'est défini dans le fichier .env (VITE_MAPBOX_TOKEN). Ajoutez votre clé pour débloquer les styles Mapbox complets."
           }
           buttons={["OK"]}
-        />
-
-        {/* Modal Générateur de Quête Aléatoire */}
-        <QuestGeneratorModal
-          isOpen={showQuestModal}
-          onDismiss={() => setShowQuestModal(false)}
-          userLocation={workout.metrics.currentPosition?.coords ?? null}
-          currentMode="pedestrian"
-          mapboxToken={token}
-          mapInstance={mapInstance.current}
-          onAcceptQuest={startDailyQuest}
         />
       </IonContent>
     </IonPage>

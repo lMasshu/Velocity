@@ -30,7 +30,7 @@ Retirer **Itinéraire** de la sélection quotidienne et de son mode aléatoire s
 
 **Quota confirmé :** seule la réussite consomme le quota. Une seule tentative active à la fois ; après abandon ou expiration, le joueur peut retenter ou choisir une autre quête. Le serveur fixe le jour en UTC et borne l’échéance à minuit UTC. Pour le défi libre, la durée estimée est de 12 min/km à pied ou 4 min/km à vélo, avec le même facteur de marge que les autres quêtes.
 
-**Reprise et réseau :** le lancement exige l’API. Pendant la tentative, le suivi GPS est local ; le HUD confirme le succès après réponse de l’API et propose un nouvel envoi en cas d’erreur. Après une relance complète, l’état quotidien et l’échéance sont retrouvés côté serveur ; une tentative interrompue peut être abandonnée, les relevés non envoyés ne sont pas repris. Aucune validation de capture GPS en arrière-plan n’a encore été faite.
+**Reprise et réseau :** le lancement exige l’API. Une fois l’objectif atteint, la preuve est conservée sur l’appareil et renvoyée automatiquement ; l’API l’évalue d’après l’échéance et le jour d’origine. Après une relance complète, une tentative interrompue avant la réussite peut être abandonnée ; sa progression en cours n’est pas restaurée. Aucune validation de capture GPS en arrière-plan n’a encore été faite.
 
 ## Bloqueurs et ordre de mise en œuvre
 

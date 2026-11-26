@@ -37,6 +37,7 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
 - [ ] **À vérifier — Recetter la chaîne GPS → sauvegarde → historique et corriger les écarts.**
   - **Existant** : `mobile-ionic/src/pages/Map.tsx` envoie l'enregistrement à `POST /api/activities` ; l'API expose `GET /api/activities/me`.
   - **Validation attendue** : sur téléphone, accorder la permission GPS, courir, mettre en pause, reprendre et sauvegarder. Après relance, l'historique affiche une seule activité avec le tracé et des métriques cohérentes. Tester aussi le GPS refusé et la coupure réseau au moment de l'envoi : l'échec est visible, la course reste récupérable et le réessai ne crée pas de doublon.
+  - **Preuves hors ligne** : tests IndexedDB de conservation et de fusion par UUID, test API d'envois concurrents sans double course ni double XP. Recette de fermeture et réouverture hors ligne encore à faire sur téléphone.
 
 ### 3. Accomplir une quête
 
@@ -45,9 +46,11 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
   - **Validation attendue** : générer et démarrer une quête, atteindre les points requis et constater le résultat final sur téléphone avec la simulation désactivée. Vérifier qu'un passage hors rayon, l'abandon et l'expiration ne valident pas la quête.
 - [ ] **À vérifier — Proposer les trois quêtes du jour et appliquer le quota par compte.**
   - **Plan** : [Quêtes GPS alpha](superpowers/plans/2026-11-26-alpha-quete-gps.md).
-  - **À livrer** : Boucle, Découverte et Défi de distance libre ; état quotidien conservé par l'API. Seule une quête réussie consomme le quota.
+  - **À livrer** : trois cartes visibles dans Défis (Boucle, Découverte et Défi de distance libre), cibles ajustées au niveau du joueur et pastille tant que la quête est à réaliser ; état quotidien conservé par l'API. Seule une quête réussie consomme le quota.
   - **Validation attendue** : réussir chacun des trois modes sur téléphone avec le GPS réel ; vérifier qu'un même compte ne peut pas dépasser le quota depuis deux appareils, même après relance ou réessai réseau.
-  - **Preuves disponibles** : tests Vitest du point d'entrée carte, du suivi GPS, de la validation d'objectif et des appels concurrents à l'API en mémoire. Test PostgreSQL ajouté, à exécuter avec `TEST_DATABASE_URL` après application de la migration `004_daily_quests.sql`. Recette GPS Android non effectuée.
+  - **Distances** : vérifier que le tracé lancé correspond à la longueur affichée avant démarrage ; pour Découverte, vérifier qu'il s'agit de la distance aller. Le défi libre doit afficher sa cible exacte.
+  - **Confirmation différée** : les tests API et PostgreSQL couvrent une tentative remplacée confirmée un autre jour, sans consommer le quota du jour courant. Recetter la reprise automatique après coupure réseau sur téléphone.
+  - **Preuves disponibles** : tests Vitest du lancement en un clic depuis Défis, du passage au suivi GPS sur la carte, de la validation d'objectif et des appels concurrents à l'API en mémoire. Test PostgreSQL ajouté, à exécuter avec `TEST_DATABASE_URL` après application de la migration `004_daily_quests.sql`. Recette GPS Android non effectuée.
   - **IA / modèle utilisé** : OpenAI / GPT-6.2 Sol. **Fait par** : utilisateur GitHub non confirmé.
 
 ### 4. Contribuer à un combat de boss

@@ -23,7 +23,7 @@ export interface GeneratedQuest {
   waypoints: [number, number][]; // Liste ordonnée de points à parcourir
   targetPoiName?: string;
   targetDistanceMeters?: number;
-  attempt?: { startedAt: number; expiresAt: number };
+  attempt?: { startedAt: number; expiresAt: number; day?: string };
   route: RouteResult;
   createdAt: number;
 }
@@ -31,6 +31,7 @@ export interface GeneratedQuest {
 export interface QuestGeneratorOptions {
   userLocation: [number, number]; // [lng, lat]
   preferredType?: QuestType | "any";
+  poiTarget?: Awaited<ReturnType<typeof findNearbyPoiTarget>>;
   targetDistanceKm?: number; // Distance cible (ex: 1.5, 3, 5, 10)
   profile?: TransportProfile;
   mapboxToken?: string;
@@ -783,15 +784,22 @@ export async function findNearbyPoiTarget(
   mapboxToken?: string,
   preferredMaxKm = 3,
   mapInstance?: mapboxgl.Map | null,
+  excluded: readonly [number, number][] = [],
 ): Promise<{
   coordinates: [number, number];
   name: string;
   category?: string;
   customAction?: string;
 }> {
+  const isNew = (coords: [number, number]): boolean =>
+    excluded.every((point) => haversineMeters(point, coords) > 30);
   // 1. PRIORITÉ ABSOLUE : Vérifier les éléments réellement visibles sur la carte (bois, églises, mairies, etc.)
   if (mapInstance) {
-    const mapPois = extractPoisFromMapbox(mapInstance, origin, preferredMaxKm);
+    const mapPois = extractPoisFromMapbox(
+      mapInstance,
+      origin,
+      preferredMaxKm,
+    ).filter((poi) => isNew(poi.coordinates));
     if (mapPois.length > 0) {
       // Trier par pertinence de distance
       const picked = mapPois[Math.floor(Math.random() * mapPois.length)];
@@ -822,7 +830,11 @@ export async function findNearbyPoiTarget(
             111 *
             Math.cos((origin[1] * Math.PI) / 180);
           const dist = Math.sqrt(dLat * dLat + dLng * dLng);
-          return dist >= 0.25 && dist <= preferredMaxKm * 1.35;
+          return (
+            dist >= 0.25 &&
+            dist <= preferredMaxKm * 1.35 &&
+            isNew(poi.coordinates)
+          );
         });
 
         if (candidates.length > 0) {
@@ -980,12 +992,14 @@ export async function generateRandomQuest(
     }
 
     case "poi": {
-      const poiTarget = await findNearbyPoiTarget(
-        userLocation,
-        mapboxToken,
-        targetDistanceKm,
-        mapInstance,
-      );
+      const poiTarget =
+        options.poiTarget ??
+        (await findNearbyPoiTarget(
+          userLocation,
+          mapboxToken,
+          targetDistanceKm,
+          mapInstance,
+        ));
       targetPoiName = poiTarget.name;
       poiCategory = poiTarget.category;
       customPoiAction = poiTarget.customAction;

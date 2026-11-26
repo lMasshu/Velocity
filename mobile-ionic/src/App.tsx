@@ -25,9 +25,14 @@ import {
 } from "ionicons/icons";
 import { Auth0Provider } from "@auth0/auth0-react";
 import Home from "./pages/Home";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { apiClient, DAILY_QUEST_COMPLETED_EVENT } from "./services/apiClient";
+import {
+  syncWorkoutOutbox,
+  WORKOUT_OUTBOX_CHANGED,
+} from "./services/workoutOutbox";
 const MapPage = lazy(() => import("./pages/Map"));
-import Defis from "./pages/Defis";
+const Defis = lazy(() => import("./pages/Defis"));
 import Parcours from "./pages/Parcours";
 import Profile from "./pages/Profile";
 import Notifications from "./pages/Notifications";
@@ -59,6 +64,58 @@ const ROUTES_WITHOUT_TAB_BAR = ["/notifications", "/parametres"];
 
 const AppTabs: React.FC = () => {
   const { pathname } = useLocation();
+  const { player } = useAuth();
+  const [questPending, setQuestPending] = useState(false);
+  const playerId = player?.id;
+  useEffect(() => {
+    if (!playerId) return;
+    let current = true;
+    const version = apiClient.authSessionVersion;
+    const sync = (): void => {
+      if (navigator.onLine !== false) {
+        void syncWorkoutOutbox(
+          playerId,
+          () => current && version === apiClient.authSessionVersion,
+        ).catch(() => undefined);
+      }
+    };
+    sync();
+    const timer = window.setInterval(sync, 30_000);
+    window.addEventListener("online", sync);
+    window.addEventListener(WORKOUT_OUTBOX_CHANGED, sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      current = false;
+      window.clearInterval(timer);
+      window.removeEventListener("online", sync);
+      window.removeEventListener(WORKOUT_OUTBOX_CHANGED, sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [playerId]);
+  useEffect(() => {
+    if (!playerId) {
+      setQuestPending(false);
+      return;
+    }
+    let current = true;
+    const onCompletion = (event: Event): void => {
+      const day = (event as CustomEvent<{ day?: string }>).detail?.day;
+      if (day && day !== new Date().toISOString().slice(0, 10)) return;
+      current = false;
+      setQuestPending(false);
+    };
+    void apiClient.getDailyQuest().then(
+      (quest) => {
+        if (current) setQuestPending(quest?.status !== "completed");
+      },
+      () => undefined,
+    );
+    window.addEventListener(DAILY_QUEST_COMPLETED_EVENT, onCompletion);
+    return () => {
+      current = false;
+      window.removeEventListener(DAILY_QUEST_COMPLETED_EVENT, onCompletion);
+    };
+  }, [pathname, playerId]);
   const hideTabBar = ROUTES_WITHOUT_TAB_BAR.includes(pathname);
 
   const isActive = (path: string) => pathname === path;
@@ -83,7 +140,20 @@ const AppTabs: React.FC = () => {
             </Suspense>
           }
         />
-        <Route path="/defis" element={<Defis />} />
+        <Route
+          path="/defis"
+          element={
+            <Suspense
+              fallback={
+                <div role="status" aria-label="Chargement des défis">
+                  <IonSpinner name="crescent" />
+                </div>
+              }
+            >
+              <Defis playerLevel={player?.level} />
+            </Suspense>
+          }
+        />
         <Route path="/amis" element={<FriendSearch />} />
         <Route path="/profil" element={<Profile />} />
 
@@ -121,7 +191,16 @@ const AppTabs: React.FC = () => {
 
         <IonTabButton tab="defis" href="/defis">
           <IonIcon icon={isActive("/defis") ? flag : flagOutline} />
-          <IonLabel>Défis</IonLabel>
+          <IonLabel>
+            Défis
+            {questPending && (
+              <span
+                className="sq-tab-quest-dot"
+                role="img"
+                aria-label="Quête du jour à réaliser"
+              />
+            )}
+          </IonLabel>
         </IonTabButton>
 
         <IonTabButton tab="amis" href="/amis">

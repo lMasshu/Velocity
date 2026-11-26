@@ -62,6 +62,10 @@ export class ActivityService {
   async recordActivity(
     input: CreateActivityInput,
   ): Promise<RecordActivityResult> {
+    if (input.clientActivityId) {
+      const existing = await this.activityRepo.findById(input.clientActivityId);
+      if (existing?.playerId === input.playerId) return this.replayedActivity(existing);
+    }
     // 0. Dédoublonnage des imports de montre (avant tout gain d'XP).
     // La contrainte UNIQUE de la table `activities` reste le garde-fou en cas d'envois simultanés.
     if (input.external) {
@@ -97,7 +101,7 @@ export class ActivityService {
     // 4. Persistance de l'activité AVANT le gain d'XP : si la base refuse un doublon
     // (contrainte UNIQUE sur la séance de montre), aucune XP n'est créditée.
     const activity: Activity = {
-      id: randomUUID(),
+      id: input.clientActivityId ?? randomUUID(),
       playerId: input.playerId,
       activityType: input.activityType,
       startedAt: input.startedAt,
@@ -111,7 +115,17 @@ export class ActivityService {
       createdAt: new Date(),
     };
 
-    const savedActivity = await this.activityRepo.create(activity);
+    let savedActivity: Activity;
+    try {
+      savedActivity = await this.activityRepo.create(activity);
+    } catch (error) {
+      if (input.clientActivityId) {
+        const existing = await this.activityRepo.findById(input.clientActivityId);
+        if (existing?.playerId === input.playerId) return this.replayedActivity(existing);
+        if (existing) throw new Error('Identifiant de course indisponible.');
+      }
+      throw error;
+    }
 
     // 5. Gain d'XP atomique côté stockage (pas de lecture puis écriture concurrente)
     const previousLevel = player.level;
@@ -140,6 +154,15 @@ export class ActivityService {
       newLevel,
       levelUp,
       totalExperience: newTotalExperience,
+    };
+  }
+
+  private async replayedActivity(activity: Activity): Promise<RecordActivityResult> {
+    const player = await this.playerRepo.findById(activity.playerId);
+    if (!player) throw new Error('Joueur introuvable.');
+    return {
+      activity, xpEarned: 0, previousLevel: player.level, newLevel: player.level,
+      levelUp: false, totalExperience: player.experience,
     };
   }
 

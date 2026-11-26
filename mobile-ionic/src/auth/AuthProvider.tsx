@@ -12,6 +12,8 @@ import { AuthContext, AuthContextValue, AuthStatus } from "./authContext";
 import {
   clearSessionToken,
   readSessionToken,
+  readSessionPlayer,
+  writeSessionPlayer,
   writeSessionToken,
 } from "./sessionStorage";
 
@@ -55,6 +57,7 @@ function AuthProvider({
   const startSession = useCallback(
     (session: AuthSession) => {
       writeSessionToken(session.token);
+      writeSessionPlayer(session.player);
       client.setAuthToken(session.token);
       onSignIn?.();
       setPlayer(session.player);
@@ -83,6 +86,7 @@ function AuthProvider({
       .then((profile) => {
         if (cancelled) return;
         setPlayer(profile);
+        writeSessionPlayer(profile);
         setStatus("authenticated");
       })
       .catch((error: unknown) => {
@@ -91,6 +95,7 @@ function AuthProvider({
           endSession();
         } else {
           // Serveur injoignable : on garde la session, le profil se rechargera plus tard.
+          setPlayer(readSessionPlayer());
           setStatus("authenticated");
         }
       });
@@ -139,7 +144,9 @@ function AuthProvider({
   }, [auth0Logout, endSession, googleAvailable]);
 
   const refreshPlayer = useCallback(async () => {
-    setPlayer(await client.getCurrentPlayer());
+    const profile = await client.getCurrentPlayer();
+    setPlayer(profile);
+    writeSessionPlayer(profile);
   }, [client]);
 
   const value = useMemo<AuthContextValue>(

@@ -16,6 +16,7 @@ export class InMemoryActivityRepository implements IActivityRepository {
       const existing = await this.findByExternalRef(activity.playerId, activity.external);
       if (existing) throw new DuplicateActivityError(existing.id);
     }
+    if (this.activities.has(activity.id)) throw new Error('Identifiant de course indisponible.');
     this.activities.set(activity.id, structuredClone(activity));
     return structuredClone(activity);
   }

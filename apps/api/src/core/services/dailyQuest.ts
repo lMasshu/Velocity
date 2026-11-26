@@ -21,7 +21,7 @@ export interface DailyQuest {
 }
 
 export interface DailyQuestRepository {
-  get(playerId: string, day: string): Promise<DailyQuest | null>;
+  get(playerId: string, day: string, id?: string): Promise<DailyQuest | null>;
   start(playerId: string, quest: DailyQuest): Promise<boolean>;
   finish(playerId: string, quest: DailyQuest, status: 'completed' | 'abandoned', now: number): Promise<boolean>;
 }
@@ -93,9 +93,11 @@ export function verifiesQuest(quest: DailyQuest, fixes: QuestFix[], now: number)
 
 export class MemoryDailyQuestRepository implements DailyQuestRepository {
   private readonly quests = new Map<string, DailyQuest>();
+  private readonly history = new Map<string, DailyQuest>();
 
-  async get(playerId: string, day: string): Promise<DailyQuest | null> {
-    return this.quests.get(`${playerId}:${day}`) ?? null;
+  async get(playerId: string, day: string, id?: string): Promise<DailyQuest | null> {
+    const current = this.quests.get(`${playerId}:${day}`);
+    return (id && current?.id !== id ? this.history.get(`${playerId}:${day}:${id}`) : current) ?? null;
   }
 
   async start(playerId: string, quest: DailyQuest): Promise<boolean> {
@@ -103,16 +105,18 @@ export class MemoryDailyQuestRepository implements DailyQuestRepository {
     const current = this.quests.get(key);
     if (current?.status === 'completed' ||
         (current?.status === 'active' && current.expiresAt > quest.startedAt)) return false;
+    if (current?.status === 'active') this.history.set(`${key}:${current.id}`, current);
     this.quests.set(key, quest);
     return true;
   }
 
-  async finish(playerId: string, quest: DailyQuest, status: 'completed' | 'abandoned', now: number): Promise<boolean> {
+  async finish(playerId: string, quest: DailyQuest, status: 'completed' | 'abandoned', _now: number): Promise<boolean> {
     const key = `${playerId}:${quest.day}`;
     const current = this.quests.get(key);
-    if (current?.id !== quest.id || current.status !== 'active' ||
-        (status === 'completed' && current.expiresAt <= now)) return false;
-    this.quests.set(key, { ...current, status });
+    const original = current?.id === quest.id ? current : this.history.get(`${key}:${quest.id}`);
+    if (current?.status === 'completed' || original?.status !== 'active' ||
+        (status === 'abandoned' && current?.id !== quest.id)) return false;
+    this.quests.set(key, { ...original, status });
     return true;
   }
 }

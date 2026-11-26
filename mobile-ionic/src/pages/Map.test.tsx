@@ -5,10 +5,11 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import MapPage from "./Map";
+import Defis from "./Defis";
 import { apiClient } from "../services/apiClient";
 import type { ActivitySaveResult } from "../services/apiClient";
 
@@ -93,7 +94,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("ouvre les trois quêtes depuis la carte et démarre le défi sans routage", async () => {
+it("choisit une quête dans Défis et ouvre seulement son suivi dans Enregistrer", async () => {
   vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue(null);
   const start = vi.spyOn(apiClient, "startDailyQuest").mockResolvedValue({
     id: "daily-id",
@@ -103,21 +104,28 @@ it("ouvre les trois quêtes depuis la carte et démarre le défi sans routage", 
     status: "active",
   });
   render(
-    <MemoryRouter>
-      <MapPage />
+    <MemoryRouter initialEntries={["/defis"]}>
+      <Routes>
+        <Route path="/defis" element={<Defis />} />
+        <Route path="/enregistrer" element={<MapPage />} />
+      </Routes>
     </MemoryRouter>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Quêtes du jour" }));
   expect(
-    await screen.findByRole("button", { name: "Boucle" }),
+    await screen.findByRole("heading", { name: "Boucle" }),
   ).toBeInTheDocument();
   expect(
-    screen.getByRole("button", { name: "Découverte" }),
+    screen.getByRole("heading", { name: "Découverte" }),
   ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Défi de distance" }));
-  fireEvent.click(screen.getByRole("button", { name: "Préparer le défi" }));
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", {
+        name: "Lancer la quête : Défi de distance",
+      }),
+    ).toBeEnabled(),
+  );
   fireEvent.click(
-    await screen.findByRole("button", { name: "Démarrer cette quête" }),
+    screen.getByRole("button", { name: "Lancer la quête : Défi de distance" }),
   );
   await waitFor(() =>
     expect(start).toHaveBeenCalledWith(
@@ -126,6 +134,7 @@ it("ouvre les trois quêtes depuis la carte et démarre le défi sans routage", 
     ),
   );
   expect(await screen.findByText("Distance restante")).toBeInTheDocument();
+  expect(screen.queryByText("Quêtes du jour")).not.toBeInTheDocument();
 });
 
 it("does not reset workout B when workout A's pending save completes", async () => {

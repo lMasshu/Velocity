@@ -66,3 +66,12 @@ ion-tab-button[tab="enregistrer"] ion-icon {
 ion-tab-bar.tab-bar-hidden {
   display: none !important;
 }
+.sq-tab-quest-dot {
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-inline-start: 0.25rem;
+  border-radius: 50%;
+  background: var(--sq-danger-raid);
+  vertical-align: top;
+}

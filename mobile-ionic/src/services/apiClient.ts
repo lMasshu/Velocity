@@ -31,6 +31,7 @@ export class ActivityAlreadyImportedError extends ApiError {
  * Données d'une course à soumettre pour enregistrement.
  */
 export interface SaveActivityDto {
+  clientActivityId?: string;
   /** Type d'activité physique */
   activityType: "walk" | "run" | "bike" | "hike";
   /** Horodatage ISO de début */
@@ -140,6 +141,7 @@ export interface RegisterDto {
  * Données d'une activité retournée par l'API REST.
  */
 export interface ActivityDto {
+  pendingSync?: boolean;
   id: string;
   playerId: string;
   activityType: "walk" | "run" | "bike" | "hike";
@@ -211,6 +213,8 @@ export interface HealthCheckResponse {
  * Client HTTP pour communiquer avec l'API REST Fastify de Stride Quest.
  * Le jeton de session est fourni par `AuthProvider` via `setAuthToken`.
  */
+export const DAILY_QUEST_COMPLETED_EVENT = "stride:daily-quest-completed";
+
 export type DailyQuestGoal =
   | { type: "distance"; meters: number }
   | { type: "loop" | "poi"; checkpoints: [number, number][] };
@@ -247,6 +251,10 @@ export class ApiClient {
   setAuthToken(token?: string): void {
     this.authToken = token;
     this.sessionVersion += 1;
+  }
+
+  get authSessionVersion(): number {
+    return this.sessionVersion;
   }
 
   /** Appelé quand l'API rejette la session (401) : expirée, révoquée ou compte supprimé. */
@@ -313,16 +321,24 @@ export class ApiClient {
     return quest;
   }
 
-  async finishDailyQuest(id: string, fixes?: DailyQuestFix[]): Promise<void> {
+  async finishDailyQuest(
+    id: string,
+    fixes?: DailyQuestFix[],
+    day?: string,
+  ): Promise<void> {
     await this.authorizedFetch("/api/quests/today", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
         fixes
-          ? { id, status: "completed", fixes }
+          ? { id, status: "completed", fixes, day }
           : { id, status: "abandoned" },
       ),
     });
+    if (fixes)
+      window.dispatchEvent(
+        new CustomEvent(DAILY_QUEST_COMPLETED_EVENT, { detail: { id, day } }),
+      );
   }
 
   /**

@@ -97,6 +97,25 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     expect((await players.findByAuth0Sub(`google-oauth2|${tag}`))?.id).toBe(player.id);
   });
 
+  it('confirme une ancienne tentative remplacée sans modifier un autre jour', async () => {
+    const player = await players.create({
+      email: email('latequest'), username: `latequest_${tag}`, passwordHash: 'x', auth0Sub: null,
+    });
+    const repo = new PgDailyQuestRepository(pool);
+    const now = Date.parse('2026-11-26T12:00:00Z');
+    const goal = { type: 'distance', meters: 3000 } as const;
+    const old = newDailyQuest(goal, 300, now);
+    const replacement = newDailyQuest(goal, 300, old.expiresAt + 1);
+    const next = newDailyQuest(goal, 300, now + 86_400_000);
+    expect(await repo.start(player.id, old)).toBe(true);
+    expect(await repo.start(player.id, replacement)).toBe(true);
+    expect(await repo.start(player.id, next)).toBe(true);
+    expect(await repo.get(player.id, old.day, old.id)).toEqual(old);
+    expect(await repo.finish(player.id, old, 'completed', next.startedAt)).toBe(true);
+    expect(await repo.get(player.id, old.day)).toMatchObject({ id: old.id, status: 'completed' });
+    expect(await repo.get(player.id, next.day)).toEqual(next);
+  });
+
   it('stocke le tracé en PostGIS et refuse une séance de montre déjà importée', async () => {
     const player = await players.create({
       email: email('run'),
