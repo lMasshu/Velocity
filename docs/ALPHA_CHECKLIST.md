@@ -21,7 +21,54 @@ Ne pas inventer d'attribution. Un code présent mais non validé reste **à vér
 
 ## État de cette checklist
 
-Le périmètre et les règles de suivi sont définis. L'inventaire détaillé de l'existant et des tâches restantes reste à établir à partir du dépôt ; ce document ne constitue pas encore un audit de préparation à l'alpha.
+Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier** désigne un parcours déjà câblé à recetter ; **à faire** désigne un livrable manquant. Toutes les tâches ci-dessous sont bloquantes pour le périmètre convenu. Les preuves et attributions seront renseignées à la clôture.
+
+## Tâches restantes
+
+### 1. Préparer un environnement alpha reproductible
+
+- [ ] **À faire — Déployer une instance de recette et distribuer un build Android.**
+  - **Point de départ** : [guide Android](build-android.md), `infrastructure/docker-compose.yml`, `database/init.sql` et `database/migrations/`.
+  - **À livrer** : procédure de déploiement API/PostGIS et de mise à niveau d'une base existante, build Android pointant vers l'API de recette en HTTPS, deux comptes de test et un raid de recette accessible.
+  - **Validation attendue** : installer le build sur un téléphone, se connecter avec les deux comptes et retrouver les données après redémarrage de l'API. Vérifier l'initialisation sur base vide et les migrations sur une base existante de recette.
+
+### 2. Enregistrer et sauvegarder une course
+
+- [ ] **À vérifier — Recetter la chaîne GPS → sauvegarde → historique et corriger les écarts.**
+  - **Existant** : `mobile-ionic/src/pages/Map.tsx` envoie l'enregistrement à `POST /api/activities` ; l'API expose `GET /api/activities/me`.
+  - **Validation attendue** : sur téléphone, accorder la permission GPS, courir, mettre en pause, reprendre et sauvegarder. Après relance, l'historique affiche une seule activité avec le tracé et des métriques cohérentes. Tester aussi le GPS refusé et la coupure réseau au moment de l'envoi : l'échec est visible, la course reste récupérable et le réessai ne crée pas de doublon.
+
+### 3. Accomplir une quête
+
+- [ ] **À vérifier — Recetter une quête avec le GPS réel et corriger les écarts.**
+  - **Existant** : `questGenerator.ts` génère le parcours ; `QuestRunHud.tsx` et `useQuestRun.ts` suivent la progression.
+  - **Validation attendue** : générer et démarrer une quête, atteindre les points requis et constater le résultat final sur téléphone avec la simulation désactivée. Vérifier qu'un passage hors rayon, l'abandon et l'expiration ne valident pas la quête.
+
+### 4. Contribuer à un combat de boss
+
+- [ ] **À faire — Raccorder les activités éligibles au calcul des dégâts.**
+  - **Point de départ** : tables `raids` et `raid_damage_events`, `database/queries_workers.sql` et `database/redis/apply_raid_damage.lua`. Le raccordement à la sauvegarde d'activité n'a pas été identifié.
+  - **À livrer** : déterminer l'éligibilité à partir d'une activité validée, de sa position et de la fenêtre du raid ; enregistrer la contribution et appliquer les dégâts de façon atomique et sans doublon.
+  - **Validation attendue** : avec PostGIS, une course éligible réduit les PV exactement une fois, y compris en cas de réessai ; une course hors zone ou hors période ne change rien ; deux contributions simultanées sont toutes deux comptées et les PV restent positifs ou nuls.
+- [ ] **À faire — Montrer le boss actif et la contribution dans l'application.**
+  - **Point de départ** : `RaidBossBanner.tsx` existe avec ses tests ; il n'est pas raccordé à un écran.
+  - **Validation attendue** : les deux comptes voient le même boss et les mêmes PV après actualisation ; après sa course, le contributeur voit ses dégâts confirmés. Vérifier aussi l'état sans raid actif.
+
+### 5. Découvrir des personnes et discuter avec ses amis
+
+- [ ] **À vérifier — Recetter les suggestions et le suivi entre joueurs.**
+  - **Existant** : `FriendSearch.tsx` et `GET /api/friends/suggestions`.
+  - **Validation attendue** : avec des comptes de recette, voir une suggestion, ouvrir son profil, suivre puis ne plus suivre la personne et retrouver l'état attendu après relance. Vérifier les états vide et erreur réseau.
+- [ ] **À faire — Ajouter la messagerie privée entre amis.**
+  - **Constat** : les routes de messages existantes concernent le Maître de Guilde ; aucun parcours de messagerie entre joueurs n'a été identifié.
+  - **À livrer** : définir quelles relations de suivi autorisent une conversation, puis ajouter le stockage, les routes authentifiées et l'écran de conversation individuelle.
+  - **Validation attendue** : deux comptes autorisés échangent des messages texte, dans l'ordre, et retrouvent l'historique après relance. Un troisième compte ne peut ni lire ni écrire dans leur conversation. Un message vide est refusé et un échec d'envoi reste visible et réessayable.
+
+### 6. Valider la version candidate
+
+- [ ] **À faire — Exécuter la CI et la recette complète sur le même commit.**
+  - **Dépendances** : environnement de recette disponible et parcours 2 à 5 prêts.
+  - **Validation attendue** : chaîne CI pré-push de `AGENTS.md` sans erreur ni avertissement, intégration PostgreSQL exécutée avec une base de test, puis passage des cinq parcours sur le build candidat. Consigner le commit, la version du build, le téléphone utilisé et les résultats de chaque parcours. Corriger et retester tout échec bloquant avant diffusion.
 
 ## Modèle de tâche
 

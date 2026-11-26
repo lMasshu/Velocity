@@ -183,6 +183,8 @@ Toute contribution de code par un agent doit scrupuleusement respecter les règl
 
    - **Clôture des tâches alpha** : à la complétion de chaque tâche, mettre à jour **à la fois `AGENTS.md` et [`docs/ALPHA_CHECKLIST.md`](docs/ALPHA_CHECKLIST.md)** dans la même livraison. Consigner ici les changements pertinents d'état, d'architecture ou de conventions ; dans la checklist, cocher uniquement les tâches validées, renseigner les preuves de validation, `Fait par : @nom_user_github` et l'IA / modèle utilisé (ou `sans IA`). Ne jamais inventer une attribution ni déclarer terminée une tâche non vérifiée.
 
+   - **État alpha** : la checklist recense les parcours existants à recetter (course, quête et suggestions), les livrables manquants (intégration du raid et messagerie privée), ainsi que les conditions de distribution et de validation du build candidat.
+
 2. **TypeScript Strict & Typage aux Frontières** :
    - Typage explicite des paramètres, retours de fonctions et structures de données. Aucun `any` implicite.
    - Validation systématique à l'exécution avec des schémas Zod aux frontières (API REST, formulaires).
@@ -217,6 +219,7 @@ Toute contribution de code par un agent doit scrupuleusement respecter les règl
 - `stride-bundle-budgets` dans `mobile-ionic/vite.config.ts` fait échouer le build au-delà de 500 000 octets par chunk JavaScript.
 - Seul le chunk nommé `mapbox`, contenant exclusivement Mapbox et les modules virtuels du bundler, dispose d'un budget de 2 100 000 octets : la distribution Mapbox est précompilée et indivisible.
 - Les bundles modernes et legacy sont contrôlés. Ne pas désactiver ce contrôle ni relever les budgets pour contourner un échec.
+- Le diagnostic de durée `PLUGIN_TIMINGS` de Rolldown est désactivé : la transpilation legacy domine normalement le temps de build. Les autres avertissements et les erreurs de budget restent actifs.
 
 | Action | Commande |
 | :--- | :--- |

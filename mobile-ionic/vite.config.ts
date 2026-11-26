@@ -35,6 +35,8 @@ export default defineConfig({
     // The plugin above enforces 500 kB for every chunk except isolated Mapbox.
     chunkSizeWarningLimit: 2100,
     rolldownOptions: {
+      // Legacy transpilation normally dominates build time.
+      checks: { bundlerTimings: false },
       output: {
         codeSplitting: {
           includeDependenciesRecursively: false,
