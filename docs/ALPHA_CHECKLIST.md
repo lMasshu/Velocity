@@ -51,6 +51,7 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
   - **Distances** : vérifier que le tracé lancé correspond à la longueur affichée avant démarrage ; pour Découverte, vérifier qu'il s'agit de la distance aller. Le défi libre doit afficher sa cible exacte.
   - **Confirmation différée** : les tests API et PostgreSQL couvrent une tentative remplacée confirmée un autre jour, sans consommer le quota du jour courant. Recetter la reprise automatique après coupure réseau sur téléphone.
   - **Départ et reprise** : les tests couvrent le blocage du démarrage avec GPS imprécis, la reprise d'une étape sans réinitialiser l'échéance et le rejet définitif d'une preuve. Sur téléphone, vérifier le recalcul si le départ est éloigné, le marqueur du prochain objectif, le retour à Défis puis la reprise après fermeture.
+  - **Découverte de l'écran** : tester qu'un nouveau joueur trouve les quêtes en premier, puis qu'une tentative active ou une réussite remplace les actions de lancement. L'aperçu du raid doit rester identifiable comme démonstration.
   - **Preuves disponibles** : tests Vitest du lancement en un clic depuis Défis, du passage au suivi GPS sur la carte, de la validation d'objectif et des appels concurrents à l'API en mémoire. Test PostgreSQL ajouté, à exécuter avec `TEST_DATABASE_URL` après application de la migration `004_daily_quests.sql`. Recette GPS Android non effectuée.
   - **IA / modèle utilisé** : OpenAI / GPT-6.2 Sol. **Fait par** : utilisateur GitHub non confirmé.
 

@@ -320,86 +320,10 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
           <header className="sq-defis-header">
             <h1 className="sq-defis-title">Défis</h1>
             <p className="sq-defis-subtitle">
-              Tes sorties te donnent des points. Utilise-les ici.
+              Choisis un objectif et relève-le pendant ta sortie.
             </p>
           </header>
 
-          <section
-            className="sq-defis-raids-section"
-            aria-labelledby="raid-heading"
-          >
-            <h2 id="raid-heading" className="sq-defis-section-title">
-              Boss de raid
-            </h2>
-            <p className="sq-defis-quest-metrics">
-              Un combat collectif auquel tes sorties contribuent.
-            </p>
-            <section
-              className="sq-card sq-defis-boss-card"
-              aria-label="Boss actif"
-            >
-              <div className="sq-defis-boss-top">
-                <span className="sq-defis-boss-meta">
-                  Boss{" "}
-                  {scope === "local"
-                    ? "local"
-                    : scope === "national"
-                      ? "national"
-                      : "mondial"}{" "}
-                  • Fin dans 2 jours
-                </span>
-                <IonIcon icon={skullOutline} className="sq-defis-boss-icon" />
-              </div>
-
-              <h2 className="sq-defis-boss-name">Titan de la ville</h2>
-
-              {/* Jauge de vie */}
-              <div className="sq-defis-hp-wrap">
-                <div
-                  className="sq-defis-hp-bar"
-                  role="progressbar"
-                  aria-valuenow={58}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                >
-                  <div className="sq-defis-hp-fill" style={{ width: "58%" }} />
-                </div>
-                <div className="sq-defis-hp-labels">
-                  <span className="sq-tabular">580 000 / 1 000 000 PV</span>
-                  <span className="sq-tabular sq-defis-hp-percent">58 %</span>
-                </div>
-              </div>
-
-              <div className="sq-defis-contribution">
-                Ta contribution : <strong>860 points</strong>
-              </div>
-            </section>
-
-            {/* Filtres de portée */}
-            <div className="sq-defis-scope-tabs" role="tablist">
-              <button
-                type="button"
-                className={`sq-defis-scope-tab ${scope === "local" ? "is-active" : ""}`}
-                onClick={() => setScope("local")}
-              >
-                Local
-              </button>
-              <button
-                type="button"
-                className={`sq-defis-scope-tab ${scope === "national" ? "is-active" : ""}`}
-                onClick={() => setScope("national")}
-              >
-                National
-              </button>
-              <button
-                type="button"
-                className={`sq-defis-scope-tab ${scope === "mondial" ? "is-active" : ""}`}
-                onClick={() => setScope("mondial")}
-              >
-                Mondial
-              </button>
-            </div>
-          </section>
           <section
             className="sq-defis-quests-section"
             aria-labelledby="daily-quest-heading"
@@ -418,7 +342,8 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
               )}
             </h2>
             <p className="sq-defis-quest-metrics">
-              Une quête individuelle à réussir chaque jour.
+              Choisis une quête. La carte te guide, et seule une réussite compte
+              pour aujourd’hui.
             </p>
             {checking && (
               <p className="sq-defis-quest-status" role="status">
@@ -427,7 +352,7 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
             )}
             {quotaError && (
               <div className="sq-defis-quest-status" role="alert">
-                Quêtes indisponibles.{" "}
+                Impossible de vérifier l’état de tes quêtes.{" "}
                 <button
                   className="sq-defis-quest-retry"
                   type="button"
@@ -455,37 +380,46 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
                   className="sq-defis-quest-status sq-defis-quest-error"
                   role="alert"
                 >
-                  Une tentative n’a pas été validée par l’API.
+                  Ta dernière tentative n’a pas pu être confirmée.
                 </p>
               )}
-            {resume && !pendingProof && (
-              <button
-                type="button"
-                className="sq-button-primary"
-                onClick={() =>
-                  navigate("/enregistrer", {
-                    state: { dailyQuest: resume.quest, fixes: resume.fixes },
-                  })
-                }
-              >
-                Reprendre la quête
-              </button>
-            )}
             {!pendingProof &&
-              !checking &&
-              !quotaError &&
-              attempt?.status === "active" && (
-                <p className="sq-defis-quest-status">
-                  Une tentative est en cours.{" "}
-                  <button
-                    type="button"
-                    className="sq-defis-abandon"
-                    disabled={busy}
-                    onClick={() => setConfirmAbandon(true)}
-                  >
-                    Abandonner la tentative
-                  </button>
-                </p>
+              (resume ||
+                (!checking && !quotaError && attempt?.status === "active")) && (
+                <div className="sq-defis-quest-status sq-defis-current-quest">
+                  <strong>{resume?.quest.title ?? "Quête en cours"}</strong>
+                  <span>
+                    {resume
+                      ? "Ton chrono continue pendant la pause du suivi."
+                      : "Le suivi est disponible sur l’appareil où tu as démarré."}
+                  </span>
+                  {resume && (
+                    <button
+                      type="button"
+                      className="sq-button-primary"
+                      onClick={() =>
+                        navigate("/enregistrer", {
+                          state: {
+                            dailyQuest: resume.quest,
+                            fixes: resume.fixes,
+                          },
+                        })
+                      }
+                    >
+                      Reprendre la quête
+                    </button>
+                  )}
+                  {!quotaError && attempt?.status === "active" && (
+                    <button
+                      type="button"
+                      className="sq-defis-abandon"
+                      disabled={busy}
+                      onClick={() => setConfirmAbandon(true)}
+                    >
+                      Abandonner la tentative
+                    </button>
+                  )}
+                </div>
               )}
             {error && (
               <p
@@ -502,110 +436,185 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
                   : "Démarrage de la quête…"}
               </p>
             )}
-            <div className="sq-defis-quests-list">
-              {questOptions
-                .filter((option) => option.type !== "poi" || discovery !== null)
-                .map((option) => {
-                  const route = option.type === "loop" ? loop : discovery;
-                  const targetKm = option.distances[tier];
-                  const requiresRoute = option.type !== "distance";
-                  const ready = !requiresRoute || Boolean(route);
-                  const farFromDeparture =
-                    option.type === "loop" && departureMeters > 100;
-                  return (
-                    <article
-                      key={option.type}
-                      className="sq-card sq-defis-daily-card"
-                    >
-                      <div className="sq-defis-daily-art" aria-hidden="true">
-                        <svg viewBox="0 0 64 64" fill="none">
-                          <path
-                            d="M-4 51C12 51 9 35 22 35S29 55 43 55 48 42 68 42M-4 59C10 59 14 46 22 46S29 64 43 64 55 49 68 49M-5 26C11 26 8 9 22 9S34 19 46 19 55 5 68 5M-3 32C13 32 15 17 22 17S35 27 46 27 56 14 67 14"
-                            stroke="currentColor"
-                            strokeWidth="1"
-                          />
-                        </svg>
-                        <IonIcon
-                          icon={option.icon}
-                          className="sq-defis-daily-icon"
-                        />
-                      </div>
-                      <div className="sq-defis-quest-info">
-                        <h3 className="sq-defis-quest-name">{option.title}</h3>
-                        <p className="sq-defis-quest-metrics">
-                          {option.type === "poi" && route?.targetPoiName
-                            ? `Rejoins ${route.targetPoiName}.`
-                            : option.description}
-                        </p>
-                        <p className="sq-defis-quest-meta">
-                          {option.difficulty}
-                          {requiresRoute &&
-                            route &&
-                            ` · ${route.route.distanceKm.toLocaleString("fr-FR")} km${option.type === "poi" ? " aller" : ""} · ${route.route.durationMinutes} min estimées`}
-                          {!requiresRoute &&
-                            ` · ${targetKm.toLocaleString("fr-FR")} km à parcourir`}
-                        </p>
-                        {!ready && (
-                          <p className="sq-defis-quest-metrics">
-                            {route === null
-                              ? "Aucun circuit praticable trouvé."
-                              : discoveryOrigin
-                                ? "Recherche d’un tracé…"
-                                : gpsStatus === "denied"
-                                  ? "Autorise la localisation précise dans les réglages."
-                                  : "En attente d’une position GPS précise."}
-                          </p>
-                        )}
-                        {option.type === "loop" &&
-                          route &&
-                          Math.abs(route.route.distanceKm - targetKm) >
-                            questDistanceToleranceKm(targetKm) && (
+            {!pendingProof &&
+              !resume &&
+              attempt?.status !== "active" &&
+              attempt?.status !== "completed" && (
+                <div className="sq-defis-quests-list">
+                  {questOptions
+                    .filter(
+                      (option) => option.type !== "poi" || discovery !== null,
+                    )
+                    .map((option) => {
+                      const route = option.type === "loop" ? loop : discovery;
+                      const targetKm = option.distances[tier];
+                      const requiresRoute = option.type !== "distance";
+                      const ready = !requiresRoute || Boolean(route);
+                      const farFromDeparture =
+                        option.type === "loop" && departureMeters > 100;
+                      return (
+                        <article
+                          key={option.type}
+                          className="sq-card sq-defis-daily-card"
+                        >
+                          <div
+                            className="sq-defis-daily-art"
+                            aria-hidden="true"
+                          >
+                            <svg viewBox="0 0 64 64" fill="none">
+                              <path
+                                d="M-4 51C12 51 9 35 22 35S29 55 43 55 48 42 68 42M-4 59C10 59 14 46 22 46S29 64 43 64 55 49 68 49M-5 26C11 26 8 9 22 9S34 19 46 19 55 5 68 5M-3 32C13 32 15 17 22 17S35 27 46 27 56 14 67 14"
+                                stroke="currentColor"
+                                strokeWidth="1"
+                              />
+                            </svg>
+                            <IonIcon
+                              icon={option.icon}
+                              className="sq-defis-daily-icon"
+                            />
+                          </div>
+                          <div className="sq-defis-quest-info">
+                            <h3 className="sq-defis-quest-name">
+                              {option.title}
+                            </h3>
                             <p className="sq-defis-quest-metrics">
-                              Circuit le plus proche de la cible de{" "}
-                              {targetKm.toLocaleString("fr-FR")} km.
+                              {option.type === "poi" && route?.targetPoiName
+                                ? `Rejoins ${route.targetPoiName}.`
+                                : option.description}
                             </p>
-                          )}
-                        {farFromDeparture && (
-                          <p className="sq-defis-quest-metrics">
-                            Départ à {Math.round(departureMeters)} m.
-                          </p>
-                        )}
-                      </div>
-                      <button
-                        className="sq-button-primary"
-                        type="button"
-                        disabled={
-                          busy ||
-                          checking ||
-                          quotaError ||
-                          pendingProof ||
-                          (!ready && route !== null) ||
-                          attempt?.status === "active" ||
-                          attempt?.status === "completed"
-                        }
-                        aria-label={
-                          (route === null && requiresRoute) || farFromDeparture
-                            ? undefined
-                            : `Lancer la quête : ${option.title}`
-                        }
-                        onClick={() => {
-                          if (farFromDeparture && position)
-                            setDiscoveryOrigin(position.coords);
-                          else if (!ready)
-                            setRouteRefresh((value) => value + 1);
-                          else void launch(option);
-                        }}
-                      >
-                        {farFromDeparture
-                          ? "Recalculer depuis ma position"
-                          : !ready && route === null
-                            ? "Réessayer"
-                            : "Lancer la quête"}
-                      </button>
-                    </article>
-                  );
-                })}
-            </div>
+                            <p className="sq-defis-quest-meta">
+                              {option.difficulty}
+                              {requiresRoute &&
+                                route &&
+                                ` · ${route.route.distanceKm.toLocaleString("fr-FR")} km${option.type === "poi" ? " aller" : ""} · ${route.route.durationMinutes} min estimées`}
+                              {!requiresRoute &&
+                                ` · ${targetKm.toLocaleString("fr-FR")} km à parcourir`}
+                            </p>
+                            {!ready && (
+                              <p className="sq-defis-quest-metrics">
+                                {route === null
+                                  ? "Aucun circuit praticable trouvé."
+                                  : discoveryOrigin
+                                    ? "Recherche d’un tracé…"
+                                    : gpsStatus === "denied"
+                                      ? "Autorise la localisation précise dans les réglages."
+                                      : "En attente d’une position GPS précise."}
+                              </p>
+                            )}
+                            {option.type === "loop" &&
+                              route &&
+                              Math.abs(route.route.distanceKm - targetKm) >
+                                questDistanceToleranceKm(targetKm) && (
+                                <p className="sq-defis-quest-metrics">
+                                  Circuit le plus proche de la cible de{" "}
+                                  {targetKm.toLocaleString("fr-FR")} km.
+                                </p>
+                              )}
+                            {farFromDeparture && (
+                              <p className="sq-defis-quest-metrics">
+                                Départ à {Math.round(departureMeters)} m.
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            className="sq-button-primary"
+                            type="button"
+                            disabled={
+                              busy ||
+                              checking ||
+                              quotaError ||
+                              pendingProof ||
+                              (!ready && route !== null) ||
+                              attempt?.status === "active" ||
+                              attempt?.status === "completed"
+                            }
+                            aria-label={
+                              (route === null && requiresRoute) ||
+                              farFromDeparture
+                                ? undefined
+                                : `Lancer la quête : ${option.title}`
+                            }
+                            onClick={() => {
+                              if (farFromDeparture && position)
+                                setDiscoveryOrigin(position.coords);
+                              else if (!ready)
+                                setRouteRefresh((value) => value + 1);
+                              else void launch(option);
+                            }}
+                          >
+                            {farFromDeparture
+                              ? "Recalculer depuis ma position"
+                              : !ready && route === null
+                                ? "Réessayer"
+                                : "Lancer la quête"}
+                          </button>
+                        </article>
+                      );
+                    })}
+                </div>
+              )}
+          </section>
+          <section
+            className="sq-defis-raids-section"
+            aria-labelledby="raid-heading"
+          >
+            <h2 id="raid-heading" className="sq-defis-section-title">
+              Boss de raid
+            </h2>
+            <p className="sq-defis-quest-metrics">
+              Un défi collectif, séparé de ta quête du jour.
+            </p>
+            <details className="sq-card sq-defis-raid-preview">
+              <summary>
+                <IonIcon icon={skullOutline} aria-hidden="true" /> Voir l’aperçu
+                du raid
+              </summary>
+              <div className="sq-defis-boss-card">
+                <p className="sq-defis-boss-meta">
+                  Données de démonstration · Raid {scope}
+                </p>
+                <h3 className="sq-defis-boss-name">Titan de la ville</h3>
+                <div className="sq-defis-hp-wrap">
+                  <div
+                    className="sq-defis-hp-bar"
+                    role="progressbar"
+                    aria-label="Points de vie du boss"
+                    aria-valuenow={58}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div
+                      className="sq-defis-hp-fill"
+                      style={{ width: "58%" }}
+                    />
+                  </div>
+                  <div className="sq-defis-hp-labels">
+                    <span className="sq-tabular">580 000 / 1 000 000 PV</span>
+                    <span className="sq-tabular sq-defis-hp-percent">58 %</span>
+                  </div>
+                </div>
+                <p className="sq-defis-contribution">
+                  Exemple de contribution : <strong>860 points</strong>
+                </p>
+                <div
+                  className="sq-defis-scope-tabs"
+                  role="group"
+                  aria-label="Portée du raid"
+                >
+                  {(["local", "national", "mondial"] as const).map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={`sq-defis-scope-tab ${scope === value ? "is-active" : ""}`}
+                      aria-pressed={scope === value}
+                      onClick={() => setScope(value)}
+                    >
+                      {value[0].toUpperCase() + value.slice(1)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </details>
           </section>
         </main>
         <IonAlert

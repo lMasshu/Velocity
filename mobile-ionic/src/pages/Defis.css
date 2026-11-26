@@ -53,11 +53,53 @@
   border-inline-start: 3px solid var(--sq-danger-raid);
 }
 
+.sq-defis-current-quest {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 16px;
+}
+
+.sq-defis-current-quest strong {
+  font-size: 1rem;
+}
+
+.sq-defis-current-quest > span {
+  color: var(--sq-text-muted);
+}
+
+.sq-defis-current-quest button {
+  min-block-size: 44px;
+}
+
 .sq-defis-raids-section {
   display: grid;
-  gap: 12px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--sq-border);
+  gap: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--sq-border);
+}
+
+.sq-defis-raid-preview {
+  margin-top: 4px;
+  padding: 0;
+}
+
+.sq-defis-raid-preview summary {
+  padding: 14px 16px;
+  min-block-size: 44px;
+  font-weight: 600;
+  color: var(--sq-text-main);
+  cursor: pointer;
+}
+
+.sq-defis-raid-preview summary ion-icon {
+  margin-inline: 0.35em;
+  vertical-align: -0.12em;
+}
+
+.sq-defis-raid-preview summary:focus-visible {
+  outline: 2px solid var(--sq-color-primary);
+  outline-offset: -3px;
 }
 
 .sq-defis-daily-card {
@@ -114,6 +156,10 @@
     grid-column: 1 / -1;
     justify-self: stretch;
   }
+
+  .sq-defis-current-quest .sq-button-primary {
+    justify-self: stretch;
+  }
 }
 
 .sq-defis-container {
@@ -151,31 +197,19 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 18px;
-  background: var(--sq-surface-card);
-  border: 1px solid var(--sq-border);
-  border-left: 3px solid var(--sq-danger-raid);
+  padding: 16px;
+  border-top: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-lg);
   box-shadow: var(--sq-shadow-sm);
 }
 
-.sq-defis-boss-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
 .sq-defis-boss-meta {
+  margin: 0;
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--sq-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-}
-
-.sq-defis-boss-icon {
-  font-size: 1.4rem;
-  color: var(--sq-text-muted);
 }
 
 .sq-defis-boss-name {

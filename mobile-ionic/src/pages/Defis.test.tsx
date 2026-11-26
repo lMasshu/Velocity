@@ -10,19 +10,28 @@ import * as quests from "../services/questGenerator";
 afterEach(() => vi.restoreAllMocks());
 
 describe("Defis Page (Quêtes et Raids)", () => {
-  it("renders page title, boss information and contribution", () => {
+  it("présente les quêtes en premier et replie les données de démonstration du raid", () => {
     render(
       <IonReactRouter>
         <Defis playerLevel={10} />
       </IonReactRouter>,
     );
     expect(screen.getAllByText("Défis").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Choisis un objectif/i)).toBeInTheDocument();
+    const questsHeading = screen.getByRole("heading", {
+      name: "Quêtes du jour",
+    });
+    const raidHeading = screen.getByRole("heading", { name: "Boss de raid" });
     expect(
-      screen.getByText(/Tes sorties te donnent des points/i),
-    ).toBeInTheDocument();
+      questsHeading.compareDocumentPosition(raidHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Voir l’aperçu du raid").closest("details"),
+    ).not.toHaveAttribute("open");
     expect(screen.getByText("Titan de la ville")).toBeInTheDocument();
     expect(screen.getByText(/580 000 \/ 1 000 000 PV/i)).toBeInTheDocument();
-    expect(screen.getByText(/Ta contribution/i)).toBeInTheDocument();
+    expect(screen.getByText(/Exemple de contribution/i)).toBeInTheDocument();
     expect(screen.getByText("860 points")).toBeInTheDocument();
   });
 
@@ -79,6 +88,31 @@ describe("Defis Page (Quêtes et Raids)", () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("img", { name: "Quête du jour à réaliser" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Lancer la quête/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("met en avant la tentative active sans proposer de lancer une autre quête", async () => {
+    vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue({
+      id: "active",
+      day: "2026-11-26",
+      startedAt: 1000,
+      expiresAt: 2000,
+      status: "active",
+    });
+    render(
+      <MemoryRouter initialEntries={["/defis"]}>
+        <Defis />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Quête en cours")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Abandonner la tentative" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Lancer la quête/ }),
     ).not.toBeInTheDocument();
   });
 
