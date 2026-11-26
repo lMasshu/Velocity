@@ -2,6 +2,10 @@ import React, { useContext, useEffect, useState } from "react";
 import { AuthContext } from "../auth/authContext";
 import {
   hasPendingDailyQuest,
+  hasRejectedDailyQuest,
+  getQuestProgress,
+  saveQuestProgress,
+  clearQuestProgress,
   WORKOUT_OUTBOX_CHANGED,
 } from "../services/workoutOutbox";
 import { IonAlert, IonContent, IonIcon, IonPage } from "@ionic/react";
@@ -15,6 +19,7 @@ import {
 } from "ionicons/icons";
 import TopBar from "../components/TopBar";
 import { useGeolocationTracker } from "../hooks/useGeolocationTracker";
+import { haversineMeters } from "../services/geo";
 import { apiClient, type DailyQuestAttempt } from "../services/apiClient";
 import {
   generateRandomQuest,
@@ -71,6 +76,7 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
   const [refresh, setRefresh] = useState(0);
   const [confirmAbandon, setConfirmAbandon] = useState(false);
   const [pendingProof, setPendingProof] = useState(false);
+  const [rejectedProof, setRejectedProof] = useState(false);
   const playerId = useContext(AuthContext)?.player?.id;
   const [discoveryOrigin, setDiscoveryOrigin] = useState<
     [number, number] | null
@@ -79,18 +85,52 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
   const [loop, setLoop] = useState<GeneratedQuest | null>();
   const [routeRefresh, setRouteRefresh] = useState(0);
   const tier = playerLevel >= 10 ? 2 : playerLevel >= 5 ? 1 : 0;
-  const { position } = useGeolocationTracker(
+  const { position, status: gpsStatus } = useGeolocationTracker(
     location.pathname === "/defis" &&
       !checking &&
       !quotaError &&
       attempt?.status !== "active" &&
       attempt?.status !== "completed",
   );
+  const departureMeters =
+    loop && position ? haversineMeters(position.coords, loop.origin) : 0;
+  const [resume, setResume] =
+    useState<Awaited<ReturnType<typeof getQuestProgress>>>(null);
+
+  useEffect(() => {
+    setResume(null);
+    if (
+      !playerId ||
+      checking ||
+      pendingProof ||
+      (!quotaError && attempt?.status !== "active")
+    )
+      return;
+    let current = true;
+    void getQuestProgress(playerId, quotaError ? undefined : attempt?.id).then(
+      (entry) => {
+        if (current) setResume(entry);
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [playerId, checking, pendingProof, quotaError, attempt, location.key]);
 
   useEffect(() => {
     if (!playerId) return;
     let current = true;
     const load = (): void => {
+      void hasRejectedDailyQuest(
+        playerId,
+        new Date().toISOString().slice(0, 10),
+      ).then(
+        (rejected) => {
+          if (current) setRejectedProof(rejected);
+        },
+        () => undefined,
+      );
       void hasPendingDailyQuest(
         playerId,
         new Date().toISOString().slice(0, 10),
@@ -117,7 +157,12 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
       setDiscoveryOrigin(null);
       setDiscovery(undefined);
       setLoop(undefined);
-    } else if (!discoveryOrigin && position) {
+    } else if (
+      !discoveryOrigin &&
+      position &&
+      position.accuracy !== null &&
+      position.accuracy <= 50
+    ) {
       setDiscoveryOrigin(position.coords);
     }
   }, [discoveryOrigin, location.pathname, position]);
@@ -187,6 +232,25 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
   ): Promise<void> => {
     if (busy) return;
     setError(null);
+    const limit = option.type === "distance" ? 25 : 50;
+    if (
+      gpsStatus === "denied" ||
+      !position ||
+      position.accuracy === null ||
+      position.accuracy > limit ||
+      Date.now() - position.timestamp > 15_000
+    ) {
+      setError(
+        gpsStatus === "denied"
+          ? "Autorise la localisation précise dans les réglages pour démarrer."
+          : "Attends un signal GPS précis pour démarrer. Le chrono n’a pas commencé.",
+      );
+      return;
+    }
+    if (option.type === "loop" && departureMeters > 100) {
+      setError("Rejoins le départ ou recalcule le circuit depuis ta position.");
+      return;
+    }
     setBusy(true);
     try {
       const quest =
@@ -219,6 +283,8 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
     setError(null);
     try {
       await apiClient.finishDailyQuest(attempt.id);
+      if (playerId)
+        void clearQuestProgress(playerId, attempt.id).catch(() => undefined);
       setRefresh((value) => value + 1);
     } catch {
       setError("Impossible d’abandonner la tentative. Réessaie.");
@@ -237,8 +303,11 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
       goal,
       getQuestTimeLimitSeconds(quest),
     );
+    const dailyQuest = { ...quest, id: attempt.id, attempt };
+    if (playerId)
+      await saveQuestProgress(playerId, dailyQuest, []).catch(() => undefined);
     navigate("/enregistrer", {
-      state: { dailyQuest: { ...quest, id: attempt.id, attempt } },
+      state: { dailyQuest },
     });
   };
 
@@ -379,6 +448,29 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
                 Objectif atteint · en attente de synchronisation.
               </p>
             )}
+            {rejectedProof &&
+              !pendingProof &&
+              attempt?.status !== "completed" && (
+                <p
+                  className="sq-defis-quest-status sq-defis-quest-error"
+                  role="alert"
+                >
+                  Une tentative n’a pas été validée par l’API.
+                </p>
+              )}
+            {resume && !pendingProof && (
+              <button
+                type="button"
+                className="sq-button-primary"
+                onClick={() =>
+                  navigate("/enregistrer", {
+                    state: { dailyQuest: resume.quest, fixes: resume.fixes },
+                  })
+                }
+              >
+                Reprendre la quête
+              </button>
+            )}
             {!pendingProof &&
               !checking &&
               !quotaError &&
@@ -418,6 +510,8 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
                   const targetKm = option.distances[tier];
                   const requiresRoute = option.type !== "distance";
                   const ready = !requiresRoute || Boolean(route);
+                  const farFromDeparture =
+                    option.type === "loop" && departureMeters > 100;
                   return (
                     <article
                       key={option.type}
@@ -457,7 +551,9 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
                               ? "Aucun circuit praticable trouvé."
                               : discoveryOrigin
                                 ? "Recherche d’un tracé…"
-                                : "En attente de la position GPS."}
+                                : gpsStatus === "denied"
+                                  ? "Autorise la localisation précise dans les réglages."
+                                  : "En attente d’une position GPS précise."}
                           </p>
                         )}
                         {option.type === "loop" &&
@@ -469,6 +565,11 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
                               {targetKm.toLocaleString("fr-FR")} km.
                             </p>
                           )}
+                        {farFromDeparture && (
+                          <p className="sq-defis-quest-metrics">
+                            Départ à {Math.round(departureMeters)} m.
+                          </p>
+                        )}
                       </div>
                       <button
                         className="sq-button-primary"
@@ -483,18 +584,23 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
                           attempt?.status === "completed"
                         }
                         aria-label={
-                          route === null && requiresRoute
+                          (route === null && requiresRoute) || farFromDeparture
                             ? undefined
                             : `Lancer la quête : ${option.title}`
                         }
                         onClick={() => {
-                          if (!ready) setRouteRefresh((value) => value + 1);
+                          if (farFromDeparture && position)
+                            setDiscoveryOrigin(position.coords);
+                          else if (!ready)
+                            setRouteRefresh((value) => value + 1);
                           else void launch(option);
                         }}
                       >
-                        {!ready && route === null
-                          ? "Réessayer"
-                          : "Lancer la quête"}
+                        {farFromDeparture
+                          ? "Recalculer depuis ma position"
+                          : !ready && route === null
+                            ? "Réessayer"
+                            : "Lancer la quête"}
                       </button>
                     </article>
                   );

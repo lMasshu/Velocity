@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, expect, it, vi } from "vitest";
-import { apiClient, type ActivitySaveResult } from "./apiClient";
+import { apiClient, ApiError, type ActivitySaveResult } from "./apiClient";
 import {
   enqueueActivity,
   enqueueQuest,
@@ -8,6 +8,43 @@ import {
   mergeActivities,
   syncWorkoutOutbox,
 } from "./workoutOutbox";
+import * as outbox from "./workoutOutbox";
+import type { GeneratedQuest } from "./questGenerator";
+
+it("retrouve les relevés d’une tentative pour le bon compte uniquement", async () => {
+  const quest = {
+    id: "resume",
+    attempt: { startedAt: 1000, expiresAt: 301000 },
+  } as GeneratedQuest;
+  const fixes = [
+    { coords: [2, 49] as [number, number], accuracy: 5, timestamp: 2000 },
+  ];
+  await outbox.saveQuestProgress("runner-resume", quest, fixes);
+  expect(await outbox.getQuestProgress("another-runner", quest.id)).toBeNull();
+  expect(
+    await outbox.getQuestProgress("runner-resume", quest.id),
+  ).toMatchObject({ quest, fixes });
+  await outbox.clearQuestProgress("runner-resume", quest.id);
+  expect(await outbox.getQuestProgress("runner-resume", quest.id)).toBeNull();
+});
+
+it("signale un rejet définitif et arrête les renvois de la preuve", async () => {
+  const finish = vi
+    .spyOn(apiClient, "finishDailyQuest")
+    .mockRejectedValue(new ApiError("Preuve invalide", 422));
+  await enqueueQuest("rejected-runner", "quest-rejected", "2026-11-26", [
+    { coords: [2, 49], accuracy: 5, timestamp: 2000 },
+  ]);
+  await syncWorkoutOutbox("rejected-runner", () => true);
+  expect(
+    await outbox.hasPendingDailyQuest("rejected-runner", "2026-11-26"),
+  ).toBe(false);
+  expect(
+    await outbox.hasRejectedDailyQuest("rejected-runner", "2026-11-26"),
+  ).toBe(true);
+  await syncWorkoutOutbox("rejected-runner", () => true);
+  expect(finish).toHaveBeenCalledTimes(1);
+});
 
 afterEach(() => vi.restoreAllMocks());
 

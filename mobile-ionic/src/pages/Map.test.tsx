@@ -12,13 +12,15 @@ import MapPage from "./Map";
 import Defis from "./Defis";
 import { apiClient } from "../services/apiClient";
 import type { ActivitySaveResult } from "../services/apiClient";
+import * as geolocation from "../hooks/useGeolocationTracker";
+import * as dailyQuestRoutes from "../services/dailyQuestRoutes";
 
 vi.mock("../hooks/useGeolocationTracker", () => ({
-  useGeolocationTracker: () => ({
+  useGeolocationTracker: vi.fn(() => ({
     position: null,
     status: "waiting",
     error: null,
-  }),
+  })),
 }));
 vi.mock("mapbox-gl", () => ({
   default: {
@@ -27,10 +29,21 @@ vi.mock("mapbox-gl", () => ({
       remove() {}
       resize() {}
       setStyle() {}
+      flyTo() {}
+      easeTo() {}
       isStyleLoaded() {
         return false;
       }
       once() {}
+    },
+    Marker: class {
+      setLngLat() {
+        return this;
+      }
+      addTo() {
+        return this;
+      }
+      remove() {}
     },
   },
 }));
@@ -90,11 +103,30 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  vi.mocked(geolocation.useGeolocationTracker).mockReset();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 it("choisit une quête dans Défis et ouvre seulement son suivi dans Enregistrer", async () => {
+  vi.spyOn(geolocation, "useGeolocationTracker").mockReturnValue({
+    position: {
+      coords: [2, 49],
+      latitude: 49,
+      longitude: 2,
+      altitude: null,
+      speed: null,
+      accuracy: 5,
+      timestamp: 100000,
+    },
+    status: "tracking",
+    error: null,
+    resetSpeedHistory: vi.fn(),
+  });
+  vi.spyOn(dailyQuestRoutes, "findDailyQuestRoute").mockImplementation(
+    (type) =>
+      type === "poi" ? new Promise(() => undefined) : Promise.resolve(null),
+  );
   vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue(null);
   const start = vi.spyOn(apiClient, "startDailyQuest").mockResolvedValue({
     id: "daily-id",

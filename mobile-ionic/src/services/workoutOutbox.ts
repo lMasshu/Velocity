@@ -1,15 +1,25 @@
 import {
   apiClient,
+  ApiError,
   type ActivityDto,
   type DailyQuestFix,
   type SaveActivityDto,
 } from "./apiClient";
+import type { GeneratedQuest } from "./questGenerator";
 
 export const WORKOUT_OUTBOX_CHANGED = "stride:workout-outbox-changed";
+export const QUEST_PROOF_REJECTED = "stride:quest-proof-rejected";
 
 type Entry = { key: string; playerId: string } & (
   | { type: "activity"; activity: ActivityDto; payload?: SaveActivityDto }
-  | { type: "quest"; questId: string; day: string; fixes: DailyQuestFix[] }
+  | {
+      type: "quest";
+      questId: string;
+      day: string;
+      fixes: DailyQuestFix[];
+      rejected?: boolean;
+    }
+  | { type: "quest-progress"; quest: GeneratedQuest; fixes: DailyQuestFix[] }
 );
 
 let database: Promise<IDBDatabase> | undefined;
@@ -31,7 +41,10 @@ function open(): Promise<IDBDatabase> {
   return database;
 }
 
-async function update(action: (store: IDBObjectStore) => void): Promise<void> {
+async function update(
+  action: (store: IDBObjectStore) => void,
+  notify = true,
+): Promise<void> {
   const db = await open();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction("entries", "readwrite");
@@ -39,9 +52,46 @@ async function update(action: (store: IDBObjectStore) => void): Promise<void> {
     tx.onabort = () => reject(tx.error);
     action(tx.objectStore("entries"));
   });
-  window.dispatchEvent(new Event(WORKOUT_OUTBOX_CHANGED));
+  if (notify) window.dispatchEvent(new Event(WORKOUT_OUTBOX_CHANGED));
 }
 
+export function saveQuestProgress(
+  playerId: string,
+  quest: GeneratedQuest,
+  fixes: DailyQuestFix[],
+): Promise<void> {
+  const entry = {
+    key: `progress:${playerId}:${quest.id}`,
+    playerId,
+    type: "quest-progress",
+    quest,
+    fixes: [...fixes],
+  } satisfies Entry;
+  return update((store) => store.put(entry), false);
+}
+
+export async function getQuestProgress(
+  playerId: string,
+  id: string | undefined,
+) {
+  const runs = (await list(playerId)).filter(
+    (entry) => entry.type === "quest-progress",
+  );
+  return (
+    runs.find((entry) =>
+      id
+        ? entry.quest.id === id
+        : (entry.quest.attempt?.expiresAt ?? 0) > Date.now(),
+    ) ?? null
+  );
+}
+
+export function clearQuestProgress(
+  playerId: string,
+  id: string,
+): Promise<void> {
+  return update((store) => store.delete(`progress:${playerId}:${id}`), false);
+}
 async function list(playerId: string): Promise<Entry[]> {
   const db = await open();
   return new Promise((resolve, reject) => {
@@ -115,7 +165,16 @@ export async function hasPendingDailyQuest(
   day: string,
 ): Promise<boolean> {
   return (await list(playerId)).some(
-    (entry) => entry.type === "quest" && entry.day === day,
+    (entry) => entry.type === "quest" && entry.day === day && !entry.rejected,
+  );
+}
+
+export async function hasRejectedDailyQuest(
+  playerId: string,
+  day: string,
+): Promise<boolean> {
+  return (await list(playerId)).some(
+    (entry) => entry.type === "quest" && entry.day === day && entry.rejected,
   );
 }
 
@@ -166,13 +225,14 @@ export function syncWorkoutOutbox(
       if (!isCurrent()) return;
       try {
         if (entry.type === "quest") {
+          if (entry.rejected) continue;
           await apiClient.finishDailyQuest(
             entry.questId,
             entry.fixes,
             entry.day,
           );
           await update((store) => store.delete(entry.key));
-        } else if (entry.payload) {
+        } else if (entry.type === "activity" && entry.payload) {
           await apiClient.saveActivity(entry.payload);
           await update((store) =>
             store.put({
@@ -182,7 +242,21 @@ export function syncWorkoutOutbox(
             }),
           );
         }
-      } catch {
+      } catch (error) {
+        if (
+          entry.type === "quest" &&
+          error instanceof ApiError &&
+          [400, 404, 409, 422].includes(error.status)
+        ) {
+          await update((store) =>
+            store.put({ ...entry, fixes: [], rejected: true }),
+          );
+          window.dispatchEvent(
+            new CustomEvent(QUEST_PROOF_REJECTED, {
+              detail: { id: entry.questId },
+            }),
+          );
+        }
         // Un échec ne retire pas la preuve ni ne bloque les entrées suivantes.
       }
     }

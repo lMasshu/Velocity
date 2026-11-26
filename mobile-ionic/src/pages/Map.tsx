@@ -25,7 +25,7 @@ import {
 } from "../services/questGenerator";
 import { useActiveWorkout } from "../hooks/useActiveWorkout";
 import { useThemeMode } from "../hooks/useThemeMode";
-import { apiClient } from "../services/apiClient";
+import { apiClient, type DailyQuestFix } from "../services/apiClient";
 import { AuthContext } from "../auth/authContext";
 import { enqueueActivity } from "../services/workoutOutbox";
 import { useContext } from "react";
@@ -135,6 +135,7 @@ const MapPage: React.FC = () => {
 
   // Quêtes procédurales & défis
   const [activeQuest, setActiveQuest] = useState<GeneratedQuest | null>(null);
+  const [resumedFixes, setResumedFixes] = useState<DailyQuestFix[]>([]);
 
   // État de course & Télémétrie unifiée (avec quête ou libre)
   const workout = useActiveWorkout(activeQuest);
@@ -571,9 +572,13 @@ const MapPage: React.FC = () => {
   );
 
   useEffect(() => {
-    const quest = (location.state as { dailyQuest?: GeneratedQuest } | null)
-      ?.dailyQuest;
+    const handoff = location.state as {
+      dailyQuest?: GeneratedQuest;
+      fixes?: DailyQuestFix[];
+    } | null;
+    const quest = handoff?.dailyQuest;
     if (!quest?.attempt) return;
+    setResumedFixes(handoff?.fixes ?? []);
     handleAcceptQuest(quest);
     navigate(location.pathname + location.search + location.hash, {
       replace: true,
@@ -839,6 +844,7 @@ const MapPage: React.FC = () => {
             <QuestRunHud
               key={activeQuest.id}
               quest={activeQuest}
+              resumedFixes={activeQuest.attempt ? resumedFixes : undefined}
               map={mapInstance.current}
               currentPosition={workout.metrics.currentPosition}
               trackingStatus={workout.metrics.gpsStatus}
@@ -853,6 +859,7 @@ const MapPage: React.FC = () => {
                   questDestinationMarkerRef.current.remove();
                   questDestinationMarkerRef.current = null;
                 }
+                if (activeQuest.attempt) navigate("/defis");
               }}
             />
           )}

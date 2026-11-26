@@ -38,16 +38,35 @@ export function useQuestRun(
   quest: GeneratedQuest,
   externalPosition?: TrackedPosition | null,
   externalSimulating?: boolean,
+  resumedFixes: DailyQuestFix[] = [],
+  persistFixes?: (fixes: DailyQuestFix[]) => void,
 ): QuestRun {
-  const [state, setState] = useState<QuestRunState>(() =>
-    createQuestRun(quest),
-  );
+  const [state, setState] = useState<QuestRunState>(() => {
+    const startedAt = quest.attempt?.startedAt;
+    const initial = createQuestRun(quest);
+    if (startedAt === undefined) return initial;
+    const restored = resumedFixes.reduce((previous, fix) => {
+      const timestamp = fix.timestamp - startedAt;
+      return advanceQuestRun(
+        previous,
+        quest,
+        { ...fix, timestamp },
+        timestamp / 1000,
+      );
+    }, initial);
+    return advanceQuestRun(
+      restored,
+      quest,
+      null,
+      (Date.now() - startedAt) / 1000,
+    );
+  });
   const [internalSimulating, setInternalSimulating] = useState(false);
   const [simulatedPosition, setSimulatedPosition] =
     useState<TrackedPosition | null>(null);
 
   const startedAtRef = useRef(quest.attempt?.startedAt ?? Date.now());
-  const fixesRef = useRef<DailyQuestFix[]>([]);
+  const fixesRef = useRef<DailyQuestFix[]>([...resumedFixes]);
   const simulatedDistanceRef = useRef(0);
 
   const isRunning = state.status === "running";
@@ -103,6 +122,7 @@ export function useQuestRun(
         accuracy: position.accuracy,
         timestamp: Math.round(position.timestamp),
       });
+      persistFixes?.(fixesRef.current);
     }
 
     setState((previous) =>
@@ -117,7 +137,7 @@ export function useQuestRun(
         elapsedSeconds(),
       ),
     );
-  }, [position, quest, simulating, isRunning]);
+  }, [position, quest, simulating, isRunning, persistFixes]);
 
   // Simulation interne (utilisée uniquement en mode autonome sans externalPosition)
   useEffect(() => {

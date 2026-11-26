@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { IonReactRouter } from "@ionic/react-router";
 import { MemoryRouter } from "react-router-dom";
@@ -118,5 +118,38 @@ describe("Defis Page (Quêtes et Raids)", () => {
     expect(
       screen.getByRole("heading", { name: "Défi de distance" }),
     ).toBeInTheDocument();
+  });
+
+  it("ne démarre pas le chrono tant que le GPS est trop imprécis", async () => {
+    vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue(null);
+    const start = vi.spyOn(apiClient, "startDailyQuest");
+    vi.spyOn(geolocation, "useGeolocationTracker").mockReturnValue({
+      position: {
+        coords: [2, 48],
+        latitude: 48,
+        longitude: 2,
+        altitude: null,
+        speed: null,
+        accuracy: 60,
+        timestamp: Date.now(),
+      },
+      status: "tracking",
+      error: null,
+      resetSpeedHistory: vi.fn(),
+    });
+    render(
+      <MemoryRouter initialEntries={["/defis"]}>
+        <Defis />
+      </MemoryRouter>,
+    );
+    const launch = screen.getByRole("button", {
+      name: "Lancer la quête : Défi de distance",
+    });
+    await waitFor(() => expect(launch).toBeEnabled());
+    fireEvent.click(launch);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Le chrono n’a pas commencé.",
+    );
+    expect(start).not.toHaveBeenCalled();
   });
 });
