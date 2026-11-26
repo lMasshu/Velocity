@@ -59,6 +59,19 @@ describe("questGenerator service", () => {
   });
 
   describe("generateRandomQuest", () => {
+    it("prépare le défi de distance sans appeler le routage", async () => {
+      const fetch = vi.fn();
+      globalThis.fetch = fetch;
+      const quest = await generateRandomQuest({
+        userLocation: PARIS_COORDS,
+        preferredType: "distance",
+        targetDistanceKm: 3,
+      });
+      expect(quest.targetDistanceMeters).toBe(3000);
+      expect(quest.route.coordinates).toEqual([]);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
     it("should generate a valid quest object even in offline fallback mode", async () => {
       // Mock fetch to simulate offline fallback
       globalThis.fetch = vi.fn().mockRejectedValue(new Error("Offline"));

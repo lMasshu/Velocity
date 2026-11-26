@@ -7,6 +7,7 @@ import { PgActivityRepository } from './infrastructure/repositories/postgres/pgA
 import { PgPlayerRepository } from './infrastructure/repositories/postgres/pgPlayerRepo.js';
 import { PgCoachRepository } from './infrastructure/repositories/postgres/pgCoachRepo.js';
 import { PgSocialRepository } from './infrastructure/repositories/postgres/pgSocialRepo.js';
+import { PgDailyQuestRepository } from './infrastructure/repositories/postgres/pgDailyQuestRepo.js';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -24,7 +25,7 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'coachRepo' | 'socialRepo'> & {
+  Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'coachRepo' | 'socialRepo' | 'questRepo'> & {
     close?: () => Promise<void>;
   }
 > {
@@ -43,6 +44,7 @@ async function storage(): Promise<
     activityRepo: new PgActivityRepository(pool),
     coachRepo: new PgCoachRepository(pool),
     socialRepo: new PgSocialRepository(pool),
+    questRepo: new PgDailyQuestRepository(pool),
     close: () => pool.end(),
   };
 }

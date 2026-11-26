@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { IonModal, IonSpinner, IonIcon } from "@ionic/react";
 import {
   diceOutline,
@@ -6,7 +6,6 @@ import {
   locationOutline,
   navigateOutline,
   closeOutline,
-  flameOutline,
   walkOutline,
   bicycleOutline,
   checkmarkOutline,
@@ -21,16 +20,17 @@ import {
   QuestPoiUnavailableError,
 } from "../services/questGenerator";
 import { TransportProfile } from "../services/mapboxDirections";
+import { apiClient, type DailyQuestAttempt } from "../services/apiClient";
 import "./QuestGeneratorModal.css";
 
 interface QuestGeneratorModalProps {
   isOpen: boolean;
   onDismiss: () => void;
-  userLocation: [number, number];
+  userLocation: [number, number] | null;
   currentMode: TransportProfile;
   mapboxToken?: string;
   mapInstance?: mapboxgl.Map | null;
-  onAcceptQuest: (quest: GeneratedQuest) => void;
+  onAcceptQuest: (quest: GeneratedQuest) => Promise<void>;
 }
 
 export const QuestGeneratorModal: React.FC<QuestGeneratorModalProps> = ({
@@ -51,6 +51,33 @@ export const QuestGeneratorModal: React.FC<QuestGeneratorModalProps> = ({
     null,
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState<DailyQuestAttempt | null>(null);
+  const [checkingQuota, setCheckingQuota] = useState(true);
+  const [quotaError, setQuotaError] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let current = true;
+    setCheckingQuota(true);
+    setQuotaError(false);
+    void apiClient
+      .getDailyQuest()
+      .then(
+        (quest) => {
+          if (current) setAttempt(quest);
+        },
+        () => {
+          if (current) setQuotaError(true);
+        },
+      )
+      .finally(() => {
+        if (current) setCheckingQuota(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [isOpen, refresh]);
 
   const handleGenerate = async () => {
     setLoading(true);
@@ -58,14 +85,24 @@ export const QuestGeneratorModal: React.FC<QuestGeneratorModalProps> = ({
     setGeneratedQuest(null);
 
     try {
+      if (!userLocation && selectedType !== "distance") {
+        setErrorMsg("Attendez une position GPS pour préparer cette quête.");
+        return;
+      }
       const quest = await generateRandomQuest({
-        userLocation,
+        userLocation: userLocation ?? [0, 0],
         preferredType: selectedType,
         targetDistanceKm: targetDistance,
         profile: selectedProfile,
         mapboxToken,
         mapInstance,
       });
+      if (quest.type !== "distance" && quest.route.source === "offline-line") {
+        setErrorMsg(
+          "Aucun tracé praticable disponible. Réessayez ou choisissez le défi de distance.",
+        );
+        return;
+      }
       setGeneratedQuest(quest);
     } catch (err) {
       if (err instanceof QuestPoiUnavailableError) {
@@ -81,10 +118,35 @@ export const QuestGeneratorModal: React.FC<QuestGeneratorModalProps> = ({
     }
   };
 
-  const handleAccept = () => {
-    if (generatedQuest) {
-      onAcceptQuest(generatedQuest);
+  const handleAccept = async (): Promise<void> => {
+    if (!generatedQuest || loading) return;
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      await onAcceptQuest(generatedQuest);
+      setGeneratedQuest(null);
       onDismiss();
+    } catch (error) {
+      setErrorMsg(
+        error instanceof Error ? error.message : "Démarrage impossible.",
+      );
+      setRefresh((value) => value + 1);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const abandonPrevious = async (): Promise<void> => {
+    if (attempt?.status !== "active" || loading) return;
+    setLoading(true);
+    try {
+      await apiClient.finishDailyQuest(attempt.id);
+      setErrorMsg(null);
+      setRefresh((value) => value + 1);
+    } catch {
+      setErrorMsg("Impossible d’abandonner la tentative. Réessayez.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -137,175 +199,215 @@ export const QuestGeneratorModal: React.FC<QuestGeneratorModalProps> = ({
         </header>
 
         <div className="quest-modal-body">
-          <section className="quest-section">
-            <span className="quest-section-label">Type de quête</span>
-            <div className="quest-chips-row">
+          {checkingQuota && <p role="status">Chargement des quêtes…</p>}
+          {quotaError && (
+            <p role="alert">
+              État des quêtes indisponible.{" "}
               <button
                 type="button"
-                className={`quest-chip ${selectedType === "loop" ? "active" : ""}`}
-                onClick={() => setSelectedType("loop")}
+                onClick={() => setRefresh((value) => value + 1)}
               >
-                <IonIcon icon={repeatOutline} />
-                <span>Boucle</span>
+                Réessayer
               </button>
+            </p>
+          )}
+          {!checkingQuota && attempt?.status === "completed" && (
+            <p>Vous avez déjà réussi une quête aujourd’hui.</p>
+          )}
+          {!checkingQuota && attempt?.status === "active" && (
+            <p>
+              Une tentative est déjà en cours.{" "}
               <button
                 type="button"
-                className={`quest-chip ${selectedType === "poi" ? "active" : ""}`}
-                onClick={() => setSelectedType("poi")}
+                disabled={loading}
+                onClick={() => void abandonPrevious()}
               >
-                <IonIcon icon={locationOutline} />
-                <span>Découverte</span>
+                Abandonner la tentative
               </button>
-              <button
-                type="button"
-                className={`quest-chip ${selectedType === "distance" ? "active" : ""}`}
-                onClick={() => setSelectedType("distance")}
-              >
-                <IonIcon icon={navigateOutline} />
-                <span>Défi de distance</span>
-              </button>
+            </p>
+          )}
+          {errorMsg && (
+            <div role="alert" className="quest-error-banner">
+              {errorMsg}
             </div>
-          </section>
-
-          <section className="quest-section">
-            <span className="quest-section-label">Distance cible</span>
-            <div className="quest-distance-buttons">
-              {[1.5, 3, 5, 8].map((dist) => (
-                <button
-                  key={dist}
-                  type="button"
-                  className={`quest-dist-btn ${targetDistance === dist ? "active" : ""}`}
-                  onClick={() => setTargetDistance(dist)}
-                >
-                  <span className="dist-val">{dist} km</span>
-                  <span className="dist-desc">
-                    {dist === 1.5
-                      ? "Courte"
-                      : dist === 3
-                        ? "Moyenne"
-                        : dist === 5
-                          ? "Longue"
-                          : "Défi"}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section className="quest-section">
-            <span className="quest-section-label">Activité</span>
-            <div className="quest-chips-row">
-              <button
-                type="button"
-                className={`quest-chip ${selectedProfile === "pedestrian" ? "active" : ""}`}
-                onClick={() => setSelectedProfile("pedestrian")}
-              >
-                <IonIcon icon={walkOutline} />
-                <span>À pied</span>
-              </button>
-              <button
-                type="button"
-                className={`quest-chip ${selectedProfile === "bicycle" ? "active" : ""}`}
-                onClick={() => setSelectedProfile("bicycle")}
-              >
-                <IonIcon icon={bicycleOutline} />
-                <span>À vélo</span>
-              </button>
-            </div>
-          </section>
-
-          <button
-            type="button"
-            className="quest-generate-btn"
-            onClick={handleGenerate}
-            disabled={loading}
-          >
-            {loading ? (
-              <IonSpinner
-                name="crescent"
-                style={{ width: 18, height: 18, color: "#fff" }}
-              />
-            ) : (
+          )}
+          {!checkingQuota &&
+            !quotaError &&
+            (!attempt || attempt.status === "abandoned") && (
               <>
-                <IonIcon icon={diceOutline} />
-                <span>
-                  {selectedType === "distance"
-                    ? "Préparer le défi"
-                    : generatedQuest
-                      ? "Générer un autre tracé"
-                      : "Calculer le tracé"}
-                </span>
+                <section className="quest-section">
+                  <span className="quest-section-label">Type de quête</span>
+                  <div className="quest-chips-row">
+                    <button
+                      type="button"
+                      className={`quest-chip ${selectedType === "loop" ? "active" : ""}`}
+                      onClick={() => setSelectedType("loop")}
+                    >
+                      <IonIcon icon={repeatOutline} />
+                      <span>Boucle</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`quest-chip ${selectedType === "poi" ? "active" : ""}`}
+                      onClick={() => setSelectedType("poi")}
+                    >
+                      <IonIcon icon={locationOutline} />
+                      <span>Découverte</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`quest-chip ${selectedType === "distance" ? "active" : ""}`}
+                      onClick={() => setSelectedType("distance")}
+                    >
+                      <IonIcon icon={navigateOutline} />
+                      <span>Défi de distance</span>
+                    </button>
+                  </div>
+                </section>
+
+                <section className="quest-section">
+                  <span className="quest-section-label">Distance cible</span>
+                  <div className="quest-distance-buttons">
+                    {[1.5, 3, 5, 8].map((dist) => (
+                      <button
+                        key={dist}
+                        type="button"
+                        className={`quest-dist-btn ${targetDistance === dist ? "active" : ""}`}
+                        onClick={() => setTargetDistance(dist)}
+                      >
+                        <span className="dist-val">{dist} km</span>
+                        <span className="dist-desc">
+                          {dist === 1.5
+                            ? "Courte"
+                            : dist === 3
+                              ? "Moyenne"
+                              : dist === 5
+                                ? "Longue"
+                                : "Défi"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="quest-section">
+                  <span className="quest-section-label">Activité</span>
+                  <div className="quest-chips-row">
+                    <button
+                      type="button"
+                      className={`quest-chip ${selectedProfile === "pedestrian" ? "active" : ""}`}
+                      onClick={() => setSelectedProfile("pedestrian")}
+                    >
+                      <IonIcon icon={walkOutline} />
+                      <span>À pied</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`quest-chip ${selectedProfile === "bicycle" ? "active" : ""}`}
+                      onClick={() => setSelectedProfile("bicycle")}
+                    >
+                      <IonIcon icon={bicycleOutline} />
+                      <span>À vélo</span>
+                    </button>
+                  </div>
+                </section>
+
+                <button
+                  type="button"
+                  className="quest-generate-btn"
+                  onClick={handleGenerate}
+                  disabled={loading}
+                >
+                  {loading ? (
+                    <IonSpinner
+                      name="crescent"
+                      style={{ width: 18, height: 18, color: "#fff" }}
+                    />
+                  ) : (
+                    <>
+                      <IonIcon icon={diceOutline} />
+                      <span>
+                        {selectedType === "distance"
+                          ? "Préparer le défi"
+                          : generatedQuest
+                            ? "Générer un autre tracé"
+                            : "Calculer le tracé"}
+                      </span>
+                    </>
+                  )}
+                </button>
+
+                {generatedQuest && (
+                  <article className="generated-quest-card">
+                    <div className="quest-card-top">
+                      <div className="quest-badges-group">
+                        <span className="rpg-badge">
+                          {getTypeLabel(generatedQuest.type)}
+                        </span>
+                        <span className="rpg-badge">
+                          {getDifficultyLabel(generatedQuest.difficulty)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <h3 className="quest-card-title">{generatedQuest.title}</h3>
+                    <p className="quest-card-desc">
+                      {generatedQuest.description}
+                    </p>
+
+                    {generatedQuest.targetPoiName && (
+                      <div className="quest-poi-highlight">
+                        <IonIcon icon={locationOutline} />
+                        <span>
+                          Destination :{" "}
+                          <strong>{generatedQuest.targetPoiName}</strong>
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="quest-metrics-row">
+                      <div className="quest-metric-box">
+                        <span className="m-label">Distance</span>
+                        <span className="m-value">
+                          {generatedQuest.route.distanceKm} km
+                        </span>
+                      </div>
+                      <div className="quest-metric-box">
+                        <span className="m-label">Durée est.</span>
+                        <span className="m-value">
+                          <IonIcon icon={timeOutline} className="mini-icon" />
+                          {generatedQuest.route.durationMinutes} min
+                        </span>
+                      </div>
+                      <div className="quest-metric-box">
+                        <span className="m-label">Dénivelé</span>
+                        <span className="m-value d-plus">
+                          <IonIcon
+                            icon={trendingUpOutline}
+                            className="mini-icon"
+                          />
+                          +{generatedQuest.route.elevationGain ?? 0}m
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="quest-card-actions">
+                      <button
+                        type="button"
+                        className="quest-accept-btn"
+                        onClick={() => void handleAccept()}
+                        disabled={
+                          loading || selectedType !== generatedQuest.type
+                        }
+                      >
+                        <IonIcon icon={checkmarkOutline} />
+                        <span>Démarrer cette quête</span>
+                      </button>
+                    </div>
+                  </article>
+                )}
               </>
             )}
-          </button>
-
-          {errorMsg && <div className="quest-error-banner">{errorMsg}</div>}
-
-          {generatedQuest && (
-            <article className="generated-quest-card">
-              <div className="quest-card-top">
-                <div className="quest-badges-group">
-                  <span className="rpg-badge">
-                    {getTypeLabel(generatedQuest.type)}
-                  </span>
-                  <span className="rpg-badge">
-                    {getDifficultyLabel(generatedQuest.difficulty)}
-                  </span>
-                </div>
-                <div className="quest-xp-badge">
-                  <IonIcon icon={flameOutline} />
-                  <span>+{generatedQuest.xpReward} XP</span>
-                </div>
-              </div>
-
-              <h3 className="quest-card-title">{generatedQuest.title}</h3>
-              <p className="quest-card-desc">{generatedQuest.description}</p>
-
-              {generatedQuest.targetPoiName && (
-                <div className="quest-poi-highlight">
-                  <IonIcon icon={locationOutline} />
-                  <span>
-                    Destination :{" "}
-                    <strong>{generatedQuest.targetPoiName}</strong>
-                  </span>
-                </div>
-              )}
-
-              <div className="quest-metrics-row">
-                <div className="quest-metric-box">
-                  <span className="m-label">Distance</span>
-                  <span className="m-value">
-                    {generatedQuest.route.distanceKm} km
-                  </span>
-                </div>
-                <div className="quest-metric-box">
-                  <span className="m-label">Durée est.</span>
-                  <span className="m-value">
-                    <IonIcon icon={timeOutline} className="mini-icon" />
-                    {generatedQuest.route.durationMinutes} min
-                  </span>
-                </div>
-                <div className="quest-metric-box">
-                  <span className="m-label">Dénivelé</span>
-                  <span className="m-value d-plus">
-                    <IonIcon icon={trendingUpOutline} className="mini-icon" />+
-                    {generatedQuest.route.elevationGain ?? 0}m
-                  </span>
-                </div>
-              </div>
-
-              <div className="quest-card-actions">
-                <button
-                  type="button"
-                  className="quest-accept-btn"
-                  onClick={handleAccept}
-                >
-                  <IonIcon icon={checkmarkOutline} />
-                  <span>Démarrer cette quête</span>
-                </button>
-              </div>
-            </article>
-          )}
         </div>
       </div>
     </IonModal>

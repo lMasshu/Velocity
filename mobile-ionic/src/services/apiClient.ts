@@ -211,6 +211,24 @@ export interface HealthCheckResponse {
  * Client HTTP pour communiquer avec l'API REST Fastify de Stride Quest.
  * Le jeton de session est fourni par `AuthProvider` via `setAuthToken`.
  */
+export type DailyQuestGoal =
+  | { type: "distance"; meters: number }
+  | { type: "loop" | "poi"; checkpoints: [number, number][] };
+
+export interface DailyQuestAttempt {
+  id: string;
+  day: string;
+  startedAt: number;
+  expiresAt: number;
+  status: "active" | "completed" | "abandoned";
+}
+
+export interface DailyQuestFix {
+  coords: [number, number];
+  accuracy: number;
+  timestamp: number;
+}
+
 export class ApiClient {
   private readonly baseUrl: string;
   private authToken?: string;
@@ -272,6 +290,39 @@ export class ApiClient {
       method: "GET",
     });
     return res.json();
+  }
+
+  async getDailyQuest(): Promise<DailyQuestAttempt | null> {
+    const res = await this.authorizedFetch("/api/quests/today", {
+      method: "GET",
+    });
+    const { quest } = (await res.json()) as { quest: DailyQuestAttempt | null };
+    return quest;
+  }
+
+  async startDailyQuest(
+    goal: DailyQuestGoal,
+    seconds: number,
+  ): Promise<DailyQuestAttempt> {
+    const res = await this.authorizedFetch("/api/quests/today", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ goal, seconds }),
+    });
+    const { quest } = (await res.json()) as { quest: DailyQuestAttempt };
+    return quest;
+  }
+
+  async finishDailyQuest(id: string, fixes?: DailyQuestFix[]): Promise<void> {
+    await this.authorizedFetch("/api/quests/today", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        fixes
+          ? { id, status: "completed", fixes }
+          : { id, status: "abandoned" },
+      ),
+    });
   }
 
   /**

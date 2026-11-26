@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { GeneratedQuest } from "../services/questGenerator";
 import { pointAlongRoute } from "../services/geo";
+import type { DailyQuestFix } from "../services/apiClient";
 import {
   advanceQuestRun,
   createQuestRun,
@@ -25,6 +26,7 @@ interface QuestRun {
   gpsError: string | null;
   simulating: boolean;
   toggleSimulation: () => void;
+  fixes: DailyQuestFix[];
 }
 
 /**
@@ -44,7 +46,8 @@ export function useQuestRun(
   const [simulatedPosition, setSimulatedPosition] =
     useState<TrackedPosition | null>(null);
 
-  const startedAtRef = useRef(Date.now());
+  const startedAtRef = useRef(quest.attempt?.startedAt ?? Date.now());
+  const fixesRef = useRef<DailyQuestFix[]>([]);
   const simulatedDistanceRef = useRef(0);
 
   const isRunning = state.status === "running";
@@ -78,7 +81,29 @@ export function useQuestRun(
 
   // Chaque nouvelle position peut valider un point de passage
   useEffect(() => {
-    if (!position || (quest.type === "distance" && simulating)) return;
+    if (
+      !position ||
+      !isRunning ||
+      ((quest.attempt || quest.type === "distance") && simulating)
+    )
+      return;
+    if (quest.attempt) {
+      const lastTimestamp =
+        fixesRef.current.at(-1)?.timestamp ?? startedAtRef.current;
+      if (
+        position.timestamp <= lastTimestamp ||
+        position.timestamp > Date.now() ||
+        position.accuracy === null ||
+        !Number.isFinite(position.accuracy) ||
+        position.accuracy < 0
+      )
+        return;
+      fixesRef.current.push({
+        coords: position.coords,
+        accuracy: position.accuracy,
+        timestamp: Math.round(position.timestamp),
+      });
+    }
 
     setState((previous) =>
       advanceQuestRun(
@@ -92,7 +117,7 @@ export function useQuestRun(
         elapsedSeconds(),
       ),
     );
-  }, [position, quest, simulating]);
+  }, [position, quest, simulating, isRunning]);
 
   // Simulation interne (utilisée uniquement en mode autonome sans externalPosition)
   useEffect(() => {
@@ -135,5 +160,6 @@ export function useQuestRun(
     gpsError: tracker.error,
     simulating,
     toggleSimulation,
+    fixes: fixesRef.current,
   };
 }

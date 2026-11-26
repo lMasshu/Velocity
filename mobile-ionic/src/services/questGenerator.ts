@@ -23,6 +23,7 @@ export interface GeneratedQuest {
   waypoints: [number, number][]; // Liste ordonnée de points à parcourir
   targetPoiName?: string;
   targetDistanceMeters?: number;
+  attempt?: { startedAt: number; expiresAt: number };
   route: RouteResult;
   createdAt: number;
 }

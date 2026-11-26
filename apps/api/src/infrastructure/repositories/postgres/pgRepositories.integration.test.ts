@@ -6,6 +6,8 @@ import { PlayerConflictError } from '../../../core/ports/playerRepository.js';
 import { PgActivityRepository } from './pgActivityRepo.js';
 import { PgPlayerRepository } from './pgPlayerRepo.js';
 import { PgSocialRepository } from './pgSocialRepo.js';
+import { PgDailyQuestRepository } from './pgDailyQuestRepo.js';
+import { newDailyQuest } from '../../../core/services/dailyQuest.js';
 
 /**
  * Tests sur une vraie base PostGIS (schéma database/init.sql).
@@ -51,6 +53,33 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     await expect(
       players.create({ email: email('autre'), username: `lea_${tag}`, passwordHash: 'x', auth0Sub: null }),
     ).rejects.toBeInstanceOf(PlayerConflictError);
+  });
+
+  it('conserve un seul résultat de quête malgré deux connexions concurrentes', async () => {
+    const player = await players.create({
+      email: email('quest'), username: `quest_${tag}`, passwordHash: 'x', auth0Sub: null,
+    });
+    const repo = new PgDailyQuestRepository(pool);
+    const otherPool = new pg.Pool({ connectionString: url });
+    try {
+      const otherRepo = new PgDailyQuestRepository(otherPool);
+      const now = Date.parse('2026-11-26T12:00:00Z');
+      const goal = { type: 'distance', meters: 3000 } as const;
+      const first = newDailyQuest(goal, 300, now);
+      const second = newDailyQuest(goal, 300, now);
+      const starts = await Promise.all([repo.start(player.id, first), otherRepo.start(player.id, second)]);
+      expect(starts.filter(Boolean)).toHaveLength(1);
+      const active = starts[0] ? first : second;
+      const finishes = await Promise.all([
+        repo.finish(player.id, active, 'completed', now + 1),
+        otherRepo.finish(player.id, active, 'completed', now + 1),
+      ]);
+      expect(finishes.filter(Boolean)).toHaveLength(1);
+      expect(await otherRepo.get(player.id, active.day)).toMatchObject({ id: active.id, status: 'completed' });
+      expect(await repo.start(player.id, newDailyQuest(goal, 300, now + 600_000))).toBe(false);
+    } finally {
+      await otherPool.end();
+    }
   });
 
   it('ajoute l’XP de façon atomique, même en parallèle', async () => {

@@ -35,6 +35,8 @@ export interface QuestRunState {
 }
 
 export function getQuestTimeLimitSeconds(quest: GeneratedQuest): number {
+  if (quest.attempt)
+    return (quest.attempt.expiresAt - quest.attempt.startedAt) / 1000;
   const minutes = Math.max(
     MIN_TIME_LIMIT_MINUTES,
     Math.ceil(quest.route.durationMinutes * TIME_LIMIT_FACTOR),
@@ -241,7 +243,7 @@ export function advanceQuestRun(
     fix.accuracy >= 0 &&
     fix.accuracy <= MAX_ACCEPTED_ACCURACY_METERS
   ) {
-    while (
+    if (
       checkpointIndex < checkpoints.length &&
       haversineMeters(fix.coords, checkpoints[checkpointIndex]) <=
         CHECKPOINT_RADIUS_METERS

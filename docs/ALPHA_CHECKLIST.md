@@ -43,6 +43,12 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
 - [ ] **À vérifier — Recetter une quête avec le GPS réel et corriger les écarts.**
   - **Existant** : `questGenerator.ts` génère le parcours ; `QuestRunHud.tsx` et `useQuestRun.ts` suivent la progression.
   - **Validation attendue** : générer et démarrer une quête, atteindre les points requis et constater le résultat final sur téléphone avec la simulation désactivée. Vérifier qu'un passage hors rayon, l'abandon et l'expiration ne valident pas la quête.
+- [ ] **À vérifier — Proposer les trois quêtes du jour et appliquer le quota par compte.**
+  - **Plan** : [Quêtes GPS alpha](superpowers/plans/2026-11-26-alpha-quete-gps.md).
+  - **À livrer** : Boucle, Découverte et Défi de distance libre ; état quotidien conservé par l'API. Seule une quête réussie consomme le quota.
+  - **Validation attendue** : réussir chacun des trois modes sur téléphone avec le GPS réel ; vérifier qu'un même compte ne peut pas dépasser le quota depuis deux appareils, même après relance ou réessai réseau.
+  - **Preuves disponibles** : tests Vitest du point d'entrée carte, du suivi GPS, de la validation d'objectif et des appels concurrents à l'API en mémoire. Test PostgreSQL ajouté, à exécuter avec `TEST_DATABASE_URL` après application de la migration `004_daily_quests.sql`. Recette GPS Android non effectuée.
+  - **IA / modèle utilisé** : OpenAI / GPT-6.2 Sol. **Fait par** : utilisateur GitHub non confirmé.
 
 ### 4. Contribuer à un combat de boss
 

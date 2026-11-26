@@ -27,6 +27,10 @@ import {
 import { useActiveWorkout } from "../hooks/useActiveWorkout";
 import { useThemeMode } from "../hooks/useThemeMode";
 import { apiClient } from "../services/apiClient";
+import {
+  getQuestCheckpoints,
+  getQuestTimeLimitSeconds,
+} from "../services/questProgress";
 import { createQuestMarkerElement } from "../services/questMarker";
 import { getLivePaceCaption } from "../services/livePacePresentation";
 import { createActivityPayload } from "../services/activityPayload";
@@ -528,9 +532,7 @@ const MapPage: React.FC = () => {
 
     if (mapInstance.current) {
       const map = mapInstance.current;
-      if (quest.route.coordinates.length > 0) {
-        renderRouteOnMap(quest.route.coordinates);
-      }
+      renderRouteOnMap(quest.route.coordinates);
 
       if (quest.route.coordinates.length > 0) {
         const bounds = new mapboxgl.LngLatBounds(
@@ -558,6 +560,19 @@ const MapPage: React.FC = () => {
           .addTo(map);
       }
     }
+  };
+
+  const startDailyQuest = async (quest: GeneratedQuest): Promise<void> => {
+    if (quest.type === "linear") return;
+    const goal =
+      quest.type === "distance"
+        ? { type: quest.type, meters: quest.targetDistanceMeters! }
+        : { type: quest.type, checkpoints: getQuestCheckpoints(quest) };
+    const attempt = await apiClient.startDailyQuest(
+      goal,
+      getQuestTimeLimitSeconds(quest),
+    );
+    handleAcceptQuest({ ...quest, id: attempt.id, attempt });
   };
 
   // Génération rapide de quête sur commande depuis le panel Admin
@@ -660,6 +675,15 @@ const MapPage: React.FC = () => {
                 Carte GPS
               </button>
             </div>
+            {!activeQuest && (
+              <button
+                type="button"
+                className="map-workout-segment-btn"
+                onClick={() => setShowQuestModal(true)}
+              >
+                Quêtes du jour
+              </button>
+            )}
           </div>
 
           {/* Fiche Point d'Intérêt sélectionné */}
@@ -824,6 +848,8 @@ const MapPage: React.FC = () => {
               showDebugConsole={false}
               onFinish={() => {
                 setActiveQuest(null);
+                currentCoordsRef.current = [];
+                renderRouteOnMap([]);
                 if (questDestinationMarkerRef.current) {
                   questDestinationMarkerRef.current.remove();
                   questDestinationMarkerRef.current = null;
@@ -1031,15 +1057,11 @@ const MapPage: React.FC = () => {
         <QuestGeneratorModal
           isOpen={showQuestModal}
           onDismiss={() => setShowQuestModal(false)}
-          userLocation={
-            workout.metrics.currentPosition
-              ? workout.metrics.currentPosition.coords
-              : DEFAULT_MAP_CENTER
-          }
+          userLocation={workout.metrics.currentPosition?.coords ?? null}
           currentMode="pedestrian"
           mapboxToken={token}
           mapInstance={mapInstance.current}
-          onAcceptQuest={handleAcceptQuest}
+          onAcceptQuest={startDailyQuest}
         />
       </IonContent>
     </IonPage>

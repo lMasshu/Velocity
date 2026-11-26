@@ -1,10 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IonAlert, IonIcon } from "@ionic/react";
 import { flagOutline, timeOutline } from "ionicons/icons";
 import { Haptics, NotificationType } from "@capacitor/haptics";
 import mapboxgl from "mapbox-gl";
 import type { GeneratedQuest } from "../services/questGenerator";
 import { useQuestRun } from "../hooks/useQuestRun";
+import { apiClient } from "../services/apiClient";
 import type { TrackedPosition } from "../hooks/useGeolocationTracker";
 import GeolocationDebugConsole from "./GeolocationDebugConsole";
 import "./QuestRunHud.css";
@@ -50,8 +51,38 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
     gpsStatus,
     gpsError,
     simulating: isSimulating,
+    fixes,
   } = useQuestRun(quest, currentPosition, simulating);
   const userMarkerRef = useRef<mapboxgl.Marker | null>(null);
+  const [confirmation, setConfirmation] = useState<
+    "idle" | "sending" | "confirmed" | "error"
+  >("idle");
+  const needsConfirmation =
+    Boolean(quest.attempt) && state.status === "success";
+  const successConfirmed =
+    state.status === "success" &&
+    (!needsConfirmation || confirmation === "confirmed");
+
+  useEffect(() => {
+    if (!needsConfirmation || confirmation !== "idle") return;
+    setConfirmation("sending");
+    void apiClient.finishDailyQuest(quest.id, fixes).then(
+      () => setConfirmation("confirmed"),
+      () => setConfirmation("error"),
+    );
+  }, [confirmation, fixes, needsConfirmation, quest.id]);
+
+  const abandon = async (): Promise<void> => {
+    if (quest.attempt && state.status === "running") {
+      try {
+        await apiClient.finishDailyQuest(quest.id);
+      } catch {
+        setConfirmation("error");
+        return;
+      }
+    }
+    onFinish();
+  };
 
   // Marqueur autonome si map est fourni directement (ex: tests ou mode isolé)
   useEffect(() => {
@@ -80,7 +111,11 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
 
   // Retour haptique à la fin de la quête
   useEffect(() => {
-    if (state.status === "running") return;
+    if (
+      state.status === "running" ||
+      (state.status === "success" && !successConfirmed)
+    )
+      return;
 
     const type =
       state.status === "success"
@@ -88,7 +123,7 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
         : NotificationType.Error;
 
     Haptics.notification({ type }).catch(() => undefined);
-  }, [state.status]);
+  }, [state.status, successConfirmed]);
 
   const isUrgent = state.remainingSeconds <= 60;
 
@@ -118,7 +153,9 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
                       : "⚡"}
                 </span>
                 <span className="quest-hud-badge">Quête active</span>
-                <span className="quest-hud-xp">+{quest.xpReward} XP</span>
+                {!quest.attempt && (
+                  <span className="quest-hud-xp">+{quest.xpReward} XP</span>
+                )}
               </div>
               <strong className="quest-hud-quest-title">{quest.title}</strong>
             </div>
@@ -126,7 +163,8 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
             <button
               type="button"
               className="quest-hud-close-btn"
-              onClick={onFinish}
+              onClick={() => void abandon()}
+              disabled={needsConfirmation && confirmation !== "confirmed"}
               title="Abandonner la quête"
               aria-label="Fermer la quête"
             >
@@ -175,6 +213,27 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
           </div>
 
           {gpsMessage && <p className="quest-run-message">{gpsMessage}</p>}
+          {confirmation === "sending" && (
+            <p role="status">Validation de la quête…</p>
+          )}
+          {confirmation === "error" && (
+            <p role="alert">
+              {needsConfirmation
+                ? "Confirmation impossible."
+                : "Abandon impossible. Réessayez."}
+              {needsConfirmation && (
+                <>
+                  {" "}
+                  <button type="button" onClick={() => setConfirmation("idle")}>
+                    Réessayer
+                  </button>{" "}
+                  <button type="button" onClick={onFinish}>
+                    Fermer
+                  </button>
+                </>
+              )}
+            </p>
+          )}
         </div>
 
         {showDebugConsole && (
@@ -189,13 +248,13 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
       </div>
 
       <IonAlert
-        isOpen={state.status !== "running"}
+        isOpen={successConfirmed || state.status === "failed"}
         header={
           state.status === "success" ? "Quête réussie !" : "Quête échouée"
         }
         message={
           state.status === "success"
-            ? `Bravo, vous avez terminé « ${quest.title} » à temps. Récompense : +${quest.xpReward} XP.`
+            ? `Bravo, vous avez terminé « ${quest.title} » à temps.`
             : `Le temps est écoulé avant la fin de « ${quest.title} ». Retentez une autre quête !`
         }
         buttons={[{ text: "OK", role: "confirm" }]}

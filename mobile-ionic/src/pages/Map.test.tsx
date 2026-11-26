@@ -41,6 +41,13 @@ vi.mock("@ionic/react", async (importOriginal) => {
     IonContent: ({ children }: { children: ReactNode }) => (
       <div>{children}</div>
     ),
+    IonModal: ({
+      children,
+      isOpen,
+    }: {
+      children: ReactNode;
+      isOpen: boolean;
+    }) => (isOpen ? <div role="dialog">{children}</div> : null),
     useIonViewDidEnter: () => {},
     IonAlert: ({
       isOpen,
@@ -84,6 +91,41 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("ouvre les trois quêtes depuis la carte et démarre le défi sans routage", async () => {
+  vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue(null);
+  const start = vi.spyOn(apiClient, "startDailyQuest").mockResolvedValue({
+    id: "daily-id",
+    day: "2026-11-26",
+    startedAt: 100000,
+    expiresAt: 3_340_000,
+    status: "active",
+  });
+  render(
+    <MemoryRouter>
+      <MapPage />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Quêtes du jour" }));
+  expect(
+    await screen.findByRole("button", { name: "Boucle" }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Découverte" }),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Défi de distance" }));
+  fireEvent.click(screen.getByRole("button", { name: "Préparer le défi" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Démarrer cette quête" }),
+  );
+  await waitFor(() =>
+    expect(start).toHaveBeenCalledWith(
+      { type: "distance", meters: 3000 },
+      3240,
+    ),
+  );
+  expect(await screen.findByText("Distance restante")).toBeInTheDocument();
 });
 
 it("does not reset workout B when workout A's pending save completes", async () => {

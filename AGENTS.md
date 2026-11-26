@@ -20,6 +20,7 @@ Le projet s'articule autour de trois piliers fondamentaux :
 - **Génération de parcours intelligents** : Boucles asymétriques anti-aller-retour adaptées à une distance cible demandée par l'utilisateur.
 - **Contrainte temporelle** : Compte à rebours calculé dynamiquement selon la distance et une vitesse cible de complétion.
 - **Validation sur le terrain** : Détection physique du joueur dans le rayon cible du POI avec confirmation par feedback haptique et mise à jour de l'état de quête.
+- **Quêtes quotidiennes** : depuis la carte, Boucle avec étapes et retour au départ, Découverte d'un POI réel et Défi de distance sans itinéraire imposé. Les routes authentifiées `/api/quests/today` contrôlent une tentative active et une réussite par compte et par jour UTC. Un abandon ou une expiration ne consomme pas le quota. L'API vérifie les relevés GPS transmis avant de confirmer la réussite ; la table `daily_quests` stocke l'objectif, l'échéance et le statut sans garder les relevés. Appliquer la migration `004_daily_quests.sql` sur une base existante. La recette sur téléphone et PostGIS reste à faire ; voir le [plan alpha](docs/superpowers/plans/2026-11-26-alpha-quete-gps.md).
 
 ### C. Mécanique Communautaire (Boss de Raid)
 - **Boss géo-localisés multi-échelles** : Entités apparaissant à l'échelle locale (ville), régionale/nationale ou mondiale.
@@ -208,6 +209,7 @@ Toute contribution de code par un agent doit scrupuleusement respecter les règl
    - Prettier (`npm --prefix mobile-ionic run format`) et ESLint (`npm run lint`).
    - Commits : Conventional Commits en français : `<type>(<scope>): <description concise en minuscules>`.
    - Branches : GitFlow (`feature/...`, `fix/...`). Ne jamais commiter de secrets (`.env`).
+   - **Suivi des problèmes non bloquants avant fusion** : pour chaque problème identifié pendant la revue ou la validation d'une branche et reporté après la fusion, ouvrir une issue GitHub avant de fusionner, ou réutiliser une issue existante qui couvre déjà le problème. Décrire le constat, son impact et les conditions dans lesquelles il apparaît, puis lier l'issue dans la pull request. Un problème bloquant doit être corrigé avant la fusion ; l'ouverture d'une issue ne dispense pas des validations obligatoires.
 
 ---
 
