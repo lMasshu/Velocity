@@ -528,7 +528,9 @@ const MapPage: React.FC = () => {
 
     if (mapInstance.current) {
       const map = mapInstance.current;
-      renderRouteOnMap(quest.route.coordinates);
+      if (quest.route.coordinates.length > 0) {
+        renderRouteOnMap(quest.route.coordinates);
+      }
 
       if (quest.route.coordinates.length > 0) {
         const bounds = new mapboxgl.LngLatBounds(

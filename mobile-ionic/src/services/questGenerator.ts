@@ -7,7 +7,8 @@ import {
 import { searchPointsOfInterest } from "./mapboxGeocoding";
 import { haversineMeters } from "./geo";
 
-export type QuestType = "loop" | "poi" | "linear";
+type RoutedQuestType = "loop" | "poi" | "linear";
+export type QuestType = RoutedQuestType | "distance";
 export type QuestDifficulty = "easy" | "medium" | "hard" | "epic";
 
 export interface GeneratedQuest {
@@ -21,6 +22,7 @@ export interface GeneratedQuest {
   destination: [number, number]; // [lng, lat]
   waypoints: [number, number][]; // Liste ordonnée de points à parcourir
   targetPoiName?: string;
+  targetDistanceMeters?: number;
   route: RouteResult;
   createdAt: number;
 }
@@ -36,7 +38,7 @@ export interface QuestGeneratorOptions {
 
 // Banques de noms et histoires RPG pour la génération procédurale
 const LORE_TEMPLATES: Record<
-  QuestType,
+  RoutedQuestType,
   { prefixes: string[]; themes: string[]; actions: string[] }
 > = {
   loop: {
@@ -851,7 +853,7 @@ export class QuestPoiUnavailableError extends Error {
  * Génère un titre et une description RPG dynamique
  */
 function createQuestLore(
-  type: QuestType,
+  type: RoutedQuestType,
   poiName?: string,
   poiCategory?: string,
   customAction?: string,
@@ -899,10 +901,36 @@ export async function generateRandomQuest(
     mapInstance,
   } = options;
 
+  if (options.preferredType === "distance") {
+    return {
+      id: globalThis.crypto.randomUUID(),
+      title: "Défi de distance",
+      description: `Parcourez ${targetDistanceKm} km en choisissant votre chemin.`,
+      type: "distance",
+      difficulty: getDifficultyFromDistance(targetDistanceKm),
+      xpReward: computeQuestXp(targetDistanceKm, 0, "distance"),
+      origin: userLocation,
+      destination: userLocation,
+      waypoints: [],
+      targetDistanceMeters: targetDistanceKm * 1000,
+      route: {
+        coordinates: [],
+        distanceKm: targetDistanceKm,
+        durationMinutes: Math.ceil(
+          targetDistanceKm * (profile === "bicycle" ? 4 : 12),
+        ),
+        elevationGain: 0,
+        elevationLoss: 0,
+        source: "offline-line",
+      },
+      createdAt: Date.now(),
+    };
+  }
+
   // Déterminer le type de quête
-  let questType: QuestType;
+  let questType: RoutedQuestType;
   if (!options.preferredType || options.preferredType === "any") {
-    const types: QuestType[] = ["loop", "poi", "linear"];
+    const types: RoutedQuestType[] = ["loop", "poi"];
     questType = types[Math.floor(Math.random() * types.length)];
   } else {
     questType = options.preferredType;

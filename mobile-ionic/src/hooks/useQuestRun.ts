@@ -78,17 +78,21 @@ export function useQuestRun(
 
   // Chaque nouvelle position peut valider un point de passage
   useEffect(() => {
-    if (!position) return;
+    if (!position || (quest.type === "distance" && simulating)) return;
 
     setState((previous) =>
       advanceQuestRun(
         previous,
         quest,
-        { coords: position.coords, accuracy: position.accuracy },
+        {
+          coords: position.coords,
+          accuracy: position.accuracy,
+          timestamp: Math.round(position.timestamp - startedAtRef.current),
+        },
         elapsedSeconds(),
       ),
     );
-  }, [position, quest]);
+  }, [position, quest, simulating]);
 
   // Simulation interne (utilisée uniquement en mode autonome sans externalPosition)
   useEffect(() => {

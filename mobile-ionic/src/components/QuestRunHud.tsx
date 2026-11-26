@@ -153,11 +153,18 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
             <div className="quest-run-stat">
               <div className="quest-stat-meta">
                 <IonIcon icon={flagOutline} />
-                <small>
-                  Point{" "}
-                  {Math.min(state.checkpointIndex + 1, state.totalCheckpoints)}/
-                  {state.totalCheckpoints}
-                </small>
+                {quest.type === "distance" ? (
+                  <small>Distance restante</small>
+                ) : (
+                  <small>
+                    Point{" "}
+                    {Math.min(
+                      state.checkpointIndex + 1,
+                      state.totalCheckpoints,
+                    )}
+                    /{state.totalCheckpoints}
+                  </small>
+                )}
               </div>
               <span className="quest-run-value">
                 {state.remainingMeters === null

@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import { IonModal, IonSpinner, IonIcon } from "@ionic/react";
 import {
   diceOutline,
-  sparklesOutline,
   repeatOutline,
   locationOutline,
   navigateOutline,
@@ -43,7 +42,7 @@ export const QuestGeneratorModal: React.FC<QuestGeneratorModalProps> = ({
   mapInstance,
   onAcceptQuest,
 }) => {
-  const [selectedType, setSelectedType] = useState<QuestType | "any">("any");
+  const [selectedType, setSelectedType] = useState<QuestType>("loop");
   const [targetDistance, setTargetDistance] = useState<number>(3);
   const [selectedProfile, setSelectedProfile] =
     useState<TransportProfile>(currentMode);
@@ -107,7 +106,9 @@ export const QuestGeneratorModal: React.FC<QuestGeneratorModalProps> = ({
       case "loop":
         return "Boucle";
       case "poi":
-        return "Point d'intérêt";
+        return "Découverte";
+      case "distance":
+        return "Défi de distance";
       case "linear":
         return "Itinéraire";
     }
@@ -122,10 +123,8 @@ export const QuestGeneratorModal: React.FC<QuestGeneratorModalProps> = ({
       <div className="quest-modal-container">
         <header className="quest-modal-header">
           <div className="quest-modal-title-group">
-            <h2 className="quest-modal-title">Générateur de parcours</h2>
-            <p className="quest-modal-subtitle">
-              Créez un tracé sur-mesure selon vos critères
-            </p>
+            <h2 className="quest-modal-title">Quêtes du jour</h2>
+            <p className="quest-modal-subtitle">Choisissez votre objectif</p>
           </div>
           <button
             type="button"
@@ -139,16 +138,8 @@ export const QuestGeneratorModal: React.FC<QuestGeneratorModalProps> = ({
 
         <div className="quest-modal-body">
           <section className="quest-section">
-            <span className="quest-section-label">Type d'itinéraire</span>
+            <span className="quest-section-label">Type de quête</span>
             <div className="quest-chips-row">
-              <button
-                type="button"
-                className={`quest-chip ${selectedType === "any" ? "active" : ""}`}
-                onClick={() => setSelectedType("any")}
-              >
-                <IonIcon icon={sparklesOutline} />
-                <span>Aléatoire</span>
-              </button>
               <button
                 type="button"
                 className={`quest-chip ${selectedType === "loop" ? "active" : ""}`}
@@ -163,15 +154,15 @@ export const QuestGeneratorModal: React.FC<QuestGeneratorModalProps> = ({
                 onClick={() => setSelectedType("poi")}
               >
                 <IonIcon icon={locationOutline} />
-                <span>Lieu d'intérêt</span>
+                <span>Découverte</span>
               </button>
               <button
                 type="button"
-                className={`quest-chip ${selectedType === "linear" ? "active" : ""}`}
-                onClick={() => setSelectedType("linear")}
+                className={`quest-chip ${selectedType === "distance" ? "active" : ""}`}
+                onClick={() => setSelectedType("distance")}
               >
                 <IonIcon icon={navigateOutline} />
-                <span>Aller simple</span>
+                <span>Défi de distance</span>
               </button>
             </div>
           </section>
@@ -238,9 +229,11 @@ export const QuestGeneratorModal: React.FC<QuestGeneratorModalProps> = ({
               <>
                 <IonIcon icon={diceOutline} />
                 <span>
-                  {generatedQuest
-                    ? "Générer un autre tracé"
-                    : "Calculer le tracé"}
+                  {selectedType === "distance"
+                    ? "Préparer le défi"
+                    : generatedQuest
+                      ? "Générer un autre tracé"
+                      : "Calculer le tracé"}
                 </span>
               </>
             )}
@@ -308,7 +301,7 @@ export const QuestGeneratorModal: React.FC<QuestGeneratorModalProps> = ({
                   onClick={handleAccept}
                 >
                   <IonIcon icon={checkmarkOutline} />
-                  <span>Sélectionner cet itinéraire</span>
+                  <span>Démarrer cette quête</span>
                 </button>
               </div>
             </article>

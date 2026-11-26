@@ -97,6 +97,32 @@ describe("getQuestCheckpoints", () => {
 });
 
 describe("advanceQuestRun", () => {
+  it("cumule les relevés du défi libre sans valider de point de passage", () => {
+    const quest = {
+      ...linearQuest,
+      type: "distance" as const,
+      targetDistanceMeters: 25,
+    };
+    const initial = createQuestRun(quest);
+    expect(initial.totalCheckpoints).toBe(0);
+    expect(initial.remainingMeters).toBe(25);
+    const first = advanceQuestRun(
+      initial,
+      quest,
+      { ...fix(START), timestamp: 1000 },
+      1,
+    );
+    expect(first.status).toBe("running");
+    const second = advanceQuestRun(
+      first,
+      quest,
+      { ...fix([2.3, 49.0003]), timestamp: 6000 },
+      6,
+    );
+    expect(second.status).toBe("success");
+    expect(second.remainingMeters).toBe(0);
+  });
+
   it("valide un trajet simple en arrivant à temps", () => {
     const state = createQuestRun(linearQuest);
     const next = advanceQuestRun(state, linearQuest, fix(FAR), 120);
