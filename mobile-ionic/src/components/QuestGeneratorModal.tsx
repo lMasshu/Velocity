@@ -19,6 +19,7 @@ import {
   generateRandomQuest,
   GeneratedQuest,
   QuestType,
+  QuestPoiUnavailableError,
 } from "../services/questGenerator";
 import { TransportProfile } from "../services/mapboxDirections";
 import "./QuestGeneratorModal.css";
@@ -55,6 +56,7 @@ export const QuestGeneratorModal: React.FC<QuestGeneratorModalProps> = ({
   const handleGenerate = async () => {
     setLoading(true);
     setErrorMsg(null);
+    setGeneratedQuest(null);
 
     try {
       const quest = await generateRandomQuest({
@@ -67,6 +69,10 @@ export const QuestGeneratorModal: React.FC<QuestGeneratorModalProps> = ({
       });
       setGeneratedQuest(quest);
     } catch (err) {
+      if (err instanceof QuestPoiUnavailableError) {
+        setErrorMsg(err.message);
+        return;
+      }
       console.error("Erreur lors de la génération de la quête :", err);
       setErrorMsg(
         "Impossible de générer le tracé. Veuillez vérifier votre connexion.",

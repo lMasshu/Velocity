@@ -838,21 +838,13 @@ export async function findNearbyPoiTarget(
     }
   }
 
-  // 3. Fallback géographique réaliste et contextualisé sur le terrain
-  const chosenType = selectedTypes[0];
-  const randomBearing = Math.random() * 360;
-  const randomDist = Math.max(
-    0.5,
-    preferredMaxKm * (0.7 + Math.random() * 0.3),
-  );
-  const fallbackCoords = projectPoint(origin, randomDist, randomBearing);
+  throw new QuestPoiUnavailableError();
+}
 
-  return {
-    coordinates: fallbackCoords,
-    name: chosenType.fallback,
-    category: chosenType.category,
-    customAction: chosenType.action,
-  };
+export class QuestPoiUnavailableError extends Error {
+  constructor() {
+    super("Aucun point d’intérêt trouvé à proximité.");
+  }
 }
 
 /**

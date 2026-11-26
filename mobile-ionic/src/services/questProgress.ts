@@ -175,12 +175,15 @@ export function advanceQuestRun(
     return state;
   }
 
-  const checkpoints = getQuestCheckpoints(quest);
   const remainingSeconds = Math.max(
     0,
     getQuestTimeLimitSeconds(quest) - elapsedSeconds,
   );
+  if (remainingSeconds === 0) {
+    return { ...state, status: "failed", remainingSeconds, elapsedSeconds };
+  }
 
+  const checkpoints = getQuestCheckpoints(quest);
   let checkpointIndex = state.checkpointIndex;
   let remainingMeters = state.remainingMeters;
 
@@ -211,8 +214,6 @@ export function advanceQuestRun(
 
   if (checkpointIndex >= checkpoints.length) {
     status = "success";
-  } else if (remainingSeconds <= 0) {
-    status = "failed";
   }
 
   return {

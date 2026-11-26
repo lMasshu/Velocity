@@ -121,11 +121,20 @@ describe("advanceQuestRun", () => {
     expect(next.remainingSeconds).toBe(0);
   });
 
-  it("donne la victoire si l'arrivée est atteinte au dernier moment", () => {
-    const state = createQuestRun(linearQuest);
-    const next = advanceQuestRun(state, linearQuest, fix(FAR), 301);
+  it.each([
+    { elapsed: 299.9, status: "success", checkpointIndex: 1 },
+    { elapsed: 300, status: "failed", checkpointIndex: 0 },
+    { elapsed: 300.1, status: "failed", checkpointIndex: 0 },
+  ])("applique l'échéance au fix reçu à $elapsed s", (expected) => {
+    const next = advanceQuestRun(
+      createQuestRun(linearQuest),
+      linearQuest,
+      fix(FAR),
+      expected.elapsed,
+    );
 
-    expect(next.status).toBe("success");
+    expect(next.status).toBe(expected.status);
+    expect(next.checkpointIndex).toBe(expected.checkpointIndex);
   });
 
   it("ignore les positions trop imprécises", () => {
