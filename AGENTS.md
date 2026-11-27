@@ -114,7 +114,7 @@ strave-like-rpg/
 #### Backend & Logique Métier (`apps/api`) :
 - **Architecture & Ports/Adapters** :
   - Séparation stricte entre le Core métier (`entities`, `services`, interfaces de `ports`) et l'Infrastructure (`repositories/postgres`, `http/app.ts`).
-  - Dépôts PostgreSQL natifs avec `pg.Pool`. En l'absence de `DATABASE_URL`, repli transparent sur les dépôts en mémoire pour les tests unitaires.
+  - Dépôts PostgreSQL natifs avec `pg.Pool`. Au démarrage de l’API, `DATABASE_URL` est obligatoire ; `ALLOW_IN_MEMORY_STORAGE=true` permet un stockage temporaire hors production uniquement. Les tests unitaires peuvent injecter des dépôts en mémoire.
 - **Maître de Guilde (Service LLM Local & Souverain)** :
   - Intégration d'Ollama (`mistral:7b` recommandé par défaut pour sa pertinence en français et sa logique d'instructions, ou `llama3.2:3b` pour contrainte CPU stricte) via `OllamaClient` avec timeout calibré (120s), température resserrée (`0.3`), pénalité de répétition (`repeat_penalty: 1.15`) et repli heuristique autonome.
   - **Sobriété de Réponse & Pertinence Contextuelle** : le prompt n'injecte plus d'exemples rigides de templates qui provoquaient des fuites de méta-consignes et des plans de semi-marathon sur des questions simples (comme "2+2"). Les questions non sportives ou simples sont répondues en une phrase concise, et un programme n'est déployé que sur demande explicite.

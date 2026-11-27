@@ -29,8 +29,11 @@ async function storage(): Promise<
     close?: () => Promise<void>;
   }
 > {
-  const url = process.env.DATABASE_URL;
+  const url = process.env.DATABASE_URL?.trim();
   if (!url) {
+    if (process.env.NODE_ENV === 'production' || process.env.ALLOW_IN_MEMORY_STORAGE !== 'true') {
+      throw new Error('DATABASE_URL est obligatoire (hors essais locaux avec ALLOW_IN_MEMORY_STORAGE=true)');
+    }
     console.warn(
       '⚠️  DATABASE_URL absent : comptes et activités stockés en mémoire (perdus au redémarrage).',
     );

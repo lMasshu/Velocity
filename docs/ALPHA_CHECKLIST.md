@@ -31,6 +31,7 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
   - **Point de départ** : [guide Android](build-android.md), `infrastructure/docker-compose.yml`, `database/init.sql` et `database/migrations/`.
   - **À livrer** : procédure de déploiement API/PostGIS et de mise à niveau d'une base existante, build Android pointant vers l'API de recette en HTTPS, deux comptes de test et un raid de recette accessible.
   - **Validation attendue** : installer le build sur un téléphone, se connecter avec les deux comptes et retrouver les données après redémarrage de l'API. Vérifier l'initialisation sur base vide et les migrations sur une base existante de recette.
+  - **Preuve locale ([#43](https://github.com/lMasshu/strave-like-rpg/issues/43))** : après application de la migration PostgreSQL `002_coach_guild_master.sql`, inscription HTTP 201 et reconnexion HTTP 200 après redémarrage de l'API. Le démarrage sans `DATABASE_URL` est refusé en production. La recette sur téléphone reste à faire. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
 
 ### 2. Enregistrer et sauvegarder une course
 
