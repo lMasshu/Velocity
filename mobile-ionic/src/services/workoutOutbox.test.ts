@@ -46,15 +46,21 @@ it("signale un rejet définitif et arrête les renvois de la preuve", async () =
   expect(finish).toHaveBeenCalledTimes(1);
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
-it("conserve la course locale après coupure et la fusionne par UUID après réessai", async () => {
-  const id = "abfbd63a-f699-4530-b27a-5eed74d998bb";
-  const owner = "runner";
-  const save = vi
-    .spyOn(apiClient, "saveActivity")
-    .mockRejectedValueOnce(new TypeError("Network error"))
-    .mockResolvedValueOnce({ activityId: id } as ActivitySaveResult);
+it("conserve une course refusée avec son motif sans la renvoyer", async () => {
+  const id = "197d71cb-e8e6-4b21-bf43-51369987a18c";
+  const owner = "rejected-activity-runner";
+  const fetch = vi.fn(async () =>
+    Response.json(
+      { code: "ACTIVITY_REJECTED", error: "Le tracé GPS est incomplet." },
+      { status: 400 },
+    ),
+  );
+  vi.stubGlobal("fetch", fetch);
   await enqueueActivity(owner, id, {
     activityType: "run",
     startedAt: "2026-11-26T12:00:00Z",
@@ -62,21 +68,52 @@ it("conserve la course locale après coupure et la fusionne par UUID après rée
     distanceMeters: 3000,
     durationSeconds: 1500,
   });
-  expect(await getLocalActivities("autre-compte")).toEqual([]);
+
   await syncWorkoutOutbox(owner, () => true);
-  const pending = await getLocalActivities(owner);
-  expect(pending).toMatchObject([{ id, pendingSync: true }]);
-  await syncWorkoutOutbox(owner, () => false);
-  expect(save).toHaveBeenCalledTimes(1);
   await syncWorkoutOutbox(owner, () => true);
-  const synced = await getLocalActivities(owner);
-  expect(synced).toMatchObject([{ id, pendingSync: false }]);
-  expect(save.mock.calls.map(([payload]) => payload.clientActivityId)).toEqual([
-    id,
-    id,
+
+  expect(await getLocalActivities(owner)).toMatchObject([
+    {
+      id,
+      distanceMeters: 3000,
+      pendingSync: false,
+      syncRejection: "Le tracé GPS est incomplet.",
+    },
   ]);
-  expect(mergeActivities(pending, synced)).toEqual(synced);
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it.each([new TypeError("Network error"), new ApiError("Panne API", 500)])(
+  "conserve la course locale après %s et la fusionne par UUID après réessai",
+  async (temporaryError) => {
+    const id = "abfbd63a-f699-4530-b27a-5eed74d998bb";
+    const owner = "runner";
+    const save = vi
+      .spyOn(apiClient, "saveActivity")
+      .mockRejectedValueOnce(temporaryError)
+      .mockResolvedValueOnce({ activityId: id } as ActivitySaveResult);
+    await enqueueActivity(owner, id, {
+      activityType: "run",
+      startedAt: "2026-11-26T12:00:00Z",
+      endedAt: "2026-11-26T12:25:00Z",
+      distanceMeters: 3000,
+      durationSeconds: 1500,
+    });
+    expect(await getLocalActivities("autre-compte")).toEqual([]);
+    await syncWorkoutOutbox(owner, () => true);
+    const pending = await getLocalActivities(owner);
+    expect(pending).toMatchObject([{ id, pendingSync: true }]);
+    await syncWorkoutOutbox(owner, () => false);
+    expect(save).toHaveBeenCalledTimes(1);
+    await syncWorkoutOutbox(owner, () => true);
+    const synced = await getLocalActivities(owner);
+    expect(synced).toMatchObject([{ id, pendingSync: false }]);
+    expect(
+      save.mock.calls.map(([payload]) => payload.clientActivityId),
+    ).toEqual([id, id]);
+    expect(mergeActivities(pending, synced)).toEqual(synced);
+  },
+);
 
 it("réessaie une confirmation de quête avec la date originale et retire la preuve après succès", async () => {
   const finish = vi

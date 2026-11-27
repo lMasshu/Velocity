@@ -322,11 +322,6 @@ const Profile: React.FC = () => {
   const accountPlayer = apiPlayer ?? player;
   const realActivities = mergeActivities(localActivities, apiActivities ?? []);
   const hasRealActivities = realActivities.length > 0;
-  const pendingIds = new Set(
-    realActivities
-      .filter((activity) => activity.pendingSync)
-      .map((activity) => activity.id),
-  );
   // Niveau et XP viennent toujours du compte connecté (un nouveau compte est niveau 1, 0 XP).
   const progress = levelProgress(
     accountPlayer?.experience ?? DEMO_USER_PROFILE.experience,
@@ -336,9 +331,11 @@ const Profile: React.FC = () => {
     title: getAdventurerTitle(progress.level),
   };
 
-  const activitiesToDisplay = newestFirst(realActivities).map(
-    formatApiActivityToUserActivity,
-  );
+  const activitiesToDisplay = newestFirst(realActivities).map((activity) => ({
+    ...formatApiActivityToUserActivity(activity),
+    pendingSync: activity.pendingSync,
+    syncRejection: activity.syncRejection,
+  }));
 
   const displayName = accountPlayer?.username ?? DEMO_USER_PROFILE.username;
 
@@ -563,7 +560,11 @@ const Profile: React.FC = () => {
                               <h3 className="sq-activity-title">
                                 {activity.title}
                               </h3>
-                              {pendingIds.has(activity.id) ? (
+                              {activity.syncRejection ? (
+                                <span className="sq-activity-source">
+                                  Synchronisation refusée
+                                </span>
+                              ) : activity.pendingSync ? (
                                 <span className="sq-activity-source">
                                   En attente de synchronisation
                                 </span>
@@ -603,6 +604,11 @@ const Profile: React.FC = () => {
                           </div>
                         </div>
 
+                        {activity.syncRejection && (
+                          <p className="sq-activity-source">
+                            {activity.syncRejection}
+                          </p>
+                        )}
                         <div className="sq-activity-metrics-row">
                           <div className="sq-activity-metric">
                             <span className="sq-activity-metric-label">

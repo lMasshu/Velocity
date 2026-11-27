@@ -13,6 +13,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly code?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -142,6 +143,7 @@ export interface RegisterDto {
  */
 export interface ActivityDto {
   pendingSync?: boolean;
+  syncRejection?: string;
   id: string;
   playerId: string;
   activityType: "walk" | "run" | "bike" | "hike";
@@ -644,13 +646,16 @@ export class ApiClient {
     const body = (await res.json().catch(() => ({}))) as {
       error?: string;
       activityId?: string;
-    };
-    if (res.status === 409 && body.activityId !== undefined) {
+      code?: string;
+    } | null;
+    if (res.status === 409 && typeof body?.activityId === "string") {
       return new ActivityAlreadyImportedError(body.activityId);
     }
     return new ApiError(
-      body.error || `Erreur du serveur (${res.status})`,
+      (typeof body?.error === "string" && body.error) ||
+        `Erreur du serveur (${res.status})`,
       res.status,
+      typeof body?.code === "string" ? body.code : undefined,
     );
   }
 }

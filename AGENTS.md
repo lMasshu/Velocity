@@ -147,6 +147,7 @@ strave-like-rpg/
   - Tracé projeté `GEOMETRY(LineString, 4326)` avec index GiST (`CREATE INDEX ... USING GIST (track);`).
   - Dédoublonnage montre connectée : contrainte unique `activities_external_ref_uniq` sur `(player_id, external_source, external_id)`.
   - L’insertion d’une activité et le crédit d’XP du joueur partagent une transaction PostgreSQL. En cas d’échec, le client peut renvoyer le même `clientActivityId` ; après succès, le renvoi ne recrédite pas d’XP.
+  - `POST /api/activities` identifie les refus de validation par le code `ACTIVITY_REJECTED` et répond `500` aux erreurs internes. La file hors ligne conserve la copie d’une course définitivement refusée et affiche le motif dans l’historique, sans la renvoyer automatiquement. Les pannes restent rejouables.
 - **Table `raids` & Dégâts Atomiques** :
   - Calcul de distance spatiale native PostGIS (`ST_DWithin`, `ST_Length(geography(track))`).
   - **Interdiction formelle** d'un `SELECT` suivi d'un `UPDATE` non verrouillé pour les PV du boss :

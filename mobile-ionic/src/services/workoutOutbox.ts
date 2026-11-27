@@ -1,5 +1,6 @@
 import {
   apiClient,
+  ActivityAlreadyImportedError,
   ApiError,
   type ActivityDto,
   type DailyQuestFix,
@@ -232,7 +233,11 @@ export function syncWorkoutOutbox(
             entry.day,
           );
           await update((store) => store.delete(entry.key));
-        } else if (entry.type === "activity" && entry.payload) {
+        } else if (
+          entry.type === "activity" &&
+          entry.payload &&
+          !entry.activity.syncRejection
+        ) {
           await apiClient.saveActivity(entry.payload);
           await update((store) =>
             store.put({
@@ -243,6 +248,30 @@ export function syncWorkoutOutbox(
           );
         }
       } catch (error) {
+        if (
+          entry.type === "activity" &&
+          error instanceof ApiError &&
+          ((error.status === 400 && error.code === "ACTIVITY_REJECTED") ||
+            error.status === 413 ||
+            error instanceof ActivityAlreadyImportedError)
+        ) {
+          const reason =
+            error.status === 413
+              ? "L’enregistrement dépasse la taille acceptée par le serveur."
+              : error instanceof ActivityAlreadyImportedError
+                ? "Cette séance a déjà été importée."
+                : error.message;
+          await update((store) =>
+            store.put({
+              ...entry,
+              activity: {
+                ...entry.activity,
+                pendingSync: false,
+                syncRejection: reason,
+              },
+            }),
+          );
+        }
         if (
           entry.type === "quest" &&
           error instanceof ApiError &&
@@ -257,7 +286,7 @@ export function syncWorkoutOutbox(
             }),
           );
         }
-        // Un échec ne retire pas la preuve ni ne bloque les entrées suivantes.
+        // Une erreur temporaire laisse l’entrée disponible pour le prochain envoi.
       }
     }
   })().finally(() => inFlight.delete(playerId));

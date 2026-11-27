@@ -37,6 +37,8 @@ export interface RecordActivityResult {
 
 export { DuplicateActivityError };
 
+export class ActivityRejectedError extends Error {}
+
 /**
  * Service orchestrant l'enregistrement des courses et la progression RPG.
  *
@@ -79,11 +81,11 @@ export class ActivityService {
 
     const recordingValidation = validateRecording(input);
     if (!recordingValidation.isValid)
-      throw new Error(recordingValidation.reason);
+      throw new ActivityRejectedError(recordingValidation.reason);
     // 1. Contrôle Anti-triche
     const validation = this.antiCheat.validateActivity(input);
     if (!validation.isValid) {
-      throw new Error(`Anti-cheat validation failed: ${validation.reason}`);
+      throw new ActivityRejectedError(`Anti-cheat validation failed: ${validation.reason}`);
     }
 
     // 2. Récupération du joueur
@@ -121,7 +123,7 @@ export class ActivityService {
       if (input.clientActivityId) {
         const existing = await this.activityRepo.findById(input.clientActivityId);
         if (existing?.playerId === input.playerId) return this.replayedActivity(existing);
-        if (existing) throw new Error('Identifiant de course indisponible.');
+        if (existing) throw new ActivityRejectedError('Identifiant de course indisponible.');
       }
       throw error;
     }

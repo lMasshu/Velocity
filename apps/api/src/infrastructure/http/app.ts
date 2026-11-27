@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { recordingSchema } from './recordingSchema.js';
 import { AntiCheatService } from '../../core/services/antiCheatService.js';
 import {
+  ActivityRejectedError,
   ActivityService,
   DuplicateActivityError,
 } from '../../core/services/activityService.js';
@@ -447,7 +448,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       const parseResult = createActivitySchema.safeParse(req.body);
       if (!parseResult.success) {
         return reply.status(400).send({
-          error: 'Invalid payload schema',
+          code: 'ACTIVITY_REJECTED',
+          error: 'Données de course invalides.',
           details: parseResult.error.format(),
         });
       }
@@ -486,8 +488,11 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
             activityId: err.existingActivityId,
           });
         }
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return reply.status(400).send({ error: message });
+        if (err instanceof ActivityRejectedError) {
+          return reply.status(400).send({ code: 'ACTIVITY_REJECTED', error: err.message });
+        }
+        req.log.error({ err }, 'Activity save failed');
+        return reply.status(500).send({ error: 'Impossible d’enregistrer la course pour le moment.' });
       }
     },
   );

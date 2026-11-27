@@ -39,6 +39,7 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
   - **Validation attendue** : sur téléphone, accorder la permission GPS, courir, mettre en pause, reprendre et sauvegarder. Après relance, l'historique affiche une seule activité avec le tracé et des métriques cohérentes. Tester aussi le GPS refusé et la coupure réseau au moment de l'envoi : l'échec est visible, la course reste récupérable et le réessai ne crée pas de doublon.
   - **Preuves hors ligne** : tests IndexedDB de conservation et de fusion par UUID, test API d'envois concurrents sans double course ni double XP. Recette de fermeture et réouverture hors ligne encore à faire sur téléphone.
   - **Correctif XP ([#45](https://github.com/lMasshu/strave-like-rpg/pull/45))** : le test HTTP reproduit l’échec du premier crédit puis vérifie le gain unique au réessai. Le test PostGIS vérifie l’annulation de l’insertion en cas d’échec et le crédit unique lors de deux réessais concurrents. Chaîne locale validée : 421 tests mobile, 175 tests API avec PostGIS, formatage, lint et builds. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
+  - **Correctif des refus de synchronisation ([#45](https://github.com/lMasshu/strave-like-rpg/pull/45))** : les tests vérifient que le refus définitif reste visible avec son motif dans l’historique, sans nouvel envoi ni XP affiché. Une panne réseau ou API conserve la course en attente pour un réessai. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
 
 ### 3. Accomplir une quête
 

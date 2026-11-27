@@ -272,7 +272,9 @@ describe('Fastify REST API', () => {
         },
       });
 
-      expect((await send()).statusCode).not.toBe(201);
+      const failed = await send();
+      expect(failed.statusCode).toBe(500);
+      expect(failed.json()).toEqual({ error: 'Impossible d’enregistrer la course pour le moment.' });
       const retry = await send();
       expect(retry.statusCode).toBe(201);
       expect(retry.json()).toMatchObject({ xpEarned: 500, totalExperience: 500 });
@@ -301,6 +303,7 @@ describe('Fastify REST API', () => {
     });
 
     expect(response.statusCode).toBe(400);
+    expect(response.json().code).toBe('ACTIVITY_REJECTED');
     expect(response.json().error).toMatch(/speed|vitesse|anti-cheat/i);
   });
 
