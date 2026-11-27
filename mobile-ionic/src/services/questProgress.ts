@@ -1,4 +1,5 @@
 import type { GeneratedQuest } from "./questGenerator";
+import type { DailyQuestFix } from "./apiClient";
 import { haversineMeters, routeLengthMeters, type LngLat } from "./geo";
 import {
   createRecordingState,
@@ -175,6 +176,27 @@ export function createQuestRun(quest: GeneratedQuest): QuestRunState {
       }),
     }),
   };
+}
+
+export function replayQuestFixes(
+  quest: GeneratedQuest,
+  fixes: DailyQuestFix[],
+): QuestRunState {
+  const startedAt = quest.attempt?.startedAt;
+  let state = createQuestRun(quest);
+  if (startedAt === undefined) return state;
+  for (const fix of fixes) {
+    const timestamp = fix.timestamp - startedAt;
+    if (timestamp <= 0) continue;
+    state = advanceQuestRun(
+      state,
+      quest,
+      { ...fix, timestamp },
+      timestamp / 1000,
+    );
+    if (state.status !== "running") break;
+  }
+  return state;
 }
 
 /**

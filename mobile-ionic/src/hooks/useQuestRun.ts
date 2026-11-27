@@ -4,7 +4,7 @@ import { pointAlongRoute } from "../services/geo";
 import type { DailyQuestFix } from "../services/apiClient";
 import {
   advanceQuestRun,
-  createQuestRun,
+  replayQuestFixes,
   type QuestRunState,
 } from "../services/questProgress";
 import {
@@ -43,17 +43,8 @@ export function useQuestRun(
 ): QuestRun {
   const [state, setState] = useState<QuestRunState>(() => {
     const startedAt = quest.attempt?.startedAt;
-    const initial = createQuestRun(quest);
-    if (startedAt === undefined) return initial;
-    const restored = resumedFixes.reduce((previous, fix) => {
-      const timestamp = fix.timestamp - startedAt;
-      return advanceQuestRun(
-        previous,
-        quest,
-        { ...fix, timestamp },
-        timestamp / 1000,
-      );
-    }, initial);
+    const restored = replayQuestFixes(quest, resumedFixes);
+    if (startedAt === undefined) return restored;
     return advanceQuestRun(
       restored,
       quest,

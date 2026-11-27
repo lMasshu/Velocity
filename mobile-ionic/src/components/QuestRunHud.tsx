@@ -10,7 +10,6 @@ import { AuthContext } from "../auth/authContext";
 import {
   enqueueQuest,
   saveQuestProgress,
-  clearQuestProgress,
   QUEST_PROOF_REJECTED,
   WORKOUT_OUTBOX_CHANGED,
 } from "../services/workoutOutbox";
@@ -176,7 +175,6 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
     if (playerId && questDay) {
       void enqueueQuest(playerId, quest.id, questDay, fixes).then(
         () => {
-          void clearQuestProgress(playerId, quest.id).catch(() => undefined);
           setConfirmation((previous) =>
             previous === "confirmed" || previous === "rejected"
               ? previous
@@ -209,12 +207,6 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
       window.removeEventListener(QUEST_PROOF_REJECTED, reject);
     };
   }, [quest.id]);
-
-  useEffect(() => {
-    if (playerId && state.status === "failed") {
-      void clearQuestProgress(playerId, quest.id).catch(() => undefined);
-    }
-  }, [playerId, quest.id, state.status]);
 
   // Marqueur autonome si map est fourni directement (ex: tests ou mode isolé)
   useEffect(() => {

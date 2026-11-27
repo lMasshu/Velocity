@@ -28,6 +28,7 @@ import Home from "./pages/Home";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { apiClient, DAILY_QUEST_COMPLETED_EVENT } from "./services/apiClient";
 import {
+  recoverQuestProofs,
   syncWorkoutOutbox,
   WORKOUT_OUTBOX_CHANGED,
 } from "./services/workoutOutbox";
@@ -71,25 +72,27 @@ const AppTabs: React.FC = () => {
     if (!playerId) return;
     let current = true;
     const version = apiClient.authSessionVersion;
+    const isCurrent = (): boolean =>
+      current && version === apiClient.authSessionVersion;
     const sync = (): void => {
-      if (navigator.onLine !== false) {
-        void syncWorkoutOutbox(
-          playerId,
-          () => current && version === apiClient.authSessionVersion,
-        ).catch(() => undefined);
-      }
+      if (isCurrent())
+        void syncWorkoutOutbox(playerId, isCurrent).catch(() => undefined);
     };
-    sync();
-    const timer = window.setInterval(sync, 30_000);
-    window.addEventListener("online", sync);
+    const recoverAndSync = (includeActive: boolean): void => {
+      void recoverQuestProofs(playerId, includeActive).then(sync, sync);
+    };
+    const retry = (): void => recoverAndSync(false);
+    recoverAndSync(true);
+    const timer = window.setInterval(retry, 30_000);
+    window.addEventListener("online", retry);
     window.addEventListener(WORKOUT_OUTBOX_CHANGED, sync);
-    document.addEventListener("visibilitychange", sync);
+    document.addEventListener("visibilitychange", retry);
     return () => {
       current = false;
       window.clearInterval(timer);
-      window.removeEventListener("online", sync);
+      window.removeEventListener("online", retry);
       window.removeEventListener(WORKOUT_OUTBOX_CHANGED, sync);
-      document.removeEventListener("visibilitychange", sync);
+      document.removeEventListener("visibilitychange", retry);
     };
   }, [playerId]);
   useEffect(() => {

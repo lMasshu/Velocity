@@ -142,15 +142,33 @@ export function enqueueQuest(
   fixes: DailyQuestFix[],
 ): Promise<void> {
   return update((store) =>
-    store.put({
-      key: `quest:${playerId}:${questId}`,
-      playerId,
-      type: "quest",
-      questId,
-      day,
-      fixes,
-    } satisfies Entry),
+    queueQuestProof(store, playerId, questId, day, fixes),
   );
+}
+
+function queueQuestProof(
+  store: IDBObjectStore,
+  playerId: string,
+  questId: string,
+  day: string,
+  fixes: DailyQuestFix[],
+): void {
+  const key = `quest:${playerId}:${questId}`;
+  const existing = store.get(key);
+  existing.onsuccess = () => {
+    if (!existing.result) {
+      store.put({
+        key,
+        playerId,
+        type: "quest",
+        questId,
+        day,
+        fixes,
+      } satisfies Entry);
+    }
+    // Ne retire les relevés qu'une fois la preuve mise en file, dans la même transaction.
+    store.delete(`progress:${playerId}:${questId}`);
+  };
 }
 
 export async function getLocalActivities(
@@ -215,6 +233,43 @@ export function mergeActivities(
 
 const inFlight = new Map<string, Promise<void>>();
 
+export async function recoverQuestProofs(
+  playerId: string,
+  includeActive = false,
+): Promise<void> {
+  const now = Date.now();
+  const interrupted = (await list(playerId)).filter(
+    (entry) =>
+      entry.type === "quest-progress" &&
+      entry.quest.attempt &&
+      (includeActive || entry.quest.attempt.expiresAt <= now),
+  );
+  if (!interrupted.length) return;
+  const { replayQuestFixes } = await import("./questProgress");
+  let recovered = false;
+  await update((store) => {
+    for (const { key } of interrupted) {
+      const request = store.get(key);
+      request.onsuccess = () => {
+        const progress = request.result as Entry | undefined;
+        if (progress?.type !== "quest-progress") return;
+        const { quest, fixes } = progress;
+        if (!quest.attempt) return;
+        if (replayQuestFixes(quest, fixes).status === "success") {
+          const day =
+            quest.attempt.day ??
+            new Date(quest.attempt.startedAt).toISOString().slice(0, 10);
+          queueQuestProof(store, playerId, quest.id, day, fixes);
+          recovered = true;
+        } else if (quest.attempt.expiresAt <= now) {
+          store.delete(key);
+        }
+      };
+    }
+  }, false);
+  if (recovered) window.dispatchEvent(new Event(WORKOUT_OUTBOX_CHANGED));
+}
+
 export function syncWorkoutOutbox(
   playerId: string,
   isCurrent: () => boolean,
@@ -222,6 +277,7 @@ export function syncWorkoutOutbox(
   const current = inFlight.get(playerId);
   if (current) return current;
   const sync = (async () => {
+    if (navigator.onLine === false) return;
     for (const entry of await list(playerId)) {
       if (!isCurrent()) return;
       try {

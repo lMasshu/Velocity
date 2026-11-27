@@ -3,6 +3,7 @@ import { AuthContext } from "../auth/authContext";
 import {
   hasPendingDailyQuest,
   hasRejectedDailyQuest,
+  recoverQuestProofs,
   getQuestProgress,
   saveQuestProgress,
   clearQuestProgress,
@@ -209,14 +210,34 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
     let active = true;
     setChecking(true);
     setQuotaError(false);
-    void apiClient
-      .getDailyQuest()
+    void (async () => {
+      if (playerId) {
+        try {
+          // L'échéance peut tomber pendant la consultation du serveur.
+          await recoverQuestProofs(playerId, true);
+          const pending = await hasPendingDailyQuest(
+            playerId,
+            new Date().toISOString().slice(0, 10),
+          );
+          if (active) setPendingProof(pending);
+        } catch {
+          // La consultation du quota reste possible si le stockage est indisponible.
+        }
+      }
+      return active ? apiClient.getDailyQuest() : null;
+    })()
       .then(
         (quest) => {
           if (active) setAttempt(quest);
         },
         () => {
-          if (active) setQuotaError(true);
+          if (!active) return;
+          setQuotaError(true);
+          setAttempt((current) =>
+            current?.status === "active" && current.expiresAt <= Date.now()
+              ? null
+              : current,
+          );
         },
       )
       .finally(() => {
@@ -225,7 +246,27 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
     return () => {
       active = false;
     };
-  }, [location.key, location.pathname, pendingProof, refresh]);
+  }, [location.key, location.pathname, pendingProof, playerId, refresh]);
+
+  useEffect(() => {
+    if (location.pathname !== "/defis") return;
+    const refreshQuota = (): void => setRefresh((value) => value + 1);
+    const onVisibilityChange = (): void => {
+      if (document.visibilityState === "visible") refreshQuota();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    const remaining =
+      attempt?.status === "active" ? attempt.expiresAt - Date.now() : null;
+    // Une réponse active partie juste avant l'échéance peut arriver après celle-ci.
+    const timer =
+      remaining === null
+        ? undefined
+        : window.setTimeout(refreshQuota, remaining > 0 ? remaining : 1000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.clearTimeout(timer);
+    };
+  }, [attempt, location.pathname]);
 
   const launch = async (
     option: (typeof questOptions)[number],

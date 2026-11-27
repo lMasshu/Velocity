@@ -51,6 +51,73 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it.each([false, true])(
+  "récupère une réussite sauvegardée au redémarrage (encore active : %s)",
+  async (stillActive) => {
+    const owner = `recovered-proof-${stillActive}`;
+    const startedAt = Date.parse("2026-11-26T12:00:00Z");
+    const expiresAt = startedAt + 300_000;
+    const coords: [number, number] = [2, 49];
+    const quest: GeneratedQuest = {
+      id: "interrupted",
+      type: "poi",
+      title: "Parc",
+      description: "",
+      difficulty: "easy",
+      xpReward: 0,
+      origin: coords,
+      destination: coords,
+      waypoints: [coords, coords],
+      route: {
+        coordinates: [coords, coords],
+        distanceKm: 0,
+        durationMinutes: 5,
+        elevationGain: 0,
+        elevationLoss: 0,
+        source: "mapbox",
+      },
+      createdAt: startedAt,
+      attempt: {
+        day: stillActive ? "2026-11-26" : undefined,
+        startedAt,
+        expiresAt,
+      },
+    };
+    const fixes = [{ coords, accuracy: 5, timestamp: expiresAt - 1000 }];
+    const finish = vi
+      .spyOn(apiClient, "finishDailyQuest")
+      .mockResolvedValue(undefined);
+    vi.spyOn(Date, "now").mockReturnValue(
+      expiresAt + (stillActive ? -500 : 10_000),
+    );
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await outbox.saveQuestProgress(owner, quest, fixes);
+    const lateQuest = {
+      ...quest,
+      id: "too-late",
+    };
+    await outbox.saveQuestProgress(owner, lateQuest, [
+      { ...fixes[0], timestamp: expiresAt },
+    ]);
+
+    await Promise.all([
+      outbox.recoverQuestProofs(owner, stillActive),
+      outbox.recoverQuestProofs(owner, stillActive),
+    ]);
+    await syncWorkoutOutbox(owner, () => true);
+    expect(await outbox.hasPendingDailyQuest(owner, "2026-11-26")).toBe(true);
+    expect(finish).not.toHaveBeenCalled();
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    await syncWorkoutOutbox(owner, () => true);
+    await syncWorkoutOutbox(owner, () => true);
+
+    expect(finish.mock.calls).toEqual([[quest.id, fixes, "2026-11-26"]]);
+    expect(await outbox.getQuestProgress(owner, quest.id)).toBeNull();
+    if (!stillActive)
+      expect(await outbox.getQuestProgress(owner, lateQuest.id)).toBeNull();
+  },
+);
+
 it("conserve une course refusée avec son motif sans la renvoyer", async () => {
   const id = "197d71cb-e8e6-4b21-bf43-51369987a18c";
   const owner = "rejected-activity-runner";
