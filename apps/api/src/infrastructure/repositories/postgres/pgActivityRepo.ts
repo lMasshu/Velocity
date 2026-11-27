@@ -11,8 +11,10 @@ import type { ActivityRecording } from '../../../core/entities/activityRecording
 import {
   DuplicateActivityError,
   type IActivityRepository,
+  type PersistActivity,
 } from '../../../core/ports/activityRepository.js';
 import { isUuid, uniqueViolation } from './pgErrors.js';
+import { PgPlayerRepository } from './pgPlayerRepo.js';
 
 interface ActivityRow {
   id: string;
@@ -77,42 +79,76 @@ export class PgActivityRepository implements IActivityRepository {
 
   async create(activity: Activity): Promise<Activity> {
     try {
-      const { rows } = await this.pool.query<ActivityRow>(
-        `INSERT INTO activities (
-           id, player_id, activity_type, started_at, ended_at, distance_meters,
-           duration_seconds, elevation_gain_meters, track, recording,
-           external_source, external_id, external_device, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-           CASE WHEN $9::text IS NULL THEN NULL
-                ELSE ST_SetSRID(ST_GeomFromGeoJSON($9::text), 4326) END,
-           $10::jsonb, $11, $12, $13, $14)
-         RETURNING ${COLUMNS}`,
-        [
-          activity.id,
-          activity.playerId,
-          activity.activityType,
-          activity.startedAt,
-          activity.endedAt,
-          // Colonnes INTEGER : on arrondit au mètre / à la seconde.
-          Math.round(activity.distanceMeters),
-          Math.round(activity.durationSeconds),
-          Math.round(activity.elevationGainMeters),
-          toLineStringGeoJson(activity.coordinates),
-          activity.recording ? JSON.stringify(activity.recording) : null,
-          activity.external?.source ?? null,
-          activity.external?.id ?? null,
-          activity.external?.deviceName ?? null,
-          activity.createdAt,
-        ],
-      );
-      return toActivity(rows[0]);
-    } catch (err) {
-      if (activity.external && uniqueViolation(err) === 'activities_external_ref_uniq') {
-        const existing = await this.findByExternalRef(activity.playerId, activity.external);
-        throw new DuplicateActivityError(existing?.id ?? '');
-      }
-      throw err;
+      return await this.insert(this.pool, activity);
+    } catch (error) {
+      return this.rethrowInsertError(activity, error);
     }
+  }
+
+  createWithExperience: PersistActivity = async (activity, xpEarned) => {
+    try {
+      const client = await this.pool.connect();
+      let discardClient = false;
+      try {
+        await client.query('BEGIN');
+        const saved = await this.insert(client, activity);
+        const player = await new PgPlayerRepository(client).addExperience(activity.playerId, xpEarned);
+        await client.query('COMMIT');
+        return { activity: saved, player };
+      } catch (error) {
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          discardClient = true;
+        }
+        throw error;
+      } finally {
+        client.release(discardClient);
+      }
+    } catch (error) {
+      // Le conflit éventuel se résout après la fin de la transaction et la libération du client.
+      return this.rethrowInsertError(activity, error);
+    }
+  };
+
+  private async insert(db: Pick<Pool, 'query'>, activity: Activity): Promise<Activity> {
+    const { rows } = await db.query<ActivityRow>(
+      `INSERT INTO activities (
+         id, player_id, activity_type, started_at, ended_at, distance_meters,
+         duration_seconds, elevation_gain_meters, track, recording,
+         external_source, external_id, external_device, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+         CASE WHEN $9::text IS NULL THEN NULL
+              ELSE ST_SetSRID(ST_GeomFromGeoJSON($9::text), 4326) END,
+         $10::jsonb, $11, $12, $13, $14)
+       RETURNING ${COLUMNS}`,
+      [
+        activity.id,
+        activity.playerId,
+        activity.activityType,
+        activity.startedAt,
+        activity.endedAt,
+        // Colonnes INTEGER : on arrondit au mètre / à la seconde.
+        Math.round(activity.distanceMeters),
+        Math.round(activity.durationSeconds),
+        Math.round(activity.elevationGainMeters),
+        toLineStringGeoJson(activity.coordinates),
+        activity.recording ? JSON.stringify(activity.recording) : null,
+        activity.external?.source ?? null,
+        activity.external?.id ?? null,
+        activity.external?.deviceName ?? null,
+        activity.createdAt,
+      ],
+    );
+    return toActivity(rows[0]);
+  }
+
+  private async rethrowInsertError(activity: Activity, error: unknown): Promise<never> {
+    if (activity.external && uniqueViolation(error) === 'activities_external_ref_uniq') {
+      const existing = await this.findByExternalRef(activity.playerId, activity.external);
+      throw new DuplicateActivityError(existing?.id ?? '');
+    }
+    throw error;
   }
 
   async findById(id: string): Promise<Activity | null> {

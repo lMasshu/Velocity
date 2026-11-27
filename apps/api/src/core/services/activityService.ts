@@ -11,6 +11,7 @@ export const MAX_SUMMARIES_PER_PERIOD = 2000;
 import {
   DuplicateActivityError,
   type IActivityRepository,
+  type PersistActivity,
 } from '../ports/activityRepository.js';
 import type { IPlayerRepository } from '../ports/playerRepository.js';
 import type { IEventPublisher } from '../ports/eventPublisher.js';
@@ -41,9 +42,8 @@ export { DuplicateActivityError };
  *
  * 1. Filtre la sortie via l'AntiCheatService.
  * 2. Calcule le gain d'XP (100 XP/km + 2 XP/m D+).
- * 3. Met à jour le niveau du joueur.
- * 4. Persiste l'activité dans le repository.
- * 5. Diffuse un événement 'activity.completed' sur le bus RabbitMQ pour les workers de raid.
+ * 3. Persiste l'activité et crédite l'XP ensemble.
+ * 4. Diffuse un événement 'activity.completed' après la persistance.
  */
 export class ActivityService {
   constructor(
@@ -51,6 +51,7 @@ export class ActivityService {
     private readonly playerRepo: IPlayerRepository,
     private readonly eventPublisher: IEventPublisher,
     private readonly antiCheat: AntiCheatService,
+    private readonly persistActivity: PersistActivity,
   ) {}
 
   /**
@@ -98,8 +99,6 @@ export class ActivityService {
     const elevationXp = Math.floor(clampedElevation * 2);
     const xpEarned = distanceXp + elevationXp;
 
-    // 4. Persistance de l'activité AVANT le gain d'XP : si la base refuse un doublon
-    // (contrainte UNIQUE sur la séance de montre), aucune XP n'est créditée.
     const activity: Activity = {
       id: input.clientActivityId ?? randomUUID(),
       playerId: input.playerId,
@@ -115,9 +114,9 @@ export class ActivityService {
       createdAt: new Date(),
     };
 
-    let savedActivity: Activity;
+    let persisted: Awaited<ReturnType<PersistActivity>>;
     try {
-      savedActivity = await this.activityRepo.create(activity);
+      persisted = await this.persistActivity(activity, xpEarned);
     } catch (error) {
       if (input.clientActivityId) {
         const existing = await this.activityRepo.findById(input.clientActivityId);
@@ -127,14 +126,13 @@ export class ActivityService {
       throw error;
     }
 
-    // 5. Gain d'XP atomique côté stockage (pas de lecture puis écriture concurrente)
+    const { activity: savedActivity, player: updatedPlayer } = persisted;
     const previousLevel = player.level;
-    const updatedPlayer = await this.playerRepo.addExperience(player.id, xpEarned);
     const newLevel = updatedPlayer.level;
     const levelUp = newLevel > previousLevel;
     const newTotalExperience = updatedPlayer.experience;
 
-    // 6. Publication sur le broker de messages (RabbitMQ)
+    // Publication après la validation de l'enregistrement.
     await this.eventPublisher.publish('activity.completed', {
       activityId: savedActivity.id,
       playerId: savedActivity.playerId,

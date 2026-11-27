@@ -25,7 +25,7 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'coachRepo' | 'socialRepo' | 'questRepo'> & {
+  Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'questRepo'> & {
     close?: () => Promise<void>;
   }
 > {
@@ -39,9 +39,11 @@ async function storage(): Promise<
   const pool = new pg.Pool({ connectionString: url });
   await pool.query('SELECT 1'); // Échoue tôt si la base est injoignable.
   console.log('🗄️  PostgreSQL connecté');
+  const activityRepo = new PgActivityRepository(pool);
   return {
     playerRepo: new PgPlayerRepository(pool),
-    activityRepo: new PgActivityRepository(pool),
+    activityRepo,
+    persistActivity: activityRepo.createWithExperience,
     coachRepo: new PgCoachRepository(pool),
     socialRepo: new PgSocialRepository(pool),
     questRepo: new PgDailyQuestRepository(pool),

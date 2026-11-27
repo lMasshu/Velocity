@@ -97,6 +97,40 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     expect((await players.findByAuth0Sub(`google-oauth2|${tag}`))?.id).toBe(player.id);
   });
 
+  it('annule l’insertion de la course si PostgreSQL refuse le crédit d’XP', async () => {
+    const player = await players.create({
+      email: email('xp_retry'),
+      username: `xp_retry_${tag}`,
+      passwordHash: 'x',
+      auth0Sub: null,
+    });
+    const activity = {
+      id: randomUUID(),
+      playerId: player.id,
+      activityType: 'run' as const,
+      startedAt: new Date('2026-11-26T12:00:00Z'),
+      endedAt: new Date('2026-11-26T12:30:00Z'),
+      durationSeconds: 1800,
+      distanceMeters: 5000,
+      elevationGainMeters: 0,
+      coordinates: [],
+      createdAt: new Date(),
+    };
+
+    await pool.query('UPDATE players SET experience = $2 WHERE id = $1', [player.id, 2_147_483_647]);
+    await expect(activities.createWithExperience(activity, 500)).rejects.toMatchObject({ code: '22003' });
+    expect(await activities.findById(activity.id)).toBeNull();
+
+    await pool.query('UPDATE players SET experience = 0 WHERE id = $1', [player.id]);
+    const attempts = await Promise.allSettled([
+      activities.createWithExperience(activity, 500),
+      activities.createWithExperience(activity, 500),
+    ]);
+    expect(attempts.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    expect(await players.findById(player.id)).toMatchObject({ experience: 500 });
+    expect(await activities.findByPlayerId(player.id)).toHaveLength(1);
+  });
+
   it('confirme une ancienne tentative remplacée sans modifier un autre jour', async () => {
     const player = await players.create({
       email: email('latequest'), username: `latequest_${tag}`, passwordHash: 'x', auth0Sub: null,

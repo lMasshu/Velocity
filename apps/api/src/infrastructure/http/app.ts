@@ -43,7 +43,7 @@ import {
   SocialService,
 } from '../../core/services/socialService.js';
 import type { ISocialRepository } from '../../core/ports/socialRepository.js';
-import type { IActivityRepository } from '../../core/ports/activityRepository.js';
+import type { IActivityRepository, PersistActivity } from '../../core/ports/activityRepository.js';
 import type { IPlayerRepository } from '../../core/ports/playerRepository.js';
 import type { IEventPublisher } from '../../core/ports/eventPublisher.js';
 import type { ICoachRepository } from '../../core/ports/coachRepository.js';
@@ -60,6 +60,7 @@ export interface AppDependencies {
   /** Secret de signature des jetons de session (au moins 32 caractères). */
   jwtSecret: string;
   activityRepo?: IActivityRepository;
+  persistActivity?: PersistActivity;
   playerRepo?: IPlayerRepository;
   coachRepo?: ICoachRepository;
   questRepo?: DailyQuestRepository;
@@ -214,6 +215,13 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
 
   const activityRepo = deps.activityRepo ?? new InMemoryActivityRepository();
   const playerRepo = deps.playerRepo ?? new InMemoryPlayerRepository();
+  const persistActivity = deps.persistActivity ??
+    (activityRepo instanceof InMemoryActivityRepository
+      ? ((activity, xpEarned) => activityRepo.createWithExperience(
+        activity, () => playerRepo.addExperience(activity.playerId, xpEarned),
+      )) satisfies PersistActivity
+      : undefined);
+  if (!persistActivity) throw new Error('La persistance atomique des activités est obligatoire.');
   const eventPublisher = deps.eventPublisher ?? new InMemoryEventPublisher();
   const googleVerifier = deps.googleVerifier ?? null;
   const antiCheat = new AntiCheatService();
@@ -222,6 +230,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     playerRepo,
     eventPublisher,
     antiCheat,
+    persistActivity,
   );
   const authService = new AuthService(playerRepo);
   const coachRepo = deps.coachRepo ?? new InMemoryCoachRepository();
