@@ -7,6 +7,7 @@ import { PgActivityRepository } from './infrastructure/repositories/postgres/pgA
 import { PgPlayerRepository } from './infrastructure/repositories/postgres/pgPlayerRepo.js';
 import { PgCoachRepository } from './infrastructure/repositories/postgres/pgCoachRepo.js';
 import { PgSocialRepository } from './infrastructure/repositories/postgres/pgSocialRepo.js';
+import { PgDailyQuestRepository } from './infrastructure/repositories/postgres/pgDailyQuestRepo.js';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -24,7 +25,7 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'coachRepo' | 'socialRepo'> & {
+  Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'questRepo'> & {
     close?: () => Promise<void>;
   }
 > {
@@ -41,11 +42,14 @@ async function storage(): Promise<
   const pool = new pg.Pool({ connectionString: url });
   await pool.query('SELECT 1'); // Échoue tôt si la base est injoignable.
   console.log('🗄️  PostgreSQL connecté');
+  const activityRepo = new PgActivityRepository(pool);
   return {
     playerRepo: new PgPlayerRepository(pool),
-    activityRepo: new PgActivityRepository(pool),
+    activityRepo,
+    persistActivity: activityRepo.createWithExperience,
     coachRepo: new PgCoachRepository(pool),
     socialRepo: new PgSocialRepository(pool),
+    questRepo: new PgDailyQuestRepository(pool),
     close: () => pool.end(),
   };
 }

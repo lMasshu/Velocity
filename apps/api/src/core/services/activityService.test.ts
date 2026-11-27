@@ -74,7 +74,13 @@ describe('ActivityService', () => {
     };
 
     const antiCheat = new AntiCheatService();
-    const service = new ActivityService(activityRepo, playerRepo, eventPublisher, antiCheat);
+    const service = new ActivityService(
+      activityRepo, playerRepo, eventPublisher, antiCheat,
+      async (activity, xpEarned) => ({
+        activity: await activityRepo.create(activity),
+        player: await playerRepo.addExperience(activity.playerId, xpEarned),
+      }),
+    );
 
     return { service, activityRepo, playerRepo, eventPublisher, publishedEvents };
   };

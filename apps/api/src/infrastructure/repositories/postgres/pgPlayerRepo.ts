@@ -44,7 +44,7 @@ function conflictField(constraint: string): PlayerConflictError['field'] {
 }
 
 export class PgPlayerRepository implements IPlayerRepository {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Pick<Pool, 'query'>) {}
 
   async findById(id: string): Promise<Player | null> {
     if (!isUuid(id)) return null;

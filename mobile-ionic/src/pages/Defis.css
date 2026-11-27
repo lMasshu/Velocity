@@ -2,6 +2,166 @@
   --background: var(--sq-bg-base);
 }
 
+.sq-defis-quest-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.sq-defis-quest-dot {
+  inline-size: 0.55rem;
+  block-size: 0.55rem;
+  border-radius: 50%;
+  background: var(--sq-danger-raid);
+}
+
+.sq-defis-abandon {
+  background: transparent;
+  color: var(--sq-danger-raid-shade);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.sq-defis-quest-retry {
+  background: transparent;
+  color: var(--sq-text-main);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.sq-defis-quest-status {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md);
+  background: var(--sq-surface-card-subtle);
+  color: var(--sq-text-main);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.sq-defis-quest-status ion-icon {
+  margin-inline-end: 0.4em;
+  vertical-align: -0.13em;
+}
+
+.sq-defis-quest-error {
+  border-inline-start: 3px solid var(--sq-danger-raid);
+}
+
+.sq-defis-current-quest {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 16px;
+}
+
+.sq-defis-current-quest strong {
+  font-size: 1rem;
+}
+
+.sq-defis-current-quest > span {
+  color: var(--sq-text-muted);
+}
+
+.sq-defis-current-quest button {
+  min-block-size: 44px;
+}
+
+.sq-defis-raids-section {
+  display: grid;
+  gap: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--sq-border);
+}
+
+.sq-defis-raid-preview {
+  margin-top: 4px;
+  padding: 0;
+}
+
+.sq-defis-raid-preview summary {
+  padding: 14px 16px;
+  min-block-size: 44px;
+  font-weight: 600;
+  color: var(--sq-text-main);
+  cursor: pointer;
+}
+
+.sq-defis-raid-preview summary ion-icon {
+  margin-inline: 0.35em;
+  vertical-align: -0.12em;
+}
+
+.sq-defis-raid-preview summary:focus-visible {
+  outline: 2px solid var(--sq-color-primary);
+  outline-offset: -3px;
+}
+
+.sq-defis-daily-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+}
+
+.sq-defis-daily-card .sq-button-primary {
+  min-height: 44px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.sq-defis-daily-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 64px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--sq-radius-lg);
+  background: var(--sq-surface-card-subtle);
+  color: var(--sq-green-athletic);
+}
+
+.sq-defis-daily-art svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.25;
+}
+
+.sq-defis-daily-icon {
+  position: relative;
+  font-size: 1.75rem;
+}
+
+@media (max-width: 520px) {
+  .sq-defis-daily-card {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 10px 12px;
+  }
+
+  .sq-defis-daily-art {
+    inline-size: 48px;
+  }
+
+  .sq-defis-daily-card .sq-button-primary {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
+
+  .sq-defis-current-quest .sq-button-primary {
+    justify-self: stretch;
+  }
+}
+
 .sq-defis-container {
   display: flex;
   flex-direction: column;
@@ -37,31 +197,19 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 18px;
-  background: var(--sq-surface-card);
-  border: 1px solid var(--sq-border);
-  border-left: 3px solid var(--sq-green-athletic);
+  padding: 16px;
+  border-top: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-lg);
   box-shadow: var(--sq-shadow-sm);
 }
 
-.sq-defis-boss-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
 .sq-defis-boss-meta {
+  margin: 0;
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--sq-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-}
-
-.sq-defis-boss-icon {
-  font-size: 1.4rem;
-  color: var(--sq-text-muted);
 }
 
 .sq-defis-boss-name {
@@ -88,7 +236,7 @@
 
 .sq-defis-hp-fill {
   height: 100%;
-  background: var(--sq-green-athletic);
+  background: var(--sq-danger-raid);
   border-radius: var(--sq-radius-full);
   transition: width 0.3s ease;
 }
@@ -147,7 +295,6 @@
   box-shadow: var(--sq-shadow-sm);
 }
 
-/* Quêtes près de toi */
 .sq-defis-quests-section {
   display: flex;
   flex-direction: column;
@@ -167,17 +314,6 @@
   gap: 10px;
 }
 
-.sq-defis-quest-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 16px;
-  background: var(--sq-surface-card);
-  border: 1px solid var(--sq-border);
-  border-radius: var(--sq-radius-lg);
-  cursor: pointer;
-}
-
 .sq-defis-quest-info {
   display: flex;
   flex-direction: column;
@@ -186,35 +322,23 @@
 
 .sq-defis-quest-name {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: 1rem;
   font-weight: 700;
   color: var(--sq-text-main);
 }
 
 .sq-defis-quest-metrics {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
   color: var(--sq-text-muted);
 }
 
-.sq-defis-quest-action {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sq-defis-xp-pill {
-  font-family: var(--sq-font-mono, monospace);
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--sq-gold-rpg);
-  background: var(--sq-surface-card-subtle);
-  border: 1px solid var(--sq-border);
-  padding: 4px 8px;
-  border-radius: var(--sq-radius-full);
-}
-
-.sq-defis-arrow {
-  color: var(--sq-text-muted);
-  font-size: 1rem;
+.sq-defis-quest-meta {
+  margin: 2px 0 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--sq-text-main);
+  font-variant-numeric: tabular-nums;
 }

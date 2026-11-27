@@ -38,12 +38,26 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
 - [ ] **À vérifier — Recetter la chaîne GPS → sauvegarde → historique et corriger les écarts.**
   - **Existant** : `mobile-ionic/src/pages/Map.tsx` envoie l'enregistrement à `POST /api/activities` ; l'API expose `GET /api/activities/me`.
   - **Validation attendue** : sur téléphone, accorder la permission GPS, courir, mettre en pause, reprendre et sauvegarder. Après relance, l'historique affiche une seule activité avec le tracé et des métriques cohérentes. Tester aussi le GPS refusé et la coupure réseau au moment de l'envoi : l'échec est visible, la course reste récupérable et le réessai ne crée pas de doublon.
+  - **Preuves hors ligne** : tests IndexedDB de conservation et de fusion par UUID, test API d'envois concurrents sans double course ni double XP. Recette de fermeture et réouverture hors ligne encore à faire sur téléphone.
+  - **Correctif XP ([#45](https://github.com/lMasshu/strave-like-rpg/pull/45))** : le test HTTP reproduit l’échec du premier crédit puis vérifie le gain unique au réessai. Le test PostGIS vérifie l’annulation de l’insertion en cas d’échec et le crédit unique lors de deux réessais concurrents. Chaîne locale validée : 421 tests mobile, 175 tests API avec PostGIS, formatage, lint et builds. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
+  - **Correctif des refus de synchronisation ([#45](https://github.com/lMasshu/strave-like-rpg/pull/45))** : les tests vérifient que le refus définitif reste visible avec son motif dans l’historique, sans nouvel envoi ni XP affiché. Une panne réseau ou API conserve la course en attente pour un réessai. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
 
 ### 3. Accomplir une quête
 
 - [ ] **À vérifier — Recetter une quête avec le GPS réel et corriger les écarts.**
   - **Existant** : `questGenerator.ts` génère le parcours ; `QuestRunHud.tsx` et `useQuestRun.ts` suivent la progression.
   - **Validation attendue** : générer et démarrer une quête, atteindre les points requis et constater le résultat final sur téléphone avec la simulation désactivée. Vérifier qu'un passage hors rayon, l'abandon et l'expiration ne valident pas la quête.
+- [ ] **À vérifier — Proposer les trois quêtes du jour et appliquer le quota par compte.**
+  - **Plan** : [Quêtes GPS alpha](superpowers/plans/2026-11-26-alpha-quete-gps.md).
+  - **À livrer** : trois cartes visibles dans Défis (Boucle, Découverte et Défi de distance libre), cibles ajustées au niveau du joueur et pastille tant que la quête est à réaliser ; état quotidien conservé par l'API. Seule une quête réussie consomme le quota.
+  - **Validation attendue** : réussir chacun des trois modes sur téléphone avec le GPS réel ; vérifier qu'un même compte ne peut pas dépasser le quota depuis deux appareils, même après relance ou réessai réseau.
+  - **Distances** : vérifier que le tracé lancé correspond à la longueur affichée avant démarrage ; pour Découverte, vérifier qu'il s'agit de la distance aller. Le défi libre doit afficher sa cible exacte.
+  - **Confirmation différée** : les tests API et PostgreSQL couvrent une tentative remplacée confirmée un autre jour, sans consommer le quota du jour courant. Recetter la reprise automatique après coupure réseau sur téléphone.
+  - **Correctif de reprise et d’échéance ([#45](https://github.com/lMasshu/strave-like-rpg/pull/45))** : les tests IndexedDB couvrent le redémarrage hors ligne avant et après l’échéance, la conservation du jour d’origine, l’absence de renvoi après succès et le rejet d’un relevé hors délai. Les tests de Défis vérifient le rafraîchissement à l’échéance et au retour au premier plan. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
+  - **Départ et reprise** : les tests couvrent le blocage du démarrage avec GPS imprécis, la reprise d'une étape sans réinitialiser l'échéance et le rejet définitif d'une preuve. Sur téléphone, vérifier le recalcul si le départ est éloigné, le marqueur du prochain objectif, le retour à Défis puis la reprise après fermeture.
+  - **Découverte de l'écran** : tester qu'un nouveau joueur trouve les quêtes en premier, puis qu'une tentative active ou une réussite remplace les actions de lancement. L'aperçu du raid doit rester identifiable comme démonstration.
+  - **Preuves disponibles** : chaîne CI locale verte au commit `ab3f2f4` — format et lint sans erreur, **421 tests mobile**, build Vite, **173 tests API avec PostgreSQL** (`TEST_DATABASE_URL`, migrations `004_daily_quests.sql` et `005_daily_quest_attempt_history.sql` appliquées) et build TypeScript. Les tests couvrent le lancement en un clic depuis Défis, le passage au suivi GPS sur la carte, la validation d'objectif, les appels concurrents, la confirmation différée, le rejet définitif d'une preuve, le blocage d'un départ GPS imprécis, la reprise d'une étape et l'ordre de l'écran Défis. **Recette GPS Android non effectuée** : les deux items restent à vérifier.
+  - **IA / modèle utilisé** : OpenAI / GPT-6.2 Sol pour l'implémentation initiale, DeepSeek V4.1 Flash Free (OpenCode) pour les correctifs UX et la validation. **Fait par** : @lMasshu.
 
 ### 4. Contribuer à un combat de boss
 

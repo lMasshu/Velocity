@@ -59,6 +59,19 @@ describe("questGenerator service", () => {
   });
 
   describe("generateRandomQuest", () => {
+    it("prépare le défi de distance sans appeler le routage", async () => {
+      const fetch = vi.fn();
+      globalThis.fetch = fetch;
+      const quest = await generateRandomQuest({
+        userLocation: PARIS_COORDS,
+        preferredType: "distance",
+        targetDistanceKm: 3,
+      });
+      expect(quest.targetDistanceMeters).toBe(3000);
+      expect(quest.route.coordinates).toEqual([]);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
     it("should generate a valid quest object even in offline fallback mode", async () => {
       // Mock fetch to simulate offline fallback
       globalThis.fetch = vi.fn().mockRejectedValue(new Error("Offline"));
@@ -79,19 +92,16 @@ describe("questGenerator service", () => {
       expect(quest.xpReward).toBeGreaterThan(50);
     });
 
-    it("should generate a POI quest with diverse natural or rural features", async () => {
+    it("does not invent a destination when no point of interest is available", async () => {
       globalThis.fetch = vi.fn().mockRejectedValue(new Error("Offline"));
 
-      const quest = await generateRandomQuest({
-        userLocation: PARIS_COORDS,
-        preferredType: "poi",
-        targetDistanceKm: 2,
-      });
-
-      expect(quest.type).toBe("poi");
-      expect(quest.targetPoiName).toBeDefined();
-      expect(quest.title).toContain("Cap sur :");
-      expect(quest.description).toBeTruthy();
+      await expect(
+        generateRandomQuest({
+          userLocation: PARIS_COORDS,
+          preferredType: "poi",
+          targetDistanceKm: 2,
+        }),
+      ).rejects.toThrow("Aucun point d’intérêt trouvé à proximité.");
     });
 
     it("should extract rural POIs (bois, mairie, église) directly from mapbox features", async () => {

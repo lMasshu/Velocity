@@ -3,6 +3,13 @@ import type {
   ActivitySummary,
   ExternalActivityRef,
 } from '../entities/activity.js';
+import type { Player } from '../entities/player.js';
+
+/** Persiste la course et le crédit d'XP comme une seule opération. */
+export type PersistActivity = (
+  activity: Activity,
+  xpEarned: number,
+) => Promise<{ activity: Activity; player: Player }>;
 
 /**
  * Levée quand une séance de montre a déjà été importée par ce joueur.

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { recordingSchema } from './recordingSchema.js';
 import { AntiCheatService } from '../../core/services/antiCheatService.js';
 import {
+  ActivityRejectedError,
   ActivityService,
   DuplicateActivityError,
 } from '../../core/services/activityService.js';
@@ -43,10 +44,11 @@ import {
   SocialService,
 } from '../../core/services/socialService.js';
 import type { ISocialRepository } from '../../core/ports/socialRepository.js';
-import type { IActivityRepository } from '../../core/ports/activityRepository.js';
+import type { IActivityRepository, PersistActivity } from '../../core/ports/activityRepository.js';
 import type { IPlayerRepository } from '../../core/ports/playerRepository.js';
 import type { IEventPublisher } from '../../core/ports/eventPublisher.js';
 import type { ICoachRepository } from '../../core/ports/coachRepository.js';
+import { hasSeparatedLoopCheckpoints, MemoryDailyQuestRepository, newDailyQuest, questDay, verifiesQuest, type DailyQuestRepository } from '../../core/services/dailyQuest.js';
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
@@ -59,8 +61,10 @@ export interface AppDependencies {
   /** Secret de signature des jetons de session (au moins 32 caractères). */
   jwtSecret: string;
   activityRepo?: IActivityRepository;
+  persistActivity?: PersistActivity;
   playerRepo?: IPlayerRepository;
   coachRepo?: ICoachRepository;
+  questRepo?: DailyQuestRepository;
   llmClient?: IOllamaClient;
   eventPublisher?: IEventPublisher;
   /** Amis et suggestions ; obligatoire avec des dépôts autres qu'en mémoire. */
@@ -75,6 +79,7 @@ export interface AppDependencies {
 export const SESSION_TTL = '7d';
 
 const createActivitySchema = z.object({
+  clientActivityId: z.string().uuid().optional(),
   activityType: z.enum(['walk', 'run', 'bike', 'hike']),
   startedAt: z.string().datetime(),
   endedAt: z.string().datetime(),
@@ -211,6 +216,13 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
 
   const activityRepo = deps.activityRepo ?? new InMemoryActivityRepository();
   const playerRepo = deps.playerRepo ?? new InMemoryPlayerRepository();
+  const persistActivity = deps.persistActivity ??
+    (activityRepo instanceof InMemoryActivityRepository
+      ? ((activity, xpEarned) => activityRepo.createWithExperience(
+        activity, () => playerRepo.addExperience(activity.playerId, xpEarned),
+      )) satisfies PersistActivity
+      : undefined);
+  if (!persistActivity) throw new Error('La persistance atomique des activités est obligatoire.');
   const eventPublisher = deps.eventPublisher ?? new InMemoryEventPublisher();
   const googleVerifier = deps.googleVerifier ?? null;
   const antiCheat = new AntiCheatService();
@@ -219,6 +231,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     playerRepo,
     eventPublisher,
     antiCheat,
+    persistActivity,
   );
   const authService = new AuthService(playerRepo);
   const coachRepo = deps.coachRepo ?? new InMemoryCoachRepository();
@@ -435,7 +448,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       const parseResult = createActivitySchema.safeParse(req.body);
       if (!parseResult.success) {
         return reply.status(400).send({
-          error: 'Invalid payload schema',
+          code: 'ACTIVITY_REJECTED',
+          error: 'Données de course invalides.',
           details: parseResult.error.format(),
         });
       }
@@ -445,6 +459,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       try {
         const result = await activityService.recordActivity({
           playerId: req.user.sub,
+          clientActivityId: body.clientActivityId,
           activityType: body.activityType,
           startedAt: new Date(body.startedAt),
           endedAt: new Date(body.endedAt),
@@ -473,11 +488,66 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
             activityId: err.existingActivityId,
           });
         }
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return reply.status(400).send({ error: message });
+        if (err instanceof ActivityRejectedError) {
+          return reply.status(400).send({ code: 'ACTIVITY_REJECTED', error: err.message });
+        }
+        req.log.error({ err }, 'Activity save failed');
+        return reply.status(500).send({ error: 'Impossible d’enregistrer la course pour le moment.' });
       }
     },
   );
+
+  const questRepo = deps.questRepo ?? new MemoryDailyQuestRepository();
+  const questPoint = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]);
+  const questGoal = z.discriminatedUnion('type', [
+    z.object({ type: z.literal('distance'), meters: z.union([z.literal(1500), z.literal(3000), z.literal(5000), z.literal(8000)]) }),
+    z.object({ type: z.literal('loop'), checkpoints: z.array(questPoint).min(2).max(32) }),
+    z.object({ type: z.literal('poi'), checkpoints: z.tuple([questPoint]) }),
+  ]);
+  const startQuest = z.object({ goal: questGoal, seconds: z.number().int().min(300).max(14_400) });
+  const finishQuest = z.discriminatedUnion('status', [
+    z.object({ id: z.string().uuid(), status: z.literal('abandoned') }),
+    z.object({ id: z.string().uuid(), status: z.literal('completed'), day: z.string().date().optional(), fixes: z.array(z.object({
+      coords: questPoint, accuracy: z.number().finite().nonnegative(), timestamp: z.number().int().positive(),
+    })).min(1).max(15_000) }),
+  ]);
+
+  app.get('/api/quests/today', { preHandler: authenticate }, async (req) => {
+    const now = Date.now();
+    const quest = await questRepo.get(req.user.sub, questDay(now));
+    return { quest: quest?.status === 'active' && quest.expiresAt <= now ? null : quest };
+  });
+
+  app.post('/api/quests/today', { preHandler: authenticate }, async (req, reply) => {
+    const parsed = startQuest.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'Objectif de quête invalide.' });
+    if (parsed.data.goal.type === 'loop' && !hasSeparatedLoopCheckpoints(parsed.data.goal.checkpoints)) {
+      return reply.code(422).send({ error: 'La boucle doit comporter une étape à plus de 100 m de l’arrivée.' });
+    }
+    const quest = newDailyQuest(parsed.data.goal, parsed.data.seconds, Date.now());
+    if (!await questRepo.start(req.user.sub, quest)) {
+      return reply.code(409).send({ error: 'Une quête est déjà en cours ou réussie aujourd’hui.' });
+    }
+    return reply.code(201).send({ quest });
+  });
+
+  app.put('/api/quests/today', { preHandler: authenticate, bodyLimit: 2_000_000 }, async (req, reply) => {
+    const parsed = finishQuest.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'Résultat de quête invalide.' });
+    const { id, status } = parsed.data;
+    const now = Date.now();
+    const day = parsed.data.status === 'completed' ? parsed.data.day ?? questDay(now) : questDay(now);
+    const quest = await questRepo.get(req.user.sub, day, id);
+    if (quest?.id !== id) return reply.code(404).send({ error: 'Quête introuvable.' });
+    if (quest.status === status) return { quest };
+    if (parsed.data.status === 'completed' && !verifiesQuest(quest, parsed.data.fixes, now)) {
+      return reply.code(422).send({ error: 'Objectif GPS non validé dans le délai.' });
+    }
+    if (await questRepo.finish(req.user.sub, quest, status, now)) return { quest: { ...quest, status } };
+    const current = await questRepo.get(req.user.sub, quest.day);
+    if (current?.id === id && current.status === status) return { quest: current };
+    return reply.code(409).send({ error: 'Cette tentative n’est plus active.' });
+  });
 
   app.get('/api/activities/me', { preHandler: authenticate }, async (req) => {
     const activities = await activityService.getPlayerActivities(req.user.sub);

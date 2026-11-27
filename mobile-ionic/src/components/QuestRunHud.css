@@ -25,11 +25,11 @@
   flex-direction: column;
   gap: 10px;
   padding: 12px 14px;
-  border: 1px solid var(--sq-border-highlight, rgba(175, 243, 62, 0.4));
-  border-radius: var(--sq-radius-lg, 16px);
-  background: rgba(15, 23, 42, 0.96);
-  color: var(--sq-text-main, #f8fafc);
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg);
+  background: var(--sq-surface-card);
+  color: var(--sq-text-main);
+  box-shadow: var(--sq-shadow-lg);
   pointer-events: auto;
 }
 
@@ -39,7 +39,7 @@
   justify-content: space-between;
   gap: 10px;
   padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--sq-border);
 }
 
 .quest-hud-title-col {
@@ -65,14 +65,14 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--sq-green-athletic, #aff33e);
+  color: var(--sq-text-muted);
 }
 
 .quest-hud-xp {
   font-size: 0.68rem;
   font-weight: 700;
-  color: var(--sq-gold-rpg, #f59e0b);
-  background: rgba(245, 158, 11, 0.15);
+  color: var(--sq-text-main);
+  background: var(--sq-gold-rpg-bg);
   padding: 1px 6px;
   border-radius: 4px;
 }
@@ -80,31 +80,31 @@
 .quest-hud-quest-title {
   font-size: 0.88rem;
   font-weight: 700;
-  color: #f8fafc;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--sq-text-main);
+  overflow-wrap: anywhere;
 }
 
 .quest-hud-close-btn {
-  background: #1e293b;
-  border: 1px solid #334155;
-  color: #94a3b8;
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  color: var(--sq-text-main);
+  width: 44px;
+  height: 44px;
+  border-radius: var(--sq-radius-sm);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 0.75rem;
   cursor: pointer;
   flex-shrink: 0;
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
 }
 
-.quest-hud-close-btn:hover {
-  background: #ef4444;
-  color: #ffffff;
+.quest-hud-close-btn:hover:not(:disabled) {
+  background: var(--sq-danger-raid-bg);
+  border-color: var(--sq-danger-raid);
 }
 
 .quest-hud-metrics-row {
@@ -126,12 +126,11 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  color: #94a3b8;
+  color: var(--sq-text-muted);
 }
 
 .quest-stat-meta ion-icon {
   font-size: 0.85rem;
-  color: var(--sq-green-athletic, #aff33e);
 }
 
 .quest-stat-meta small {
@@ -145,20 +144,22 @@
   font-family: var(--sq-font-mono, monospace);
   font-size: 1.55rem;
   font-weight: 800;
-  color: #f8fafc;
+  color: var(--sq-text-main);
 }
 
 .quest-run-value.urgent {
-  color: #f87171;
+  text-decoration: underline;
+  text-decoration-color: var(--sq-danger-raid);
+  text-underline-offset: 0.2em;
 }
 
 .quest-run-message {
   margin: 0;
   font-size: 0.72rem;
-  color: var(--sq-green-athletic, #aff33e);
+  color: var(--sq-text-main);
   text-align: center;
-  background: rgba(175, 243, 62, 0.08);
+  background: var(--sq-surface-card-subtle);
   padding: 4px;
-  border-radius: 4px;
+  border-radius: var(--sq-radius-sm);
   font-weight: 600;
 }

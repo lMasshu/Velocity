@@ -13,6 +13,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly code?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -31,6 +32,7 @@ export class ActivityAlreadyImportedError extends ApiError {
  * Données d'une course à soumettre pour enregistrement.
  */
 export interface SaveActivityDto {
+  clientActivityId?: string;
   /** Type d'activité physique */
   activityType: "walk" | "run" | "bike" | "hike";
   /** Horodatage ISO de début */
@@ -140,6 +142,8 @@ export interface RegisterDto {
  * Données d'une activité retournée par l'API REST.
  */
 export interface ActivityDto {
+  pendingSync?: boolean;
+  syncRejection?: string;
   id: string;
   playerId: string;
   activityType: "walk" | "run" | "bike" | "hike";
@@ -211,6 +215,26 @@ export interface HealthCheckResponse {
  * Client HTTP pour communiquer avec l'API REST Fastify de Stride Quest.
  * Le jeton de session est fourni par `AuthProvider` via `setAuthToken`.
  */
+export const DAILY_QUEST_COMPLETED_EVENT = "stride:daily-quest-completed";
+
+export type DailyQuestGoal =
+  | { type: "distance"; meters: number }
+  | { type: "loop" | "poi"; checkpoints: [number, number][] };
+
+export interface DailyQuestAttempt {
+  id: string;
+  day: string;
+  startedAt: number;
+  expiresAt: number;
+  status: "active" | "completed" | "abandoned";
+}
+
+export interface DailyQuestFix {
+  coords: [number, number];
+  accuracy: number;
+  timestamp: number;
+}
+
 export class ApiClient {
   private readonly baseUrl: string;
   private authToken?: string;
@@ -229,6 +253,10 @@ export class ApiClient {
   setAuthToken(token?: string): void {
     this.authToken = token;
     this.sessionVersion += 1;
+  }
+
+  get authSessionVersion(): number {
+    return this.sessionVersion;
   }
 
   /** Appelé quand l'API rejette la session (401) : expirée, révoquée ou compte supprimé. */
@@ -272,6 +300,47 @@ export class ApiClient {
       method: "GET",
     });
     return res.json();
+  }
+
+  async getDailyQuest(): Promise<DailyQuestAttempt | null> {
+    const res = await this.authorizedFetch("/api/quests/today", {
+      method: "GET",
+    });
+    const { quest } = (await res.json()) as { quest: DailyQuestAttempt | null };
+    return quest;
+  }
+
+  async startDailyQuest(
+    goal: DailyQuestGoal,
+    seconds: number,
+  ): Promise<DailyQuestAttempt> {
+    const res = await this.authorizedFetch("/api/quests/today", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ goal, seconds }),
+    });
+    const { quest } = (await res.json()) as { quest: DailyQuestAttempt };
+    return quest;
+  }
+
+  async finishDailyQuest(
+    id: string,
+    fixes?: DailyQuestFix[],
+    day?: string,
+  ): Promise<void> {
+    await this.authorizedFetch("/api/quests/today", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        fixes
+          ? { id, status: "completed", fixes, day }
+          : { id, status: "abandoned" },
+      ),
+    });
+    if (fixes)
+      window.dispatchEvent(
+        new CustomEvent(DAILY_QUEST_COMPLETED_EVENT, { detail: { id, day } }),
+      );
   }
 
   /**
@@ -577,13 +646,16 @@ export class ApiClient {
     const body = (await res.json().catch(() => ({}))) as {
       error?: string;
       activityId?: string;
-    };
-    if (res.status === 409 && body.activityId !== undefined) {
+      code?: string;
+    } | null;
+    if (res.status === 409 && typeof body?.activityId === "string") {
       return new ActivityAlreadyImportedError(body.activityId);
     }
     return new ApiError(
-      body.error || `Erreur du serveur (${res.status})`,
+      (typeof body?.error === "string" && body.error) ||
+        `Erreur du serveur (${res.status})`,
       res.status,
+      typeof body?.code === "string" ? body.code : undefined,
     );
   }
 }

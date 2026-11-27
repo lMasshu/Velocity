@@ -1,19 +1,19 @@
-## 🎯 Description des modifications
+## Description des modifications
 <!-- Résumez clairement ce que cette Pull Request apporte, corrige ou améliore. -->
 
 Fixes #(issue) <!-- Remplacer par le numéro de l'issue associée si existante -->
 
 ### Type de changement
-- [ ] 🐛 Correction de bug (`fix`)
-- [ ] ✨ Nouvelle fonctionnalité (`feat`)
-- [ ] ♻️ Refactorisation / Dette technique (`refactor`)
-- [ ] 🎨 Style / UI / Retouches graphiques (`style`)
-- [ ] 📝 Documentation (`docs`)
-- [ ] 🔧 Configuration / CI / Dépendances (`chore`)
+- [ ] Correction de bug (`fix`)
+- [ ] Nouvelle fonctionnalité (`feat`)
+- [ ] Refactorisation / Dette technique (`refactor`)
+- [ ] Style / UI / Retouches graphiques (`style`)
+- [ ] Documentation (`docs`)
+- [ ] Configuration / CI / Dépendances (`chore`)
 
 ---
 
-## 🔍 Périmètre d'impact
+## Périmètre d'impact
 - [ ] Application Mobile (`mobile-ionic`)
 - [ ] Backend REST API (`apps/api`)
 - [ ] Base de données & Migrations (`database`)
@@ -21,7 +21,7 @@ Fixes #(issue) <!-- Remplacer par le numéro de l'issue associée si existante -
 
 ---
 
-## ✅ Checklist de validation (CI Locale)
+## Checklist de validation (CI Locale)
 <!-- Avant de soumettre, assurez-vous que toutes ces vérifications passent sans erreur. -->
 
 - [ ] `npm --prefix mobile-ionic run format:check` (Prettier)
@@ -35,5 +35,5 @@ Fixes #(issue) <!-- Remplacer par le numéro de l'issue associée si existante -
 
 ---
 
-## 📸 Captures d'écran / Démonstration (Optionnel pour l'UI)
+## Captures d'écran / Démonstration (Optionnel pour l'UI)
 <!-- Glissez des captures ou des GIF si la PR modifie l'interface utilisateur. -->

@@ -7,7 +7,8 @@ import {
 import { searchPointsOfInterest } from "./mapboxGeocoding";
 import { haversineMeters } from "./geo";
 
-export type QuestType = "loop" | "poi" | "linear";
+type RoutedQuestType = "loop" | "poi" | "linear";
+export type QuestType = RoutedQuestType | "distance";
 export type QuestDifficulty = "easy" | "medium" | "hard" | "epic";
 
 export interface GeneratedQuest {
@@ -21,6 +22,8 @@ export interface GeneratedQuest {
   destination: [number, number]; // [lng, lat]
   waypoints: [number, number][]; // Liste ordonnée de points à parcourir
   targetPoiName?: string;
+  targetDistanceMeters?: number;
+  attempt?: { startedAt: number; expiresAt: number; day?: string };
   route: RouteResult;
   createdAt: number;
 }
@@ -28,6 +31,7 @@ export interface GeneratedQuest {
 export interface QuestGeneratorOptions {
   userLocation: [number, number]; // [lng, lat]
   preferredType?: QuestType | "any";
+  poiTarget?: Awaited<ReturnType<typeof findNearbyPoiTarget>>;
   targetDistanceKm?: number; // Distance cible (ex: 1.5, 3, 5, 10)
   profile?: TransportProfile;
   mapboxToken?: string;
@@ -36,7 +40,7 @@ export interface QuestGeneratorOptions {
 
 // Banques de noms et histoires RPG pour la génération procédurale
 const LORE_TEMPLATES: Record<
-  QuestType,
+  RoutedQuestType,
   { prefixes: string[]; themes: string[]; actions: string[] }
 > = {
   loop: {
@@ -780,15 +784,22 @@ export async function findNearbyPoiTarget(
   mapboxToken?: string,
   preferredMaxKm = 3,
   mapInstance?: mapboxgl.Map | null,
+  excluded: readonly [number, number][] = [],
 ): Promise<{
   coordinates: [number, number];
   name: string;
   category?: string;
   customAction?: string;
 }> {
+  const isNew = (coords: [number, number]): boolean =>
+    excluded.every((point) => haversineMeters(point, coords) > 30);
   // 1. PRIORITÉ ABSOLUE : Vérifier les éléments réellement visibles sur la carte (bois, églises, mairies, etc.)
   if (mapInstance) {
-    const mapPois = extractPoisFromMapbox(mapInstance, origin, preferredMaxKm);
+    const mapPois = extractPoisFromMapbox(
+      mapInstance,
+      origin,
+      preferredMaxKm,
+    ).filter((poi) => isNew(poi.coordinates));
     if (mapPois.length > 0) {
       // Trier par pertinence de distance
       const picked = mapPois[Math.floor(Math.random() * mapPois.length)];
@@ -819,7 +830,11 @@ export async function findNearbyPoiTarget(
             111 *
             Math.cos((origin[1] * Math.PI) / 180);
           const dist = Math.sqrt(dLat * dLat + dLng * dLng);
-          return dist >= 0.25 && dist <= preferredMaxKm * 1.35;
+          return (
+            dist >= 0.25 &&
+            dist <= preferredMaxKm * 1.35 &&
+            isNew(poi.coordinates)
+          );
         });
 
         if (candidates.length > 0) {
@@ -838,28 +853,20 @@ export async function findNearbyPoiTarget(
     }
   }
 
-  // 3. Fallback géographique réaliste et contextualisé sur le terrain
-  const chosenType = selectedTypes[0];
-  const randomBearing = Math.random() * 360;
-  const randomDist = Math.max(
-    0.5,
-    preferredMaxKm * (0.7 + Math.random() * 0.3),
-  );
-  const fallbackCoords = projectPoint(origin, randomDist, randomBearing);
+  throw new QuestPoiUnavailableError();
+}
 
-  return {
-    coordinates: fallbackCoords,
-    name: chosenType.fallback,
-    category: chosenType.category,
-    customAction: chosenType.action,
-  };
+export class QuestPoiUnavailableError extends Error {
+  constructor() {
+    super("Aucun point d’intérêt trouvé à proximité.");
+  }
 }
 
 /**
  * Génère un titre et une description RPG dynamique
  */
 function createQuestLore(
-  type: QuestType,
+  type: RoutedQuestType,
   poiName?: string,
   poiCategory?: string,
   customAction?: string,
@@ -907,10 +914,36 @@ export async function generateRandomQuest(
     mapInstance,
   } = options;
 
+  if (options.preferredType === "distance") {
+    return {
+      id: globalThis.crypto.randomUUID(),
+      title: "Défi de distance",
+      description: `Parcourez ${targetDistanceKm} km en choisissant votre chemin.`,
+      type: "distance",
+      difficulty: getDifficultyFromDistance(targetDistanceKm),
+      xpReward: computeQuestXp(targetDistanceKm, 0, "distance"),
+      origin: userLocation,
+      destination: userLocation,
+      waypoints: [],
+      targetDistanceMeters: targetDistanceKm * 1000,
+      route: {
+        coordinates: [],
+        distanceKm: targetDistanceKm,
+        durationMinutes: Math.ceil(
+          targetDistanceKm * (profile === "bicycle" ? 4 : 12),
+        ),
+        elevationGain: 0,
+        elevationLoss: 0,
+        source: "offline-line",
+      },
+      createdAt: Date.now(),
+    };
+  }
+
   // Déterminer le type de quête
-  let questType: QuestType;
+  let questType: RoutedQuestType;
   if (!options.preferredType || options.preferredType === "any") {
-    const types: QuestType[] = ["loop", "poi", "linear"];
+    const types: RoutedQuestType[] = ["loop", "poi"];
     questType = types[Math.floor(Math.random() * types.length)];
   } else {
     questType = options.preferredType;
@@ -959,12 +992,14 @@ export async function generateRandomQuest(
     }
 
     case "poi": {
-      const poiTarget = await findNearbyPoiTarget(
-        userLocation,
-        mapboxToken,
-        targetDistanceKm,
-        mapInstance,
-      );
+      const poiTarget =
+        options.poiTarget ??
+        (await findNearbyPoiTarget(
+          userLocation,
+          mapboxToken,
+          targetDistanceKm,
+          mapInstance,
+        ));
       targetPoiName = poiTarget.name;
       poiCategory = poiTarget.category;
       customPoiAction = poiTarget.customAction;

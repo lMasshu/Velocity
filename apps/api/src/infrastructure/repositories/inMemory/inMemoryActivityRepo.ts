@@ -3,6 +3,7 @@ import type {
   ActivitySummary,
   ExternalActivityRef,
 } from '../../../core/entities/activity.js';
+import type { Player } from '../../../core/entities/player.js';
 import {
   DuplicateActivityError,
   type IActivityRepository,
@@ -10,14 +11,42 @@ import {
 
 export class InMemoryActivityRepository implements IActivityRepository {
   private readonly activities = new Map<string, Activity>();
+  private pendingWrite: Promise<void> = Promise.resolve();
 
-  async create(activity: Activity): Promise<Activity> {
+  create(activity: Activity): Promise<Activity> {
+    return this.persist(activity, (saved) => saved);
+  }
+
+  createWithExperience(
+    activity: Activity,
+    creditExperience: () => Promise<Player>,
+  ): Promise<{ activity: Activity; player: Player }> {
+    return this.persist(activity, async (saved) => ({
+      activity: saved,
+      player: await creditExperience(),
+    }));
+  }
+
+  private persist<T>(activity: Activity, prepare: (saved: Activity) => T | Promise<T>): Promise<T> {
+    // Garde les contrôles de doublon et le crédit dans le même ordre pour les envois concurrents.
+    const write = this.pendingWrite.then(() => this.persistNext(activity, prepare));
+    this.pendingWrite = write.then(() => undefined, () => undefined);
+    return write;
+  }
+
+  private async persistNext<T>(
+    activity: Activity,
+    prepare: (saved: Activity) => T | Promise<T>,
+  ): Promise<T> {
     if (activity.external) {
       const existing = await this.findByExternalRef(activity.playerId, activity.external);
       if (existing) throw new DuplicateActivityError(existing.id);
     }
-    this.activities.set(activity.id, structuredClone(activity));
-    return structuredClone(activity);
+    if (this.activities.has(activity.id)) throw new Error('Identifiant de course indisponible.');
+    const stored = structuredClone(activity);
+    const result = await prepare(structuredClone(stored));
+    this.activities.set(activity.id, stored);
+    return result;
   }
 
   async findById(id: string): Promise<Activity | null> {

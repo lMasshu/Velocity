@@ -22,6 +22,14 @@ CREATE TABLE IF NOT EXISTS players (
 );
 
 -- 2. Table des Boss de Raid (géolocalisés)
+CREATE TABLE IF NOT EXISTS daily_quests (
+    player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    quest_day DATE NOT NULL,
+    attempt JSONB NOT NULL,
+    attempt_history JSONB NOT NULL DEFAULT '{}'::jsonb,
+    PRIMARY KEY (player_id, quest_day)
+);
+
 CREATE TABLE IF NOT EXISTS raids (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(120) NOT NULL,

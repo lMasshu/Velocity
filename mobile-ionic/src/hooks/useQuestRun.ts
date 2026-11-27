@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { GeneratedQuest } from "../services/questGenerator";
 import { pointAlongRoute } from "../services/geo";
+import type { DailyQuestFix } from "../services/apiClient";
 import {
   advanceQuestRun,
-  createQuestRun,
+  replayQuestFixes,
   type QuestRunState,
 } from "../services/questProgress";
 import {
@@ -25,6 +26,7 @@ interface QuestRun {
   gpsError: string | null;
   simulating: boolean;
   toggleSimulation: () => void;
+  fixes: DailyQuestFix[];
 }
 
 /**
@@ -36,15 +38,26 @@ export function useQuestRun(
   quest: GeneratedQuest,
   externalPosition?: TrackedPosition | null,
   externalSimulating?: boolean,
+  resumedFixes: DailyQuestFix[] = [],
+  persistFixes?: (fixes: DailyQuestFix[]) => void,
 ): QuestRun {
-  const [state, setState] = useState<QuestRunState>(() =>
-    createQuestRun(quest),
-  );
+  const [state, setState] = useState<QuestRunState>(() => {
+    const startedAt = quest.attempt?.startedAt;
+    const restored = replayQuestFixes(quest, resumedFixes);
+    if (startedAt === undefined) return restored;
+    return advanceQuestRun(
+      restored,
+      quest,
+      null,
+      (Date.now() - startedAt) / 1000,
+    );
+  });
   const [internalSimulating, setInternalSimulating] = useState(false);
   const [simulatedPosition, setSimulatedPosition] =
     useState<TrackedPosition | null>(null);
 
-  const startedAtRef = useRef(Date.now());
+  const startedAtRef = useRef(quest.attempt?.startedAt ?? Date.now());
+  const fixesRef = useRef<DailyQuestFix[]>([...resumedFixes]);
   const simulatedDistanceRef = useRef(0);
 
   const isRunning = state.status === "running";
@@ -78,17 +91,44 @@ export function useQuestRun(
 
   // Chaque nouvelle position peut valider un point de passage
   useEffect(() => {
-    if (!position) return;
+    if (
+      !position ||
+      !isRunning ||
+      ((quest.attempt || quest.type === "distance") && simulating)
+    )
+      return;
+    if (quest.attempt) {
+      const lastTimestamp =
+        fixesRef.current.at(-1)?.timestamp ?? startedAtRef.current;
+      if (
+        position.timestamp <= lastTimestamp ||
+        position.timestamp > Date.now() ||
+        position.accuracy === null ||
+        !Number.isFinite(position.accuracy) ||
+        position.accuracy < 0
+      )
+        return;
+      fixesRef.current.push({
+        coords: position.coords,
+        accuracy: position.accuracy,
+        timestamp: Math.round(position.timestamp),
+      });
+      persistFixes?.(fixesRef.current);
+    }
 
     setState((previous) =>
       advanceQuestRun(
         previous,
         quest,
-        { coords: position.coords, accuracy: position.accuracy },
+        {
+          coords: position.coords,
+          accuracy: position.accuracy,
+          timestamp: Math.round(position.timestamp - startedAtRef.current),
+        },
         elapsedSeconds(),
       ),
     );
-  }, [position, quest]);
+  }, [position, quest, simulating, isRunning, persistFixes]);
 
   // Simulation interne (utilisée uniquement en mode autonome sans externalPosition)
   useEffect(() => {
@@ -131,5 +171,6 @@ export function useQuestRun(
     gpsError: tracker.error,
     simulating,
     toggleSimulation,
+    fixes: fixesRef.current,
   };
 }

@@ -18,8 +18,14 @@ Le projet s'articule autour de trois piliers fondamentaux :
 ### B. Mécanique d'Exploration (Quêtes Dynamiques)
 - **Génération dynamique de Points d'Intérêt (POI)** : Calcul automatique de destinations basé sur la topographie locale (parcs, bois, monuments, intersections sécurisées, chemins ruraux).
 - **Génération de parcours intelligents** : Boucles asymétriques anti-aller-retour adaptées à une distance cible demandée par l'utilisateur.
+- **Affichage des quêtes quotidiennes** : Défis présente d'abord les quêtes, avec des paliers de distance aux niveaux 5 et 10. Chaque carte lance la quête en une action. Pendant une tentative, Défis affiche la reprise et l'abandon plutôt que de proposer une autre quête. La pastille rouge disparaît lorsque l'API confirme une réussite quotidienne. L'aperçu du raid est secondaire, replié par défaut et identifié comme démonstration.
+- **Distances des quêtes** : Défis affiche le circuit réellement calculé pour Boucle, la distance aller pour Découverte et l'objectif exact pour Défi de distance. Le lancement réutilise le tracé affiché. Pour Boucle, retenir le premier circuit dans la marge (13 %, minimum 200 m) ou le meilleur des trois essais ; pour Découverte, écarter les lieux dont le trajet dépasse cette marge ou n'atteint pas le lieu.
+- **Synchronisation hors ligne** : IndexedDB conserve par compte les courses enregistrées et les preuves de quête en attente. La synchronisation reprend sur ouverture, retour réseau et réessai périodique. `POST /api/activities` accepte `clientActivityId` et dédoublonne par UUID ; le profil fusionne les versions locale et serveur. La confirmation d'une quête peut être envoyée après l'échéance avec son jour d'origine ; appliquer la migration `005_daily_quest_attempt_history.sql` sur une base existante pour conserver l'identifiant des tentatives remplacées.
+- **Suivi des quêtes** : une position GPS précise est requise avant de lancer le chrono ; une boucle dont le départ est à plus de 100 m propose un recalcul. Fermer le suivi ramène à Défis, où la tentative peut être reprise sur le même appareil avec ses relevés et son échéance. Seul l'abandon explicite arrête la tentative.
+- **Reprise après interruption** : au démarrage, le client rejoue les relevés déjà sauvegardés dans IndexedDB et remet en file les preuves dont l’objectif a été atteint avant l’échéance, avec le jour d’origine. La mise en file et le retrait des relevés de reprise partagent une transaction IndexedDB. Défis rafraîchit son quota à l’échéance et au retour au premier plan.
 - **Contrainte temporelle** : Compte à rebours calculé dynamiquement selon la distance et une vitesse cible de complétion.
 - **Validation sur le terrain** : Détection physique du joueur dans le rayon cible du POI avec confirmation par feedback haptique et mise à jour de l'état de quête.
+- **Quêtes quotidiennes** : choisir et préparer dans Défis (`/defis`) une Boucle avec étapes et retour au départ, une Découverte d'un POI réel ou un Défi de distance sans itinéraire imposé. Le suivi GPS s'ouvre sur la carte après le démarrage. Les routes authentifiées `/api/quests/today` contrôlent une tentative active et une réussite par compte et par jour UTC. Un abandon ou une expiration ne consomme pas le quota. L'API vérifie les relevés GPS transmis avant de confirmer la réussite ; la table `daily_quests` stocke l'objectif, l'échéance et le statut sans garder les relevés. Appliquer la migration `004_daily_quests.sql` sur une base existante. La recette sur téléphone et PostGIS reste à faire ; voir le [plan alpha](docs/superpowers/plans/2026-11-26-alpha-quete-gps.md).
 
 ### C. Mécanique Communautaire (Boss de Raid)
 - **Boss géo-localisés multi-échelles** : Entités apparaissant à l'échelle locale (ville), régionale/nationale ou mondiale.
@@ -141,6 +147,8 @@ strave-like-rpg/
 - **Table `activities`** :
   - Tracé projeté `GEOMETRY(LineString, 4326)` avec index GiST (`CREATE INDEX ... USING GIST (track);`).
   - Dédoublonnage montre connectée : contrainte unique `activities_external_ref_uniq` sur `(player_id, external_source, external_id)`.
+  - L’insertion d’une activité et le crédit d’XP du joueur partagent une transaction PostgreSQL. En cas d’échec, le client peut renvoyer le même `clientActivityId` ; après succès, le renvoi ne recrédite pas d’XP.
+  - `POST /api/activities` identifie les refus de validation par le code `ACTIVITY_REJECTED` et répond `500` aux erreurs internes. La file hors ligne conserve la copie d’une course définitivement refusée et affiche le motif dans l’historique, sans la renvoyer automatiquement. Les pannes restent rejouables.
 - **Table `raids` & Dégâts Atomiques** :
   - Calcul de distance spatiale native PostGIS (`ST_DWithin`, `ST_Length(geography(track))`).
   - **Interdiction formelle** d'un `SELECT` suivi d'un `UPDATE` non verrouillé pour les PV du boss :
@@ -208,6 +216,7 @@ Toute contribution de code par un agent doit scrupuleusement respecter les règl
    - Prettier (`npm --prefix mobile-ionic run format`) et ESLint (`npm run lint`).
    - Commits : Conventional Commits en français : `<type>(<scope>): <description concise en minuscules>`.
    - Branches : GitFlow (`feature/...`, `fix/...`). Ne jamais commiter de secrets (`.env`).
+   - **Suivi des problèmes non bloquants avant fusion** : pour chaque problème identifié pendant la revue ou la validation d'une branche et reporté après la fusion, ouvrir une issue GitHub avant de fusionner, ou réutiliser une issue existante qui couvre déjà le problème. Décrire le constat, son impact et les conditions dans lesquelles il apparaît, puis lier l'issue dans la pull request. Un problème bloquant doit être corrigé avant la fusion ; l'ouverture d'une issue ne dispense pas des validations obligatoires.
 
 ---
 

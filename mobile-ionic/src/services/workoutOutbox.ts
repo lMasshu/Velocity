@@ -1,0 +1,351 @@
+import {
+  apiClient,
+  ActivityAlreadyImportedError,
+  ApiError,
+  type ActivityDto,
+  type DailyQuestFix,
+  type SaveActivityDto,
+} from "./apiClient";
+import type { GeneratedQuest } from "./questGenerator";
+
+export const WORKOUT_OUTBOX_CHANGED = "stride:workout-outbox-changed";
+export const QUEST_PROOF_REJECTED = "stride:quest-proof-rejected";
+
+type Entry = { key: string; playerId: string } & (
+  | { type: "activity"; activity: ActivityDto; payload?: SaveActivityDto }
+  | {
+      type: "quest";
+      questId: string;
+      day: string;
+      fixes: DailyQuestFix[];
+      rejected?: boolean;
+    }
+  | { type: "quest-progress"; quest: GeneratedQuest; fixes: DailyQuestFix[] }
+);
+
+let database: Promise<IDBDatabase> | undefined;
+
+function open(): Promise<IDBDatabase> {
+  database ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open("stride-workout-outbox", 1);
+    request.onupgradeneeded = () => {
+      request.result
+        .createObjectStore("entries", { keyPath: "key" })
+        .createIndex("playerId", "playerId");
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  }).catch((error: unknown) => {
+    database = undefined;
+    throw error;
+  });
+  return database;
+}
+
+async function update(
+  action: (store: IDBObjectStore) => void,
+  notify = true,
+): Promise<void> {
+  const db = await open();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction("entries", "readwrite");
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
+    action(tx.objectStore("entries"));
+  });
+  if (notify) window.dispatchEvent(new Event(WORKOUT_OUTBOX_CHANGED));
+}
+
+export function saveQuestProgress(
+  playerId: string,
+  quest: GeneratedQuest,
+  fixes: DailyQuestFix[],
+): Promise<void> {
+  const entry = {
+    key: `progress:${playerId}:${quest.id}`,
+    playerId,
+    type: "quest-progress",
+    quest,
+    fixes: [...fixes],
+  } satisfies Entry;
+  return update((store) => store.put(entry), false);
+}
+
+export async function getQuestProgress(
+  playerId: string,
+  id: string | undefined,
+) {
+  const runs = (await list(playerId)).filter(
+    (entry) => entry.type === "quest-progress",
+  );
+  return (
+    runs.find((entry) =>
+      id
+        ? entry.quest.id === id
+        : (entry.quest.attempt?.expiresAt ?? 0) > Date.now(),
+    ) ?? null
+  );
+}
+
+export function clearQuestProgress(
+  playerId: string,
+  id: string,
+): Promise<void> {
+  return update((store) => store.delete(`progress:${playerId}:${id}`), false);
+}
+async function list(playerId: string): Promise<Entry[]> {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const request = db
+      .transaction("entries")
+      .objectStore("entries")
+      .index("playerId")
+      .getAll(playerId);
+    request.onsuccess = () => resolve(request.result as Entry[]);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export function enqueueActivity(
+  playerId: string,
+  id: string,
+  payload: SaveActivityDto,
+): Promise<void> {
+  const activity: ActivityDto = {
+    id,
+    playerId,
+    activityType: payload.activityType,
+    startedAt: payload.startedAt,
+    endedAt: payload.endedAt,
+    durationSeconds: payload.durationSeconds,
+    distanceMeters: payload.distanceMeters,
+    elevationGainMeters: payload.elevationGainMeters ?? 0,
+    coordinates: [],
+    createdAt: payload.endedAt,
+    pendingSync: true,
+  };
+  return update((store) =>
+    store.put({
+      key: `activity:${playerId}:${id}`,
+      playerId,
+      type: "activity",
+      activity,
+      payload: { ...payload, clientActivityId: id },
+    } satisfies Entry),
+  );
+}
+
+export function enqueueQuest(
+  playerId: string,
+  questId: string,
+  day: string,
+  fixes: DailyQuestFix[],
+): Promise<void> {
+  return update((store) =>
+    queueQuestProof(store, playerId, questId, day, fixes),
+  );
+}
+
+function queueQuestProof(
+  store: IDBObjectStore,
+  playerId: string,
+  questId: string,
+  day: string,
+  fixes: DailyQuestFix[],
+): void {
+  const key = `quest:${playerId}:${questId}`;
+  const existing = store.get(key);
+  existing.onsuccess = () => {
+    if (!existing.result) {
+      store.put({
+        key,
+        playerId,
+        type: "quest",
+        questId,
+        day,
+        fixes,
+      } satisfies Entry);
+    }
+    // Ne retire les relevés qu'une fois la preuve mise en file, dans la même transaction.
+    store.delete(`progress:${playerId}:${questId}`);
+  };
+}
+
+export async function getLocalActivities(
+  playerId: string,
+): Promise<ActivityDto[]> {
+  return (await list(playerId)).flatMap((entry) =>
+    entry.type === "activity" ? [entry.activity] : [],
+  );
+}
+
+export async function hasPendingDailyQuest(
+  playerId: string,
+  day: string,
+): Promise<boolean> {
+  return (await list(playerId)).some(
+    (entry) => entry.type === "quest" && entry.day === day && !entry.rejected,
+  );
+}
+
+export async function hasRejectedDailyQuest(
+  playerId: string,
+  day: string,
+): Promise<boolean> {
+  return (await list(playerId)).some(
+    (entry) => entry.type === "quest" && entry.day === day && entry.rejected,
+  );
+}
+
+export function cacheRemoteActivities(
+  playerId: string,
+  activities: ActivityDto[],
+): Promise<void> {
+  return update((store) => {
+    for (const activity of activities) {
+      if (activity.playerId !== playerId) continue;
+      const key = `activity:${playerId}:${activity.id}`;
+      store.put({
+        key,
+        playerId,
+        type: "activity",
+        activity: {
+          ...activity,
+          recording: undefined,
+          coordinates: [],
+          pendingSync: false,
+        },
+      } satisfies Entry);
+    }
+  });
+}
+
+export function mergeActivities(
+  local: ActivityDto[],
+  remote: ActivityDto[],
+): ActivityDto[] {
+  return [
+    ...new Map(
+      [...local, ...remote].map((entry) => [entry.id, entry]),
+    ).values(),
+  ].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+}
+
+const inFlight = new Map<string, Promise<void>>();
+
+export async function recoverQuestProofs(
+  playerId: string,
+  includeActive = false,
+): Promise<void> {
+  const now = Date.now();
+  const interrupted = (await list(playerId)).filter(
+    (entry) =>
+      entry.type === "quest-progress" &&
+      entry.quest.attempt &&
+      (includeActive || entry.quest.attempt.expiresAt <= now),
+  );
+  if (!interrupted.length) return;
+  const { replayQuestFixes } = await import("./questProgress");
+  let recovered = false;
+  await update((store) => {
+    for (const { key } of interrupted) {
+      const request = store.get(key);
+      request.onsuccess = () => {
+        const progress = request.result as Entry | undefined;
+        if (progress?.type !== "quest-progress") return;
+        const { quest, fixes } = progress;
+        if (!quest.attempt) return;
+        if (replayQuestFixes(quest, fixes).status === "success") {
+          const day =
+            quest.attempt.day ??
+            new Date(quest.attempt.startedAt).toISOString().slice(0, 10);
+          queueQuestProof(store, playerId, quest.id, day, fixes);
+          recovered = true;
+        } else if (quest.attempt.expiresAt <= now) {
+          store.delete(key);
+        }
+      };
+    }
+  }, false);
+  if (recovered) window.dispatchEvent(new Event(WORKOUT_OUTBOX_CHANGED));
+}
+
+export function syncWorkoutOutbox(
+  playerId: string,
+  isCurrent: () => boolean,
+): Promise<void> {
+  const current = inFlight.get(playerId);
+  if (current) return current;
+  const sync = (async () => {
+    if (navigator.onLine === false) return;
+    for (const entry of await list(playerId)) {
+      if (!isCurrent()) return;
+      try {
+        if (entry.type === "quest") {
+          if (entry.rejected) continue;
+          await apiClient.finishDailyQuest(
+            entry.questId,
+            entry.fixes,
+            entry.day,
+          );
+          await update((store) => store.delete(entry.key));
+        } else if (
+          entry.type === "activity" &&
+          entry.payload &&
+          !entry.activity.syncRejection
+        ) {
+          await apiClient.saveActivity(entry.payload);
+          await update((store) =>
+            store.put({
+              ...entry,
+              payload: undefined,
+              activity: { ...entry.activity, pendingSync: false },
+            }),
+          );
+        }
+      } catch (error) {
+        if (
+          entry.type === "activity" &&
+          error instanceof ApiError &&
+          ((error.status === 400 && error.code === "ACTIVITY_REJECTED") ||
+            error.status === 413 ||
+            error instanceof ActivityAlreadyImportedError)
+        ) {
+          const reason =
+            error.status === 413
+              ? "L’enregistrement dépasse la taille acceptée par le serveur."
+              : error instanceof ActivityAlreadyImportedError
+                ? "Cette séance a déjà été importée."
+                : error.message;
+          await update((store) =>
+            store.put({
+              ...entry,
+              activity: {
+                ...entry.activity,
+                pendingSync: false,
+                syncRejection: reason,
+              },
+            }),
+          );
+        }
+        if (
+          entry.type === "quest" &&
+          error instanceof ApiError &&
+          [400, 404, 409, 422].includes(error.status)
+        ) {
+          await update((store) =>
+            store.put({ ...entry, fixes: [], rejected: true }),
+          );
+          window.dispatchEvent(
+            new CustomEvent(QUEST_PROOF_REJECTED, {
+              detail: { id: entry.questId },
+            }),
+          );
+        }
+        // Une erreur temporaire laisse l’entrée disponible pour le prochain envoi.
+      }
+    }
+  })().finally(() => inFlight.delete(playerId));
+  inFlight.set(playerId, sync);
+  return sync;
+}

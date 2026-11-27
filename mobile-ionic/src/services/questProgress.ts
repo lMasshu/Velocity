@@ -1,5 +1,11 @@
 import type { GeneratedQuest } from "./questGenerator";
+import type { DailyQuestFix } from "./apiClient";
 import { haversineMeters, routeLengthMeters, type LngLat } from "./geo";
+import {
+  createRecordingState,
+  reduceRecording,
+  type WorkoutRecordingState,
+} from "./workoutRecording";
 
 // Rayon (m) dans lequel un point de passage est considéré comme atteint.
 export const CHECKPOINT_RADIUS_METERS = 50;
@@ -16,6 +22,7 @@ export type QuestRunStatus = "running" | "success" | "failed";
 export interface PositionFix {
   coords: LngLat;
   accuracy: number | null; // en mètres
+  timestamp?: number;
 }
 
 export interface QuestRunState {
@@ -25,9 +32,12 @@ export interface QuestRunState {
   remainingMeters: number | null; // null tant qu'aucune position n'est connue
   remainingSeconds: number;
   elapsedSeconds: number;
+  distanceRecording?: WorkoutRecordingState;
 }
 
 export function getQuestTimeLimitSeconds(quest: GeneratedQuest): number {
+  if (quest.attempt)
+    return (quest.attempt.expiresAt - quest.attempt.startedAt) / 1000;
   const minutes = Math.max(
     MIN_TIME_LIMIT_MINUTES,
     Math.ceil(quest.route.durationMinutes * TIME_LIMIT_FACTOR),
@@ -48,6 +58,7 @@ export interface CheckpointEntry {
 export function getQuestCheckpointEntries(
   quest: GeneratedQuest,
 ): CheckpointEntry[] {
+  if (quest.type === "distance") return [];
   const route = quest.route.coordinates;
 
   if (route.length === 0) {
@@ -154,10 +165,38 @@ export function createQuestRun(quest: GeneratedQuest): QuestRunState {
     status: "running",
     checkpointIndex: 0,
     totalCheckpoints: checkpoints.length,
-    remainingMeters: initialMeters > 0 ? initialMeters : null,
+    remainingMeters:
+      quest.targetDistanceMeters ?? (initialMeters > 0 ? initialMeters : null),
     remainingSeconds: getQuestTimeLimitSeconds(quest),
     elapsedSeconds: 0,
+    ...(quest.type === "distance" && {
+      distanceRecording: reduceRecording(createRecordingState(), {
+        type: "start",
+        timestampMs: 1,
+      }),
+    }),
   };
+}
+
+export function replayQuestFixes(
+  quest: GeneratedQuest,
+  fixes: DailyQuestFix[],
+): QuestRunState {
+  const startedAt = quest.attempt?.startedAt;
+  let state = createQuestRun(quest);
+  if (startedAt === undefined) return state;
+  for (const fix of fixes) {
+    const timestamp = fix.timestamp - startedAt;
+    if (timestamp <= 0) continue;
+    state = advanceQuestRun(
+      state,
+      quest,
+      { ...fix, timestamp },
+      timestamp / 1000,
+    );
+    if (state.status !== "running") break;
+  }
+  return state;
 }
 
 /**
@@ -175,12 +214,47 @@ export function advanceQuestRun(
     return state;
   }
 
-  const checkpoints = getQuestCheckpoints(quest);
   const remainingSeconds = Math.max(
     0,
     getQuestTimeLimitSeconds(quest) - elapsedSeconds,
   );
+  if (remainingSeconds === 0) {
+    return { ...state, status: "failed", remainingSeconds, elapsedSeconds };
+  }
 
+  if (state.distanceRecording && quest.targetDistanceMeters !== undefined) {
+    const distanceRecording =
+      fix?.timestamp === undefined
+        ? state.distanceRecording
+        : reduceRecording(state.distanceRecording, {
+            type: "sample",
+            receivedAtMs: Math.ceil(elapsedSeconds * 1000) + 1,
+            sample: {
+              longitude: fix.coords[0],
+              latitude: fix.coords[1],
+              timestampMs: fix.timestamp + 1,
+              horizontalAccuracyMeters: fix.accuracy,
+              altitudeMeters: null,
+              speedMetersPerSecond: null,
+              speedSource: null,
+              source: "gps",
+            },
+          });
+    const remainingMeters = Math.max(
+      0,
+      quest.targetDistanceMeters - distanceRecording.distanceMeters,
+    );
+    return {
+      ...state,
+      distanceRecording,
+      remainingMeters,
+      remainingSeconds,
+      elapsedSeconds,
+      status: remainingMeters === 0 ? "success" : "running",
+    };
+  }
+
+  const checkpoints = getQuestCheckpoints(quest);
   let checkpointIndex = state.checkpointIndex;
   let remainingMeters = state.remainingMeters;
 
@@ -191,7 +265,7 @@ export function advanceQuestRun(
     fix.accuracy >= 0 &&
     fix.accuracy <= MAX_ACCEPTED_ACCURACY_METERS
   ) {
-    while (
+    if (
       checkpointIndex < checkpoints.length &&
       haversineMeters(fix.coords, checkpoints[checkpointIndex]) <=
         CHECKPOINT_RADIUS_METERS
@@ -211,8 +285,6 @@ export function advanceQuestRun(
 
   if (checkpointIndex >= checkpoints.length) {
     status = "success";
-  } else if (remainingSeconds <= 0) {
-    status = "failed";
   }
 
   return {

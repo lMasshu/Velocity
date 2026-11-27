@@ -72,6 +72,41 @@ describe("useQuestRun hook", () => {
     createdAt: Date.now(),
   };
 
+  it("reprend l’étape atteinte et conserve l’échéance originale", () => {
+    const now = Date.now();
+    const origin = dummyQuest.origin;
+    const intermediate = dummyQuest.destination;
+    const quest: GeneratedQuest = {
+      ...dummyQuest,
+      type: "loop",
+      destination: origin,
+      waypoints: [origin, intermediate, origin],
+      route: {
+        ...dummyQuest.route,
+        coordinates: [origin, intermediate, origin],
+      },
+      attempt: { startedAt: now - 120_000, expiresAt: now + 180_000 },
+    };
+    const fixes = [
+      { coords: intermediate, accuracy: 5, timestamp: now - 60_000 },
+    ];
+    const { result } = renderHook(() => useQuestRun(quest, null, false, fixes));
+    expect(result.current.state).toMatchObject({
+      checkpointIndex: 1,
+      status: "running",
+    });
+    expect(result.current.state.remainingSeconds).toBeGreaterThan(179);
+    expect(result.current.state.remainingSeconds).toBeLessThanOrEqual(180);
+    const expired = {
+      ...quest,
+      attempt: { ...quest.attempt!, expiresAt: now - 1 },
+    };
+    const afterDeadline = renderHook(() =>
+      useQuestRun(expired, null, false, fixes),
+    );
+    expect(afterDeadline.result.current.state.status).toBe("failed");
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     watchCallback = null;

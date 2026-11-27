@@ -6,6 +6,8 @@ import { PlayerConflictError } from '../../../core/ports/playerRepository.js';
 import { PgActivityRepository } from './pgActivityRepo.js';
 import { PgPlayerRepository } from './pgPlayerRepo.js';
 import { PgSocialRepository } from './pgSocialRepo.js';
+import { PgDailyQuestRepository } from './pgDailyQuestRepo.js';
+import { newDailyQuest } from '../../../core/services/dailyQuest.js';
 
 /**
  * Tests sur une vraie base PostGIS (schéma database/init.sql).
@@ -53,6 +55,33 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     ).rejects.toBeInstanceOf(PlayerConflictError);
   });
 
+  it('conserve un seul résultat de quête malgré deux connexions concurrentes', async () => {
+    const player = await players.create({
+      email: email('quest'), username: `quest_${tag}`, passwordHash: 'x', auth0Sub: null,
+    });
+    const repo = new PgDailyQuestRepository(pool);
+    const otherPool = new pg.Pool({ connectionString: url });
+    try {
+      const otherRepo = new PgDailyQuestRepository(otherPool);
+      const now = Date.parse('2026-11-26T12:00:00Z');
+      const goal = { type: 'distance', meters: 3000 } as const;
+      const first = newDailyQuest(goal, 300, now);
+      const second = newDailyQuest(goal, 300, now);
+      const starts = await Promise.all([repo.start(player.id, first), otherRepo.start(player.id, second)]);
+      expect(starts.filter(Boolean)).toHaveLength(1);
+      const active = starts[0] ? first : second;
+      const finishes = await Promise.all([
+        repo.finish(player.id, active, 'completed', now + 1),
+        otherRepo.finish(player.id, active, 'completed', now + 1),
+      ]);
+      expect(finishes.filter(Boolean)).toHaveLength(1);
+      expect(await otherRepo.get(player.id, active.day)).toMatchObject({ id: active.id, status: 'completed' });
+      expect(await repo.start(player.id, newDailyQuest(goal, 300, now + 600_000))).toBe(false);
+    } finally {
+      await otherPool.end();
+    }
+  });
+
   it('ajoute l’XP de façon atomique, même en parallèle', async () => {
     const player = await players.create({
       email: email('xp'),
@@ -66,6 +95,59 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     const updated = await players.findById(player.id);
     expect(updated).toMatchObject({ experience: 1500, level: 2 });
     expect((await players.findByAuth0Sub(`google-oauth2|${tag}`))?.id).toBe(player.id);
+  });
+
+  it('annule l’insertion de la course si PostgreSQL refuse le crédit d’XP', async () => {
+    const player = await players.create({
+      email: email('xp_retry'),
+      username: `xp_retry_${tag}`,
+      passwordHash: 'x',
+      auth0Sub: null,
+    });
+    const activity = {
+      id: randomUUID(),
+      playerId: player.id,
+      activityType: 'run' as const,
+      startedAt: new Date('2026-11-26T12:00:00Z'),
+      endedAt: new Date('2026-11-26T12:30:00Z'),
+      durationSeconds: 1800,
+      distanceMeters: 5000,
+      elevationGainMeters: 0,
+      coordinates: [],
+      createdAt: new Date(),
+    };
+
+    await pool.query('UPDATE players SET experience = $2 WHERE id = $1', [player.id, 2_147_483_647]);
+    await expect(activities.createWithExperience(activity, 500)).rejects.toMatchObject({ code: '22003' });
+    expect(await activities.findById(activity.id)).toBeNull();
+
+    await pool.query('UPDATE players SET experience = 0 WHERE id = $1', [player.id]);
+    const attempts = await Promise.allSettled([
+      activities.createWithExperience(activity, 500),
+      activities.createWithExperience(activity, 500),
+    ]);
+    expect(attempts.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    expect(await players.findById(player.id)).toMatchObject({ experience: 500 });
+    expect(await activities.findByPlayerId(player.id)).toHaveLength(1);
+  });
+
+  it('confirme une ancienne tentative remplacée sans modifier un autre jour', async () => {
+    const player = await players.create({
+      email: email('latequest'), username: `latequest_${tag}`, passwordHash: 'x', auth0Sub: null,
+    });
+    const repo = new PgDailyQuestRepository(pool);
+    const now = Date.parse('2026-11-26T12:00:00Z');
+    const goal = { type: 'distance', meters: 3000 } as const;
+    const old = newDailyQuest(goal, 300, now);
+    const replacement = newDailyQuest(goal, 300, old.expiresAt + 1);
+    const next = newDailyQuest(goal, 300, now + 86_400_000);
+    expect(await repo.start(player.id, old)).toBe(true);
+    expect(await repo.start(player.id, replacement)).toBe(true);
+    expect(await repo.start(player.id, next)).toBe(true);
+    expect(await repo.get(player.id, old.day, old.id)).toEqual(old);
+    expect(await repo.finish(player.id, old, 'completed', next.startedAt)).toBe(true);
+    expect(await repo.get(player.id, old.day)).toMatchObject({ id: old.id, status: 'completed' });
+    expect(await repo.get(player.id, next.day)).toEqual(next);
   });
 
   it('stocke le tracé en PostGIS et refuse une séance de montre déjà importée', async () => {

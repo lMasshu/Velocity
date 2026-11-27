@@ -234,6 +234,58 @@ describe('Fastify REST API', () => {
     expect(listRes.json().activities[0].distanceMeters).toBe(5000);
   });
 
+  it('rejoue deux envois concurrents du même enregistrement sans dupliquer la course ni son XP', async () => {
+    const { headers } = await registerPlayer(app);
+    const payload = {
+      clientActivityId: '8aaa4c3e-7cf4-437f-8d95-e55f01d3dddd',
+      activityType: 'run', startedAt: '2026-11-07T10:00:00.000Z',
+      endedAt: '2026-11-07T10:30:00.000Z', durationSeconds: 1800,
+      distanceMeters: 5000, coordinates: [[2.3522, 48.8566], [2.353, 48.8575]],
+    };
+    const send = () => app.inject({ method: 'POST', url: '/api/activities', headers, payload });
+    const results = await Promise.all([send(), send()]);
+    expect(results.map((response) => response.statusCode)).toEqual([201, 201]);
+    expect(results.map((response) => response.json().activityId)).toEqual([payload.clientActivityId, payload.clientActivityId]);
+    expect(results.map((response) => response.json().xpEarned).sort((a, b) => a - b)).toEqual([0, 500]);
+    const list = await app.inject({ method: 'GET', url: '/api/activities/me', headers });
+    expect(list.json().activities).toHaveLength(1);
+  });
+
+  it('crédite une seule fois les XP après un échec du premier crédit', async () => {
+    const playerRepo = new InMemoryPlayerRepository();
+    const retryApp = await buildTestApp({ playerRepo });
+    try {
+      const { headers } = await registerPlayer(retryApp);
+      vi.spyOn(playerRepo, 'addExperience').mockRejectedValueOnce(new Error('Crédit indisponible'));
+      const send = () => retryApp.inject({
+        method: 'POST',
+        url: '/api/activities',
+        headers,
+        payload: {
+          clientActivityId: '8aaa4c3e-7cf4-437f-8d95-e55f01d3dddd',
+          activityType: 'run',
+          startedAt: '2026-11-07T10:00:00.000Z',
+          endedAt: '2026-11-07T10:30:00.000Z',
+          durationSeconds: 1800,
+          distanceMeters: 5000,
+          coordinates: [],
+        },
+      });
+
+      const failed = await send();
+      expect(failed.statusCode).toBe(500);
+      expect(failed.json()).toEqual({ error: 'Impossible d’enregistrer la course pour le moment.' });
+      const retry = await send();
+      expect(retry.statusCode).toBe(201);
+      expect(retry.json()).toMatchObject({ xpEarned: 500, totalExperience: 500 });
+      expect((await send()).json()).toMatchObject({ xpEarned: 0, totalExperience: 500 });
+      const list = await retryApp.inject({ method: 'GET', url: '/api/activities/me', headers });
+      expect(list.json().activities).toHaveLength(1);
+    } finally {
+      await retryApp.close();
+    }
+  });
+
   it('POST /api/activities rejects invalid velocity payloads', async () => {
     const { headers } = await registerPlayer(app);
     const response = await app.inject({
@@ -251,6 +303,7 @@ describe('Fastify REST API', () => {
     });
 
     expect(response.statusCode).toBe(400);
+    expect(response.json().code).toBe('ACTIVITY_REJECTED');
     expect(response.json().error).toMatch(/speed|vitesse|anti-cheat/i);
   });
 

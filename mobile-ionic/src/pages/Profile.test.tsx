@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { IonReactRouter } from "@ionic/react-router";
 import Profile from "./Profile";
 import { apiClient, ActivityDto } from "../services/apiClient";
+import * as workoutOutbox from "../services/workoutOutbox";
 import { fakeAuth, TEST_PLAYER, withAuth } from "../test/authTestUtils";
 
 const { importWatchWorkouts } = vi.hoisted(() => ({
@@ -59,6 +60,25 @@ describe("Profile Page (Adventurer Card)", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("affiche le refus et son motif dans l’historique sans promettre d’XP", async () => {
+    vi.spyOn(workoutOutbox, "getLocalActivities").mockResolvedValue([
+      {
+        ...REAL_RUN,
+        pendingSync: false,
+        syncRejection: "Le tracé GPS est incomplet.",
+      },
+    ]);
+    renderProfile();
+    openTab(/Activités/);
+
+    const refusal = await screen.findByText("Synchronisation refusée");
+    const card = refusal.closest("article");
+    expect(card).toHaveTextContent("Le tracé GPS est incomplet.");
+    expect(card).not.toHaveTextContent(
+      /\+\d+ XP|En attente de synchronisation/,
+    );
   });
 
   it("importe les séances de la montre du joueur connecté avant de relire l'historique", async () => {
