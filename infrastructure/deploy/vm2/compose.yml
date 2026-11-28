@@ -1,5 +1,5 @@
 # VM2 « Données » (10.1.136.70) — privée.
-# Lancer dans /opt/stride-data :  sudo docker compose --env-file .env up -d
+# Lancer : sudo docker compose -f /opt/stride-data/compose.yml up -d  (lit /opt/stride-data/.env)
 #
 # network_mode: host + écoute UNIQUEMENT sur l'IP du tunnel WireGuard (10.10.0.2) :
 # aucun port publié par Docker (donc pas de contournement d'UFW), et UFW filtre réellement

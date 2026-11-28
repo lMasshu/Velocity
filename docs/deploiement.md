@@ -217,8 +217,8 @@ sudo install -d -m 750 /opt/stride-data
 sudo install -m 644 /tmp/compose.yml /opt/stride-data/compose.yml
 sudo sh -c 'umask 077; printf "POSTGRES_ADMIN_PASSWORD=%s\nREDIS_PASSWORD=%s\n" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > /opt/stride-data/.env'
 sudo ls -l /opt/stride-data/.env
-cd /opt/stride-data && sudo docker compose up -d
-sudo docker compose ps
+sudo docker compose -f /opt/stride-data/compose.yml up -d
+sudo docker compose -f /opt/stride-data/compose.yml ps
 sudo ss -tlnp | grep -E ':5432|:6379'
 ```
 ✅ `.env` en `-rw------- root root` ; les deux conteneurs `healthy` ; `ss` montre **uniquement**
