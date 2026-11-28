@@ -68,19 +68,20 @@ Get-Content $HOME\.ssh\id_ed25519_iut.pub | ssh millan.le.du@10.1.136.55 "umask 
 Get-Content $HOME\.ssh\id_ed25519_iut.pub | ssh millan.le.du@10.1.136.70 "umask 077; mkdir -p ~/.ssh; cat >> ~/.ssh/authorized_keys"
 ```
 
-**1.5 💻 Alias** : ouvre `notepad $HOME\.ssh\config` et colle le contenu de
-`infrastructure/deploy/ssh/config.example`. Vérifie :
+**1.5 💻 Alias (sur le PC uniquement, rien à faire sur les VMs)** : ouvre `notepad $HOME\.ssh\config`
+et colle le contenu de `infrastructure/deploy/ssh/config.example`. Chaque VM a deux noms :
+`sae-vm1` (explicite) et `vm1` (court, utilisé dans ce guide). Vérifie :
 ```powershell
-ssh vm1 hostname
+ssh sae-vm1 hostname
 ```
 ```powershell
-ssh vm2 hostname
+ssh sae-vm2 hostname
 ```
 ✅ Les noms des VMs s'affichent sans mot de passe de compte (seulement la phrase de passe de la clé).
 
 **1.6 Fluent Terminal** : Paramètres → Profils → Nouveau profil
-- Nom `VM1`, Emplacement `C:\Windows\System32\OpenSSH\ssh.exe`, Arguments `vm1`
-- Nom `VM2`, même emplacement, Arguments `vm2`
+- Nom `VM1 SAE`, Emplacement `C:\Windows\System32\OpenSSH\ssh.exe`, Arguments `sae-vm1`
+- Nom `VM2 SAE`, même emplacement, Arguments `sae-vm2`
 
 > La désactivation de l'authentification par mot de passe se fait en **phase 9**, une fois tout validé
 > (pour ne jamais se retrouver enfermé dehors).
@@ -323,7 +324,7 @@ sudo ss -tlnp | grep -v 127.0.0
 ```
 ✅ Seuls 22, 80 et 443 écoutent sur une adresse publique (`0.0.0.0`).
 
-**Interface RabbitMQ** : 💻 `ssh -N vm1-rabbitmq`, puis ouvre http://localhost:15672 sur ton PC
+**Interface RabbitMQ** : 💻 `ssh -N sae-vm1-rabbitmq`, puis ouvre http://localhost:15672 sur ton PC
 (utilisateur `stride`, mot de passe = `RABBITMQ_PASSWORD` du `.env`). `Ctrl+C` ferme le tunnel.
 
 ---
