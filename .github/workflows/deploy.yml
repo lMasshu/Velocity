@@ -1,0 +1,58 @@
+name: Deploy recette (VM IUT)
+
+# Les VMs sont sur le réseau privé de l'IUT : GitHub ne peut pas s'y connecter.
+# Un runner auto-hébergé tourne sur VM1 (utilisateur deploy) et vient chercher les jobs
+# en connexion SORTANTE vers GitHub. Rien n'est ouvert vers l'extérieur.
+on:
+  # Déploiement auto : après une CI verte sur develop (branche par défaut).
+  workflow_run:
+    workflows: ["Continuous Integration"]
+    types: [completed]
+    branches: [develop]
+  # Test du runner avant fusion de cette branche dans develop — à retirer ensuite.
+  push:
+    branches: [infra/deploiement]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-recette
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: [self-hosted, linux, stride-vm1]
+    timeout-minutes: 30
+    env:
+      COMPOSE: docker compose -p stride-quest -f infrastructure/deploy/vm1/compose.yml --env-file /opt/stride-quest/.env
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Build des images
+        run: $COMPOSE build --pull
+
+      - name: Migrations PostgreSQL (VM2 via WireGuard)
+        run: $COMPOSE run --rm migrate
+
+      - name: Démarrage / mise à jour des conteneurs
+        run: $COMPOSE up -d --remove-orphans
+
+      - name: Vérification HTTPS de bout en bout
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS --cacert /opt/stride-quest/certs/ca.crt https://10.1.136.55/health; then exit 0; fi
+            sleep 2
+          done
+          $COMPOSE ps
+          $COMPOSE logs --tail 50 api nginx
+          exit 1
+
+      - name: Nettoyage des anciennes images
+        if: always()
+        run: docker image prune -f
