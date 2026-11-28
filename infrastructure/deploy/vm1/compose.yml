@@ -1,0 +1,139 @@
+# VM1 « Applicative » (10.1.136.55) — seule VM exposée.
+# Lancer depuis la racine du repo :
+#   docker compose -p stride-quest -f infrastructure/deploy/vm1/compose.yml --env-file /opt/stride-quest/.env up -d --build
+# Seul nginx publie des ports. Les autres services ne sont joignables que sur le réseau Docker interne.
+# Chaque service ne reçoit que les secrets dont il a besoin.
+
+x-node: &node
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  networks: [backend]
+
+services:
+  nginx:
+    build:
+      context: ../../..
+      dockerfile: infrastructure/deploy/vm1/nginx/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${PUBLIC_URL:?}
+        VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-}
+    image: stride-quest/nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /opt/stride-quest/certs:/etc/nginx/certs:ro
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [backend]
+
+  api:
+    <<: *node
+    build:
+      context: ../../..
+      dockerfile: infrastructure/deploy/node-app.Dockerfile
+      args:
+        APP_DIR: apps/api
+    image: stride-quest/api
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      TRUST_PROXY: "true"
+      CORS_ORIGINS: ${CORS_ORIGINS:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      DATABASE_URL: postgres://stride_app:${APP_DB_PASSWORD:?}@${DB_HOST:?}:5432/${POSTGRES_DB:?}
+      AMQP_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    restart: unless-stopped
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
+    ports:
+      # Interface d'admin : uniquement en local, accès via tunnel SSH (voir docs/deploiement.md).
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    networks: [backend]
+
+  # Services pas encore écrits par les devs : activés avec COMPOSE_PROFILES=realtime dans le .env
+  # quand apps/ws et apps/workers existeront (même contrat que l'API, voir node-app.Dockerfile).
+  ws:
+    <<: *node
+    profiles: [realtime]
+    build:
+      context: ../../..
+      dockerfile: infrastructure/deploy/node-app.Dockerfile
+      args:
+        APP_DIR: apps/ws
+    image: stride-quest/ws
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3001"
+      JWT_SECRET: ${JWT_SECRET:?}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?}@${DB_HOST:?}:6379
+
+  workers:
+    <<: *node
+    profiles: [realtime]
+    build:
+      context: ../../..
+      dockerfile: infrastructure/deploy/node-app.Dockerfile
+      args:
+        APP_DIR: apps/workers
+    image: stride-quest/workers
+    environment:
+      NODE_ENV: production
+      AMQP_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672
+      REDIS_URL: redis://:${REDIS_PASSWORD:?}@${DB_HOST:?}:6379
+      DATABASE_URL: postgres://stride_app:${APP_DB_PASSWORD:?}@${DB_HOST:?}:5432/${POSTGRES_DB:?}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  # Tâche ponctuelle (pas un service permanent) : schéma + migrations + rôle applicatif.
+  #   docker compose ... run --rm migrate
+  migrate:
+    profiles: [tools]
+    image: postgres:16-alpine
+    environment:
+      PGHOST: ${DB_HOST:?}
+      PGDATABASE: ${POSTGRES_DB:?}
+      PGUSER: stride_admin
+      PGPASSWORD: ${POSTGRES_ADMIN_PASSWORD:?}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?}
+    volumes:
+      - ../../../database:/database:ro
+      - ./migrate:/migrate:ro
+    entrypoint: ["sh", "/migrate/migrate.sh"]
+    networks: [backend]
+
+volumes:
+  rabbitmq_data:
+
+networks:
+  backend:

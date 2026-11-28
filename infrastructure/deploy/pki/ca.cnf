@@ -1,0 +1,15 @@
+# Autorité de certification maison du projet (à installer sur les appareils de l'équipe).
+# Utilisé sur ton PC : la clé privée de la CA ne quitte jamais ton PC.
+[req]
+prompt = no
+distinguished_name = dn
+x509_extensions = v3_ca
+
+[dn]
+CN = Stride Quest SAE Root CA
+O = SAE BUT3 IUT Amiens
+
+[v3_ca]
+basicConstraints = critical, CA:TRUE, pathlen:0
+keyUsage = critical, keyCertSign, cRLSign
+subjectKeyIdentifier = hash

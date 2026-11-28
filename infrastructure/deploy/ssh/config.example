@@ -1,0 +1,24 @@
+# À ajouter dans C:\Users\<toi>\.ssh\config (Windows) — pas de mot de passe, juste des alias.
+Host vm1
+    HostName 10.1.136.55
+    User millan.le.du
+    IdentityFile ~/.ssh/id_ed25519_iut
+    IdentitiesOnly yes
+    ServerAliveInterval 30
+
+Host vm2
+    HostName 10.1.136.70
+    User millan.le.du
+    IdentityFile ~/.ssh/id_ed25519_iut
+    IdentitiesOnly yes
+    ServerAliveInterval 30
+    # Phase 9 : décommenter — VM2 n'accepte plus SSH que depuis VM1 (rebond).
+    # ProxyJump vm1
+
+# Interface RabbitMQ : `ssh -N vm1-rabbitmq` puis http://localhost:15672 sur ton PC.
+Host vm1-rabbitmq
+    HostName 10.1.136.55
+    User millan.le.du
+    IdentityFile ~/.ssh/id_ed25519_iut
+    IdentitiesOnly yes
+    LocalForward 15672 127.0.0.1:15672

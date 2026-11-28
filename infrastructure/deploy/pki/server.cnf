@@ -1,0 +1,17 @@
+# Certificat serveur de VM1. Pas de nom de domaine : l'IP est dans le SubjectAltName
+# (les navigateurs et Android ignorent le CN, seul le SAN compte).
+[req]
+prompt = no
+distinguished_name = dn
+
+[dn]
+CN = 10.1.136.55
+O = SAE BUT3 IUT Amiens
+
+[v3_server]
+basicConstraints = critical, CA:FALSE
+keyUsage = critical, digitalSignature
+extendedKeyUsage = serverAuth
+subjectAltName = IP:10.1.136.55
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid, issuer

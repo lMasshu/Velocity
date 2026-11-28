@@ -1,0 +1,12 @@
+# Contexte de build = racine du repo (images de infrastructure/deploy).
+.git
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+docs
+database
+mobile-ionic/android
+mobile-ionic/ios
+mobile-ionic/cypress

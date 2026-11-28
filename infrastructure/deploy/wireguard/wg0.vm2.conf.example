@@ -1,0 +1,11 @@
+# VM2 → /etc/wireguard/wg0.conf (root, chmod 600). Remplacer les deux clés.
+# UFW n'autorise le port 51820/udp que depuis 10.1.136.55 (VM1).
+[Interface]
+Address = 10.10.0.2/24
+ListenPort = 51820
+PrivateKey = <CLE_PRIVEE_VM2>
+
+[Peer]
+# VM1 : seule l'IP du tunnel 10.10.0.1 est acceptée dans le tunnel
+PublicKey = <CLE_PUBLIQUE_VM1>
+AllowedIPs = 10.10.0.1/32

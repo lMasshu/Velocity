@@ -1,0 +1,52 @@
+# VM2 « Données » (10.1.136.70) — privée.
+# Lancer dans /opt/stride-data :  sudo docker compose --env-file .env up -d
+#
+# network_mode: host + écoute UNIQUEMENT sur l'IP du tunnel WireGuard (10.10.0.2) :
+# aucun port publié par Docker (donc pas de contournement d'UFW), et UFW filtre réellement
+# (5432/6379 acceptés seulement sur wg0 depuis 10.10.0.1 = VM1).
+# Le schéma est appliqué depuis VM1 (tâche migrate), rien à copier ici à part ce fichier et .env.
+name: stride-data
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    network_mode: host
+    command: ["postgres", "-c", "listen_addresses=10.10.0.2", "-c", "password_encryption=scram-sha-256"]
+    environment:
+      POSTGRES_DB: stride_quest
+      POSTGRES_USER: stride_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    shm_size: 256mb
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 10.10.0.2 -U stride_admin -d stride_quest"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    network_mode: host
+    # shortcut: mot de passe visible dans `docker inspect` / `ps` sur VM2 (seul ton compte y a accès) ; passer à un ACL file si d'autres comptes arrivent sur VM2.
+    command: >
+      redis-server --bind 10.10.0.2 --port 6379 --protected-mode yes
+      --requirepass ${REDIS_PASSWORD:?} --appendonly yes
+      --rename-command FLUSHALL "" --rename-command FLUSHDB "" --rename-command CONFIG "" --rename-command DEBUG ""
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
+    volumes:
+      - redis_data:/data
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-h", "10.10.0.2", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres_data:
+  redis_data:

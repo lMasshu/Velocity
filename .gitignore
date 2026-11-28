@@ -25,3 +25,7 @@ graphify-out/
 .superpowers/
 
 security-audit-run-1/
+# PKI / clés (ne jamais commiter)
+*.key
+*.csr
+*.srl
