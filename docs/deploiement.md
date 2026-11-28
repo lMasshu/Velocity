@@ -1,0 +1,446 @@
+# Déploiement de Stride Quest sur les VMs de l'IUT
+
+Guide du pôle réseau : chaque commande est tapée à la main, phase par phase, avec sa vérification.
+Fichiers utilisés : `infrastructure/deploy/` et `.github/workflows/deploy.yml`.
+
+- 💻 **PC** = PowerShell sur ton Windows, dans le dossier du repo (`D:\Stride quest`)
+- 🟦 **VM1** = `ssh vm1` · 🟩 **VM2** = `ssh vm2`
+- Les mots de passe (`sudo`, `passwd`, phrase de passe) se tapent **uniquement dans le terminal**.
+
+## Architecture déployée
+
+```
+ Téléphones / PC (réseau ou VPN IUT)
+        │ HTTPS 443 / WSS (CA maison)
+        ▼
+┌──────────────── VM1 10.1.136.55 (exposée : 22, 80→443, 443) ────────────────┐
+│  nginx ──/api/*──► api:3000 ──AMQP──► rabbitmq:5672 ◄── workers            │
+│    │   ──/ws/*───► ws:3001                                                   │
+│    └── / (front web Ionic)        rabbitmq admin : 127.0.0.1:15672 (tunnel)  │
+│  réseau Docker interne « backend » : aucun autre port publié                 │
+└──────────────────────────────┬──────────────────────────────────────────────┘
+                     WireGuard  │ 10.10.0.1 ⇄ 10.10.0.2 (UDP 51820, chiffré)
+┌──────────────── VM2 10.1.136.70 (privée) ───────────────────────────────────┐
+│  postgres/postgis :5432 et redis :6379 écoutent UNIQUEMENT sur 10.10.0.2     │
+│  UFW : 5432/6379 acceptés seulement sur wg0 depuis 10.10.0.1                 │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+| Flux | Port | Autorisé depuis |
+|---|---|---|
+| HTTPS / WSS | 443/tcp VM1 | réseau IUT |
+| HTTP (redirection) | 80/tcp VM1 | réseau IUT |
+| SSH | 22/tcp VM1 | réseau IUT |
+| SSH | 22/tcp VM2 | VM1 uniquement (rebond) |
+| WireGuard | 51820/udp VM2 | 10.1.136.55 uniquement |
+| PostgreSQL / Redis | 5432, 6379 VM2 | tunnel wg0, 10.10.0.1 uniquement |
+| RabbitMQ admin | 15672 VM1 | 127.0.0.1 → tunnel SSH |
+
+**Pourquoi ce n'est pas contourné par Docker** : Docker écrit ses propres règles iptables pour
+les ports publiés, sans passer par UFW. Ici :
+- VM1 ne publie que 80/443 (voulus publics) et 15672 sur 127.0.0.1 (injoignable de l'extérieur) ;
+- VM2 ne publie **aucun** port : Postgres et Redis tournent en `network_mode: host` et n'écoutent
+  que sur 10.10.0.2, donc c'est bien UFW qui filtre.
+
+---
+
+## Phase 1 — Accès SSH par clé
+
+**1.1 💻 Créer la clé** (choisis une phrase de passe) :
+```powershell
+ssh-keygen -t ed25519 -a 100 -f $HOME\.ssh\id_ed25519_iut -C "stride-quest-reseau"
+```
+
+**1.2 💻 Première connexion + vérification de l'empreinte**
+```powershell
+ssh millan.le.du@10.1.136.55
+```
+Le message affiche `ED25519 key fingerprint is SHA256:…`. **Compare-la avec celle fournie par
+l'équipe pédagogique** : réponds `yes` seulement si elle est identique. Pareil pour `10.1.136.70`.
+
+**1.3 🟦🟩 Changer le mot de passe initial** (une fois connecté sur chaque VM) : `passwd`
+
+**1.4 💻 Installer la clé publique sur chaque VM**
+```powershell
+Get-Content $HOME\.ssh\id_ed25519_iut.pub | ssh millan.le.du@10.1.136.55 "umask 077; mkdir -p ~/.ssh; cat >> ~/.ssh/authorized_keys"
+```
+```powershell
+Get-Content $HOME\.ssh\id_ed25519_iut.pub | ssh millan.le.du@10.1.136.70 "umask 077; mkdir -p ~/.ssh; cat >> ~/.ssh/authorized_keys"
+```
+
+**1.5 💻 Alias** : ouvre `notepad $HOME\.ssh\config` et colle le contenu de
+`infrastructure/deploy/ssh/config.example`. Vérifie :
+```powershell
+ssh vm1 hostname
+```
+```powershell
+ssh vm2 hostname
+```
+✅ Les noms des VMs s'affichent sans mot de passe de compte (seulement la phrase de passe de la clé).
+
+**1.6 Fluent Terminal** : Paramètres → Profils → Nouveau profil
+- Nom `VM1`, Emplacement `C:\Windows\System32\OpenSSH\ssh.exe`, Arguments `vm1`
+- Nom `VM2`, même emplacement, Arguments `vm2`
+
+> La désactivation de l'authentification par mot de passe se fait en **phase 9**, une fois tout validé
+> (pour ne jamais se retrouver enfermé dehors).
+
+---
+
+## Phase 2 — Base système (VM1 puis VM2)
+
+**2.1 🟦🟩 Mises à jour, ressources, accès Internet sortant**
+```bash
+sudo apt update && sudo apt full-upgrade -y
+nproc; free -h; df -h /
+curl -sSI https://download.docker.com | head -1
+curl -sSI https://github.com | head -1
+ip route
+```
+✅ Les deux `curl` répondent `HTTP/... 200` (ou 30x). Sinon : proxy IUT à configurer, on s'arrête là.
+⚠️ Note la plage de ton VPN IUT (`ipconfig` sur le PC) : si elle est dans `172.17.0.0/16`–`172.31.0.0/16`,
+préviens-moi (conflit avec les réseaux Docker, à changer dans `daemon.json`).
+
+**2.2 🟦🟩 Docker Engine (dépôt officiel Docker)**
+```bash
+sudo apt install -y ca-certificates curl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list
+sudo apt update
+sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+```
+
+**2.3 Rotation des logs Docker** — 💻 :
+```powershell
+scp infrastructure\deploy\common\daemon.json vm1:/tmp/
+```
+```powershell
+scp infrastructure\deploy\common\daemon.json vm2:/tmp/
+```
+🟦🟩 :
+```bash
+sudo install -m 644 /tmp/daemon.json /etc/docker/daemon.json
+sudo systemctl restart docker
+sudo docker run --rm hello-world
+```
+✅ « Hello from Docker! »
+
+**2.4 🟦 Pare-feu VM1**
+```bash
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw allow 22/tcp
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw enable
+sudo ufw status verbose
+```
+
+**2.5 🟩 Pare-feu VM2**
+```bash
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw allow 22/tcp comment 'temporaire - restreint en phase 9'
+sudo ufw allow from 10.1.136.55 to any port 51820 proto udp comment 'WireGuard depuis VM1'
+sudo ufw allow in on wg0 from 10.10.0.1 to 10.10.0.2 port 5432 proto tcp comment 'PostgreSQL via tunnel'
+sudo ufw allow in on wg0 from 10.10.0.1 to 10.10.0.2 port 6379 proto tcp comment 'Redis via tunnel'
+sudo ufw enable
+sudo ufw status verbose
+```
+✅ Ta session SSH reste ouverte (le 22 est autorisé avant `enable`).
+
+---
+
+## Phase 3 — Tunnel WireGuard VM1 ⇄ VM2
+
+**3.1 🟦🟩 Installation et clés** (sur chaque VM) :
+```bash
+sudo apt install -y wireguard
+sudo sh -c 'umask 077; wg genkey | tee /etc/wireguard/private.key | wg pubkey > /etc/wireguard/public.key'
+sudo cat /etc/wireguard/public.key
+```
+Note les deux **clés publiques** (elles ne sont pas secrètes). Les clés privées ne sont jamais affichées.
+
+**3.2 💻 Copier les modèles**
+```powershell
+scp infrastructure\deploy\wireguard\wg0.vm1.conf.example vm1:/tmp/wg0.conf
+```
+```powershell
+scp infrastructure\deploy\wireguard\wg0.vm2.conf.example vm2:/tmp/wg0.conf
+```
+
+**3.3 🟩 VM2 d'abord** (c'est elle qui écoute) — remplace `CLE_PUB_VM1` par la clé publique de VM1 :
+```bash
+sudo install -m 600 /tmp/wg0.conf /etc/wireguard/wg0.conf
+sudo sed -i "s|<CLE_PRIVEE_VM2>|$(sudo cat /etc/wireguard/private.key)|" /etc/wireguard/wg0.conf
+sudo sed -i "s|<CLE_PUBLIQUE_VM1>|CLE_PUB_VM1|" /etc/wireguard/wg0.conf
+sudo systemctl enable --now wg-quick@wg0
+sudo wg show
+```
+
+**3.4 🟦 VM1** — remplace `CLE_PUB_VM2` :
+```bash
+sudo install -m 600 /tmp/wg0.conf /etc/wireguard/wg0.conf
+sudo sed -i "s|<CLE_PRIVEE_VM1>|$(sudo cat /etc/wireguard/private.key)|" /etc/wireguard/wg0.conf
+sudo sed -i "s|<CLE_PUBLIQUE_VM2>|CLE_PUB_VM2|" /etc/wireguard/wg0.conf
+sudo systemctl enable --now wg-quick@wg0
+ping -c 3 10.10.0.2
+sudo wg show
+```
+✅ Le ping répond et `wg show` affiche un `latest handshake`.
+
+**3.5 🟩 Docker démarre après le tunnel** — 💻 :
+```powershell
+scp infrastructure\deploy\vm2\docker-after-wg0.conf vm2:/tmp/
+```
+🟩 :
+```bash
+sudo install -D -m 644 /tmp/docker-after-wg0.conf /etc/systemd/system/docker.service.d/after-wg0.conf
+sudo systemctl daemon-reload
+systemctl show docker -p After | tr ' ' '\n' | grep wg
+```
+
+---
+
+## Phase 4 — VM2 : PostgreSQL/PostGIS et Redis
+
+💻 :
+```powershell
+scp infrastructure\deploy\vm2\compose.yml vm2:/tmp/
+```
+🟩 :
+```bash
+sudo install -d -m 750 /opt/stride-data
+sudo install -m 644 /tmp/compose.yml /opt/stride-data/compose.yml
+sudo sh -c 'umask 077; printf "POSTGRES_ADMIN_PASSWORD=%s\nREDIS_PASSWORD=%s\n" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > /opt/stride-data/.env'
+sudo ls -l /opt/stride-data/.env
+cd /opt/stride-data && sudo docker compose up -d
+sudo docker compose ps
+sudo ss -tlnp | grep -E ':5432|:6379'
+```
+✅ `.env` en `-rw------- root root` ; les deux conteneurs `healthy` ; `ss` montre **uniquement**
+`10.10.0.2:5432` et `10.10.0.2:6379` (jamais `0.0.0.0`).
+
+🟦 Test depuis VM1 à travers le tunnel :
+```bash
+nc -zv 10.10.0.2 5432 && nc -zv 10.10.0.2 6379
+```
+💻 Test depuis ton PC (doit **échouer**) :
+```powershell
+Test-NetConnection 10.1.136.70 -Port 5432
+```
+
+---
+
+## Phase 5 — Certificat HTTPS (CA maison) — sur ton PC
+
+Ouvre **Git Bash** (il contient `openssl`) :
+```bash
+mkdir -p ~/stride-pki && cd ~/stride-pki
+P="/d/Stride quest/infrastructure/deploy/pki"
+# CA : clé protégée par une phrase de passe (demandée), valable ~2 ans
+openssl req -x509 -new -config "$P/ca.cnf" -newkey ec -pkeyopt ec_paramgen_curve:P-256 -keyout ca.key -out ca.crt -days 825
+# Certificat serveur pour l'IP 10.1.136.55 (397 jours : maximum accepté par iOS/Chrome)
+openssl req -new -config "$P/server.cnf" -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -keyout server.key -out server.csr
+openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 397 -sha256 -extfile "$P/server.cnf" -extensions v3_server -out server.crt
+openssl verify -CAfile ca.crt server.crt
+```
+✅ `server.crt: OK`. `ca.key` **reste sur ton PC** (hors du repo) : c'est elle qui signe, ne la partage jamais.
+`ca.crt` est public : c'est lui que l'équipe installe.
+
+---
+
+## Phase 6 — VM1 : utilisateur deploy, secrets, premier déploiement manuel
+
+**6.1 🟦 Utilisateur dédié** (pas de sudo, pas de mot de passe, membre de `docker`)
+```bash
+sudo useradd --create-home --shell /bin/bash deploy
+sudo passwd -l deploy
+sudo usermod -aG docker deploy
+sudo install -d -o deploy -g deploy -m 750 /opt/stride-quest /opt/stride-quest/certs
+```
+> ⚠️ À dire en soutenance : être dans le groupe `docker` revient à être root sur la machine.
+> `deploy` n'a ni sudo ni mot de passe, on ne peut pas s'y connecter en SSH, et seul le runner GitHub l'utilise.
+
+**6.2 Certificats** — 💻 (Git Bash, dans `~/stride-pki`) :
+```bash
+scp server.crt server.key ca.crt vm1:/tmp/
+```
+🟦 :
+```bash
+sudo install -o deploy -g deploy -m 644 /tmp/server.crt /tmp/ca.crt /opt/stride-quest/certs/
+sudo install -o deploy -g deploy -m 600 /tmp/server.key /opt/stride-quest/certs/
+rm /tmp/server.key /tmp/server.crt /tmp/ca.crt
+```
+
+**6.3 Secrets VM1** — 💻 :
+```powershell
+scp infrastructure\deploy\vm1\.env.example vm1:/tmp/vm1.env
+```
+🟦 :
+```bash
+sudo install -o deploy -g deploy -m 600 /tmp/vm1.env /opt/stride-quest/.env
+sudo sed -i -e "s|^APP_DB_PASSWORD=.*|APP_DB_PASSWORD=$(openssl rand -hex 32)|" \
+            -e "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -hex 32)|" \
+            -e "s|^RABBITMQ_PASSWORD=.*|RABBITMQ_PASSWORD=$(openssl rand -hex 32)|" /opt/stride-quest/.env
+sudo ls -l /opt/stride-quest/.env
+```
+Puis recopie les deux secrets de VM2 : 🟩 `sudo cat /opt/stride-data/.env`, 🟦 `sudo nano /opt/stride-quest/.env`,
+colle `POSTGRES_ADMIN_PASSWORD` et `REDIS_PASSWORD` (+ `VITE_MAPBOX_TOKEN` si l'équipe en a un), puis tape `clear` sur les deux VMs.
+✅ `.env` en `-rw------- deploy deploy`.
+
+**6.4 Premier déploiement (manuel, avant le runner)** — 💻 :
+```powershell
+git archive --format=tar HEAD -o $env:TEMP\stride.tar
+```
+```powershell
+scp $env:TEMP\stride.tar vm1:/tmp/
+```
+🟦 :
+```bash
+sudo install -d -o deploy -g deploy /opt/stride-quest/src
+sudo -u deploy tar -xf /tmp/stride.tar -C /opt/stride-quest/src
+sudo -iu deploy
+```
+Tu es maintenant `deploy` :
+```bash
+cd /opt/stride-quest/src
+COMPOSE="docker compose -p stride-quest -f infrastructure/deploy/vm1/compose.yml --env-file /opt/stride-quest/.env"
+$COMPOSE build
+$COMPOSE run --rm migrate
+$COMPOSE up -d
+$COMPOSE ps
+curl -fsS --cacert /opt/stride-quest/certs/ca.crt https://10.1.136.55/health
+exit
+```
+✅ `migrate` affiche `✔ Base à jour`, tous les services sont `healthy` et `/health` renvoie `{"status":"ok",…}`.
+
+**6.5 Vérifications de sécurité VM1** 🟦 :
+```bash
+sudo ss -tlnp | grep -v 127.0.0
+```
+✅ Seuls 22, 80 et 443 écoutent sur une adresse publique (`0.0.0.0`).
+
+**Interface RabbitMQ** : 💻 `ssh -N vm1-rabbitmq`, puis ouvre http://localhost:15672 sur ton PC
+(utilisateur `stride`, mot de passe = `RABBITMQ_PASSWORD` du `.env`). `Ctrl+C` ferme le tunnel.
+
+---
+
+## Phase 7 — Déploiement automatique (runner GitHub auto-hébergé)
+
+**Principe** : GitHub ne peut pas joindre les VMs, mais VM1 peut joindre GitHub. Le runner installé sur VM1
+interroge GitHub en HTTPS sortant ; à chaque déploiement il récupère le code, construit les images, applique
+les migrations, redémarre les conteneurs, puis vérifie `/health` en HTTPS.
+
+**Déclenchement** (`.github/workflows/deploy.yml`) :
+- après une **CI verte sur `develop`** (le code testé est le code déployé) ;
+- à la main : onglet Actions → *Deploy recette* → *Run workflow* ;
+- temporairement : à chaque push sur `infra/deploiement`, pour tester avant la fusion.
+
+> Le workflow ne s'active sur `develop` qu'une fois cette branche fusionnée dans `develop`
+> (par une PR que l'équipe valide).
+
+**7.1 Jeton d'enregistrement** : il faut être **administrateur du repo** (lMasshu, ou toi si tu as reçu
+ce droit) : Settings → Actions → Runners → *New self-hosted runner* → Linux x64. La page affiche
+l'URL de téléchargement, le SHA-256 et un jeton valable 1 h.
+
+**7.2 🟦 Installation** (remplace les valeurs `<…>` par celles de la page GitHub) :
+```bash
+sudo -iu deploy
+mkdir -p ~/actions-runner && cd ~/actions-runner
+curl -fsSL -o runner.tar.gz <URL_DU_TAR_GZ>
+echo "<SHA256>  runner.tar.gz" | sha256sum -c
+tar xzf runner.tar.gz
+./config.sh --url https://github.com/lMasshu/strave-like-rpg --token <JETON> --name vm1 --labels stride-vm1 --unattended
+exit
+```
+```bash
+sudo bash -c 'cd /home/deploy/actions-runner && ./bin/installdependencies.sh && ./svc.sh install deploy && ./svc.sh start && ./svc.sh status'
+```
+✅ Sur GitHub, le runner `vm1` apparaît en *Idle*.
+
+**7.3 Test** 💻 : `git push -u origin infra/deploiement`, puis suis le job dans l'onglet Actions.
+
+> Sécurité du runner : le repo est privé, mais un collaborateur pourrait écrire un workflow qui cible ce runner.
+> L'accès en écriture au repo doit donc rester limité à l'équipe.
+
+---
+
+## Phase 8 — Tests par l'équipe
+
+Prérequis : être sur le réseau IUT ou le VPN IUT, et avoir installé `ca.crt` :
+- **Windows** : `Import-Certificate -FilePath ca.crt -CertStoreLocation Cert:\CurrentUser\Root` (valide la fenêtre qui s'ouvre). Chrome et Edge l'utilisent ; Firefox aussi par défaut.
+- **Android** : Paramètres → Sécurité → Plus de paramètres → Chiffrement et identifiants → Installer un certificat → **Certificat CA** → `ca.crt`.
+- **iOS** : envoyer `ca.crt` (mail ou AirDrop) → Réglages → *Profil téléchargé* → Installer, puis Réglages → Général → Informations → Réglages des certificats → activer la confiance totale.
+
+**Web** : https://10.1.136.55 (PC et navigateur du téléphone ; la géolocalisation fonctionne car la page est en HTTPS).
+
+**APK Android (debug)** : dans `mobile-ionic/.env`, mettre `VITE_API_BASE_URL=https://10.1.136.55`, puis
+`npm run build`, `npx cap sync android` et un build *debug* dans Android Studio (voir `docs/build-android.md`).
+Les builds debug font confiance aux CA utilisateur (`res/xml/network_security_config.xml`), les builds release non.
+
+---
+
+## Phase 9 — Durcissement final
+
+**9.1 Désactiver l'authentification SSH par mot de passe** — 💻 :
+```powershell
+scp infrastructure\deploy\common\sshd-hardening.conf vm1:/tmp/
+```
+```powershell
+scp infrastructure\deploy\common\sshd-hardening.conf vm2:/tmp/
+```
+🟦🟩 (**garde la session ouverte** pendant le test) :
+```bash
+sudo install -m 644 /tmp/sshd-hardening.conf /etc/ssh/sshd_config.d/10-stride-hardening.conf
+sudo sshd -t && sudo systemctl reload ssh
+sudo sshd -T | grep -Ei '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin)'
+```
+💻 Dans un **nouveau** terminal :
+```powershell
+ssh vm1 true
+```
+```powershell
+ssh -o PubkeyAuthentication=no vm1
+```
+✅ La première commande passe ; la seconde est refusée (`Permission denied (publickey)`).
+
+**9.2 VM2 joignable en SSH uniquement via VM1** : décommente `ProxyJump vm1` dans `~/.ssh/config`. Le saut
+passe par VM1, donc ta clé doit être acceptée sur les deux. Teste `ssh vm2 hostname`, puis 🟩 :
+```bash
+sudo ufw allow from 10.1.136.55 to any port 22 proto tcp comment 'SSH depuis VM1'
+sudo ufw status numbered
+```
+Supprime les deux règles `22/tcp ALLOW IN Anywhere` (IPv4 et IPv6) avec `sudo ufw delete <numéro>`, en
+recommençant `status numbered` entre les deux, car les numéros changent. Retente ensuite `ssh vm2 hostname`.
+
+**9.3 💻 Contrôle final des ports**
+```powershell
+foreach ($p in 22,80,443,15672,5672,3000) { "VM1 $p : " + (Test-NetConnection 10.1.136.55 -Port $p -WarningAction SilentlyContinue).TcpTestSucceeded }
+```
+```powershell
+foreach ($p in 22,5432,6379) { "VM2 $p : " + (Test-NetConnection 10.1.136.70 -Port $p -WarningAction SilentlyContinue).TcpTestSucceeded }
+```
+✅ VM1 : `True` pour 22/80/443, `False` pour le reste. VM2 : tout à `False`.
+
+---
+
+## Contrat pour les devs (apps/ws, apps/workers)
+
+- Chaque app contient `package.json` + `package-lock.json`, un script `build` qui produit `dist/index.js`, et écoute sur `0.0.0.0`.
+- Variables fournies : `AMQP_URL` (api, workers), `REDIS_URL` (ws, workers), `DATABASE_URL` (api, workers), `JWT_SECRET` (api, ws), `PORT` (`3001` pour ws).
+- Le service WebSocket est exposé sur `wss://10.1.136.55/ws/…` : Nginx transmet le chemin complet, `/ws/` compris.
+- Pour les activer : `COMPOSE_PROFILES=realtime` dans `/opt/stride-quest/.env`.
+- Nginx ne limite que les poignées de main WebSocket (10/min/IP). La limite de 1 position / 3 s **à l'intérieur** du WebSocket doit être appliquée par `apps/ws`.
+- L'API lit `CORS_ORIGINS` et `TRUST_PROXY` (voir `apps/api/.env.example`).
+
+## Dépannage rapide
+
+| Symptôme | Commande |
+|---|---|
+| Un conteneur redémarre en boucle | `sudo -iu deploy` puis `docker compose -p stride-quest -f /opt/stride-quest/src/infrastructure/deploy/vm1/compose.yml --env-file /opt/stride-quest/.env logs --tail 100 api` |
+| L'API n'atteint pas la base | 🟦 `sudo wg show` (handshake récent ?), `nc -zv 10.10.0.2 5432` ; 🟩 `sudo ufw status` |
+| 502 sur `/ws/` | Normal tant que `apps/ws` n'existe pas |
+| Erreur de certificat sur le téléphone | `ca.crt` installé en **certificat CA** (pas « VPN et applis ») ; pour l'APK, uniquement en build debug |
