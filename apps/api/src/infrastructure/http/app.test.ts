@@ -763,3 +763,30 @@ describe('amis', () => {
     expect(response.json()).toEqual({ suggestions: [] });
   });
 });
+
+describe('déploiement derrière Nginx', () => {
+  it("n'autorise que les origines CORS configurées", async () => {
+    const app = await buildTestApp({ corsOrigins: ['capacitor://localhost', 'https://localhost'] });
+    const allowed = await app.inject({ method: 'GET', url: '/health', headers: { origin: 'https://localhost' } });
+    const refused = await app.inject({ method: 'GET', url: '/health', headers: { origin: 'https://evil.example' } });
+    await app.close();
+
+    expect(allowed.headers['access-control-allow-origin']).toBe('https://localhost');
+    expect(refused.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it("lit l'IP client dans X-Forwarded-For seulement si trustProxy est actif", async () => {
+    for (const trustProxy of [true, false]) {
+      const app = await buildTestApp({ trustProxy });
+      app.get('/ip', async (req) => ({ ip: req.ip }));
+      const response = await app.inject({
+        method: 'GET',
+        url: '/ip',
+        remoteAddress: '172.18.0.2',
+        headers: { 'x-forwarded-for': '10.1.200.7' },
+      });
+      await app.close();
+      expect(response.json().ip).toBe(trustProxy ? '10.1.200.7' : '172.18.0.2');
+    }
+  });
+});
