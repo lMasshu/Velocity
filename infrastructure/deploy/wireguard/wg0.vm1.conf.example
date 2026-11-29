@@ -1,0 +1,12 @@
+# VM1 → /etc/wireguard/wg0.conf (root, chmod 600). Remplacer les deux clés.
+# VM1 initie le tunnel vers VM2 : aucun port WireGuard à ouvrir sur VM1.
+[Interface]
+Address = 10.10.0.1/24
+PrivateKey = <CLE_PRIVEE_VM1>
+
+[Peer]
+# VM2
+PublicKey = <CLE_PUBLIQUE_VM2>
+Endpoint = 10.1.136.70:51820
+AllowedIPs = 10.10.0.2/32
+PersistentKeepalive = 25

@@ -69,6 +69,8 @@ async function main() {
   const app = await buildApp({
     jwtSecret: jwtSecret(),
     googleVerifier: googleVerifier(),
+    corsOrigins: process.env.CORS_ORIGINS?.split(',').map((o) => o.trim()).filter(Boolean),
+    trustProxy: process.env.TRUST_PROXY === 'true',
     ...repos,
   });
   if (close) app.addHook('onClose', close);

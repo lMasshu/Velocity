@@ -73,6 +73,10 @@ export interface AppDependencies {
   googleVerifier?: IGoogleIdentityVerifier | null;
   /** Tentatives d'authentification autorisées par minute et par adresse IP. */
   authRateLimitPerMinute?: number;
+  /** Origines CORS autorisées ; absent = toutes (développement local). */
+  corsOrigins?: string[];
+  /** true derrière le reverse proxy Nginx : l'IP client est lue dans X-Forwarded-For. */
+  trustProxy?: boolean;
 }
 
 /** Durée de validité d'une session. */
@@ -200,10 +204,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     throw new Error('jwtSecret manquant ou trop court (32 caractères minimum)');
   }
 
-  const app = fastify({ logger: false });
+  const app = fastify({ logger: false, trustProxy: deps.trustProxy ?? false });
 
   await app.register(cors, {
-    origin: '*',
+    origin: deps.corsOrigins ?? '*',
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   });
   await app.register(jwt, {
@@ -646,7 +650,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
         return reply.status(400).send({ error: firstIssue(parsed.error) });
       }
 
-      reply.raw.setHeader('Access-Control-Allow-Origin', '*');
+      // Réponse écrite en brut : on recopie l'origine déjà validée par @fastify/cors.
+      const allowedOrigin = reply.getHeader('access-control-allow-origin');
+      if (allowedOrigin) reply.raw.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+      reply.raw.setHeader('Vary', 'Origin');
       reply.raw.setHeader('Access-Control-Allow-Headers', '*');
       reply.raw.setHeader('Content-Type', 'text/event-stream');
       reply.raw.setHeader('Cache-Control', 'no-cache, no-transform');
