@@ -318,6 +318,10 @@ exit
 ```
 ✅ `migrate` affiche `✔ Base à jour`, tous les services sont `healthy` et `/health` renvoie `{"status":"ok",…}`.
 
+> Après la phase 7, cette copie manuelle ne sert plus (le runner a son propre dossier) :
+> 🟦 `sudo rm -rf /opt/stride-quest/src`. Il reste dans `/opt/stride-quest` uniquement `.env` et `certs/`.
+> ⚠️ Après `sudo -iu deploy`, attendre l'invite `deploy@…` avant de coller la suite.
+
 **6.5 Vérifications de sécurité VM1** 🟦 :
 ```bash
 sudo ss -tlnp | grep -v 127.0.0
@@ -336,12 +340,15 @@ interroge GitHub en HTTPS sortant ; à chaque déploiement il récupère le code
 les migrations, redémarre les conteneurs, puis vérifie `/health` en HTTPS.
 
 **Déclenchement** (`.github/workflows/deploy.yml`) :
-- après une **CI verte sur `develop`** (le code testé est le code déployé) ;
-- à la main : onglet Actions → *Deploy recette* → *Run workflow* ;
-- temporairement : à chaque push sur `infra/deploiement`, pour tester avant la fusion.
+- après une **CI verte sur `develop`** : le code testé est le code déployé ; si la CI échoue, rien n'est
+  déployé et la recette garde la version précédente ;
+- à la main : onglet Actions → *Deploy recette* → *Run workflow* (par ex. après une modification du `.env` de VM1).
 
-> Le workflow ne s'active sur `develop` qu'une fois cette branche fusionnée dans `develop`
-> (par une PR que l'équipe valide).
+Les branches de fonctionnalité (`feature/…`) passent la CI à chaque push mais ne sont **jamais** déployées :
+```
+feature/xxx ──push──► CI                     (pas de déploiement)
+     └──PR + relecture──► merge dans develop ──► CI verte ──► déploiement auto sur les VMs
+```
 
 **7.1 Jeton d'enregistrement** : il faut être **administrateur du repo** (lMasshu, ou toi si tu as reçu
 ce droit) : Settings → Actions → Runners → *New self-hosted runner* → Linux x64. La page affiche
@@ -362,7 +369,24 @@ sudo bash -c 'cd /home/deploy/actions-runner && ./bin/installdependencies.sh && 
 ```
 ✅ Sur GitHub, le runner `vm1` apparaît en *Idle*.
 
-**7.3 Test** 💻 : `git push -u origin infra/deploiement`, puis suis le job dans l'onglet Actions.
+**7.3 Test** : vérifier sur VM1 que le runner attend du travail, puis lancer un déploiement
+(*Run workflow*, ou un merge sur `develop`) et le suivre dans l'onglet Actions :
+```bash
+sudo journalctl -u 'actions.runner*' -n 5 --no-pager
+```
+✅ `Listening for Jobs`, puis le job *Deploy recette* tout vert.
+
+**Redéployer à la main sans GitHub** (dépannage) : le dernier code déployé est dans le dossier du runner.
+```bash
+sudo -iu deploy
+```
+puis, une fois l'invite `deploy@…` affichée :
+```bash
+cd /home/deploy/actions-runner/_work/strave-like-rpg/strave-like-rpg
+COMPOSE="docker compose -p stride-quest -f infrastructure/deploy/vm1/compose.yml --env-file /opt/stride-quest/.env"
+$COMPOSE build && $COMPOSE run --rm migrate && $COMPOSE up -d
+exit
+```
 
 > Sécurité du runner : le repo est privé, mais un collaborateur pourrait écrire un workflow qui cible ce runner.
 > L'accès en écriture au repo doit donc rester limité à l'équipe.
@@ -395,8 +419,8 @@ elles restent dans le `.env` de VM1, pas dans git.
    Conseillé côté Mapbox : restreindre le jeton aux URL `https://10.1.136.55` et `https://localhost`.
 3. 🟦 `sudo nano /opt/stride-quest/.env` : renseigner `VITE_MAPBOX_TOKEN`, `AUTH0_DOMAIN` (sans `https://`),
    `AUTH0_CLIENT_ID` (laisser `AUTH0_AUDIENCE` vide).
-4. Redéployer par un push (le bouton *Run workflow* n'apparaît dans Actions qu'une fois `deploy.yml`
-   présent sur `develop`) : le front est reconstruit avec ces valeurs et l'API vérifie les jetons Google auprès d'Auth0.
+4. Redéployer (Actions → *Deploy recette* → *Run workflow*) : le front est reconstruit avec ces valeurs
+   (elles sont intégrées au JS au moment du build) et l'API vérifie les jetons Google auprès d'Auth0.
 
 > Limite connue : `loginWithPopup` fonctionne dans un navigateur ; dans l'APK Capacitor, la fenêtre
 > popup n'est pas gérée par la WebView. La connexion Google native est un chantier côté devs.
@@ -460,7 +484,7 @@ foreach ($p in 22,5432,6379) { "VM2 $p : " + (Test-NetConnection 10.1.136.70 -Po
 
 | Symptôme | Commande |
 |---|---|
-| Un conteneur redémarre en boucle | `sudo -iu deploy` puis `docker compose -p stride-quest -f /opt/stride-quest/src/infrastructure/deploy/vm1/compose.yml --env-file /opt/stride-quest/.env logs --tail 100 api` |
+| Un conteneur redémarre en boucle | 🟦 `sudo docker logs --tail 100 stride-quest-api-1` (ou `-nginx-1`, `-rabbitmq-1`) |
 | L'API n'atteint pas la base | 🟦 `sudo wg show` (handshake récent ?), `nc -zv 10.10.0.2 5432` ; 🟩 `sudo ufw status` |
 | 502 sur `/ws/` | Normal tant que `apps/ws` n'existe pas |
 | Erreur de certificat sur le téléphone | `ca.crt` installé en **certificat CA** (pas « VPN et applis ») ; pour l'APK, uniquement en build debug |

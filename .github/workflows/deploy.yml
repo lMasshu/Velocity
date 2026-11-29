@@ -5,13 +5,12 @@ name: Deploy recette (VM IUT)
 # en connexion SORTANTE vers GitHub. Rien n'est ouvert vers l'extérieur.
 on:
   # Déploiement auto : après une CI verte sur develop (branche par défaut).
+  # Les autres branches passent la CI mais ne sont jamais déployées.
   workflow_run:
     workflows: ["Continuous Integration"]
     types: [completed]
     branches: [develop]
-  # Test du runner avant fusion de cette branche dans develop — à retirer ensuite.
-  push:
-    branches: [infra/deploiement]
+  # Redéploiement manuel : Actions → Deploy recette → Run workflow (ex. après un changement du .env de VM1).
   workflow_dispatch:
 
 permissions:
