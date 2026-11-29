@@ -382,6 +382,25 @@ Prérequis : être sur le réseau IUT ou le VPN IUT, et avoir installé `ca.crt`
 `npm run build`, `npx cap sync android` et un build *debug* dans Android Studio (voir `docs/build-android.md`).
 Les builds debug font confiance aux CA utilisateur (`res/xml/network_security_config.xml`), les builds release non.
 
+### Carte Mapbox et connexion Google (optionnelles)
+
+Sans ces valeurs, l'appli fonctionne : la carte passe en mode libre (OpenStreetMap / CARTO) et le
+bouton Google est désactivé. Ce ne sont pas des secrets (elles finissent dans le JS du front), mais
+elles restent dans le `.env` de VM1, pas dans git.
+
+1. **Récupérer les valeurs** auprès du dev qui gère les comptes (son `mobile-ionic/.env`) :
+   `VITE_MAPBOX_TOKEN` (`pk.…`), le **domaine** et le **Client ID** Auth0.
+2. **Dans Auth0** (Applications → l'appli de type *Single Page Application* → Settings), ajouter
+   `https://10.1.136.55` dans *Allowed Callback URLs*, *Allowed Logout URLs* et *Allowed Web Origins*.
+   Conseillé côté Mapbox : restreindre le jeton aux URL `https://10.1.136.55` et `https://localhost`.
+3. 🟦 `sudo nano /opt/stride-quest/.env` : renseigner `VITE_MAPBOX_TOKEN`, `AUTH0_DOMAIN` (sans `https://`),
+   `AUTH0_CLIENT_ID` (laisser `AUTH0_AUDIENCE` vide).
+4. Redéployer par un push (le bouton *Run workflow* n'apparaît dans Actions qu'une fois `deploy.yml`
+   présent sur `develop`) : le front est reconstruit avec ces valeurs et l'API vérifie les jetons Google auprès d'Auth0.
+
+> Limite connue : `loginWithPopup` fonctionne dans un navigateur ; dans l'APK Capacitor, la fenêtre
+> popup n'est pas gérée par la WebView. La connexion Google native est un chantier côté devs.
+
 ---
 
 ## Phase 9 — Durcissement final

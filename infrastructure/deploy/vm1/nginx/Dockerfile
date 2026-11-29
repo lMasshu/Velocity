@@ -10,6 +10,9 @@ COPY mobile-ionic/ ./
 # Variables lues par Vite au build (elles finissent dans le JS public : aucun secret ici).
 ARG VITE_API_BASE_URL
 ARG VITE_MAPBOX_TOKEN
+ARG VITE_AUTH0_DOMAIN
+ARG VITE_AUTH0_CLIENT_ID
+ARG VITE_AUTH0_AUDIENCE
 RUN npm run build
 
 FROM nginx:1.28-alpine
