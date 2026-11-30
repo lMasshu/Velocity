@@ -78,7 +78,9 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
   const [pendingProof, setPendingProof] = useState(false);
   const [rejectedProof, setRejectedProof] = useState(false);
   const playerId = useContext(AuthContext)?.player?.id;
-  const raids = useRaidFeed(playerId, true);
+  // Ionic garde les pages montées : le flux de raids s'arrête en quittant l'onglet.
+  const pageActive = location.pathname === "/defis";
+  const raids = useRaidFeed(playerId, true, pageActive);
   const [discoveryOrigin, setDiscoveryOrigin] = useState<
     [number, number] | null
   >(null);

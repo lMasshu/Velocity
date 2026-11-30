@@ -154,13 +154,15 @@ const MapPage: React.FC = () => {
   // Navigation & Auto-Start depuis l'accueil
   const location = useLocation();
   const navigate = useNavigate();
+  // Ionic garde les pages montées : seuls les effets de l'onglet visible travaillent.
+  const pageActive = location.pathname === "/enregistrer";
 
   // Quêtes procédurales & défis
   const [activeQuest, setActiveQuest] = useState<GeneratedQuest | null>(null);
   const [resumedFixes, setResumedFixes] = useState<DailyQuestFix[]>([]);
 
   // État de course & Télémétrie unifiée (avec quête ou libre)
-  const workout = useActiveWorkout(activeQuest);
+  const workout = useActiveWorkout(activeQuest, pageActive);
   const latestWorkoutRef = useRef(workout);
   latestWorkoutRef.current = workout;
   const workoutSegmentsRef = useRef(workout.metrics.trackSegments);
@@ -178,7 +180,7 @@ const MapPage: React.FC = () => {
   }, []);
   const [raidTarget, setRaidTarget] = useState<string | null>(null);
   const [raidPending, setRaidPending] = useState(false);
-  const liveRaids = useRaidFeed(playerId)?.active;
+  const liveRaids = useRaidFeed(playerId, false, pageActive)?.active;
   const [offline, setOffline] = useState(() => navigator.onLine === false);
   const [raidEstimate, setRaidEstimate] = useState(0);
   const [raidWriteTick, setRaidWriteTick] = useState(0);

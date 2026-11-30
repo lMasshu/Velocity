@@ -63,6 +63,7 @@ const SIMULATION_SPEED_MS = 3;
 /** Actual measurements and lifecycle events are the source of truth, not timer ticks. */
 export function useActiveWorkout(
   activeQuest?: GeneratedQuest | null,
+  pageActive = true,
 ): ActiveWorkoutController {
   const [session, setSession] = useState(createRecordingState);
   const sessionRef = useRef(session);
@@ -122,7 +123,10 @@ export function useActiveWorkout(
     [apply],
   );
   const tracker = useGeolocationTracker(
-    !simulating,
+    // Les onglets Ionic restent montés : sans sortie en cours, on ne suit le GPS
+    // que lorsque la carte est affichée (pas de veille à 1 Hz en arrière-plan).
+    !simulating &&
+      (pageActive || status === "recording" || status === "paused"),
     capturePosition,
     captureSignalLoss,
     // Sortie en cours ou en pause : le suivi continue écran éteint sur téléphone.

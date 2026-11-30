@@ -3,11 +3,15 @@ import type { LiveRaid } from "../data/liveRaid";
 import { apiClient } from "../services/apiClient";
 import { RAID_RECEIPT } from "../services/workoutOutbox";
 
-export function useRaidFeed(playerId?: string, includeRecent = false) {
+export function useRaidFeed(
+  playerId?: string,
+  includeRecent = false,
+  enabled = true,
+) {
   type Feed = { playerId: string; active: LiveRaid[]; recent: LiveRaid[] };
   const [feed, setFeed] = useState<Feed>();
   useEffect(() => {
-    if (!playerId) return;
+    if (!playerId || !enabled) return;
     const controller = new AbortController();
     const key = `stride:raid-feed:${playerId}:${includeRecent ? "history" : "map"}`;
     const zones = new Map<string, NonNullable<LiveRaid["zone"]>>();
@@ -15,7 +19,20 @@ export function useRaidFeed(playerId?: string, includeRecent = false) {
     let fetchZones = !includeRecent;
     try {
       const cached = localStorage.getItem(key);
-      if (cached) setFeed(JSON.parse(cached) as Feed);
+      if (cached) {
+        const parsed = JSON.parse(cached) as Feed;
+        setFeed(parsed);
+        for (const raid of parsed.active)
+          if (raid.zone) zones.set(raid.id, raid.zone);
+        // Les polygones de raid pèsent plusieurs centaines de Ko : on ne les
+        // redemande pas à chaque montage si le cache les contient déjà.
+        if (
+          !includeRecent &&
+          parsed.active.length > 0 &&
+          parsed.active.every((raid) => raid.zone)
+        )
+          fetchZones = false;
+      }
     } catch {
       // The live feed still works without browser storage.
     }
@@ -76,6 +93,6 @@ export function useRaidFeed(playerId?: string, includeRecent = false) {
       window.removeEventListener("online", refresh);
       window.removeEventListener(RAID_RECEIPT, refresh);
     };
-  }, [playerId, includeRecent]);
+  }, [playerId, includeRecent, enabled]);
   return feed?.playerId === playerId ? feed : undefined;
 }

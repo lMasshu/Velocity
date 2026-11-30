@@ -6,7 +6,6 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { IonReactRouter } from "@ionic/react-router";
 import { MemoryRouter } from "react-router-dom";
 import Defis from "./Defis";
 import { apiClient } from "../services/apiClient";
@@ -37,7 +36,9 @@ describe("Defis Page (Quêtes et Raids)", () => {
           ],
     );
     render(
-      <IonReactRouter>{withAuth(<Defis playerLevel={10} />)}</IonReactRouter>,
+      <MemoryRouter initialEntries={["/defis"]}>
+        {withAuth(<Defis playerLevel={10} />)}
+      </MemoryRouter>,
     );
     expect(screen.getAllByText("Défis").length).toBeGreaterThan(0);
     expect(screen.getByText(/Choisis un objectif/i)).toBeInTheDocument();
@@ -58,9 +59,9 @@ describe("Defis Page (Quêtes et Raids)", () => {
 
   it("renders the daily quest entry points without raid data", () => {
     render(
-      <IonReactRouter>
+      <MemoryRouter initialEntries={["/defis"]}>
         <Defis />
-      </IonReactRouter>,
+      </MemoryRouter>,
     );
     expect(
       screen.getByText("Raids indisponibles pour le moment."),
