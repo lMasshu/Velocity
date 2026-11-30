@@ -9,6 +9,7 @@ import { PgCoachRepository } from './infrastructure/repositories/postgres/pgCoac
 import { PgSocialRepository } from './infrastructure/repositories/postgres/pgSocialRepo.js';
 import { PgNotificationRepository } from './infrastructure/repositories/postgres/pgNotificationRepo.js';
 import { PgAvatarRepository } from './infrastructure/repositories/postgres/pgAvatarRepo.js';
+import { PgPrivateMessageRepository } from './infrastructure/repositories/postgres/pgPrivateMessageRepo.js';
 import { PgDailyQuestRepository } from './infrastructure/repositories/postgres/pgDailyQuestRepo.js';
 import { PgLiveRaids } from './infrastructure/repositories/postgres/pgLiveRaids.js';
 import { PgRaidQueue } from './infrastructure/repositories/postgres/pgRaidQueue.js';
@@ -29,7 +30,7 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges'> & {
+  Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo'> & {
     close?: () => Promise<void>;
   }
 > {
@@ -55,6 +56,7 @@ async function storage(): Promise<
     socialRepo: new PgSocialRepository(pool),
     notificationRepo: new PgNotificationRepository(pool),
     avatarRepo: new PgAvatarRepository(pool),
+    privateMessageRepo: new PgPrivateMessageRepository(pool),
     questRepo: new PgDailyQuestRepository(pool),
     raidRepo: new PgLiveRaids(pool),
     ...(process.env.RAID_WORKER_ENABLED === 'true' ? {

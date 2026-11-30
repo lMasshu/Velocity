@@ -13,11 +13,13 @@ import {
   IonToolbar,
 } from "@ionic/react";
 import { peopleOutline, pulseOutline, trophyOutline } from "ionicons/icons";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useMatch } from "react-router-dom";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
 import { panelId, tabId } from "../components/profileTabIds";
 import QuestTracePreview from "../components/QuestTracePreview";
 import PlayerAvatar from "../components/PlayerAvatar";
+import MessagesButton from "../components/MessagesButton";
 import { periodRange } from "../services/activityStats";
 import {
   formatDistanceKm,
@@ -79,7 +81,7 @@ interface PlayerCardProps {
   onToggle: () => void;
 }
 
-/** Carte d'un joueur avec son bouton Suivre / Suivi. */
+/** Carte d'un joueur et action de suivi. */
 const PlayerCard: React.FC<PlayerCardProps> = ({
   player,
   subtitle,
@@ -92,7 +94,11 @@ const PlayerCard: React.FC<PlayerCardProps> = ({
     role="listitem"
     aria-label={player.username}
   >
-    <div className="friends-card-main">
+    <Link
+      className="friends-card-main friends-profile-link"
+      to={`/amis/${encodeURIComponent(player.id)}`}
+      aria-label={`Voir le profil de ${player.username}`}
+    >
       <div className="friends-avatar-wrap">
         <PlayerAvatar
           username={player.username}
@@ -116,7 +122,7 @@ const PlayerCard: React.FC<PlayerCardProps> = ({
           </span>
         </div>
       </div>
-    </div>
+    </Link>
 
     <IonButton
       size="small"
@@ -129,17 +135,22 @@ const PlayerCard: React.FC<PlayerCardProps> = ({
       aria-label={`${following ? "Ne plus suivre" : "Suivre"} ${player.username}`}
       onClick={onToggle}
     >
-      {following ? "Suivi" : "Suivre"}
+      {following ? "Ne plus suivre" : "Suivre"}
     </IonButton>
   </article>
 );
 
 const FriendSearch: React.FC = () => {
+  const active = Boolean(useMatch("/amis"));
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<FriendsTabId>("community");
   const [friends, setFriends] = useState<PublicPlayerDto[]>([]);
   const [showAllFriends, setShowAllFriends] = useState(false);
-  const [suggestions, setSuggestions] = useState<SuggestedPlayerDto[]>([]);
+  const [suggestions, setSuggestions] = useState<SuggestedPlayerDto[] | null>(
+    null,
+  );
+  const [suggestionsError, setSuggestionsError] = useState(false);
+  const suggestionsRequest = useRef<AbortController | null>(null);
   const [members, setMembers] = useState<SearchedPlayerDto[] | null>(null);
   const [matches, setMatches] = useState<SearchedPlayerDto[]>([]);
   const [searching, setSearching] = useState(false);
@@ -186,14 +197,27 @@ const FriendSearch: React.FC = () => {
     }
   }, []);
 
+  const loadSuggestions = useCallback(async () => {
+    suggestionsRequest.current?.abort();
+    const controller = new AbortController();
+    suggestionsRequest.current = controller;
+    setSuggestionsError(false);
+    setSuggestions(null);
+    try {
+      const next = await apiClient.getFriendSuggestions(controller.signal);
+      if (!controller.signal.aborted) setSuggestions(next);
+    } catch {
+      if (!controller.signal.aborted) setSuggestionsError(true);
+    }
+  }, []);
+
   useEffect(() => {
+    if (!active) return;
+    setError(null);
     void loadFriends();
     void loadLeaderboard();
     void loadFeed();
-    apiClient
-      .getFriendSuggestions()
-      .then(setSuggestions)
-      .catch(() => setSuggestions([]));
+    void loadSuggestions();
     apiClient
       .searchPlayers("", MEMBERS_LIMIT)
       .then(setMembers)
@@ -201,7 +225,8 @@ const FriendSearch: React.FC = () => {
         setMembers([]);
         setError("Impossible de charger les membres.");
       });
-  }, [loadFriends, loadLeaderboard, loadFeed]);
+    return () => suggestionsRequest.current?.abort();
+  }, [active, loadFriends, loadLeaderboard, loadFeed, loadSuggestions]);
 
   // Propositions sous la barre de recherche, après une courte pause de frappe.
   useEffect(() => {
@@ -238,7 +263,12 @@ const FriendSearch: React.FC = () => {
     try {
       if (wasFollowing) await apiClient.unfollowPlayer(player.id);
       else await apiClient.followPlayer(player.id);
-      await Promise.all([loadFriends(), loadLeaderboard(), loadFeed()]);
+      await Promise.all([
+        loadFriends(),
+        loadLeaderboard(),
+        loadFeed(),
+        loadSuggestions(),
+      ]);
     } catch {
       setError(
         wasFollowing
@@ -319,6 +349,9 @@ const FriendSearch: React.FC = () => {
           </IonButtons>
 
           <IonTitle>Trouver des amis</IonTitle>
+          <IonButtons slot="end">
+            <MessagesButton />
+          </IonButtons>
         </IonToolbar>
 
         <IonToolbar className="friends-search-toolbar">
@@ -421,14 +454,20 @@ const FriendSearch: React.FC = () => {
                     className="friends-bubble-item"
                     role="listitem"
                   >
-                    <PlayerAvatar
-                      username={friend.username}
-                      avatarUrl={friend.avatarUrl}
-                      className="friends-bubble-avatar"
-                    />
-                    <span className="friends-bubble-name">
-                      {friend.username}
-                    </span>
+                    <Link
+                      className="friends-bubble-item friends-profile-link"
+                      to={`/amis/${encodeURIComponent(friend.id)}`}
+                      aria-label={`Voir le profil de ${friend.username}`}
+                    >
+                      <PlayerAvatar
+                        username={friend.username}
+                        avatarUrl={friend.avatarUrl}
+                        className="friends-bubble-avatar"
+                      />
+                      <span className="friends-bubble-name">
+                        {friend.username}
+                      </span>
+                    </Link>
                   </div>
                 ))}
                 {hiddenFriends > 0 && (
@@ -471,11 +510,29 @@ const FriendSearch: React.FC = () => {
                     Suggestions près de chez toi
                   </h2>
                 </div>
-                {suggestions.length === 0 ? (
+                {suggestionsError ? (
+                  <div className="friends-empty-card">
+                    <p className="friends-error" role="alert">
+                      Impossible de charger les suggestions.
+                    </p>
+                    <button
+                      type="button"
+                      className="friends-see-all"
+                      onClick={() => void loadSuggestions()}
+                    >
+                      Réessayer
+                    </button>
+                  </div>
+                ) : suggestions === null ? (
+                  <div className="friends-search-status" role="status">
+                    <IonSpinner name="crescent" aria-hidden="true" />
+                    <span>Chargement des suggestions…</span>
+                  </div>
+                ) : suggestions.length === 0 ? (
                   <div className="friends-empty-card">
                     <p className="friends-empty">
-                      Enregistre une sortie GPS pour découvrir les coureurs de
-                      ta ville.
+                      Aucune suggestion disponible. Enregistre une sortie GPS
+                      pour découvrir les coureurs près de toi.
                     </p>
                   </div>
                 ) : (

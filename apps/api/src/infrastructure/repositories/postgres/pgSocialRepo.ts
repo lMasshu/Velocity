@@ -6,6 +6,7 @@ import type {
   ISocialRepository,
   NearbyPlayer,
   PlayerDistance,
+  SocialProfileDetails,
 } from '../../../core/ports/socialRepository.js';
 import { isUuid } from './pgErrors.js';
 
@@ -59,6 +60,47 @@ export class PgSocialRepository implements ISocialRepository {
       [followerId, followedId],
     );
     return (rowCount ?? 0) > 0;
+  }
+
+  async profileDetails(playerId: string, peerId: string, from: Date, to: Date): Promise<SocialProfileDetails> {
+    const { rows: [row] } = await this.pool.query<{
+      following: boolean;
+      follows_me: boolean;
+      follower_count: number;
+      following_count: number;
+      activity_count: number;
+      distance_meters: number;
+      duration_seconds: number;
+    }>(
+      `WITH relationship AS (
+         SELECT EXISTS (SELECT 1 FROM follows WHERE follower_id = $1 AND followed_id = $2) AS following,
+                EXISTS (SELECT 1 FROM follows WHERE follower_id = $2 AND followed_id = $1) AS follows_me
+       )
+       SELECT relationship.*,
+              (SELECT COUNT(*)::int FROM follows WHERE followed_id = $2) AS follower_count,
+              (SELECT COUNT(*)::int FROM follows WHERE follower_id = $2) AS following_count,
+              summary.*
+         FROM relationship
+         CROSS JOIN LATERAL (
+           SELECT COUNT(*)::int AS activity_count,
+                  COALESCE(SUM(distance_meters), 0)::float8 AS distance_meters,
+                  COALESCE(SUM(duration_seconds), 0)::float8 AS duration_seconds
+             FROM activities
+            WHERE relationship.following AND player_id = $2 AND started_at >= $3 AND started_at < $4
+         ) summary`,
+      [playerId, peerId, from, to],
+    );
+    return {
+      following: row.following,
+      followsMe: row.follows_me,
+      followerCount: row.follower_count,
+      followingCount: row.following_count,
+      activitySummary: row.following ? {
+        activityCount: row.activity_count,
+        distanceMeters: row.distance_meters,
+        durationSeconds: row.duration_seconds,
+      } : null,
+    };
   }
 
   async listFollowing(playerId: string): Promise<PublicPlayer[]> {

@@ -1,0 +1,373 @@
+const peer = {
+  id: "a56ba504-7e28-486e-acfd-0dd0dfe4bfa2",
+  username: "Camille_Trail",
+  level: 3,
+  experience: 2100,
+  createdAt: "2026-11-30T10:00:00.000Z",
+};
+const peerPath = `/amis/${peer.id}`;
+const peerApi = `**/api/friends/${peer.id}`;
+
+function profilePayload(following: boolean, followsMe: boolean) {
+  return {
+    player: peer,
+    following,
+    followsMe,
+    followerCount: following ? 4 : 3,
+    followingCount: 2,
+    activitySummary: following
+      ? { activityCount: 2, distanceMeters: 7400, durationSeconds: 3600 }
+      : null,
+  };
+}
+
+function visit(path: string) {
+  cy.visit(path, {
+    onBeforeLoad: (win) =>
+      win.localStorage.setItem("stride_session_token", "fixture"),
+  });
+}
+
+function profileButton(label: string | RegExp) {
+  return cy.contains(
+    ".ion-page:not(.ion-page-hidden) .friend-detail-actions ion-button",
+    label,
+  );
+}
+
+function boutonRetour(libelle: string) {
+  return cy
+    .get("ion-router-outlet .ion-page:not(.ion-page-hidden)")
+    .find(`button[aria-label="${libelle}"]:visible`)
+    .should("have.length", 1);
+}
+
+function ouvrirProfilDepuisDiscussion() {
+  cy.get("ion-router-outlet .ion-page:not(.ion-page-hidden) ion-title")
+    .find(`a[aria-label="Voir le profil de ${peer.username}"]:visible`)
+    .should("have.length", 1)
+    .click();
+  cy.location("pathname").should("eq", peerPath);
+  cy.contains("h1", peer.username).should("be.visible");
+}
+
+function preparerConversation() {
+  const dernierMessage = {
+    id: "sortie",
+    text: "Sortie au parc ?",
+    senderId: peer.id,
+    createdAt: "2026-11-30T10:00:00.000Z",
+  };
+  cy.intercept("GET", "**/api/friends", { friends: [peer] });
+  cy.intercept("GET", "**/api/friends/suggestions", { suggestions: [] });
+  cy.intercept("GET", "**/api/players?*", {
+    players: [{ ...peer, following: true }],
+  });
+  cy.intercept("GET", peerApi, profilePayload(true, true));
+  cy.intercept("GET", `${peerApi}/messages`, {
+    messages: [dernierMessage],
+    nextCursor: null,
+  });
+  cy.intercept("GET", "**/api/messages/inbox", {
+    conversations: [{ peer, lastMessage: dernierMessage, unreadCount: 0 }],
+    nextCursor: null,
+  });
+}
+
+describe("Découverte et conversation entre amis", () => {
+  beforeEach(() => {
+    cy.viewport(320, 720);
+    cy.intercept("GET", "**/api/players/me", { fixture: "ux-player.json" });
+    cy.intercept("GET", "**/api/quests/today", { quest: null });
+    cy.intercept("GET", "**/api/notifications*", {
+      notifications: [],
+      unreadCount: 0,
+    });
+    cy.intercept("GET", "**/api/friends/activities*", { activities: [] });
+    cy.intercept("GET", "**/api/friends/leaderboard*", { leaderboard: [] });
+    cy.intercept("GET", "**/api/players?*", { players: [] });
+    cy.intercept("GET", "**/api/messages/unread-count", { unreadCount: 0 });
+    cy.intercept("PUT", `${peerApi}/messages/read-state`, { statusCode: 204 });
+  });
+
+  it("revient vers Messages puis Amis quand la conversation a été ouverte depuis l’accueil", () => {
+    preparerConversation();
+    visit("/accueil");
+    cy.get('[aria-label="Messages"]').click();
+    cy.get('[aria-label="Conversations"] a').click();
+    cy.contains("Sortie au parc ?").should("be.visible");
+
+    boutonRetour("Retour aux messages")
+      .should("contain.text", "Messages")
+      .should(($bouton) => {
+        const { width, height } = $bouton[0].getBoundingClientRect();
+        expect(width).to.be.at.least(44);
+        expect(height).to.be.at.least(44);
+      })
+      .click();
+    cy.location("pathname").should("eq", "/messages");
+    cy.get('[aria-label="Conversations"] a').should("be.visible");
+    boutonRetour("Retour aux amis").click();
+    cy.location("pathname").should("eq", "/amis");
+    cy.contains("ion-title", "Trouver des amis").should("be.visible");
+  });
+
+  it("revient au profil puis à la recherche d’amis en gardant le pseudo saisi", () => {
+    preparerConversation();
+    visit("/amis");
+    cy.get("ion-searchbar input").type(peer.username);
+    cy.get('[aria-label="Résultats de recherche"] a').click();
+    profileButton("Discuter").click();
+    cy.contains("Sortie au parc ?").should("be.visible");
+
+    ouvrirProfilDepuisDiscussion();
+    boutonRetour("Retour à la conversation").click();
+    cy.contains("Sortie au parc ?").should("be.visible");
+
+    boutonRetour("Retour au profil").click();
+    cy.location("pathname").should("eq", peerPath);
+    cy.contains("h1", peer.username).should("be.visible");
+    boutonRetour("Retour aux amis").click();
+    cy.location("pathname").should("eq", "/amis");
+    cy.get("ion-searchbar input").should("have.value", peer.username);
+    cy.get('[aria-label="Résultats de recherche"] a').should("be.visible");
+  });
+
+  it("retrouve la discussion après avoir consulté le profil depuis un lien direct", () => {
+    cy.viewport(1280, 800);
+    preparerConversation();
+    visit(`${peerPath}/messages`);
+    ouvrirProfilDepuisDiscussion();
+    profileButton("Reprendre la discussion").click();
+    cy.contains("Sortie au parc ?").should("be.visible");
+    ouvrirProfilDepuisDiscussion();
+    cy.reload();
+    cy.contains("h1", peer.username).should("be.visible");
+
+    boutonRetour("Retour à la conversation").focus();
+    cy.focused().should(($bouton) => {
+      expect($bouton.attr("aria-label")).to.equal("Retour à la conversation");
+      expect($bouton[0].matches(":focus-visible")).to.equal(true);
+    });
+    boutonRetour("Retour à la conversation").click();
+    cy.location("pathname").should("eq", `${peerPath}/messages`);
+    cy.contains("Sortie au parc ?").should("be.visible");
+    boutonRetour("Retour aux messages").click();
+    cy.location("pathname").should("eq", "/messages");
+    cy.get('[aria-label="Conversations"] a').should("be.visible");
+    boutonRetour("Retour aux amis").click();
+    cy.location("pathname").should("eq", "/amis");
+  });
+
+  it("distingue une panne d’une liste vide puis ouvre un profil et retrouve le suivi après relance", () => {
+    let following = false;
+    let suggestionsAvailable = false;
+    let suggestionsUnavailable = true;
+    cy.intercept("GET", "**/api/friends", (req) =>
+      req.reply({ friends: following ? [peer] : [] }),
+    );
+    cy.intercept("GET", "**/api/friends/suggestions", (req) => {
+      if (suggestionsUnavailable) {
+        req.reply(503, { error: "Service indisponible" });
+        return;
+      }
+      req.reply({
+        suggestions:
+          suggestionsAvailable && !following
+            ? [{ ...peer, reason: "main-zone", activityCount: 2 }]
+            : [],
+      });
+    });
+    cy.intercept("GET", peerApi, (req) =>
+      req.reply(profilePayload(following, false)),
+    );
+    cy.intercept("PUT", peerApi, (req) => {
+      following = true;
+      req.reply(204);
+    });
+    cy.intercept("DELETE", peerApi, (req) => {
+      following = false;
+      req.reply(204);
+    });
+
+    visit("/amis");
+    cy.contains(
+      '[role="alert"]',
+      "Impossible de charger les suggestions.",
+    ).should("be.visible");
+    cy.then(() => {
+      suggestionsUnavailable = false;
+    });
+    cy.contains("button", "Réessayer").click();
+    cy.contains("Aucune suggestion disponible").should("be.visible");
+    cy.then(() => {
+      suggestionsAvailable = true;
+    });
+    cy.reload();
+    cy.get('[aria-label="Suggestions"]').find(`a[href="${peerPath}"]`).click();
+    cy.contains("h1", peer.username).should("be.visible");
+    profileButton(/^Suivre$/).click();
+    profileButton("Ne plus suivre").should("be.visible");
+    cy.reload();
+    profileButton("Ne plus suivre").click();
+    profileButton(/^Suivre$/).should("be.visible");
+    cy.reload();
+    profileButton(/^Suivre$/).should("be.visible");
+  });
+
+  it("ouvre la conversation, conserve un envoi en échec et retrouve l’historique après relance", () => {
+    const history = [
+      {
+        id: "premier",
+        text: "Sortie au parc ?",
+        senderId: peer.id,
+        createdAt: "2026-11-30T10:00:00.000Z",
+      },
+    ];
+    let acceptedKey: string;
+    cy.intercept("GET", peerApi, profilePayload(true, true));
+    cy.intercept("GET", `${peerApi}/messages`, (req) =>
+      req.reply({ messages: history, nextCursor: null }),
+    );
+    cy.intercept("POST", `${peerApi}/messages`, (req) => {
+      expect(req.body.clientMessageId).to.equal(acceptedKey);
+      req.reply(201, { message: history[1] });
+    });
+    cy.intercept(
+      { method: "POST", url: `${peerApi}/messages`, times: 1 },
+      (req) => {
+        acceptedKey = req.body.clientMessageId;
+        history.push({
+          id: "deuxieme",
+          text: req.body.text,
+          senderId: "ux-player",
+          createdAt: "2026-11-30T10:01:00.000Z",
+        });
+        req.reply(503, { error: "Réponse d’envoi indisponible" });
+      },
+    );
+
+    visit(peerPath);
+    profileButton("Discuter").click();
+    cy.contains("Sortie au parc ?").should("be.visible");
+    cy.get('button[aria-label="Envoyer"]').should("be.disabled");
+    cy.get("textarea").type("Oui, à samedi !");
+    cy.get('button[aria-label="Envoyer"]').click();
+    cy.contains('[role="alert"]', "Message non confirmé").should("be.visible");
+    cy.get("textarea").should("have.value", "Oui, à samedi !");
+    cy.get('button[aria-label="Réessayer l’envoi"]').click();
+    cy.contains("Oui, à samedi !").should("be.visible");
+    cy.reload();
+    cy.get(
+      '[aria-label="Messages de la conversation"] [data-message-side]',
+    ).should(($messages) => {
+      expect($messages).to.have.length(2);
+      expect($messages.eq(0)).to.contain.text("Sortie au parc ?");
+      expect($messages.eq(1)).to.contain.text("Oui, à samedi !");
+    });
+    cy.document().should((doc) => {
+      expect(doc.documentElement.scrollWidth).to.equal(320);
+    });
+  });
+
+  it("affiche le badge à l’arrivée, ouvre la boîte et distingue les deux côtés de la conversation", () => {
+    const received = {
+      id: "recu",
+      text: "Rendez-vous au parc ?",
+      senderId: peer.id,
+      createdAt: "2026-11-30T10:00:00.000Z",
+    };
+    const mine = {
+      id: "envoye",
+      text: "Oui, à 9 h !",
+      senderId: "ux-player",
+      createdAt: "2026-11-30T10:01:00.000Z",
+    };
+    let unreadCount = 1;
+    cy.intercept("GET", "**/api/messages/unread-count", (req) =>
+      req.reply({ unreadCount }),
+    );
+    cy.intercept("GET", "**/api/messages/inbox", (req) =>
+      req.reply({
+        conversations: [{ peer, lastMessage: mine, unreadCount }],
+        nextCursor: null,
+      }),
+    );
+    cy.intercept("GET", peerApi, profilePayload(true, true));
+    cy.intercept("GET", `${peerApi}/messages`, {
+      messages: [received, mine],
+      nextCursor: null,
+    });
+    cy.intercept("PUT", `${peerApi}/messages/read-state`, (req) => {
+      expect(req.body.through).to.equal(mine.id);
+      unreadCount = 0;
+      req.reply(204);
+    }).as("messageLu");
+
+    visit("/accueil");
+    cy.get('[aria-label="Messages, 1 message non lu"]').should("be.visible");
+    cy.contains(".sq-toast", "Tu as 1 message non lu.").should("be.visible");
+    cy.contains(".sq-toast button", "Ouvrir").click();
+    cy.location("pathname").should("eq", "/messages");
+    cy.get('[aria-label="Conversations"] a')
+      .should("have.class", "message-thread-unread")
+      .click();
+    cy.wait("@messageLu");
+    cy.contains(
+      '[data-message-side="received"] .friend-chat-author',
+      peer.username,
+    ).should("be.visible");
+    cy.contains('[data-message-side="own"] .friend-chat-author', "Toi").should(
+      "be.visible",
+    );
+    cy.get('[aria-label="Messages de la conversation"]').should(($history) => {
+      const receivedBubble = $history
+        .find('[data-message-side="received"] .friend-chat-bubble')
+        .get(0);
+      const sentBubble = $history
+        .find('[data-message-side="own"] .friend-chat-bubble')
+        .get(0);
+      expect(receivedBubble.getBoundingClientRect().left).to.be.lessThan(
+        sentBubble.getBoundingClientRect().left,
+      );
+    });
+    boutonRetour("Retour aux messages").click();
+    cy.location("pathname").should("eq", "/messages");
+    boutonRetour("Retour aux amis").click();
+    cy.location("pathname").should("eq", "/amis");
+    visit("/accueil");
+    cy.get('[aria-label="Messages"]').should("be.visible");
+    cy.get('[aria-label^="Messages,"]').should("not.exist");
+  });
+
+  it("ouvre le profil depuis une bulle, les membres et les résultats de recherche", () => {
+    cy.intercept("GET", "**/api/friends", { friends: [peer] });
+    cy.intercept("GET", "**/api/friends/suggestions", { suggestions: [] });
+    cy.intercept("GET", "**/api/players?*", {
+      players: [{ ...peer, following: true }],
+    });
+    cy.intercept("GET", peerApi, profilePayload(true, false));
+    const openProfile = (area: string) => {
+      cy.get(`[aria-label="${area}"]`).find(`a[href="${peerPath}"]`).click();
+      cy.location("pathname").should("eq", peerPath);
+      cy.contains("h1", peer.username).should("be.visible");
+      cy.contains("Membre depuis novembre 2026").should("be.visible");
+      cy.contains("dt", "Abonnés").parent().should("contain.text", "4");
+      cy.contains("h2", "Niveau 3").should("be.visible");
+      cy.contains("7,4 km").should("be.visible");
+    };
+
+    visit("/amis");
+    openProfile("Mes amis");
+
+    visit("/amis");
+    cy.get('[aria-label="Membres"]')
+      .contains("ion-button", "Ne plus suivre")
+      .should("be.visible");
+    openProfile("Membres");
+
+    visit("/amis");
+    cy.get("ion-searchbar").find("input").type(peer.username);
+    openProfile("Résultats de recherche");
+  });
+});

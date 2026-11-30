@@ -71,6 +71,7 @@ function openActivitiesTab() {
 }
 
 function renderPage() {
+  window.history.replaceState(null, "", "/amis");
   return render(
     <IonReactRouter>
       <FriendSearch />
@@ -78,11 +79,11 @@ function renderPage() {
   );
 }
 
-/** Bouton Suivre / Suivi de la carte d'un joueur dans une liste donnée. */
+/** Bouton de suivi de la carte d'un joueur dans une liste donnée. */
 async function followButton(
   list: HTMLElement,
   username: string,
-  label: "Suivre" | "Suivi",
+  label: "Suivre" | "Ne plus suivre",
 ): Promise<HTMLElement> {
   const card = await within(list).findByRole("listitem", { name: username });
   return within(card).getByText(label);
@@ -253,7 +254,7 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       await waitFor(() => expect(follow).toHaveBeenCalledWith("p-test"));
       expect(await screen.findByText("Mes amis • 1")).toBeInTheDocument();
 
-      fireEvent.click(await followButton(members, "test", "Suivi"));
+      fireEvent.click(await followButton(members, "test", "Ne plus suivre"));
       await waitFor(() => expect(unfollow).toHaveBeenCalledWith("p-test"));
       expect(await screen.findByText("Mes amis • 0")).toBeInTheDocument();
     });
@@ -521,6 +522,9 @@ describe("FriendSearch : amis, communauté et recherche", () => {
 
       const list = await screen.findByRole("list", { name: "Suggestions" });
       expect(
+        within(list).getByRole("link", { name: "Voir le profil de Lucas_Run" }),
+      ).toHaveAttribute("href", "/amis/p-lucas");
+      expect(
         within(list).getByText("Court dans ta ville · 3 sorties"),
       ).toBeInTheDocument();
       expect(
@@ -533,6 +537,24 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       expect(
         await screen.findByText(/Enregistre une sortie GPS/),
       ).toBeInTheDocument();
+    });
+
+    it("signale une erreur réseau sur les suggestions et permet de réessayer", async () => {
+      suggestions.mockRejectedValueOnce(new Error("réseau indisponible"));
+      suggestions.mockResolvedValue([
+        { ...LUCAS, reason: "main-zone", activityCount: 2 },
+      ]);
+      renderPage();
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Impossible de charger les suggestions.",
+      );
+      expect(screen.queryByText(/Enregistre une sortie GPS/)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+
+      expect(
+        await screen.findByRole("list", { name: "Suggestions" }),
+      ).toHaveTextContent("Lucas_Run");
     });
   });
 });

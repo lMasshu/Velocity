@@ -2,6 +2,8 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { IonReactRouter } from "@ionic/react-router";
 import TopBar from "./TopBar";
+import MessageUnreadProvider from "../data/MessageUnreadProvider";
+import { apiClient } from "../services/apiClient";
 import {
   createNotificationReadState,
   NotificationReadContext,
@@ -22,12 +24,35 @@ describe("TopBar Component", () => {
     );
 
     expect(screen.getByText("Test Title")).toBeInTheDocument();
-    expect(screen.getByLabelText(/Trouver des amis/i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Messages")).toBeInTheDocument();
     expect(screen.getByLabelText(/Notifications/i)).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Paramètres"));
     await waitFor(() => {
       expect(window.location.pathname).toBe("/parametres");
     });
+  });
+
+  it("affiche le badge de messages à l’ouverture et mène à la boîte de réception", async () => {
+    const count = vi
+      .spyOn(apiClient, "getUnreadMessageCount")
+      .mockResolvedValue(2);
+    try {
+      render(
+        <MessageUnreadProvider>
+          <IonReactRouter>
+            <TopBar />
+          </IonReactRouter>
+        </MessageUnreadProvider>,
+      );
+      const shortcut = await screen.findByLabelText(
+        "Messages, 2 messages non lus",
+      );
+      expect(shortcut).toHaveTextContent("2");
+      fireEvent.click(shortcut);
+      await waitFor(() => expect(window.location.pathname).toBe("/messages"));
+    } finally {
+      count.mockRestore();
+    }
   });
 
   it("renders theme toggle button and toggles theme on click", () => {

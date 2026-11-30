@@ -11,12 +11,12 @@ import {
   moonOutline,
   notificationsOutline,
   person,
-  personAddOutline,
   settingsOutline,
   sunnyOutline,
 } from "ionicons/icons";
 import { useNotificationReadState } from "../data/notificationReadState";
 import { useThemeMode } from "../hooks/useThemeMode";
+import MessagesButton from "./MessagesButton";
 import "./TopBar.css";
 
 interface TopBarProps {
@@ -36,14 +36,7 @@ const TopBar: React.FC<TopBarProps> = ({
     <IonHeader className="top-bar" translucent>
       <IonToolbar>
         <IonButtons slot="start">
-          <IonButton
-            routerLink="/amis"
-            routerDirection="forward"
-            aria-label="Trouver des amis"
-            className="top-bar-action-btn"
-          >
-            <IonIcon slot="icon-only" icon={personAddOutline} />
-          </IonButton>
+          <MessagesButton />
         </IonButtons>
 
         <IonTitle>{title}</IonTitle>

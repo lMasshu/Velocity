@@ -69,6 +69,21 @@
   gap: 6px;
 }
 
+.friends-profile-link {
+  text-decoration: none;
+}
+
+.friends-profile-link .friends-username,
+.friends-profile-link .friends-bubble-name {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.friends-profile-link:focus-visible {
+  outline: 2px solid var(--sq-color-primary);
+  outline-offset: -2px;
+}
+
 .friends-bubble-avatar {
   width: 48px;
   height: 48px;
@@ -527,6 +542,7 @@
   --background: var(--sq-color-primary, #16a34a);
   font-size: 0.78rem;
   font-weight: 600;
+  text-transform: none;
   margin: 0;
   flex-shrink: 0;
   min-width: 76px;
