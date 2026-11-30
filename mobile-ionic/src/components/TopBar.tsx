@@ -15,7 +15,7 @@ import {
   settingsOutline,
   sunnyOutline,
 } from "ionicons/icons";
-import { getUnreadCount } from "../data/demo";
+import { useNotificationReadState } from "../data/notificationReadState";
 import { useThemeMode } from "../hooks/useThemeMode";
 import "./TopBar.css";
 
@@ -26,9 +26,11 @@ interface TopBarProps {
 
 const TopBar: React.FC<TopBarProps> = ({
   title = "Stride Quest",
-  unreadCount = getUnreadCount(),
+  unreadCount,
 }) => {
   const { resolvedTheme, toggleTheme } = useThemeMode();
+  const { notifications } = useNotificationReadState();
+  unreadCount ??= notifications.filter((n) => !n.read).length;
 
   return (
     <IonHeader className="top-bar" translucent>

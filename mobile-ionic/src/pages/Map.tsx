@@ -3,7 +3,6 @@ import {
   IonContent,
   IonIcon,
   IonPage,
-  IonToast,
   useIonViewDidEnter,
 } from "@ionic/react";
 import {
@@ -13,6 +12,10 @@ import {
 } from "ionicons/icons";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import RollingNumber from "../components/RollingNumber";
+import WorkoutMapHud from "../components/WorkoutMapHud";
+import { useToasts } from "../hooks/useToasts";
+import { formatMetricNumber } from "../services/formatMetricNumber";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { PoiResult } from "../services/mapboxGeocoding";
@@ -146,7 +149,7 @@ const MapPage: React.FC = () => {
   const [workoutSegment, setWorkoutSegment] = useState<"map" | "stats">("map");
   const [workoutFinishedModal, setWorkoutFinishedModal] = useState(false);
   const [showAdminPanel, setShowAdminPanel] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const { showToast } = useToasts();
   const savingRef = useRef(false);
   const playerId = useContext(AuthContext)?.player?.id;
 
@@ -161,14 +164,17 @@ const MapPage: React.FC = () => {
       );
       if (playerId) {
         await enqueueActivity(playerId, crypto.randomUUID(), payload);
-        setToastMessage(
-          "Course enregistrée sur cet appareil. Synchronisation automatique dès que l’API répond.",
-        );
+        showToast({
+          message:
+            "Course enregistrée sur cet appareil. Synchronisation automatique dès que l’API répond.",
+          tone: "success",
+        });
       } else {
         const result = await apiClient.saveActivity(payload);
-        setToastMessage(
-          `Course enregistrée sur l'API ! +${result.xpEarned} XP.`,
-        );
+        showToast({
+          message: `Course enregistrée sur l'API ! +${formatMetricNumber(result.xpEarned)} XP.`,
+          tone: "success",
+        });
       }
       if (
         latestWorkoutRef.current.metrics.recordingSessionId === savedSessionId
@@ -178,13 +184,14 @@ const MapPage: React.FC = () => {
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Erreur réseau";
-      setToastMessage(
-        `Échec de sauvegarde (${msg}). Course conservée en mémoire : réessayez sans fermer l'application.`,
-      );
+      showToast({
+        message: `Échec de sauvegarde (${msg}). Course conservée en mémoire : réessayez sans fermer l'application.`,
+        tone: "error",
+      });
     } finally {
       savingRef.current = false;
     }
-  }, [playerId, workout]);
+  }, [playerId, workout, showToast]);
 
   // Centrage & Suivi automatique du joueur (Follow-me)
   const hasInitialCenteredRef = useRef(false);
@@ -206,7 +213,9 @@ const MapPage: React.FC = () => {
 
   // Auto-démarrage si l'utilisateur a cliqué sur "Démarrer une sortie" depuis l'accueil
   useEffect(() => {
-    const state = location.state as { autoStart?: boolean } | null;
+    const state = location.state as {
+      autoStart?: boolean;
+    } | null;
     if (state?.autoStart && workout.metrics.status === "idle") {
       workout.startWorkout();
     }
@@ -763,18 +772,30 @@ const MapPage: React.FC = () => {
               <div className="sq-workout-stats-grid">
                 <div className="sq-card sq-workout-stat-card">
                   <span className="sq-workout-stat-val sq-tabular">
-                    {workout.metrics.status !== "idle"
-                      ? workout.metrics.distanceKm.toFixed(2).replace(".", ",")
-                      : "0,00"}{" "}
+                    <RollingNumber
+                      text={
+                        workout.metrics.status !== "idle"
+                          ? workout.metrics.distanceKm
+                              .toFixed(2)
+                              .replace(".", ",")
+                          : "0,00"
+                      }
+                      direction="up"
+                    />{" "}
                     km
                   </span>
                   <span className="sq-workout-stat-lbl">Distance</span>
                 </div>
                 <div className="sq-card sq-workout-stat-card">
                   <span className="sq-workout-stat-val sq-tabular">
-                    {workout.metrics.status !== "idle"
-                      ? formatDuration(workout.metrics.elapsedSeconds)
-                      : "00:00"}
+                    <RollingNumber
+                      text={
+                        workout.metrics.status !== "idle"
+                          ? formatDuration(workout.metrics.elapsedSeconds)
+                          : "00:00"
+                      }
+                      direction="up"
+                    />
                   </span>
                   <span className="sq-workout-stat-lbl">Temps</span>
                 </div>
@@ -884,110 +905,128 @@ const MapPage: React.FC = () => {
             </div>
           )}
 
-          {/* Actions Flottantes Latérales Essentielles */}
           <div
-            className={`map-floating-actions ${
-              workoutSegment === "map" ? "with-live-hud" : ""
-            }`}
+            className={
+              workoutSegment === "map" ? "sq-workout-overlay" : undefined
+            }
           >
-            {import.meta.env.DEV && (
+            {/* Actions Flottantes Latérales Essentielles */}
+            <div
+              className={`map-floating-actions ${
+                workoutSegment === "map" ? "with-live-hud" : ""
+              }`}
+            >
+              {import.meta.env.DEV && (
+                <button
+                  type="button"
+                  className={`fab-action-btn admin-btn ${showAdminPanel ? "is-active" : ""}`}
+                  onClick={() => setShowAdminPanel(!showAdminPanel)}
+                  title="Panneau Admin Télémétrie & Simulation"
+                  aria-label="Admin panel"
+                >
+                  <IonIcon icon={buildOutline} />
+                </button>
+              )}
+
               <button
                 type="button"
-                className={`fab-action-btn admin-btn ${showAdminPanel ? "is-active" : ""}`}
-                onClick={() => setShowAdminPanel(!showAdminPanel)}
-                title="Panneau Admin Télémétrie & Simulation"
-                aria-label="Admin panel"
+                className={`fab-action-btn locate-btn ${isTrackingUser ? "is-active" : ""}`}
+                onClick={handleLocateMe}
+                title={
+                  isTrackingUser
+                    ? "Suivi GPS actif"
+                    : "Recentrer et suivre ma position"
+                }
               >
-                <IonIcon icon={buildOutline} />
+                <IonIcon icon={locateOutline} />
               </button>
-            )}
-
-            <button
-              type="button"
-              className={`fab-action-btn locate-btn ${isTrackingUser ? "is-active" : ""}`}
-              onClick={handleLocateMe}
-              title={
-                isTrackingUser
-                  ? "Suivi GPS actif"
-                  : "Recentrer et suivre ma position"
-              }
-            >
-              <IonIcon icon={locateOutline} />
-            </button>
-          </div>
-
-          {/* HUD d'enregistrement Live sur Carte */}
-          {workoutSegment === "map" && (
-            <div
-              className="map-workout-live-hud"
-              aria-label="Données d'enregistrement"
-            >
-              <div className="map-workout-live-metrics">
-                <LivePaceMetric
-                  state={workout.metrics.paceState}
-                  paceMinPerKm={workout.metrics.paceMinPerKm}
-                />
-
-                <div className="live-metric-item">
-                  <span className="live-metric-val sq-tabular">
-                    {workout.metrics.status !== "idle"
-                      ? workout.metrics.distanceKm.toFixed(2).replace(".", ",")
-                      : "0,00"}{" "}
-                    km
-                  </span>
-                  <span className="live-metric-lbl">Distance</span>
-                </div>
-
-                <div className="live-metric-item">
-                  <span className="live-metric-val sq-tabular">
-                    {workout.metrics.status !== "idle"
-                      ? formatDuration(workout.metrics.elapsedSeconds)
-                      : "00:00"}
-                  </span>
-                  <span className="live-metric-lbl">Temps</span>
-                </div>
-              </div>
-
-              <div className="map-workout-live-actions">
-                {workout.metrics.status === "idle" ? (
-                  <button
-                    type="button"
-                    className="sq-button-primary live-action-btn"
-                    onClick={workout.startWorkout}
-                    style={{ flex: 1 }}
-                  >
-                    Démarrer
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className="sq-button-secondary live-action-btn"
-                      onClick={
-                        workout.metrics.status === "paused"
-                          ? workout.resumeWorkout
-                          : workout.pauseWorkout
-                      }
-                    >
-                      {workout.metrics.status === "paused"
-                        ? "Reprendre"
-                        : "Pause"}
-                    </button>
-                    <button
-                      type="button"
-                      className="sq-button-primary live-action-btn"
-                      onClick={() => {
-                        workout.finishWorkout();
-                        setWorkoutFinishedModal(true);
-                      }}
-                    >
-                      Terminer
-                    </button>
-                  </>
-                )}
-              </div>
             </div>
-          )}
+
+            {/* HUD d'enregistrement Live sur Carte */}
+            {workoutSegment === "map" && (
+              <WorkoutMapHud
+                metrics={
+                  <>
+                    <LivePaceMetric
+                      state={workout.metrics.paceState}
+                      paceMinPerKm={workout.metrics.paceMinPerKm}
+                    />
+
+                    <div className="live-metric-item">
+                      <span className="live-metric-val sq-tabular">
+                        <RollingNumber
+                          text={
+                            workout.metrics.status !== "idle"
+                              ? workout.metrics.distanceKm
+                                  .toFixed(2)
+                                  .replace(".", ",")
+                              : "0,00"
+                          }
+                          direction="up"
+                        />{" "}
+                        km
+                      </span>
+                      <span className="live-metric-lbl">Distance</span>
+                    </div>
+
+                    <div className="live-metric-item">
+                      <span className="live-metric-val sq-tabular">
+                        <RollingNumber
+                          text={
+                            workout.metrics.status !== "idle"
+                              ? formatDuration(workout.metrics.elapsedSeconds)
+                              : "00:00"
+                          }
+                          direction="up"
+                        />
+                      </span>
+                      <span className="live-metric-lbl">Temps</span>
+                    </div>
+                  </>
+                }
+                actions={
+                  <>
+                    {workout.metrics.status === "idle" ? (
+                      <button
+                        type="button"
+                        className="sq-button-primary live-action-btn"
+                        onClick={workout.startWorkout}
+                        style={{ flex: 1 }}
+                      >
+                        Démarrer
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="sq-button-secondary live-action-btn"
+                          onClick={
+                            workout.metrics.status === "paused"
+                              ? workout.resumeWorkout
+                              : workout.pauseWorkout
+                          }
+                        >
+                          {workout.metrics.status === "paused"
+                            ? "Reprendre"
+                            : "Pause"}
+                        </button>
+                        <button
+                          type="button"
+                          className="sq-button-primary live-action-btn"
+                          onClick={() => {
+                            workout.finishWorkout();
+                            setWorkoutFinishedModal(true);
+                          }}
+                        >
+                          Terminer
+                        </button>
+                      </>
+                    )}
+                  </>
+                }
+              />
+            )}
+          </div>
 
           {/* Notification d'information temporaire */}
           {loadError && (
@@ -1015,7 +1054,7 @@ const MapPage: React.FC = () => {
             setWorkoutFinishedModal(false);
           }}
           header="Sortie terminée !"
-          subHeader={`${workout.metrics.distanceKm.toFixed(2)} km parcourus • +${workout.metrics.xpEarned} XP`}
+          subHeader={`${formatMetricNumber(workout.metrics.distanceKm, { maximumFractionDigits: 2 })} km parcourus • +${formatMetricNumber(workout.metrics.xpEarned)} XP`}
           message={`Temps total : ${formatDuration(workout.metrics.elapsedSeconds)} • Allure : ${workout.metrics.paceMinPerKm} min/km • Dénivelé : +${workout.metrics.elevationGainMeters} m.`}
           buttons={[
             {
@@ -1033,15 +1072,6 @@ const MapPage: React.FC = () => {
               },
             },
           ]}
-        />
-
-        <IonToast
-          isOpen={Boolean(toastMessage)}
-          message={toastMessage || ""}
-          duration={4000}
-          onDidDismiss={() => setToastMessage(null)}
-          position="bottom"
-          color="dark"
         />
 
         <IonAlert

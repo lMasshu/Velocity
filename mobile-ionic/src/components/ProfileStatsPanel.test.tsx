@@ -53,7 +53,7 @@ describe("ProfileStatsPanel", () => {
     });
 
     expect(screen.getByText("Du 16 au 22 novembre")).toBeInTheDocument();
-    expect(metric("Distance")).toHaveTextContent("15.6km");
+    expect(metric("Distance")).toHaveTextContent("15,6km");
     expect(metric("Dénivelé")).toHaveTextContent("1 240m D+");
     expect(metric("Sorties")).toHaveTextContent("2sorties");
     expect(metric("Temps actif")).toHaveTextContent("1 h 31");

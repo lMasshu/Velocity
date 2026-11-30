@@ -90,7 +90,13 @@ const WatchLinkSection: React.FC<WatchLinkSectionProps> = ({
                 icon={isLinked ? checkmarkCircle : closeCircle}
                 aria-hidden="true"
               />
-              {isLinked ? "Connectée" : "Non connectée"}
+              {isBusy
+                ? status
+                  ? "Autorisation et synchronisation…"
+                  : "Vérification de la liaison…"
+                : isLinked
+                  ? "Connectée"
+                  : "Non connectée"}
             </span>
           </div>
           {isBusy && <IonSpinner name="crescent" aria-label="Chargement" />}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { IonIcon, IonSpinner, IonToggle } from "@ionic/react";
+import { IonIcon, IonToggle } from "@ionic/react";
 import {
   chatbubbleEllipsesOutline,
   checkmarkCircle,
@@ -73,6 +73,9 @@ const CoachSettingsSection: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [goalsOpen, setGoalsOpen] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -86,6 +89,7 @@ const CoachSettingsSection: React.FC = () => {
       })
       .catch((err) => {
         if (isMounted) {
+          setLoadFailed(true);
           setError(
             err instanceof Error
               ? err.message
@@ -98,7 +102,7 @@ const CoachSettingsSection: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [loadAttempt]);
 
   const handleToggle = async (enabled: boolean) => {
     setIsSaving(true);
@@ -108,6 +112,7 @@ const CoachSettingsSection: React.FC = () => {
         coachEnabled: enabled,
       });
       setSettings(updated);
+      setGoalsOpen(enabled);
       showFeedback(
         enabled ? "Maître de Guilde activé" : "Maître de Guilde désactivé",
       );
@@ -144,20 +149,6 @@ const CoachSettingsSection: React.FC = () => {
     }, 2800);
   };
 
-  if (isLoading) {
-    return (
-      <section className="coach-settings-section" aria-label="Maître de Guilde">
-        <div className="settings-section-heading">
-          <h2>Maître de Guilde (Coach IA)</h2>
-          <p>Chargement de vos préférences…</p>
-        </div>
-        <div className="coach-settings-card coach-loading-card">
-          <IonSpinner name="crescent" />
-        </div>
-      </section>
-    );
-  }
-
   return (
     <section className="coach-settings-section" aria-labelledby="coach-heading">
       <div className="settings-section-heading">
@@ -171,7 +162,13 @@ const CoachSettingsSection: React.FC = () => {
         </p>
       </div>
 
-      <div className="coach-settings-card">
+      <span className="sq-visually-hidden" role="status">
+        {isLoading ? "Chargement de vos préférences…" : ""}
+      </span>
+      <div
+        className={`coach-settings-card ${isLoading ? "sq-skeleton-region" : ""}`}
+        aria-busy={isLoading}
+      >
         {/* Ligne principale Activation */}
         <div className="coach-toggle-row">
           <div className="coach-toggle-info">
@@ -189,7 +186,7 @@ const CoachSettingsSection: React.FC = () => {
           </div>
           <IonToggle
             checked={settings.coachEnabled}
-            disabled={isSaving}
+            disabled={isSaving || isLoading || loadFailed}
             onIonChange={(e) => handleToggle(e.detail.checked)}
             aria-label="Activer le Maître de Guilde"
             className="coach-toggle-switch"
@@ -197,8 +194,18 @@ const CoachSettingsSection: React.FC = () => {
         </div>
 
         {/* Sélection d'objectif si activé */}
-        {settings.coachEnabled && (
-          <div className="coach-goals-container">
+        <button
+          className="coach-goals-toggle"
+          type="button"
+          disabled={!settings.coachEnabled || isLoading || loadFailed}
+          aria-expanded={goalsOpen && settings.coachEnabled}
+          aria-controls="coach-goals"
+          onClick={() => setGoalsOpen((open) => !open)}
+        >
+          Objectifs sportifs
+        </button>
+        {settings.coachEnabled && goalsOpen && (
+          <div id="coach-goals" className="coach-goals-container">
             <h3 className="coach-goals-title">
               Votre style d'aventure & objectif
             </h3>
@@ -274,6 +281,17 @@ const CoachSettingsSection: React.FC = () => {
         {error && (
           <div className="coach-error-banner" role="alert">
             <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setIsLoading(true);
+                setError(null);
+                setLoadFailed(false);
+                setLoadAttempt((attempt) => attempt + 1);
+              }}
+            >
+              Réessayer
+            </button>
           </div>
         )}
       </div>

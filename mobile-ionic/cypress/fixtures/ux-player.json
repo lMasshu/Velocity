@@ -1,0 +1,10 @@
+{
+  "id": "ux-player",
+  "username": "Audit",
+  "email": "audit@example.test",
+  "level": 1,
+  "experience": 42,
+  "createdAt": "2026-10-01T00:00:00.000Z",
+  "hasPassword": true,
+  "googleLinked": false
+}

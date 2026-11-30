@@ -372,8 +372,30 @@
   transition: bottom 0.28s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.map-floating-actions.with-live-hud {
-  bottom: calc(var(--sq-tab-bar-height, 60px) + 16px + 145px + 12px);
+.sq-workout-overlay {
+  position: absolute;
+  z-index: 30;
+  bottom: calc(var(--sq-tab-bar-height, 60px) + 16px);
+  inset-inline: 16px;
+  display: grid;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.sq-workout-overlay .map-floating-actions,
+.sq-workout-overlay .map-workout-live-hud {
+  position: relative;
+  inset: auto;
+  pointer-events: auto;
+}
+
+.sq-workout-overlay .map-floating-actions {
+  justify-self: end;
+  z-index: 31;
+}
+
+.sq-workout-overlay .map-workout-live-hud {
+  width: 100%;
 }
 
 .map-floating-actions.hud-min {

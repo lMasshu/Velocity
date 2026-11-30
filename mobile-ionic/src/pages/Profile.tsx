@@ -111,6 +111,8 @@ function getActivityTypeLabel(type: UserActivity["type"]): string {
   }
 }
 
+import { formatMetricNumber } from "../services/formatMetricNumber";
+
 function formatPace(distanceKm: number, durationMinutes: number): string {
   if (distanceKm <= 0) return "-";
   const paceMinutesDecimal = durationMinutes / distanceKm;
@@ -410,7 +412,8 @@ const Profile: React.FC = () => {
                 <div className="sq-profile-xp-header">
                   <span className="sq-profile-xp-label">Progression XP</span>
                   <span className="sq-profile-xp-val sq-tabular">
-                    {progress.xpInLevel} / {XP_PER_LEVEL} XP
+                    {formatMetricNumber(progress.xpInLevel)} /{" "}
+                    {formatMetricNumber(XP_PER_LEVEL)} XP
                   </span>
                 </div>
                 <div className="sq-progress">
@@ -427,8 +430,8 @@ const Profile: React.FC = () => {
                 <div className="sq-profile-xp-sub">
                   <span>{progress.percent}% complété</span>
                   <span>
-                    {progress.xpToNextLevel} XP avant le rang{" "}
-                    {profile.level + 1}
+                    {formatMetricNumber(progress.xpToNextLevel)} XP avant le
+                    rang {profile.level + 1}
                   </span>
                 </div>
               </div>
@@ -545,6 +548,20 @@ const Profile: React.FC = () => {
                     </p>
                   )}
 
+                  {isLoading && !hasRealActivities && (
+                    <div className="sq-history-skeleton" aria-busy="true">
+                      <span role="status" className="sq-visually-hidden">
+                        Chargement des sorties
+                      </span>
+                      {[0, 1, 2].map((index) => (
+                        <div
+                          key={index}
+                          className="sq-skeleton sq-skeleton-card"
+                          aria-hidden="true"
+                        />
+                      ))}
+                    </div>
+                  )}
                   <div className="sq-profile-activities-list">
                     {activitiesToDisplay.map((activity) => (
                       <article
@@ -570,7 +587,7 @@ const Profile: React.FC = () => {
                                 </span>
                               ) : (
                                 <span className="sq-activity-xp sq-tabular">
-                                  +{activity.xpEarned} XP
+                                  +{formatMetricNumber(activity.xpEarned)} XP
                                 </span>
                               )}
                             </div>
@@ -615,7 +632,7 @@ const Profile: React.FC = () => {
                               Distance
                             </span>
                             <span className="sq-activity-metric-value sq-tabular">
-                              {activity.distanceKm} km
+                              {formatMetricNumber(activity.distanceKm)} km
                             </span>
                           </div>
                           <div className="sq-activity-metric">

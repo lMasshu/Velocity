@@ -1,0 +1,44 @@
+.sq-toast-stack {
+  position: fixed;
+  z-index: 19000;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  left: max(12px, env(safe-area-inset-left, 0px));
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  pointer-events: none;
+}
+.sq-toast {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--sq-surface-card, #fff);
+  color: var(--sq-text-main, #111827);
+  border: 1px solid var(--sq-border, #9ca3af);
+  box-shadow: 0 4px 20px #0003;
+  pointer-events: auto;
+  animation: sq-change 200ms ease-out;
+}
+.sq-toast > span {
+  flex: 1;
+}
+.sq-toast button {
+  min-height: 44px;
+  min-width: 44px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+}
+.sq-toast-error {
+  border-inline-start: 4px solid var(--ion-color-danger, #b91c1c);
+}
+.sq-toast-stack[hidden] {
+  display: none;
+}

@@ -11,6 +11,7 @@ import {
   DEMO_USER_PROFILE,
 } from "../data/demo";
 import "./Home.css";
+import { formatMetricNumber } from "../services/formatMetricNumber";
 
 function formatDuration(minutes: number): string {
   const hours = Math.floor(minutes / 60);
@@ -85,9 +86,7 @@ const Home: React.FC = () => {
             <div className="sq-week-grid">
               <div className="sq-week-metric">
                 <span className="sq-week-val sq-tabular">
-                  {DEMO_USER_PROFILE.weeklyStats.distanceKm
-                    .toString()
-                    .replace(".", ",")}{" "}
+                  {formatMetricNumber(DEMO_USER_PROFILE.weeklyStats.distanceKm)}{" "}
                   km
                 </span>
                 <span className="sq-week-lbl">Distance</span>
@@ -100,7 +99,10 @@ const Home: React.FC = () => {
               </div>
               <div className="sq-week-metric">
                 <span className="sq-week-val sq-tabular">
-                  {DEMO_USER_PROFILE.weeklyStats.elevationMeters} m
+                  {formatMetricNumber(
+                    DEMO_USER_PROFILE.weeklyStats.elevationMeters,
+                  )}{" "}
+                  m
                 </span>
                 <span className="sq-week-lbl">Dénivelé</span>
               </div>
@@ -162,7 +164,7 @@ const Home: React.FC = () => {
                   Dernière sortie • Course à pied
                 </span>
                 <span className="sq-last-activity-pts">
-                  +{lastActivity.xpEarned} pts
+                  +{formatMetricNumber(lastActivity.xpEarned)} pts
                 </span>
               </div>
 
@@ -175,7 +177,7 @@ const Home: React.FC = () => {
               <div className="sq-last-activity-stats-row">
                 <div className="sq-last-stat">
                   <span className="sq-last-stat-val sq-tabular">
-                    {lastActivity.distanceKm.toString().replace(".", ",")} km
+                    {formatMetricNumber(lastActivity.distanceKm)} km
                   </span>
                   <span className="sq-last-stat-lbl">Distance</span>
                 </div>

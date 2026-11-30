@@ -6,7 +6,6 @@ import {
   IonRouterOutlet,
   IonTabBar,
   IonTabButton,
-  IonSpinner,
   IonTabs,
   setupIonicReact,
 } from "@ionic/react";
@@ -35,6 +34,7 @@ import {
 const MapPage = lazy(() => import("./pages/Map"));
 const Defis = lazy(() => import("./pages/Defis"));
 import Parcours from "./pages/Parcours";
+import ParcoursDetail from "./pages/ParcoursDetail";
 import Profile from "./pages/Profile";
 import Notifications from "./pages/Notifications";
 import FriendSearch from "./pages/FriendSearch";
@@ -57,6 +57,9 @@ import "@ionic/react/css/palettes/dark.system.css";
 import "./theme/variables.css";
 import "./theme/design-system.css";
 import "./theme/navigation.css";
+import "./theme/ux.css";
+import PageSkeleton from "./components/PageSkeleton";
+import ToastHost from "./components/ToastHost";
 
 setupIonicReact();
 
@@ -129,15 +132,12 @@ const AppTabs: React.FC = () => {
         <Route path="/" element={<Navigate to="/accueil" replace />} />
         <Route path="/accueil" element={<Home />} />
         <Route path="/parcours" element={<Parcours />} />
+        <Route path="/parcours/:routeId" element={<ParcoursDetail />} />
         <Route
           path="/enregistrer"
           element={
             <Suspense
-              fallback={
-                <div role="status" aria-label="Chargement de la carte">
-                  <IonSpinner name="crescent" />
-                </div>
-              }
+              fallback={<PageSkeleton label="Chargement de la carte" />}
             >
               <MapPage />
             </Suspense>
@@ -146,13 +146,7 @@ const AppTabs: React.FC = () => {
         <Route
           path="/defis"
           element={
-            <Suspense
-              fallback={
-                <div role="status" aria-label="Chargement des défis">
-                  <IonSpinner name="crescent" />
-                </div>
-              }
-            >
+            <Suspense fallback={<PageSkeleton label="Chargement des défis" />}>
               <Defis playerLevel={player?.level} />
             </Suspense>
           }
@@ -240,18 +234,16 @@ export const AuthGate: React.FC = () => {
   const { status } = useAuth();
 
   if (status === "loading") {
-    return (
-      <div className="sq-auth-splash" role="status" aria-label="Chargement">
-        <IonSpinner name="crescent" />
-      </div>
-    );
+    return <PageSkeleton label="Restauration de votre session" />;
   }
   if (status === "anonymous") return <AuthPage />;
 
   return (
-    <IonReactRouter>
-      <AppTabs />
-    </IonReactRouter>
+    <ToastHost>
+      <IonReactRouter>
+        <AppTabs />
+      </IonReactRouter>
+    </ToastHost>
   );
 };
 
