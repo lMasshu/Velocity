@@ -259,6 +259,8 @@
 
 .coach-parchment-body p {
   margin: 0 0 10px;
+  /* Le coach écrit ses listes une ligne par élément : on garde ces retours à la ligne. */
+  white-space: pre-line;
   font-size: 0.92rem;
   color: var(--sq-text-main);
   line-height: 1.6;
@@ -364,6 +366,7 @@
 
 .coach-bubble-text p {
   margin: 0 0 8px;
+  white-space: pre-line;
 }
 
 .coach-bubble-text p:last-child {
