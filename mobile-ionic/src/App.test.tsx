@@ -15,6 +15,10 @@ describe("App (connexion obligatoire)", () => {
       coachEnabled: false,
       coachGoal: "casual",
     });
+    vi.spyOn(apiClient, "getNotifications").mockResolvedValue({
+      notifications: [],
+      unreadCount: 0,
+    });
   });
 
   afterEach(() => {

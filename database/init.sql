@@ -129,3 +129,23 @@ CREATE TABLE IF NOT EXISTS follows (
 
 -- « Qui me suit ? » (la clé primaire couvre déjà « qui je suis »)
 CREATE INDEX IF NOT EXISTS follows_followed_id_idx ON follows (followed_id);
+
+-- 8. Notifications des joueurs (pour l'instant : « X a commencé à te suivre »)
+CREATE TABLE IF NOT EXISTS notifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    -- Destinataire
+    player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    type VARCHAR(20) NOT NULL CHECK (type IN ('follow')),
+    -- Joueur à l'origine de l'événement (celui qui suit)
+    actor_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- NULL tant que la notification n'a pas été lue
+    read_at TIMESTAMPTZ,
+    CHECK (player_id <> actor_id),
+    -- Un seul « X te suit » par couple : un nouveau suivi ravive la notification existante
+    UNIQUE (player_id, type, actor_id)
+);
+
+-- Liste des notifications d'un joueur, la plus récente en premier
+CREATE INDEX IF NOT EXISTS notifications_player_created_idx
+    ON notifications (player_id, created_at DESC);

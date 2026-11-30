@@ -40,21 +40,23 @@ const METERS_PER_DEGREE = 111_000;
 export class PgSocialRepository implements ISocialRepository {
   constructor(private readonly pool: Pool) {}
 
-  async follow(followerId: string, followedId: string): Promise<void> {
-    if (!isUuid(followerId) || !isUuid(followedId)) return;
-    await this.pool.query(
+  async follow(followerId: string, followedId: string): Promise<boolean> {
+    if (!isUuid(followerId) || !isUuid(followedId)) return false;
+    const { rowCount } = await this.pool.query(
       `INSERT INTO follows (follower_id, followed_id) VALUES ($1, $2)
        ON CONFLICT DO NOTHING`,
       [followerId, followedId],
     );
+    return (rowCount ?? 0) > 0;
   }
 
-  async unfollow(followerId: string, followedId: string): Promise<void> {
-    if (!isUuid(followerId) || !isUuid(followedId)) return;
-    await this.pool.query(`DELETE FROM follows WHERE follower_id = $1 AND followed_id = $2`, [
-      followerId,
-      followedId,
-    ]);
+  async unfollow(followerId: string, followedId: string): Promise<boolean> {
+    if (!isUuid(followerId) || !isUuid(followedId)) return false;
+    const { rowCount } = await this.pool.query(
+      `DELETE FROM follows WHERE follower_id = $1 AND followed_id = $2`,
+      [followerId, followedId],
+    );
+    return (rowCount ?? 0) > 0;
   }
 
   async listFollowing(playerId: string): Promise<PublicPlayer[]> {

@@ -29,8 +29,8 @@ const TopBar: React.FC<TopBarProps> = ({
   unreadCount,
 }) => {
   const { resolvedTheme, toggleTheme } = useThemeMode();
-  const { notifications } = useNotificationReadState();
-  unreadCount ??= notifications.filter((n) => !n.read).length;
+  const { unreadCount: serverUnread } = useNotificationReadState();
+  unreadCount ??= serverUnread;
 
   return (
     <IonHeader className="top-bar" translucent>

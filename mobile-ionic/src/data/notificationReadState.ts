@@ -1,72 +1,226 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useState,
   useSyncExternalStore,
 } from "react";
-import { AppNotification, DEMO_NOTIFICATIONS } from "./demo";
+import { apiClient, NotificationDto } from "../services/apiClient";
 
-export function createNotificationReadState(
-  initial: AppNotification[] = DEMO_NOTIFICATIONS,
-) {
-  let notifications = initial.map((n) => ({ ...n }));
+/** Types affichables ; seul « follow » est produit par l'API pour l'instant. */
+export type NotificationType = "follow" | "kudos" | "raid" | "level";
+
+export interface AppNotification {
+  id: string;
+  type: NotificationType;
+  message: string;
+  /** Date ISO de l'événement. */
+  createdAt: string;
+  read: boolean;
+  /** Joueur à l'origine de la notification (celui qui suit). */
+  actor?: { id: string; username: string; level: number };
+  /** Je suis déjà l'auteur en retour. */
+  followingBack?: boolean;
+}
+
+/** Ce dont le magasin a besoin de l'API (remplaçable dans les tests). */
+export interface NotificationApi {
+  getNotifications(): Promise<{
+    notifications: NotificationDto[];
+    unreadCount: number;
+  }>;
+  setNotificationsRead(
+    ids: string[] | undefined,
+    read: boolean,
+  ): Promise<number>;
+  followPlayer(playerId: string): Promise<void>;
+}
+
+export interface NotificationSnapshot {
+  notifications: AppNotification[];
+  /** Total des non lues côté serveur (pastille de la cloche). */
+  unreadCount: number;
+  /** Une première réponse de l'API est arrivée. */
+  loaded: boolean;
+}
+
+/** Délai entre deux vérifications des nouvelles notifications. */
+export const NOTIFICATION_POLL_MS = 30_000;
+
+export function toAppNotification(dto: NotificationDto): AppNotification {
+  return {
+    id: dto.id,
+    type: dto.type,
+    message: `${dto.actor.username} a commencé à te suivre.`,
+    createdAt: dto.createdAt,
+    read: dto.read,
+    actor: dto.actor,
+    followingBack: dto.followingBack,
+  };
+}
+
+/**
+ * Magasin partagé des notifications : chargées depuis l'API, lecture optimiste
+ * (l'écran réagit tout de suite, l'API est prévenue ensuite).
+ */
+export function createNotificationReadState(api: NotificationApi = apiClient) {
+  let snapshot: NotificationSnapshot = {
+    notifications: [],
+    unreadCount: 0,
+    loaded: false,
+  };
+  /** Incrémenté à chaque changement local : une réponse plus ancienne est ignorée. */
+  let localVersion = 0;
+  /** Version de lecture par notification, pour que « Annuler » n'écrase pas une lecture plus récente. */
   const versions = new Map<string, number>();
   const listeners = new Set<() => void>();
-  const emit = () => listeners.forEach((listener) => listener());
+
+  const set = (next: Partial<NotificationSnapshot>) => {
+    snapshot = { ...snapshot, ...next };
+    listeners.forEach((listener) => listener());
+  };
+
+  async function refresh(): Promise<void> {
+    const startedAt = localVersion;
+    try {
+      const inbox = await api.getNotifications();
+      // Un clic pendant la requête : cette réponse est déjà périmée.
+      if (startedAt !== localVersion) return;
+      set({
+        notifications: inbox.notifications.map(toAppNotification),
+        unreadCount: inbox.unreadCount,
+        loaded: true,
+      });
+    } catch {
+      // Réseau indisponible : on garde l'état actuel, le prochain passage réessaiera.
+      if (!snapshot.loaded) set({ loaded: true });
+    }
+  }
+
+  /** Envoie l'état de lecture à l'API puis aligne le compteur sur sa réponse. */
+  function persist(ids: string[] | undefined, read: boolean) {
+    localVersion += 1;
+    const sentAt = localVersion;
+    api
+      .setNotificationsRead(ids, read)
+      .then((unreadCount) => {
+        if (sentAt === localVersion) set({ unreadCount });
+      })
+      .catch(() => void refresh());
+  }
+
   return {
-    getSnapshot: () => notifications,
+    getSnapshot: () => snapshot,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
       };
     },
+    refresh,
+
     read(id: string) {
+      const target = snapshot.notifications.find((n) => n.id === id);
+      if (!target || target.read) return;
       versions.set(id, (versions.get(id) ?? 0) + 1);
-      notifications = notifications.map((n) =>
-        n.id === id ? { ...n, read: true } : n,
-      );
-      emit();
+      set({
+        notifications: snapshot.notifications.map((n) =>
+          n.id === id ? { ...n, read: true } : n,
+        ),
+        unreadCount: Math.max(0, snapshot.unreadCount - 1),
+      });
+      persist([id], true);
     },
-    add(notification: AppNotification) {
-      notifications = [...notifications, notification];
-      emit();
-    },
+
+    /** Marque tout comme lu ; renvoie « Annuler », qui ne rétablit que ces lectures-là. */
     readAll(): () => void {
       const changed = new Map<string, number>();
-      notifications = notifications.map((n) => {
+      const notifications = snapshot.notifications.map((n) => {
         if (n.read) return n;
         const version = (versions.get(n.id) ?? 0) + 1;
         versions.set(n.id, version);
         changed.set(n.id, version);
         return { ...n, read: true };
       });
-      emit();
+      set({ notifications, unreadCount: 0 });
+      persist(undefined, true);
+
       let applied = false;
       return () => {
         if (applied) return;
         applied = true;
-        notifications = notifications.map((n) =>
-          changed.has(n.id) && versions.get(n.id) === changed.get(n.id)
-            ? { ...n, read: false }
-            : n,
+        const restore = [...changed].filter(
+          ([id, version]) => versions.get(id) === version,
         );
-        emit();
+        if (restore.length === 0) return;
+        const ids = new Set(restore.map(([id]) => id));
+        const next = snapshot.notifications.map((n) =>
+          ids.has(n.id) ? { ...n, read: false } : n,
+        );
+        set({
+          notifications: next,
+          unreadCount: snapshot.unreadCount + restore.length,
+        });
+        persist([...ids], false);
       };
+    },
+
+    /** Suit l'auteur d'une notification en retour. */
+    async followBack(actorId: string): Promise<void> {
+      await api.followPlayer(actorId);
+      localVersion += 1;
+      set({
+        notifications: snapshot.notifications.map((n) =>
+          n.actor?.id === actorId ? { ...n, followingBack: true } : n,
+        ),
+      });
     },
   };
 }
-export const NotificationReadContext = createContext<ReturnType<
-  typeof createNotificationReadState
-> | null>(null);
+
+export type NotificationStore = ReturnType<typeof createNotificationReadState>;
+
+export const NotificationReadContext = createContext<NotificationStore | null>(
+  null,
+);
+
 export function useNotificationReadState() {
   const shared = useContext(NotificationReadContext);
-  const [local] = useState(createNotificationReadState);
+  const [local] = useState(() => createNotificationReadState());
   const state = shared ?? local;
-  const notifications = useSyncExternalStore(
+  const snapshot = useSyncExternalStore(
     state.subscribe,
     state.getSnapshot,
     state.getSnapshot,
   );
-  return { notifications, read: state.read, readAll: state.readAll };
+  return {
+    ...snapshot,
+    read: state.read,
+    readAll: state.readAll,
+    refresh: state.refresh,
+    followBack: state.followBack,
+  };
+}
+
+/**
+ * Vérifie les nouvelles notifications au démarrage, à intervalle régulier
+ * et quand l'appli revient au premier plan. À monter une seule fois, une fois connecté.
+ */
+export function useNotificationPolling(intervalMs = NOTIFICATION_POLL_MS) {
+  const store = useContext(NotificationReadContext);
+  useEffect(() => {
+    if (!store) return;
+    void store.refresh();
+    const timer = window.setInterval(() => void store.refresh(), intervalMs);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void store.refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, [store, intervalMs]);
 }

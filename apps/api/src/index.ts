@@ -7,6 +7,7 @@ import { PgActivityRepository } from './infrastructure/repositories/postgres/pgA
 import { PgPlayerRepository } from './infrastructure/repositories/postgres/pgPlayerRepo.js';
 import { PgCoachRepository } from './infrastructure/repositories/postgres/pgCoachRepo.js';
 import { PgSocialRepository } from './infrastructure/repositories/postgres/pgSocialRepo.js';
+import { PgNotificationRepository } from './infrastructure/repositories/postgres/pgNotificationRepo.js';
 import { PgDailyQuestRepository } from './infrastructure/repositories/postgres/pgDailyQuestRepo.js';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
@@ -25,7 +26,7 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'questRepo'> & {
+  Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'questRepo'> & {
     close?: () => Promise<void>;
   }
 > {
@@ -49,6 +50,7 @@ async function storage(): Promise<
     persistActivity: activityRepo.createWithExperience,
     coachRepo: new PgCoachRepository(pool),
     socialRepo: new PgSocialRepository(pool),
+    notificationRepo: new PgNotificationRepository(pool),
     questRepo: new PgDailyQuestRepository(pool),
     close: () => pool.end(),
   };

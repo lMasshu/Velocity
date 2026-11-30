@@ -162,6 +162,23 @@ export interface ActivityDto {
 export type ActivitySummaryDto = Omit<ActivityDto, "coordinates" | "recording">;
 
 /** Profil public d'un autre joueur (jamais d'e-mail). */
+/** Notification reçue (pour l'instant : « X a commencé à te suivre »). */
+export interface NotificationDto {
+  id: string;
+  type: "follow";
+  createdAt: string;
+  read: boolean;
+  /** Je suis déjà l'auteur en retour. */
+  followingBack: boolean;
+  actor: { id: string; username: string; level: number };
+}
+
+export interface NotificationInboxDto {
+  notifications: NotificationDto[];
+  /** Total des non lues (pastille de la cloche), au-delà de la page renvoyée. */
+  unreadCount: number;
+}
+
 export interface PublicPlayerDto {
   id: string;
   username: string;
@@ -616,6 +633,36 @@ export class ApiClient {
     await this.authorizedFetch(`/api/friends/${encodeURIComponent(playerId)}`, {
       method: "DELETE",
     });
+  }
+
+  /** Mes notifications (la plus récente en premier) et le total des non lues. */
+  async getNotifications(limit?: number): Promise<NotificationInboxDto> {
+    const query = limit === undefined ? "" : `?limit=${limit}`;
+    const res = await this.authorizedFetch(`/api/notifications${query}`, {
+      method: "GET",
+    });
+    const data = (await res.json()) as Partial<NotificationInboxDto>;
+    return {
+      notifications: data.notifications ?? [],
+      unreadCount: data.unreadCount ?? 0,
+    };
+  }
+
+  /**
+   * Marque mes notifications lues (ou non lues) ; toutes si `ids` est absent.
+   * Renvoie le nouveau total de non lues.
+   */
+  async setNotificationsRead(
+    ids: string[] | undefined,
+    read: boolean,
+  ): Promise<number> {
+    const res = await this.authorizedFetch("/api/notifications/read-state", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(ids === undefined ? { read } : { ids, read }),
+    });
+    const data = (await res.json()) as { unreadCount?: number };
+    return data.unreadCount ?? 0;
   }
 
   private async authRequest(path: string, body: unknown): Promise<AuthSession> {

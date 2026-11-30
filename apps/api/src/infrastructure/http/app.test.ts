@@ -790,3 +790,112 @@ describe('déploiement derrière Nginx', () => {
     }
   });
 });
+
+describe('notifications', () => {
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    app = await buildTestApp();
+  }, 15000);
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('exige une session', async () => {
+    for (const [method, url] of [
+      ['GET', '/api/notifications'],
+      ['PUT', '/api/notifications/read-state'],
+    ] as const) {
+      const response = await app.inject({ method, url });
+      expect(response.statusCode, `${method} ${url}`).toBe(401);
+    }
+  });
+
+  it('suivre un joueur le prévient, avec le compteur de non lues', async () => {
+    const mathieu = await registerPlayer(app, { username: 'notif_mathieu' });
+    const test = await registerPlayer(app, { username: 'notif_test' });
+
+    await app.inject({ method: 'PUT', url: `/api/friends/${test.playerId}`, headers: mathieu.headers });
+
+    const inbox = await app.inject({ method: 'GET', url: '/api/notifications', headers: test.headers });
+    expect(inbox.statusCode).toBe(200);
+    const body = inbox.json();
+    expect(body.unreadCount).toBe(1);
+    expect(body.notifications).toEqual([
+      expect.objectContaining({
+        type: 'follow',
+        read: false,
+        followingBack: false,
+        actor: { id: mathieu.playerId, username: 'notif_mathieu', level: 1 },
+      }),
+    ]);
+
+    const mine = await app.inject({ method: 'GET', url: '/api/notifications', headers: mathieu.headers });
+    expect(mine.json()).toEqual({ unreadCount: 0, notifications: [] });
+  });
+
+  it('marque lues ou non lues uniquement ses propres notifications', async () => {
+    const a = await registerPlayer(app);
+    const b = await registerPlayer(app);
+    await app.inject({ method: 'PUT', url: `/api/friends/${b.playerId}`, headers: a.headers });
+    await app.inject({ method: 'PUT', url: `/api/friends/${a.playerId}`, headers: b.headers });
+    const [forB] = (
+      await app.inject({ method: 'GET', url: '/api/notifications', headers: b.headers })
+    ).json().notifications;
+
+    // a tente de marquer la notification de b : sans effet chez b.
+    const foreign = await app.inject({
+      method: 'PUT',
+      url: '/api/notifications/read-state',
+      headers: a.headers,
+      payload: { ids: [forB.id], read: true },
+    });
+    expect(foreign.statusCode).toBe(200);
+    const stillUnread = await app.inject({ method: 'GET', url: '/api/notifications', headers: b.headers });
+    expect(stillUnread.json().unreadCount).toBe(1);
+
+    const readOne = await app.inject({
+      method: 'PUT',
+      url: '/api/notifications/read-state',
+      headers: b.headers,
+      payload: { ids: [forB.id], read: true },
+    });
+    expect(readOne.json()).toEqual({ unreadCount: 0 });
+
+    const undo = await app.inject({
+      method: 'PUT',
+      url: '/api/notifications/read-state',
+      headers: b.headers,
+      payload: { ids: [forB.id], read: false },
+    });
+    expect(undo.json()).toEqual({ unreadCount: 1 });
+
+    const all = await app.inject({
+      method: 'PUT',
+      url: '/api/notifications/read-state',
+      headers: b.headers,
+      payload: { read: true },
+    });
+    expect(all.json()).toEqual({ unreadCount: 0 });
+  });
+
+  it('valide les paramètres', async () => {
+    const moi = await registerPlayer(app);
+    for (const payload of [{}, { read: 'oui' }, { ids: ['pas-un-uuid'], read: true }]) {
+      const response = await app.inject({
+        method: 'PUT',
+        url: '/api/notifications/read-state',
+        headers: moi.headers,
+        payload,
+      });
+      expect(response.statusCode, JSON.stringify(payload)).toBe(400);
+    }
+    const tooMany = await app.inject({
+      method: 'GET',
+      url: '/api/notifications?limit=51',
+      headers: moi.headers,
+    });
+    expect(tooMany.statusCode).toBe(400);
+  });
+});

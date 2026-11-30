@@ -26,6 +26,13 @@ import {
 import { InMemoryActivityRepository } from '../repositories/inMemory/inMemoryActivityRepo.js';
 import { InMemoryPlayerRepository } from '../repositories/inMemory/inMemoryPlayerRepo.js';
 import { InMemorySocialRepository } from '../repositories/inMemory/inMemorySocialRepo.js';
+import { InMemoryNotificationRepository } from '../repositories/inMemory/inMemoryNotificationRepo.js';
+import type { INotificationRepository } from '../../core/ports/notificationRepository.js';
+import {
+  NOTIFICATIONS_DEFAULT_LIMIT,
+  NOTIFICATIONS_MAX_LIMIT,
+  NotificationService,
+} from '../../core/services/notificationService.js';
 import { InMemoryEventPublisher } from '../events/inMemoryEventPublisher.js';
 import { InMemoryCoachRepository } from '../repositories/inMemory/inMemoryCoachRepo.js';
 import { CoachService } from '../../core/services/coachService.js';
@@ -69,6 +76,8 @@ export interface AppDependencies {
   eventPublisher?: IEventPublisher;
   /** Amis et suggestions ; obligatoire avec des dépôts autres qu'en mémoire. */
   socialRepo?: ISocialRepository;
+  /** Notifications (« X te suit ») ; obligatoire avec des dépôts autres qu'en mémoire. */
+  notificationRepo?: INotificationRepository;
   /** Vérificateur Auth0 pour « Continuer avec Google » ; absent = connexion Google désactivée. */
   googleVerifier?: IGoogleIdentityVerifier | null;
   /** Tentatives d'authentification autorisées par minute et par adresse IP. */
@@ -185,6 +194,22 @@ const playerSearchSchema = z.object({
     .default(SEARCH_DEFAULT_LIMIT),
 });
 
+const notificationsQuerySchema = z.object({
+  limit: z.coerce
+    .number()
+    .int('limit doit être un entier')
+    .min(1, 'limit doit être au moins 1')
+    .max(NOTIFICATIONS_MAX_LIMIT, `limit vaut au plus ${NOTIFICATIONS_MAX_LIMIT}`)
+    .optional()
+    .default(NOTIFICATIONS_DEFAULT_LIMIT),
+});
+
+const notificationReadStateSchema = z.object({
+  /** Absent = toutes les notifications du joueur. */
+  ids: z.array(z.uuid('Identifiant de notification invalide')).max(100).optional(),
+  read: z.boolean({ error: 'read doit valoir true ou false' }),
+});
+
 const feedQuerySchema = z.object({
   limit: z.coerce
     .number()
@@ -246,7 +271,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     activityRepo,
     llmClient,
   );
-  const socialService = new SocialService(defaultSocialRepo(deps, playerRepo, activityRepo), playerRepo);
+  const socialRepo = defaultSocialRepo(deps, playerRepo, activityRepo);
+  const notificationRepo = defaultNotificationRepo(deps, playerRepo, socialRepo);
+  const socialService = new SocialService(socialRepo, playerRepo, notificationRepo);
+  const notificationService = new NotificationService(notificationRepo);
 
   const authRateLimit = {
     rateLimit: { max: deps.authRateLimitPerMinute ?? 10, timeWindow: '1 minute' },
@@ -442,6 +470,38 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     const { id } = req.params as { id: string };
     await socialService.unfollow(req.user.sub, id);
     return reply.status(204).send();
+  });
+
+  // 3 ter. Notifications du joueur connecté (la plus récente en premier)
+  app.get('/api/notifications', { preHandler: authenticate }, async (req, reply) => {
+    const parsed = notificationsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: firstIssue(parsed.error) });
+    }
+    const { notifications, unreadCount } = await notificationService.inbox(
+      req.user.sub,
+      parsed.data.limit,
+    );
+    return {
+      unreadCount,
+      notifications: notifications.map(({ actor, ...notification }) => ({
+        ...notification,
+        actor: { id: actor.id, username: actor.username, level: actor.level },
+      })),
+    };
+  });
+
+  app.put('/api/notifications/read-state', { preHandler: authenticate }, async (req, reply) => {
+    const parsed = notificationReadStateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: firstIssue(parsed.error) });
+    }
+    const unreadCount = await notificationService.setRead(
+      req.user.sub,
+      parsed.data.ids,
+      parsed.data.read,
+    );
+    return { unreadCount };
   });
 
   // 4. Activity routes (toujours rattachées au joueur du jeton, jamais à un identifiant envoyé par le client)
@@ -700,4 +760,16 @@ function defaultSocialRepo(
     return new InMemorySocialRepository(playerRepo, activityRepo);
   }
   throw new Error('socialRepo requis quand les joueurs ou activités ne sont pas en mémoire');
+}
+
+function defaultNotificationRepo(
+  deps: AppDependencies,
+  playerRepo: IPlayerRepository,
+  socialRepo: ISocialRepository,
+): INotificationRepository {
+  if (deps.notificationRepo) return deps.notificationRepo;
+  if (playerRepo instanceof InMemoryPlayerRepository && socialRepo instanceof InMemorySocialRepository) {
+    return new InMemoryNotificationRepository(playerRepo, socialRepo);
+  }
+  throw new Error('notificationRepo requis quand les joueurs ou amis ne sont pas en mémoire');
 }

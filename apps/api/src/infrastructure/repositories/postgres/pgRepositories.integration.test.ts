@@ -6,6 +6,7 @@ import { PlayerConflictError } from '../../../core/ports/playerRepository.js';
 import { PgActivityRepository } from './pgActivityRepo.js';
 import { PgPlayerRepository } from './pgPlayerRepo.js';
 import { PgSocialRepository } from './pgSocialRepo.js';
+import { PgNotificationRepository } from './pgNotificationRepo.js';
 import { PgDailyQuestRepository } from './pgDailyQuestRepo.js';
 import { newDailyQuest } from '../../../core/services/dailyQuest.js';
 
@@ -21,6 +22,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
   let players: PgPlayerRepository;
   let activities: PgActivityRepository;
   let social: PgSocialRepository;
+  let notifications: PgNotificationRepository;
   const tag = randomUUID().slice(0, 8);
   const email = (name: string) => `${name}.${tag}@integration.test`;
 
@@ -29,6 +31,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     players = new PgPlayerRepository(pool);
     activities = new PgActivityRepository(pool);
     social = new PgSocialRepository(pool);
+    notifications = new PgNotificationRepository(pool);
   });
 
   afterAll(async () => {
@@ -354,5 +357,43 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       10,
     );
     expect(near.map((n) => [n.player.id, n.activityCount])).toEqual([[voisin.id, 2]]);
+  });
+
+  it('notifications de suivi : création, ravivage, suivi en retour et lecture', async () => {
+    const [moi, ami] = await Promise.all(
+      ['notif_moi', 'notif_ami'].map((name) =>
+        players.create({ email: email(name), username: `${name}_${tag}`, passwordHash: 'x', auth0Sub: null }),
+      ),
+    );
+    expect(await social.follow(ami.id, moi.id)).toBe(true);
+    expect(await social.follow(ami.id, moi.id)).toBe(false);
+    await notifications.upsertFollow(moi.id, ami.id);
+    await notifications.upsertFollow(moi.id, ami.id); // ravive, pas de doublon
+
+    let [n] = await notifications.list(moi.id, 10);
+    expect(await notifications.list(moi.id, 10)).toHaveLength(1);
+    expect(n).toMatchObject({
+      type: 'follow',
+      read: false,
+      followingBack: false,
+      actor: { id: ami.id, username: `notif_ami_${tag}` },
+    });
+    expect(await notifications.unreadCount(moi.id)).toBe(1);
+
+    await social.follow(moi.id, ami.id);
+    [n] = await notifications.list(moi.id, 10);
+    expect(n.followingBack).toBe(true);
+
+    await notifications.setRead(ami.id, [n.id], true); // pas le destinataire : ignoré
+    expect(await notifications.unreadCount(moi.id)).toBe(1);
+    await notifications.setRead(moi.id, [n.id, 'pas-un-uuid'], true);
+    expect(await notifications.unreadCount(moi.id)).toBe(0);
+    await notifications.setRead(moi.id, undefined, false);
+    expect(await notifications.unreadCount(moi.id)).toBe(1);
+
+    expect(await social.unfollow(ami.id, moi.id)).toBe(true);
+    await notifications.removeFollow(moi.id, ami.id);
+    expect(await notifications.list(moi.id, 10)).toEqual([]);
+    expect(await social.unfollow(ami.id, moi.id)).toBe(false);
   });
 });

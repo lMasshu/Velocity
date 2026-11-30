@@ -34,10 +34,10 @@ export interface FriendActivity {
 }
 
 export interface ISocialRepository {
-  /** Suit un joueur ; sans effet s'il est déjà suivi. */
-  follow(followerId: string, followedId: string): Promise<void>;
-  /** Ne suit plus un joueur ; sans effet s'il n'était pas suivi. */
-  unfollow(followerId: string, followedId: string): Promise<void>;
+  /** Suit un joueur ; sans effet s'il est déjà suivi. Renvoie true si le suivi vient d'être créé. */
+  follow(followerId: string, followedId: string): Promise<boolean>;
+  /** Ne suit plus un joueur ; sans effet s'il n'était pas suivi. Renvoie true si un suivi a été retiré. */
+  unfollow(followerId: string, followedId: string): Promise<boolean>;
   /** Joueurs suivis, par pseudo. */
   listFollowing(playerId: string): Promise<PublicPlayer[]>;
   /** Joueurs inscrits dont le pseudo contient `query` (casse ignorée), par pseudo ; tous si `query` est vide. */
