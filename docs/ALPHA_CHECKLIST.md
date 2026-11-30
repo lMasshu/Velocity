@@ -67,14 +67,13 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
 
 ### 4. Contribuer à un combat de boss
 
-- **Implémentation et recette** : voir le [plan du raid en direct](superpowers/plans/2026-11-30-raid-temps-reel.md). Le raid utilise les relevés de l’enregistrement en direct et une file hors ligne indépendante. **Preuves automatisées** : 476 tests mobile, 211 tests API avec PostGIS, lint, formatage et builds validés. Les tests couvrent notamment le renvoi d’un lot, les coups concurrents, la contribution après victoire et l’indépendance de l’activité sauvegardée. La recette Android à deux comptes et le calibrage terrain restent ouverts. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
+- **Implémentation et recette** : voir le [plan du raid en direct](superpowers/plans/2026-11-30-raid-temps-reel.md). Le raid utilise les relevés de l’enregistrement en direct et une file hors ligne indépendante. **Preuves automatisées** : 476 tests mobile, 212 tests API avec PostGIS, lint, formatage et builds validés. Les tests couvrent notamment le renvoi d’un lot, les coups concurrents, la contribution après victoire, la limite de sept jours, le flux SSE authentifié et l’indépendance de l’activité sauvegardée. La recette Android à deux comptes et le calibrage terrain restent ouverts. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
 
-- [ ] **À faire — Raccorder les activités éligibles au calcul des dégâts.**
-  - **Point de départ** : tables `raids` et `raid_damage_events`, `database/queries_workers.sql` et `database/redis/apply_raid_damage.lua`. Le raccordement à la sauvegarde d'activité n'a pas été identifié.
-  - **À livrer** : déterminer l'éligibilité à partir d'une activité validée, de sa position et de la fenêtre du raid ; enregistrer la contribution et appliquer les dégâts de façon atomique et sans doublon.
+- [ ] **À vérifier sur Android — Recetter l’attribution des dégâts des enregistrements GPS en direct.**
+  - **Existant** : `/api/raids/batches` vérifie les lots et confirme les contributions dans la même transaction que la baisse éventuelle des PV. La sauvegarde ou la suppression de la sortie est indépendante.
   - **Validation attendue** : avec PostGIS, une course éligible réduit les PV exactement une fois, y compris en cas de réessai ; une course hors zone ou hors période ne change rien ; deux contributions simultanées sont toutes deux comptées et les PV restent positifs ou nuls.
-- [ ] **À faire — Montrer le boss actif et la contribution dans l'application.**
-  - **Point de départ** : `RaidBossBanner.tsx` existe avec ses tests ; il n'est pas raccordé à un écran.
+- [ ] **À vérifier sur Android — Recetter le boss actif et le bilan personnel.**
+  - **Existant** : la carte montre les limites des zones et la cible de l’enregistrement ; Défis affiche les raids actifs et récents.
   - **Validation attendue** : les deux comptes voient le même boss et les mêmes PV après actualisation ; après sa course, le contributeur voit ses dégâts confirmés. Vérifier aussi l'état sans raid actif.
 
 ### 5. Découvrir des personnes et discuter avec ses amis

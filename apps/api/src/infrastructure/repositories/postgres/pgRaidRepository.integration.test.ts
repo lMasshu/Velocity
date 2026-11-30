@@ -55,6 +55,19 @@ describe.skipIf(!url)('stockage PostGIS des raids en direct', () => {
       expect(await repo.confirm(playerIds[0], { ...batch, samples: batch.samples.slice(0, 1) })).toBeNull();
       expect((await pool.query('SELECT current_health, status FROM raids WHERE id=$1', [raidId])).rows)
         .toEqual([{ current_health: '0', status: 'completed' }]);
+
+      const ended = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+      await pool.query(`UPDATE raids SET opens_at=$2::timestamptz - interval '1 day',
+        finished_at=$2 WHERE id=$1`, [raidId, ended]);
+      const late = await repo.confirm(playerIds[0], {
+        ...batch,
+        recordingId: randomUUID(),
+        samples: batch.samples.map((point, index) => ({
+          ...point,
+          recordedAt: new Date(ended.getTime() - (2 - index) * 10_000).toISOString(),
+        })),
+      });
+      expect(late).toMatchObject({ expiredContribution: true, contributions: [] });
     } finally {
       if (raidId) await pool.query('DELETE FROM raids WHERE id=$1', [raidId]);
       await pool.query('DELETE FROM players WHERE id=ANY($1::uuid[])', [playerIds]);
