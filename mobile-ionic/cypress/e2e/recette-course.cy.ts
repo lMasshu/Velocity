@@ -6,10 +6,14 @@
  * Prérequis : API sur http://localhost:3000 (npm run api:dev) et front sur le port 5173.
  * Lancement : npx cypress run --browser chrome --spec cypress/e2e/recette-course.cy.ts
  *             --config baseUrl=http://127.0.0.1:5173
+ * Avec une API de recette sur un autre port, régler VITE_API_BASE_URL côté front
+ * et passer la même URL à Cypress avec --expose apiRecette=http://127.0.0.1:3419.
  * Les comptes créés portent l'e-mail « recette.*@cypress.local ».
  */
 
-const API = "http://localhost:3000";
+const apiRecette: unknown = Cypress.expose("apiRecette");
+const API =
+  typeof apiRecette === "string" ? apiRecette : "http://localhost:3000";
 const PASSWORD = "Recette-Course-2026!";
 const SPEED_MS = 3.2;
 const START = { lat: 49.8941, lng: 2.2958 };
