@@ -1,4 +1,5 @@
 import type { ActivityRecording } from "../data/activityRecording";
+import type { LiveRaid, RaidBatch, RaidReceipt } from "../data/liveRaid";
 
 /** Séance importée depuis le magasin santé du téléphone (sert au dédoublonnage côté API). */
 export interface ExternalActivityRef {
@@ -34,7 +35,7 @@ export class ActivityAlreadyImportedError extends ApiError {
 export interface SaveActivityDto {
   clientActivityId?: string;
   /** Type d'activité physique */
-  activityType: "walk" | "run" | "bike" | "hike";
+  activityType: "walk" | "run" | "bike" | "hike" | "swim";
   /** Horodatage ISO de début */
   startedAt: string;
   /** Horodatage ISO de fin */
@@ -148,7 +149,7 @@ export interface ActivityDto {
   syncRejection?: string;
   id: string;
   playerId: string;
-  activityType: "walk" | "run" | "bike" | "hike";
+  activityType: "walk" | "run" | "bike" | "hike" | "swim";
   startedAt: string;
   endedAt: string;
   durationSeconds: number;
@@ -212,7 +213,7 @@ export interface SuggestedPlayerDto extends PublicPlayerDto {
 export interface FriendActivityDto {
   id: string;
   player: PublicPlayerDto;
-  activityType: "walk" | "run" | "bike" | "hike";
+  activityType: "walk" | "run" | "bike" | "hike" | "swim";
   startedAt: string;
   durationSeconds: number;
   distanceMeters: number;
@@ -304,6 +305,49 @@ export class ApiClient {
 
   get authSessionVersion(): number {
     return this.sessionVersion;
+  }
+
+  async listRaids(
+    view: "active" | "recent" = "active",
+    zones = true,
+  ): Promise<LiveRaid[]> {
+    const response = await this.authorizedFetch(
+      `/api/raids?view=${view}&zones=${Number(zones)}`,
+      {},
+    );
+    return response.json();
+  }
+
+  async watchRaids(signal: AbortSignal, refresh: () => void): Promise<void> {
+    const response = await this.authorizedFetch("/api/raids/events", {
+      signal,
+    });
+    const reader = response.body
+      ?.pipeThrough(new TextDecoderStream())
+      .getReader();
+    if (!reader) return;
+    let pending = "";
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return;
+        pending += value;
+        const messages = pending.split("\n\n");
+        pending = messages.pop() ?? "";
+        if (messages.some((message) => message === "data: raids")) refresh();
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
+  async confirmRaidBatch(batch: RaidBatch): Promise<RaidReceipt> {
+    const response = await this.authorizedFetch("/api/raids/batches", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(batch),
+    });
+    return response.json();
   }
 
   /** Appelé quand l'API rejette la session (401) : expirée, révoquée ou compte supprimé. */

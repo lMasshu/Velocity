@@ -11,6 +11,39 @@ import {
 import * as outbox from "./workoutOutbox";
 import type { GeneratedQuest } from "./questGenerator";
 
+it("rejoue le même lot GPS après une réponse perdue sans mélanger les comptes", async () => {
+  const confirm = vi
+    .spyOn(apiClient, "confirmRaidBatch")
+    .mockRejectedValueOnce(new Error("réponse perdue"))
+    .mockResolvedValue({
+      recordingId: "raid-recording",
+      targetRaidId: null,
+      contributions: [],
+    });
+  const sample = {
+    recordedAt: "2026-11-30T12:00:00Z",
+    latitude: 49,
+    longitude: 2,
+    accuracyM: 5,
+    period: 0,
+  };
+  await outbox.appendRaidSamples("raid-owner", "raid-recording", "run", [
+    sample,
+  ]);
+  await outbox.syncRaidOutbox("other-owner", () => true);
+  expect(confirm).not.toHaveBeenCalled();
+  await outbox.syncRaidOutbox("raid-owner", () => true);
+  await outbox.appendRaidSamples("raid-owner", "raid-recording", "run", [
+    { ...sample, period: 1 },
+  ]);
+  await outbox.syncRaidOutbox("raid-owner", () => true);
+  expect(confirm.mock.calls.map(([batch]) => batch.sequence)).toEqual([
+    0, 0, 1,
+  ]);
+  expect(confirm.mock.calls[1]).toEqual(confirm.mock.calls[0]);
+  expect(confirm.mock.calls[2][0].samples[0].period).toBe(1);
+});
+
 it("retrouve les relevés d’une tentative pour le bon compte uniquement", async () => {
   const quest = {
     id: "resume",

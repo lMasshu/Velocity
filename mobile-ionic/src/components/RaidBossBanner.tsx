@@ -10,6 +10,7 @@ export interface RaidBossBannerProps {
   maxHp: number;
   endsIn: string;
   tier?: string;
+  sensitivities?: string;
   onJoinRaid?: () => void;
   className?: string;
 }
@@ -21,6 +22,7 @@ const RaidBossBanner: React.FC<RaidBossBannerProps> = ({
   maxHp,
   endsIn,
   tier = "Raid Régional",
+  sensitivities,
   onJoinRaid,
   className = "",
 }) => {
@@ -51,6 +53,7 @@ const RaidBossBanner: React.FC<RaidBossBannerProps> = ({
           <IonIcon icon={locationOutline} />
           <span>{location}</span>
         </p>
+        {sensitivities && <p>{sensitivities}</p>}
       </div>
 
       <div className="sq-raid-boss-hp-section">

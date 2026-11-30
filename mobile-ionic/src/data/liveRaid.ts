@@ -1,0 +1,44 @@
+export type RaidSport = "run" | "bike" | "swim";
+
+export interface RaidSample {
+  recordedAt: string;
+  latitude: number;
+  longitude: number;
+  accuracyM: number;
+  altitudeM?: number;
+  period: number;
+}
+
+export interface RaidBatch {
+  recordingId: string;
+  sport: RaidSport;
+  sequence: number;
+  samples: RaidSample[];
+}
+
+export interface RaidReceipt {
+  recordingId: string;
+  expiredContribution?: boolean;
+  targetRaidId: string | null;
+  contributions: {
+    raidId: string;
+    confirmedDamage: number;
+    appliedDamage: number;
+    raidAlreadyEnded: boolean;
+  }[];
+}
+
+export interface LiveRaid {
+  id: string;
+  name: string;
+  maxHealth: number;
+  currentHealth: number;
+  personalDamage: number;
+  status: "active" | "completed" | "expired";
+  expiresAt: string | null;
+  runWeight?: number;
+  bikeWeight?: number;
+  swimWeight?: number;
+  elevationWeight?: number;
+  zone: GeoJSON.Polygon | GeoJSON.MultiPolygon | null;
+}

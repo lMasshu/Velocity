@@ -30,7 +30,15 @@ import { useActiveWorkout } from "../hooks/useActiveWorkout";
 import { useThemeMode } from "../hooks/useThemeMode";
 import { apiClient, type DailyQuestFix } from "../services/apiClient";
 import { AuthContext } from "../auth/authContext";
-import { enqueueActivity } from "../services/workoutOutbox";
+import {
+  appendRaidSamples,
+  enqueueActivity,
+  RAID_RECEIPT,
+  syncRaidOutbox,
+} from "../services/workoutOutbox";
+import type { RaidReceipt, RaidSample, RaidSport } from "../data/liveRaid";
+import { useRaidFeed } from "../hooks/useRaidFeed";
+import { estimateRaidDamage } from "../services/raidEstimate";
 import { useContext } from "react";
 import { createQuestMarkerElement } from "../services/questMarker";
 import { getLivePaceCaption } from "../services/livePacePresentation";
@@ -153,6 +161,114 @@ const MapPage: React.FC = () => {
   const { showToast } = useToasts();
   const savingRef = useRef(false);
   const playerId = useContext(AuthContext)?.player?.id;
+  const [sport, setSport] = useState<RaidSport>("run");
+  const [raidTarget, setRaidTarget] = useState<string | null>(null);
+  const liveRaids = useRaidFeed(playerId)?.active;
+  const [offline, setOffline] = useState(() => navigator.onLine === false);
+  const [raidEstimate, setRaidEstimate] = useState(0);
+  const raidRecording = useRef<{
+    playerId: string;
+    session: number;
+    id: string;
+    copied: number;
+    last?: RaidSample;
+  }>(null);
+  const recordedSport = activeQuest ? "run" : sport;
+  const { recordingSessionId, recordingSnapshot, status } = workout.metrics;
+  const samples = recordingSnapshot?.recording.samples;
+  const segments = recordingSnapshot?.recording.segments;
+  useEffect(() => {
+    const networkChanged = () => setOffline(navigator.onLine === false);
+    window.addEventListener("online", networkChanged);
+    window.addEventListener("offline", networkChanged);
+    return () => {
+      window.removeEventListener("online", networkChanged);
+      window.removeEventListener("offline", networkChanged);
+    };
+  }, []);
+  useEffect(() => {
+    if (!playerId || !samples?.length || !segments) return;
+    const version = apiClient.authSessionVersion;
+    const isCurrent = () => version === apiClient.authSessionVersion;
+    if (
+      raidRecording.current?.session !== recordingSessionId ||
+      raidRecording.current.playerId !== playerId
+    ) {
+      raidRecording.current = {
+        playerId,
+        session: recordingSessionId,
+        id: crypto.randomUUID(),
+        copied: 0,
+      };
+      setRaidEstimate(0);
+      setRaidTarget(null);
+    }
+    const recording = raidRecording.current;
+    const fresh = segments.flatMap((segment, period) =>
+      segment.sampleIndices.flatMap((index) => {
+        const sample = samples[index];
+        return index >= recording.copied &&
+          sample.source === "gps" &&
+          sample.horizontalAccuracyMeters !== null
+          ? [
+              {
+                latitude: sample.latitude,
+                longitude: sample.longitude,
+                recordedAt: new Date(sample.timestampMs).toISOString(),
+                accuracyM: sample.horizontalAccuracyMeters,
+                altitudeM: sample.altitudeMeters ?? undefined,
+                period,
+              },
+            ]
+          : [];
+      }),
+    );
+    recording.copied = samples.length;
+    let estimate = 0;
+    for (const sample of fresh) {
+      if (offline && liveRaids && recording.last)
+        estimate += estimateRaidDamage(recording.last, sample, liveRaids);
+      recording.last = sample;
+    }
+    if (estimate) setRaidEstimate((value) => value + estimate);
+    const persist = fresh.length
+      ? appendRaidSamples(playerId, recording.id, recordedSport, fresh)
+      : Promise.resolve();
+    void persist
+      .then(() => {
+        if (status === "finished" && isCurrent())
+          return syncRaidOutbox(playerId, isCurrent);
+      })
+      .catch(() =>
+        showToast({
+          message: "La contribution au raid n’a pas pu être enregistrée.",
+          tone: "error",
+        }),
+      );
+  }, [
+    playerId,
+    samples,
+    segments,
+    recordingSessionId,
+    recordedSport,
+    status,
+    showToast,
+    offline,
+    liveRaids,
+  ]);
+  useEffect(() => {
+    const onReceipt = (event: Event) => {
+      const receipt = (
+        event as CustomEvent<RaidReceipt & { recordingId: string }>
+      ).detail;
+      if (receipt.recordingId === raidRecording.current?.id) {
+        setRaidTarget(receipt.targetRaidId);
+        setRaidEstimate(0);
+      }
+    };
+    window.addEventListener(RAID_RECEIPT, onReceipt);
+    return () => window.removeEventListener(RAID_RECEIPT, onReceipt);
+  }, []);
 
   const handleSaveWorkout = useCallback(async () => {
     if (savingRef.current || !workout.metrics.recordingSnapshot) return;
@@ -161,7 +277,7 @@ const MapPage: React.FC = () => {
     try {
       const payload = createActivityPayload(
         workout.metrics.recordingSnapshot,
-        "run",
+        recordedSport,
       );
       if (playerId) {
         await enqueueActivity(playerId, crypto.randomUUID(), payload);
@@ -192,7 +308,7 @@ const MapPage: React.FC = () => {
     } finally {
       savingRef.current = false;
     }
-  }, [playerId, workout, showToast]);
+  }, [playerId, workout, showToast, recordedSport]);
 
   // Centrage & Suivi automatique du joueur (Follow-me)
   const hasInitialCenteredRef = useRef(false);
@@ -461,6 +577,39 @@ const MapPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, getStyleForTheme]);
 
+  useEffect(() => {
+    const map = mapInstance.current;
+    if (!map || !liveRaids) return;
+    const render = () => {
+      const data: GeoJSON.FeatureCollection = {
+        type: "FeatureCollection",
+        features: liveRaids.flatMap(({ zone, id }) =>
+          zone ? [{ type: "Feature", geometry: zone, properties: { id } }] : [],
+        ),
+      };
+      const source = map.getSource<mapboxgl.GeoJSONSource>("raid-zones");
+      if (source) source.setData(data);
+      else {
+        map.addSource("raid-zones", { type: "geojson", data });
+        map.addLayer({
+          id: "raid-zones",
+          type: "line",
+          source: "raid-zones",
+          paint: {
+            "line-color": "#facc15",
+            "line-width": 2,
+            "line-dasharray": [2, 2],
+          },
+        });
+      }
+    };
+    if (map.isStyleLoaded()) render();
+    map.on("style.load", render);
+    return () => {
+      map.off("style.load", render);
+    };
+  }, [liveRaids, token, getStyleForTheme]);
+
   // Centrage automatique initial et suivi en direct
   useEffect(() => {
     const map = mapInstance.current;
@@ -682,6 +831,33 @@ const MapPage: React.FC = () => {
 
           {/* Barre Supérieure Épurée : Sélecteur Statistiques / Carte */}
           <div className="map-unified-header">
+            {status === "idle" && !activeQuest && (
+              <select
+                aria-label="Sport à enregistrer"
+                value={sport}
+                onChange={(event) => setSport(event.target.value as RaidSport)}
+              >
+                <option value="run">Course</option>
+                <option value="bike">Vélo</option>
+                <option value="swim">Natation</option>
+              </select>
+            )}
+            {status === "recording" &&
+              liveRaids
+                ?.filter((raid) => raid.id === raidTarget)
+                .map((raid) => (
+                  <div key={raid.id} role="status">
+                    {raid.name} · {raid.currentHealth}/{raid.maxHealth} PV ·{" "}
+                    {raid.personalDamage} dégâts confirmés
+                  </div>
+                ))}
+            {status === "recording" && offline && (
+              <div role="status">
+                {liveRaids?.length
+                  ? `≈ ${Math.floor(raidEstimate)} dégâts estimés · En attente de validation`
+                  : "Vérification à la reconnexion"}
+              </div>
+            )}
             <div className="map-workout-segment-bar" role="tablist">
               <button
                 type="button"

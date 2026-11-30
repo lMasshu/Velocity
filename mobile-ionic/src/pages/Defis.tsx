@@ -16,7 +16,6 @@ import {
   locationOutline,
   navigateOutline,
   repeatOutline,
-  skullOutline,
 } from "ionicons/icons";
 import TopBar from "../components/TopBar";
 import { useGeolocationTracker } from "../hooks/useGeolocationTracker";
@@ -36,7 +35,8 @@ import {
 } from "../services/questProgress";
 import "./Defis.css";
 
-type BossScope = "local" | "national" | "mondial";
+import RaidBossBanner from "../components/RaidBossBanner";
+import { useRaidFeed } from "../hooks/useRaidFeed";
 
 const questOptions = [
   {
@@ -68,7 +68,6 @@ const questOptions = [
 const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const [scope, setScope] = useState<BossScope>("local");
   const [attempt, setAttempt] = useState<DailyQuestAttempt | null>(null);
   const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -79,6 +78,7 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
   const [pendingProof, setPendingProof] = useState(false);
   const [rejectedProof, setRejectedProof] = useState(false);
   const playerId = useContext(AuthContext)?.player?.id;
+  const raids = useRaidFeed(playerId, true);
   const [discoveryOrigin, setDiscoveryOrigin] = useState<
     [number, number] | null
   >(null);
@@ -605,57 +605,46 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
             <p className="sq-defis-quest-metrics">
               Un défi collectif, séparé de ta quête du jour.
             </p>
-            <details className="sq-card sq-defis-raid-preview">
-              <summary>
-                <IonIcon icon={skullOutline} aria-hidden="true" /> Voir l’aperçu
-                du raid
-              </summary>
-              <div className="sq-defis-boss-card">
-                <p className="sq-defis-boss-meta">
-                  Données de démonstration · Raid {scope}
-                </p>
-                <h3 className="sq-defis-boss-name">Titan de la ville</h3>
-                <div className="sq-defis-hp-wrap">
-                  <div
-                    className="sq-defis-hp-bar"
-                    role="progressbar"
-                    aria-label="Points de vie du boss"
-                    aria-valuenow={58}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                  >
-                    <div
-                      className="sq-defis-hp-fill"
-                      style={{ width: "58%" }}
-                    />
-                  </div>
-                  <div className="sq-defis-hp-labels">
-                    <span className="sq-tabular">580 000 / 1 000 000 PV</span>
-                    <span className="sq-tabular sq-defis-hp-percent">58 %</span>
-                  </div>
-                </div>
-                <p className="sq-defis-contribution">
-                  Exemple de contribution : <strong>860 points</strong>
-                </p>
-                <div
-                  className="sq-defis-scope-tabs"
-                  role="group"
-                  aria-label="Portée du raid"
-                >
-                  {(["local", "national", "mondial"] as const).map((value) => (
-                    <button
-                      key={value}
-                      type="button"
-                      className={`sq-defis-scope-tab ${scope === value ? "is-active" : ""}`}
-                      aria-pressed={scope === value}
-                      onClick={() => setScope(value)}
-                    >
-                      {value[0].toUpperCase() + value.slice(1)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </details>
+            {!raids && <p>Raids indisponibles pour le moment.</p>}
+            {raids?.active.length === 0 && <p>Aucun raid actif.</p>}
+            {raids?.active.map((raid) => (
+              <RaidBossBanner
+                key={raid.id}
+                name={raid.name}
+                location={`Ta contribution : ${raid.personalDamage} dégâts confirmés`}
+                currentHp={raid.currentHealth}
+                maxHp={raid.maxHealth}
+                tier="Raid actif"
+                sensitivities={[
+                  (raid.runWeight ?? 1) > 1 ? "Course favorisée" : "",
+                  (raid.bikeWeight ?? 1) > 1 ? "Vélo favorisé" : "",
+                  (raid.swimWeight ?? 1) > 1 ? "Natation favorisée" : "",
+                  (raid.elevationWeight ?? 0) > 0 ? "Bonus en montée" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                endsIn={
+                  raid.expiresAt
+                    ? new Date(raid.expiresAt).toLocaleString("fr-FR")
+                    : "Sans échéance"
+                }
+              />
+            ))}
+            <h3>Raids récents</h3>
+            {raids?.recent.length === 0 && <p>Aucun raid terminé.</p>}
+            {raids?.recent.map((raid) => (
+              <RaidBossBanner
+                key={raid.id}
+                name={raid.name}
+                location={`Ta contribution : ${raid.personalDamage} dégâts confirmés`}
+                currentHp={raid.currentHealth}
+                maxHp={raid.maxHealth}
+                tier="Raid terminé"
+                endsIn={
+                  raid.status === "completed" ? "Boss vaincu" : "Temps écoulé"
+                }
+              />
+            ))}
           </section>
         </main>
         <IonAlert
