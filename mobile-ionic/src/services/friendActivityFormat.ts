@@ -4,6 +4,7 @@ const SPORT_LABELS: Record<SportType, string> = {
   run: "Course à pied",
   walk: "Marche",
   hike: "Randonnée",
+  swim: "Natation",
   bike: "Vélo",
 };
 

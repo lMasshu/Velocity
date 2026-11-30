@@ -11,6 +11,73 @@ import {
 import * as outbox from "./workoutOutbox";
 import type { GeneratedQuest } from "./questGenerator";
 
+it("retrouve le reçu d’un lot accepté sans renvoyer ses relevés", async () => {
+  const enqueue = vi.spyOn(apiClient, "enqueueRaidBatch").mockResolvedValue({
+    batchId: "worker-job",
+    status: "pending",
+  });
+  const get = vi.spyOn(apiClient, "getRaidBatch").mockResolvedValue({
+    batchId: "worker-job",
+    status: "confirmed",
+    receipt: {
+      recordingId: "worker-recording",
+      targetRaidId: null,
+      contributions: [],
+    },
+  });
+  await outbox.appendRaidSamples("worker-owner", "worker-recording", "run", [
+    {
+      recordedAt: "2026-11-30T12:00:00Z",
+      longitude: 2,
+      latitude: 49,
+      accuracyM: 5,
+      period: 0,
+    },
+  ]);
+  await outbox.syncRaidOutbox("worker-owner", () => true);
+  expect(get).not.toHaveBeenCalled();
+  await outbox.syncRaidOutbox("worker-owner", () => true);
+  await outbox.syncRaidOutbox("worker-owner", () => true);
+  expect(get).toHaveBeenCalledExactlyOnceWith("worker-job");
+  expect(enqueue).toHaveBeenCalledTimes(1);
+});
+
+it("rejoue le même lot GPS après une réponse perdue sans mélanger les comptes", async () => {
+  vi.spyOn(apiClient, "enqueueRaidBatch").mockRejectedValue(
+    new ApiError("File désactivée", 404),
+  );
+  const confirm = vi
+    .spyOn(apiClient, "confirmRaidBatch")
+    .mockRejectedValueOnce(new Error("réponse perdue"))
+    .mockResolvedValue({
+      recordingId: "raid-recording",
+      targetRaidId: null,
+      contributions: [],
+    });
+  const sample = {
+    recordedAt: "2026-11-30T12:00:00Z",
+    latitude: 49,
+    longitude: 2,
+    accuracyM: 5,
+    period: 0,
+  };
+  await outbox.appendRaidSamples("raid-owner", "raid-recording", "run", [
+    sample,
+  ]);
+  await outbox.syncRaidOutbox("other-owner", () => true);
+  expect(confirm).not.toHaveBeenCalled();
+  await outbox.syncRaidOutbox("raid-owner", () => true);
+  await outbox.appendRaidSamples("raid-owner", "raid-recording", "run", [
+    { ...sample, period: 1 },
+  ]);
+  await outbox.syncRaidOutbox("raid-owner", () => true);
+  expect(confirm.mock.calls.map(([batch]) => batch.sequence)).toEqual([
+    0, 0, 1,
+  ]);
+  expect(confirm.mock.calls[1]).toEqual(confirm.mock.calls[0]);
+  expect(confirm.mock.calls[2][0].samples[0].period).toBe(1);
+});
+
 it("retrouve les relevés d’une tentative pour le bon compte uniquement", async () => {
   const quest = {
     id: "resume",

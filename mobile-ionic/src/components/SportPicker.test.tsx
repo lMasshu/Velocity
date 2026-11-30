@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import SportPicker from "./SportPicker";
 
 describe("SportPicker", () => {
-  it("propose les quatre sports et signale celui qui est choisi", () => {
+  it("propose les cinq sports et signale celui qui est choisi", () => {
     render(<SportPicker value="bike" onChange={vi.fn()} />);
     const group = screen.getByRole("radiogroup", { name: "Sport" });
     expect(group).toBeInTheDocument();
@@ -12,6 +12,7 @@ describe("SportPicker", () => {
       "Marche",
       "Randonnée",
       "Vélo",
+      "Natation",
     ]);
     expect(screen.getByRole("radio", { name: "Vélo" })).toHaveAttribute(
       "aria-checked",
@@ -28,7 +29,7 @@ describe("SportPicker", () => {
     fireEvent.keyDown(screen.getByRole("radio", { name: "Course" }), {
       key: "ArrowLeft",
     });
-    expect(onChange).toHaveBeenLastCalledWith("bike");
+    expect(onChange).toHaveBeenLastCalledWith("swim");
   });
 
   it("peut être désactivé pendant une course", () => {

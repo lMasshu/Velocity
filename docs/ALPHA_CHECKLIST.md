@@ -30,6 +30,7 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
 - [ ] **À vérifier sur Android — Gestes et navigation du [plan UX](superpowers/plans/2026-11-28-ux-19-criteres.md).**
   - **Preuve navigateur** : Cypress sous Chrome vérifie les états de chargement à 320 et 390 px (décalage du repère ≤ 4 px), la fiche de parcours, le sous-menu desktop, le voile du coach, l’indice de défilement et l’annulation de « Tout lire ».
   - **Reste à vérifier sur téléphone** ([#49](https://github.com/lMasshu/strave-like-rpg/issues/49)) : glissement et élévation du panneau, inertie, recentrage GPS, reprise hors ligne, mouvements réduits et bouton système Retour. L’APK debug a été compilé et sa signature vérifiée ; la recette sur appareil reste ouverte. **Travail local : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
+  - **Écarts corrigés sur Samsung (30/11/2026)** : la carte redemandait à chaque montage les polygones de raid (592 Ko mesurés) ; ils sont désormais réutilisés depuis le cache local. Le suivi GPS et le flux de raids des onglets Ionic s’arrêtent hors écran, et le rythme réel distingue « Précision GPS insuffisante » d’une réelle perte de signal. Tests mobile et builds verts ; la recette complète sur téléphone reste ouverte. **Fait par : @lMasshu** · **IA / modèle : DeepSeek V4.1 Flash Free (OpenCode)**.
 
 ### 1. Préparer un environnement alpha reproductible
 
@@ -42,6 +43,7 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
 ### 2. Enregistrer et sauvegarder une course
 
 - [ ] **À vérifier — Recetter la chaîne GPS → sauvegarde → historique et corriger les écarts.**
+  - **Suivi pendant une sortie Android** : à l’écran, les points viennent du suivi Capacitor classique ; quand l’app est masquée, le service Android déjà démarré prend le relais. Les tests couvrent les deux transitions et l’ignorance des points du fournisseur inactif (56 tests ciblés réussis). Déplacement réel et verrouillage à vérifier. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
   - **Existant** : `mobile-ionic/src/pages/Map.tsx` envoie l'enregistrement à `POST /api/activities` ; l'API expose `GET /api/activities/me`.
   - **Validation attendue** : sur téléphone, accorder la permission GPS, courir, mettre en pause, reprendre et sauvegarder. Après relance, l'historique affiche une seule activité avec le tracé et des métriques cohérentes. Tester aussi le GPS refusé et la coupure réseau au moment de l'envoi : l'échec est visible, la course reste récupérable et le réessai ne crée pas de doublon.
   - **Preuves hors ligne** : tests IndexedDB de conservation et de fusion par UUID, test API d'envois concurrents sans double course ni double XP. Recette de fermeture et réouverture hors ligne encore à faire sur téléphone.
@@ -82,12 +84,16 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
 
 ### 4. Contribuer à un combat de boss
 
-- [ ] **À faire — Raccorder les activités éligibles au calcul des dégâts.**
-  - **Point de départ** : tables `raids` et `raid_damage_events`, `database/queries_workers.sql` et `database/redis/apply_raid_damage.lua`. Le raccordement à la sauvegarde d'activité n'a pas été identifié.
-  - **À livrer** : déterminer l'éligibilité à partir d'une activité validée, de sa position et de la fenêtre du raid ; enregistrer la contribution et appliquer les dégâts de façon atomique et sans doublon.
+- **Recette worker RabbitMQ** : suivre la [fiche Samsung](recette-raid-rabbitmq-android.md). Broker arrêté : `202 pending`. Après redémarrage : reçu confirmé, puis même reçu au réessai. Validation locale : 477 tests mobile, 213 tests API avec PostGIS, formatage, lint et les deux builds. Les coupures en sortie GPS restent à recetter sur téléphone. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
+- **Intégration de `develop` (`f3a389c`)** : le raid réutilise le sélecteur de sport et le suivi GPS de la sortie. Chaîne locale verte : 503 tests mobile, 302 tests API avec PostGIS, formatage, lint et builds. Le suivi écran éteint avec contribution au raid reste à recetter sur Samsung. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
+
+- **Implémentation et recette** : voir le [plan du raid en direct](superpowers/plans/2026-11-30-raid-temps-reel.md). Le raid utilise les relevés de l’enregistrement en direct et une file hors ligne indépendante. **Preuves automatisées** : 476 tests mobile, 212 tests API avec PostGIS, lint, formatage et builds validés. Les tests couvrent notamment le renvoi d’un lot, les coups concurrents, la contribution après victoire, la limite de sept jours, le flux SSE authentifié et l’indépendance de l’activité sauvegardée. La recette Android à deux comptes et le calibrage terrain restent ouverts. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
+
+- [ ] **À vérifier sur Android — Recetter l’attribution des dégâts des enregistrements GPS en direct.**
+  - **Existant** : `/api/raids/batches` vérifie les lots et confirme les contributions dans la même transaction que la baisse éventuelle des PV. La sauvegarde ou la suppression de la sortie est indépendante.
   - **Validation attendue** : avec PostGIS, une course éligible réduit les PV exactement une fois, y compris en cas de réessai ; une course hors zone ou hors période ne change rien ; deux contributions simultanées sont toutes deux comptées et les PV restent positifs ou nuls.
-- [ ] **À faire — Montrer le boss actif et la contribution dans l'application.**
-  - **Point de départ** : `RaidBossBanner.tsx` existe avec ses tests ; il n'est pas raccordé à un écran.
+- [ ] **À vérifier sur Android — Recetter le boss actif et le bilan personnel.**
+  - **Existant** : la carte montre les limites des zones et la cible de l’enregistrement ; Défis affiche les raids actifs et récents.
   - **Validation attendue** : les deux comptes voient le même boss et les mêmes PV après actualisation ; après sa course, le contributeur voit ses dégâts confirmés. Vérifier aussi l'état sans raid actif.
 
 ### 5. Découvrir des personnes et discuter avec ses amis

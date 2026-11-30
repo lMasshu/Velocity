@@ -696,8 +696,10 @@ describe("suivi en arrière-plan pendant une sortie", () => {
     vi.restoreAllMocks();
   });
 
-  it("sur téléphone, passe par le service avec notification et transmet les positions", async () => {
+  it("garde le suivi classique à l’écran et passe le relais au service quand l’app est masquée", async () => {
     const onPosition = vi.fn();
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    visibility.mockReturnValue("visible");
     const { result, unmount } = renderHook(() =>
       useGeolocationTracker(true, onPosition, undefined, true),
     );
@@ -709,10 +711,25 @@ describe("suivi en arrière-plan pendant une sortie", () => {
       ...BACKGROUND_TRACKING_NOTIFICATION,
       requestPermissions: true,
       stale: false,
+      networkFallback: true,
     });
-    expect(Geolocation.watchPosition).not.toHaveBeenCalled();
-
+    const foregroundCallback = vi.mocked(Geolocation.watchPosition).mock
+      .calls[0][1];
+    act(() =>
+      foregroundCallback(
+        backgroundLocationToPosition(
+          location({ time: 1799999999900 }),
+          Date.now(),
+        ),
+      ),
+    );
+    expect(onPosition).toHaveBeenCalledTimes(1);
     act(() => backgroundCallback?.(location()));
+    expect(onPosition).toHaveBeenCalledTimes(1);
+
+    visibility.mockReturnValue("hidden");
+    act(() => backgroundCallback?.(location()));
+    expect(onPosition).toHaveBeenCalledTimes(2);
     expect(result.current.status).toBe("tracking");
     expect(onPosition).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -721,6 +738,25 @@ describe("suivi en arrière-plan pendant une sortie", () => {
         accuracy: 6,
       }),
     );
+    act(() =>
+      foregroundCallback(
+        backgroundLocationToPosition(
+          location({ time: 1800000000100 }),
+          Date.now(),
+        ),
+      ),
+    );
+    expect(onPosition).toHaveBeenCalledTimes(2);
+    visibility.mockReturnValue("visible");
+    act(() =>
+      foregroundCallback(
+        backgroundLocationToPosition(
+          location({ time: 1800000000100 }),
+          Date.now(),
+        ),
+      ),
+    );
+    expect(onPosition).toHaveBeenCalledTimes(3);
 
     unmount();
     expect(BackgroundGeolocation.stop).toHaveBeenCalled();
@@ -753,6 +789,7 @@ describe("suivi en arrière-plan pendant une sortie", () => {
   });
 
   it("permission refusée par le service : statut « refusé »", async () => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     const { result } = renderHook(() =>
       useGeolocationTracker(true, vi.fn(), undefined, true),
     );

@@ -2,7 +2,6 @@ import {
   IonAlert,
   IonContent,
   IonIcon,
-  IonPage,
   useIonViewDidEnter,
 } from "@ionic/react";
 import {
@@ -39,7 +38,16 @@ import { useActiveWorkout } from "../hooks/useActiveWorkout";
 import { useThemeMode } from "../hooks/useThemeMode";
 import { apiClient, type DailyQuestFix } from "../services/apiClient";
 import { AuthContext } from "../auth/authContext";
-import { enqueueActivity } from "../services/workoutOutbox";
+import {
+  appendRaidSamples,
+  enqueueActivity,
+  RAID_RECEIPT,
+  RAID_PENDING,
+  syncRaidOutbox,
+} from "../services/workoutOutbox";
+import type { RaidReceipt, RaidSample, RaidSport } from "../data/liveRaid";
+import { useRaidFeed } from "../hooks/useRaidFeed";
+import { estimateRaidDamage } from "../services/raidEstimate";
 import { useContext } from "react";
 import { createQuestMarkerElement } from "../services/questMarker";
 import { getLivePaceCaption } from "../services/livePacePresentation";
@@ -145,13 +153,15 @@ const MapPage: React.FC = () => {
   // Navigation & Auto-Start depuis l'accueil
   const location = useLocation();
   const navigate = useNavigate();
+  // Ionic garde les pages montées : seuls les effets de l'onglet visible travaillent.
+  const pageActive = location.pathname === "/enregistrer";
 
   // Quêtes procédurales & défis
   const [activeQuest, setActiveQuest] = useState<GeneratedQuest | null>(null);
   const [resumedFixes, setResumedFixes] = useState<DailyQuestFix[]>([]);
 
   // État de course & Télémétrie unifiée (avec quête ou libre)
-  const workout = useActiveWorkout(activeQuest);
+  const workout = useActiveWorkout(activeQuest, pageActive);
   const latestWorkoutRef = useRef(workout);
   latestWorkoutRef.current = workout;
   const workoutSegmentsRef = useRef(workout.metrics.trackSegments);
@@ -162,14 +172,154 @@ const MapPage: React.FC = () => {
   const { showToast } = useToasts();
   const savingRef = useRef(false);
   const playerId = useContext(AuthContext)?.player?.id;
-
-  // Sport choisi avant de démarrer : affichage (allure ou vitesse), contrôle anti-triche et statistiques.
   const [sport, setSport] = useState<SportType>(readLastSport);
   const changeSport = useCallback((next: SportType) => {
     setSport(next);
     saveLastSport(next);
   }, []);
-  const speedDisplay = usesSpeed(sport);
+  const [raidTarget, setRaidTarget] = useState<string | null>(null);
+  const [raidPending, setRaidPending] = useState(false);
+  const liveRaids = useRaidFeed(playerId, false, pageActive)?.active;
+  const [offline, setOffline] = useState(() => navigator.onLine === false);
+  const [raidEstimate, setRaidEstimate] = useState(0);
+  const [raidWriteTick, setRaidWriteTick] = useState(0);
+  const raidRecording = useRef<{
+    playerId: string;
+    session: number;
+    id: string;
+    copied: number;
+    writing?: boolean;
+    last?: RaidSample;
+  }>(null);
+  const recordedSport = activeQuest ? "run" : sport;
+  const raidSport: RaidSport | null =
+    recordedSport === "run" ||
+    recordedSport === "bike" ||
+    recordedSport === "swim"
+      ? recordedSport
+      : null;
+  const { recordingSessionId, recordingSnapshot, status } = workout.metrics;
+  const samples = recordingSnapshot?.recording.samples;
+  const segments = recordingSnapshot?.recording.segments;
+  useEffect(() => {
+    const networkChanged = () => setOffline(navigator.onLine === false);
+    window.addEventListener("online", networkChanged);
+    window.addEventListener("offline", networkChanged);
+    return () => {
+      window.removeEventListener("online", networkChanged);
+      window.removeEventListener("offline", networkChanged);
+    };
+  }, []);
+  useEffect(() => {
+    if (!playerId || !raidSport || !samples?.length || !segments) return;
+    const version = apiClient.authSessionVersion;
+    const isCurrent = () => version === apiClient.authSessionVersion;
+    if (
+      raidRecording.current?.session !== recordingSessionId ||
+      raidRecording.current.playerId !== playerId
+    ) {
+      raidRecording.current = {
+        playerId,
+        session: recordingSessionId,
+        id: crypto.randomUUID(),
+        copied: 0,
+      };
+      setRaidEstimate(0);
+      setRaidTarget(null);
+      setRaidPending(false);
+    }
+    const recording = raidRecording.current;
+    if (recording.writing || recording.copied >= samples.length) return;
+    const fresh = segments.flatMap((segment, period) =>
+      segment.sampleIndices.flatMap((index) => {
+        const sample = samples[index];
+        return index >= recording.copied &&
+          sample.source === "gps" &&
+          sample.horizontalAccuracyMeters !== null
+          ? [
+              {
+                latitude: sample.latitude,
+                longitude: sample.longitude,
+                recordedAt: new Date(sample.timestampMs).toISOString(),
+                accuracyM: sample.horizontalAccuracyMeters,
+                altitudeM: sample.altitudeMeters ?? undefined,
+                period,
+              },
+            ]
+          : [];
+      }),
+    );
+    recording.writing = true;
+    const persist = fresh.length
+      ? appendRaidSamples(playerId, recording.id, raidSport, fresh)
+      : Promise.resolve();
+    void persist
+      .then(() => {
+        recording.copied = samples.length;
+        recording.writing = false;
+        if (!isCurrent() || raidRecording.current !== recording) return;
+        let estimate = 0;
+        for (const sample of fresh) {
+          if (offline && liveRaids && recording.last)
+            estimate += estimateRaidDamage(recording.last, sample, liveRaids);
+          recording.last = sample;
+        }
+        if (estimate) setRaidEstimate((value) => value + estimate);
+        setRaidWriteTick((value) => value + 1);
+        if (status === "finished")
+          void syncRaidOutbox(playerId, isCurrent).catch(() => undefined);
+      })
+      .catch(() => {
+        recording.writing = false;
+        showToast({
+          message: "La contribution au raid n’a pas pu être enregistrée.",
+          tone: "error",
+        });
+        window.setTimeout(() => {
+          if (isCurrent() && raidRecording.current === recording)
+            setRaidWriteTick((value) => value + 1);
+        }, 5000);
+      });
+  }, [
+    playerId,
+    samples,
+    segments,
+    recordingSessionId,
+    raidSport,
+    status,
+    showToast,
+    offline,
+    liveRaids,
+    raidWriteTick,
+  ]);
+  useEffect(() => {
+    const onReceipt = (event: Event) => {
+      const receipt = (
+        event as CustomEvent<RaidReceipt & { recordingId: string }>
+      ).detail;
+      if (receipt.recordingId === raidRecording.current?.id) {
+        setRaidPending(false);
+        setRaidTarget(receipt.targetRaidId);
+        setRaidEstimate(0);
+      }
+    };
+    const onPending = (event: Event) => {
+      if (
+        (event as CustomEvent<{ recordingId: string }>).detail.recordingId ===
+        raidRecording.current?.id
+      ) {
+        setRaidPending(true);
+      }
+    };
+    window.addEventListener(RAID_RECEIPT, onReceipt);
+    window.addEventListener(RAID_PENDING, onPending);
+    return () => {
+      window.removeEventListener(RAID_RECEIPT, onReceipt);
+      window.removeEventListener(RAID_PENDING, onPending);
+    };
+  }, []);
+
+  const speedDisplay = usesSpeed(recordedSport);
   /** « Annuler » dans la fenêtre de fin reprend la course si elle tournait avant « Terminer ». */
   const resumeOnCancelRef = useRef(false);
   /** Heure du clic sur « Terminer » : c'est la fin réelle de la sortie, même si on enregistre après. */
@@ -200,7 +350,7 @@ const MapPage: React.FC = () => {
         latestWorkoutRef.current.metrics.recordingSessionId;
       savingRef.current = true;
       try {
-        const payload = createActivityPayload(snapshot, sport);
+        const payload = createActivityPayload(snapshot, recordedSport);
         if (playerId) {
           await enqueueActivity(playerId, crypto.randomUUID(), payload);
           showToast({
@@ -236,7 +386,7 @@ const MapPage: React.FC = () => {
         savingRef.current = false;
       }
     },
-    [playerId, sport, showToast, navigate],
+    [playerId, recordedSport, showToast, navigate],
   );
 
   /** « Terminer » met la sortie en pause et demande quoi en faire. */
@@ -515,6 +665,39 @@ const MapPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, getStyleForTheme]);
 
+  useEffect(() => {
+    const map = mapInstance.current;
+    if (!map || !liveRaids) return;
+    const render = () => {
+      const data: GeoJSON.FeatureCollection = {
+        type: "FeatureCollection",
+        features: liveRaids.flatMap(({ zone, id }) =>
+          zone ? [{ type: "Feature", geometry: zone, properties: { id } }] : [],
+        ),
+      };
+      const source = map.getSource<mapboxgl.GeoJSONSource>("raid-zones");
+      if (source) source.setData(data);
+      else {
+        map.addSource("raid-zones", { type: "geojson", data });
+        map.addLayer({
+          id: "raid-zones",
+          type: "line",
+          source: "raid-zones",
+          paint: {
+            "line-color": "#facc15",
+            "line-width": 2,
+            "line-dasharray": [2, 2],
+          },
+        });
+      }
+    };
+    if (map.isStyleLoaded()) render();
+    map.on("style.load", render);
+    return () => {
+      map.off("style.load", render);
+    };
+  }, [liveRaids, token, getStyleForTheme]);
+
   // Centrage automatique initial et suivi en direct
   useEffect(() => {
     const map = mapInstance.current;
@@ -725,7 +908,7 @@ const MapPage: React.FC = () => {
   };
 
   return (
-    <IonPage>
+    <>
       <IonContent fullscreen className="map-page-content">
         <div className="map-shell">
           {workout.metrics.recordingError && (
@@ -736,6 +919,25 @@ const MapPage: React.FC = () => {
 
           {/* Barre Supérieure Épurée : Sélecteur Statistiques / Carte */}
           <div className="map-unified-header">
+            {status === "recording" &&
+              liveRaids
+                ?.filter((raid) => raid.id === raidTarget)
+                .map((raid) => (
+                  <div key={raid.id} role="status">
+                    {raid.name} · {raid.currentHealth}/{raid.maxHealth} PV ·{" "}
+                    {raid.personalDamage} dégâts confirmés
+                  </div>
+                ))}
+            {status === "recording" && raidSport && offline && (
+              <div role="status">
+                {liveRaids?.length
+                  ? `≈ ${Math.floor(raidEstimate)} dégâts estimés · En attente de validation`
+                  : "Vérification à la reconnexion"}
+              </div>
+            )}
+            {status === "recording" && !offline && raidPending && (
+              <div role="status">Contribution en attente de validation</div>
+            )}
             <div className="map-workout-segment-bar" role="tablist">
               <button
                 type="button"
@@ -793,7 +995,9 @@ const MapPage: React.FC = () => {
                       <span className="sq-gps-dot-indicator" />
                       {workout.metrics.gpsQuality === "optimal"
                         ? "GPS Optimal"
-                        : "GPS Faible"}
+                        : workout.metrics.gpsQuality === "weak"
+                          ? "GPS Faible"
+                          : "Recherche GPS"}
                     </span>
                   )}
                   <span
@@ -1206,7 +1410,7 @@ const MapPage: React.FC = () => {
           buttons={["OK"]}
         />
       </IonContent>
-    </IonPage>
+    </>
   );
 };
 

@@ -1,4 +1,16 @@
 services:
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    ports:
+      - "127.0.0.1:5672:5672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   postgres:
     image: postgis/postgis:16-3.4
     container_name: stride_quest_postgres
@@ -33,6 +45,23 @@ services:
       timeout: 3s
       retries: 10
 
+  raid-worker:
+    profiles: [raids]
+    build:
+      context: ..
+      dockerfile: infrastructure/deploy/node-app.Dockerfile
+      args:
+        APP_DIR: apps/api
+    command: ["node", "dist/raidWorker.mjs"]
+    environment:
+      DATABASE_URL: postgres://stride:stride_dev@postgres:5432/stride_quest
+      AMQP_URL: amqp://guest:guest@rabbitmq:5672
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
   ollama:
     image: ollama/ollama:latest
     container_name: stride_quest_ollama
@@ -43,6 +72,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  rabbitmq_data:
   postgres_data:
   redis_data:
   ollama_data:

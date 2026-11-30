@@ -163,3 +163,6 @@ Lors d'événements communautaires, des centaines de sportifs peuvent réduire l
      WHERE id = $2 AND status = 'active'
      RETURNING current_health, status;
      ```
+# Raids en direct : chemin actuel
+
+Pour les raids GPS, le mode `RAID_WORKER_ENABLED=true` utilise **API → PostgreSQL (lot durable) → RabbitMQ → worker → PostgreSQL → SSE**. L’ancien schéma ci-dessous décrit la publication d’une activité après sauvegarde ; la sauvegarde ne déclenche pas le calcul du raid en direct. Voir la [recette Android](recette-raid-rabbitmq-android.md).

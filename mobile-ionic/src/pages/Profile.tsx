@@ -143,12 +143,14 @@ function formatApiActivityToUserActivity(activity: ActivityDto): UserActivity {
     run: "run",
     bike: "cycle",
     hike: "quest",
+    swim: "run",
   };
   const titleMap: Record<ActivityDto["activityType"], string> = {
     walk: "Marche active",
     run: "Course d'endurance",
     bike: "Sortie vélo",
     hike: "Quête d'exploration",
+    swim: "Natation",
   };
 
   const distanceKm = Number((activity.distanceMeters / 1000).toFixed(2));

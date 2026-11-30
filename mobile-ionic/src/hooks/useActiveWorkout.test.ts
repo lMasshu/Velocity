@@ -2,7 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { StrictMode } from "react";
 import { useActiveWorkout } from "./useActiveWorkout";
-import type { TrackedPosition } from "./useGeolocationTracker";
+import {
+  useGeolocationTracker,
+  type TrackedPosition,
+} from "./useGeolocationTracker";
 
 // Mock de useGeolocationTracker
 let mockPosition: TrackedPosition | null = null;
@@ -324,6 +327,27 @@ describe("useActiveWorkout hook", () => {
     expect(result.current.metrics.paceState).toBe("moving");
     expect(result.current.metrics.paceMinPerKm).toBe("41:40");
     expect(result.current.metrics.status).toBe("recording");
+  });
+
+  it("ne suit le GPS que sur la carte active ou pendant la sortie", () => {
+    const tracker = vi.mocked(useGeolocationTracker);
+    const { result, rerender } = renderHook(
+      ({ active }) => useActiveWorkout(null, active),
+      { initialProps: { active: false } },
+    );
+
+    expect(tracker.mock.calls.at(-1)?.[0]).toBe(false);
+
+    rerender({ active: true });
+    expect(tracker.mock.calls.at(-1)?.[0]).toBe(true);
+
+    act(() => result.current.startWorkout());
+    rerender({ active: false });
+    expect(tracker.mock.calls.at(-1)?.[0]).toBe(true);
+
+    act(() => result.current.finishWorkout());
+    rerender({ active: false });
+    expect(tracker.mock.calls.at(-1)?.[0]).toBe(false);
   });
 
   it("cleans up freshness and workout timers on unmount", () => {

@@ -7,9 +7,17 @@ import {
   type SaveActivityDto,
 } from "./apiClient";
 import type { GeneratedQuest } from "./questGenerator";
+import type {
+  RaidBatch,
+  RaidReceipt,
+  RaidSample,
+  RaidSport,
+} from "../data/liveRaid";
 
 export const WORKOUT_OUTBOX_CHANGED = "stride:workout-outbox-changed";
 export const QUEST_PROOF_REJECTED = "stride:quest-proof-rejected";
+export const RAID_RECEIPT = "stride:raid-receipt";
+export const RAID_PENDING = "stride:raid-pending";
 
 type Entry = { key: string; playerId: string } & (
   | { type: "activity"; activity: ActivityDto; payload?: SaveActivityDto }
@@ -21,6 +29,13 @@ type Entry = { key: string; playerId: string } & (
       rejected?: boolean;
     }
   | { type: "quest-progress"; quest: GeneratedQuest; fixes: DailyQuestFix[] }
+  | { type: "raid-draft"; batch: RaidBatch; rejected?: boolean }
+  | {
+      type: "raid-batch";
+      batch: RaidBatch;
+      rejected?: boolean;
+      batchId?: string;
+    }
 );
 
 let database: Promise<IDBDatabase> | undefined;
@@ -104,6 +119,149 @@ async function list(playerId: string): Promise<Entry[]> {
     request.onsuccess = () => resolve(request.result as Entry[]);
     request.onerror = () => reject(request.error);
   });
+}
+
+export function appendRaidSamples(
+  playerId: string,
+  recordingId: string,
+  sport: RaidSport,
+  samples: RaidSample[],
+): Promise<void> {
+  const key = `raid-draft:${playerId}:${recordingId}`;
+  return update((store) => {
+    const request = store.get(key);
+    request.onsuccess = () => {
+      const previous = request.result as
+        Extract<Entry, { batch: RaidBatch }> | undefined;
+      const batch = previous?.batch ?? {
+        recordingId,
+        sport,
+        sequence: 0,
+        samples: [],
+      };
+      if (previous?.rejected) return;
+      batch.samples.push(...samples);
+      while (batch.samples.length >= 30) {
+        store.put({
+          key: `raid-batch:${playerId}:${recordingId}:${batch.sequence}`,
+          playerId,
+          type: "raid-batch",
+          batch: { ...batch, samples: batch.samples.splice(0, 30) },
+        } satisfies Entry);
+        batch.sequence++;
+      }
+      store.put({ key, playerId, type: "raid-draft", batch } satisfies Entry);
+    };
+  }, false);
+}
+
+const raidSync = new Map<string, Promise<void>>();
+
+export function syncRaidOutbox(
+  playerId: string,
+  isCurrent: () => boolean,
+): Promise<void> {
+  if (navigator.onLine === false) return Promise.resolve();
+  const existing = raidSync.get(playerId);
+  if (existing) return existing;
+  const sync = (async () => {
+    await update((store) => {
+      const request = store.index("playerId").getAll(playerId);
+      request.onsuccess = () => {
+        for (const entry of request.result as Entry[]) {
+          if (
+            entry.type !== "raid-draft" ||
+            !entry.batch.samples.length ||
+            entry.rejected
+          )
+            continue;
+          const { batch } = entry;
+          store.put({
+            ...entry,
+            type: "raid-batch",
+            key: `raid-batch:${playerId}:${batch.recordingId}:${batch.sequence}`,
+          } satisfies Entry);
+          store.put({
+            ...entry,
+            batch: { ...batch, sequence: batch.sequence + 1, samples: [] },
+          });
+        }
+      };
+    }, false);
+    const batches = (await list(playerId))
+      .filter((entry) => entry.type === "raid-batch")
+      .sort((a, b) => a.batch.sequence - b.batch.sequence);
+    const blocked = new Set<string>();
+    for (const entry of batches) {
+      if (!isCurrent()) return;
+      if (entry.rejected || blocked.has(entry.batch.recordingId)) {
+        blocked.add(entry.batch.recordingId);
+        continue;
+      }
+      try {
+        const lookup = entry.batchId
+          ? await apiClient
+              .getRaidBatch(entry.batchId)
+              .catch((error: unknown) => {
+                if (error instanceof ApiError && error.status === 404)
+                  return null;
+                throw error;
+              })
+          : null;
+        if (!isCurrent()) return;
+        const job =
+          lookup ??
+          (await apiClient
+            .enqueueRaidBatch(entry.batch)
+            .catch((error: unknown) => {
+              if (error instanceof ApiError && error.status === 404)
+                return null;
+              throw error;
+            }));
+        if (job?.status === "pending") {
+          await update(
+            (store) => store.put({ ...entry, batchId: job.batchId }),
+            false,
+          );
+          if (isCurrent())
+            window.dispatchEvent(
+              new CustomEvent(RAID_PENDING, {
+                detail: { recordingId: entry.batch.recordingId },
+              }),
+            );
+          continue;
+        }
+        if (!isCurrent()) return;
+        if (job?.status === "rejected") throw new ApiError(job.reason, 409);
+        const receipt =
+          job?.receipt ?? (await apiClient.confirmRaidBatch(entry.batch));
+        await update((store) => store.delete(entry.key), false);
+        if (isCurrent()) {
+          window.dispatchEvent(
+            new CustomEvent<RaidReceipt>(RAID_RECEIPT, { detail: receipt }),
+          );
+        }
+      } catch (error) {
+        blocked.add(entry.batch.recordingId);
+        if (
+          error instanceof ApiError &&
+          [400, 409, 413].includes(error.status)
+        ) {
+          await update(
+            (store) =>
+              store.put({
+                ...entry,
+                rejected: true,
+                batch: { ...entry.batch, samples: [] },
+              }),
+            false,
+          );
+        }
+      }
+    }
+  })().finally(() => raidSync.delete(playerId));
+  raidSync.set(playerId, sync);
+  return sync;
 }
 
 export function enqueueActivity(

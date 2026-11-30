@@ -6,7 +6,6 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { IonReactRouter } from "@ionic/react-router";
 import { MemoryRouter } from "react-router-dom";
 import Defis from "./Defis";
 import { apiClient } from "../services/apiClient";
@@ -18,11 +17,28 @@ import { withAuth } from "../test/authTestUtils";
 afterEach(() => vi.restoreAllMocks());
 
 describe("Defis Page (Quêtes et Raids)", () => {
-  it("présente les quêtes en premier et replie les données de démonstration du raid", () => {
+  it("présente les quêtes en premier et affiche la contribution confirmée", async () => {
+    vi.spyOn(apiClient, "watchRaids").mockResolvedValue();
+    vi.spyOn(apiClient, "listRaids").mockImplementation(async (view) =>
+      view === "recent"
+        ? []
+        : [
+            {
+              id: "boss",
+              name: "Géant Skelette",
+              status: "active",
+              currentHealth: 58,
+              maxHealth: 100,
+              personalDamage: 42,
+              expiresAt: null,
+              zone: { type: "MultiPolygon", coordinates: [] },
+            },
+          ],
+    );
     render(
-      <IonReactRouter>
-        <Defis playerLevel={10} />
-      </IonReactRouter>,
+      <MemoryRouter initialEntries={["/defis"]}>
+        {withAuth(<Defis playerLevel={10} />)}
+      </MemoryRouter>,
     );
     expect(screen.getAllByText("Défis").length).toBeGreaterThan(0);
     expect(screen.getByText(/Choisis un objectif/i)).toBeInTheDocument();
@@ -34,24 +50,22 @@ describe("Defis Page (Quêtes et Raids)", () => {
       questsHeading.compareDocumentPosition(raidHeading) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(await screen.findByText("Géant Skelette")).toBeInTheDocument();
     expect(
-      screen.getByText("Voir l’aperçu du raid").closest("details"),
-    ).not.toHaveAttribute("open");
-    expect(screen.getByText("Titan de la ville")).toBeInTheDocument();
-    expect(screen.getByText(/580 000 \/ 1 000 000 PV/i)).toBeInTheDocument();
-    expect(screen.getByText(/Exemple de contribution/i)).toBeInTheDocument();
-    expect(screen.getByText("860 points")).toBeInTheDocument();
+      screen.getByText("Ta contribution : 42 dégâts confirmés"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Aucun raid terminé.")).toBeInTheDocument();
   });
 
-  it("renders scope filters and the daily quest entry point", () => {
+  it("renders the daily quest entry points without raid data", () => {
     render(
-      <IonReactRouter>
+      <MemoryRouter initialEntries={["/defis"]}>
         <Defis />
-      </IonReactRouter>,
+      </MemoryRouter>,
     );
-    expect(screen.getByText("Local")).toBeInTheDocument();
-    expect(screen.getByText("National")).toBeInTheDocument();
-    expect(screen.getByText("Mondial")).toBeInTheDocument();
+    expect(
+      screen.getByText("Raids indisponibles pour le moment."),
+    ).toBeInTheDocument();
 
     expect(
       screen.getByRole("heading", { name: "Quêtes du jour" }),

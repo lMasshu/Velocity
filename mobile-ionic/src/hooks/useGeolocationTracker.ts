@@ -273,15 +273,16 @@ export function useGeolocationTracker(
 
         // Sortie en cours sur téléphone : suivi maintenu écran éteint (service Android + notification).
         if (backgroundActive) {
-          await BackgroundGeolocation.start(
+          void BackgroundGeolocation.start(
             {
               ...BACKGROUND_TRACKING_NOTIFICATION,
               requestPermissions: true,
               stale: false,
+              networkFallback: true,
               distanceFilter: 0,
             },
             (location, backgroundError) => {
-              if (cancelled) return;
+              if (cancelled || document.visibilityState === "visible") return;
               if (backgroundError || !location) {
                 lastFixRef.current = null;
                 listeners.current.onSignalLost?.();
@@ -298,20 +299,29 @@ export function useGeolocationTracker(
                 backgroundLocationToPosition(location, Date.now()),
               );
             },
-          );
-          if (cancelled) {
-            void BackgroundGeolocation.stop().catch(() => undefined);
-          } else {
-            backgroundStarted = true;
-          }
-          return;
+          )
+            .then(() => {
+              if (cancelled) {
+                void BackgroundGeolocation.stop().catch(() => undefined);
+              } else {
+                backgroundStarted = true;
+              }
+            })
+            .catch((startError: unknown) => {
+              if (!cancelled)
+                console.warn("Suivi GPS Android en arrière-plan :", startError);
+            });
         }
 
         // 1. Positionnement immédiat sans attendre le premier tick de watchPosition
         if (typeof Geolocation.getCurrentPosition === "function") {
           void Geolocation.getCurrentPosition(GPS_TRACKING_OPTIONS)
             .then((pos) => {
-              if (!cancelled && pos) {
+              if (
+                !cancelled &&
+                pos &&
+                (!backgroundActive || document.visibilityState === "visible")
+              ) {
                 handleValidPosition(pos);
               }
             })
@@ -322,7 +332,11 @@ export function useGeolocationTracker(
         const id = await Geolocation.watchPosition(
           GPS_TRACKING_OPTIONS,
           (nextPosition, watchError) => {
-            if (cancelled) return;
+            if (
+              cancelled ||
+              (backgroundActive && document.visibilityState !== "visible")
+            )
+              return;
 
             if (watchError || !nextPosition) {
               lastFixRef.current = null;

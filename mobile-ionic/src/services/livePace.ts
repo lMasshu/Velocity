@@ -2,7 +2,7 @@ import type { WorkoutStatus } from "../hooks/useActiveWorkout";
 import type { TrackedPosition } from "../hooks/useGeolocationTracker";
 
 export type LivePaceState =
-  "moving" | "stopped" | "unavailable" | "paused" | "inactive";
+  "moving" | "stopped" | "weak" | "unavailable" | "paused" | "inactive";
 
 export interface LivePaceResult {
   state: LivePaceState;
@@ -24,13 +24,6 @@ export function getLivePace(
 
   if (
     !position ||
-    position.speed === null ||
-    !Number.isFinite(position.speed) ||
-    position.speed < 0 ||
-    !Number.isFinite(position.accuracy) ||
-    position.accuracy === null ||
-    position.accuracy < 0 ||
-    position.accuracy > 25 ||
     !Number.isFinite(position.timestamp) ||
     position.timestamp <= 0 ||
     position.timestamp > nowMs ||
@@ -39,11 +32,24 @@ export function getLivePace(
     return { state: "unavailable", paceMinPerKm: "--:--" };
   }
 
-  if (position.speed === 0) {
+  const accuracy = position.accuracy;
+  const reliableAccuracy =
+    accuracy !== null &&
+    Number.isFinite(accuracy) &&
+    accuracy >= 0 &&
+    accuracy <= 25;
+  const speed = position.speed;
+  const reliableSpeed = speed !== null && Number.isFinite(speed) && speed >= 0;
+
+  if (!reliableAccuracy || !reliableSpeed) {
+    return { state: "weak", paceMinPerKm: "--:--" };
+  }
+
+  if (speed === 0) {
     return { state: "stopped", paceMinPerKm: "--:--" };
   }
 
-  const totalSeconds = Math.round(1000 / position.speed);
+  const totalSeconds = Math.round(1000 / speed);
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return {

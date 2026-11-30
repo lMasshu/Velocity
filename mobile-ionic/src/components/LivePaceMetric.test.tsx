@@ -5,6 +5,7 @@ import LivePaceMetric from "./LivePaceMetric";
 describe("map live pace metric", () => {
   it.each([
     ["stopped", "À l'arrêt"],
+    ["weak", "Précision GPS insuffisante"],
     ["unavailable", "Signal GPS indisponible"],
     ["paused", "En pause"],
   ] as const)(

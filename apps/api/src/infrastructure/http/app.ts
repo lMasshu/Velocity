@@ -68,6 +68,9 @@ declare module '@fastify/jwt' {
 }
 
 export interface AppDependencies {
+  raidQueue?: Pick<import('../repositories/postgres/pgRaidQueue.js').PgRaidQueue, 'accept' | 'get'>;
+  subscribeRaidChanges?: (refresh: () => void) => () => void;
+  raidRepo?: import('../../core/ports/raidRepository.js').LiveRaidRepository;
   /** Secret de signature des jetons de session (au moins 32 caractères). */
   jwtSecret: string;
   activityRepo?: IActivityRepository;
@@ -98,7 +101,7 @@ export const SESSION_TTL = '7d';
 
 const createActivitySchema = z.object({
   clientActivityId: z.string().uuid().optional(),
-  activityType: z.enum(['walk', 'run', 'bike', 'hike']),
+  activityType: z.enum(['walk', 'run', 'bike', 'hike', 'swim']),
   startedAt: z.string().datetime(),
   endedAt: z.string().datetime(),
   durationSeconds: z.number().nonnegative(),
@@ -303,6 +306,98 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   const sessionFor = (player: Player) => ({
     token: app.jwt.sign({ sub: player.id }),
     player: toPlayerProfile(player),
+  });
+
+  const raidBatchSchema = z.object({
+    recordingId: z.string().uuid(),
+    sport: z.enum(['run', 'bike', 'swim']),
+    sequence: z.number().int().min(0).max(2_147_483_647),
+    samples: z.array(z.object({
+      recordedAt: z.string().datetime(),
+      latitude: z.number().min(-90).max(90),
+      longitude: z.number().min(-180).max(180),
+      accuracyM: z.number().finite().nonnegative(),
+      altitudeM: z.number().finite().min(-1000).max(10_000).optional(),
+      period: z.number().int().nonnegative(),
+    })).min(1).max(30),
+  });
+  const raidStreams = new Set<FastifyReply['raw']>();
+  const refreshRaids = () => {
+    for (const stream of raidStreams) {
+      if (!stream.write('data: raids\n\n')) stream.end();
+    }
+  };
+  const unsubscribeRaidChanges = deps.subscribeRaidChanges?.(refreshRaids);
+  app.get('/api/raids/events', { preHandler: authenticate }, (req, reply) => {
+    reply.hijack();
+    for (const [name, value] of Object.entries(reply.getHeaders())) {
+      if (value !== undefined) reply.raw.setHeader(name, value);
+    }
+    reply.raw.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      'X-Accel-Buffering': 'no',
+    });
+    reply.raw.write(': connecté\n\n');
+    raidStreams.add(reply.raw);
+    const heartbeat = setInterval(() => reply.raw.write(': ping\n\n'), 20_000);
+    reply.raw.on('close', () => {
+      clearInterval(heartbeat);
+      raidStreams.delete(reply.raw);
+    });
+  });
+  app.addHook('preClose', async () => {
+    unsubscribeRaidChanges?.();
+    for (const stream of raidStreams) stream.end();
+  });
+  app.get('/api/raids', { preHandler: authenticate }, async (req, reply) => {
+    const query = z.object({
+      view: z.enum(['active', 'recent']).default('active'),
+      zones: z.enum(['0', '1']).default('1'),
+    }).safeParse(req.query);
+    if (!query.success) return reply.code(400).send({ error: 'Vue de raid invalide' });
+    return deps.raidRepo?.list(req.user.sub, query.data.view === 'recent', query.data.zones === '1') ?? [];
+  });
+  app.get('/api/raids/:raidId', { preHandler: authenticate }, async (req, reply) => {
+    const params = z.object({ raidId: z.string().uuid() }).safeParse(req.params);
+    if (!params.success) return reply.code(400).send({ error: 'Identifiant de raid invalide' });
+    const [raid] = await deps.raidRepo?.list(req.user.sub, false, true, params.data.raidId) ?? [];
+    if (!raid) return reply.code(404).send({ error: 'Raid introuvable' });
+    return raid;
+  });
+  app.post('/api/raids/batches', { preHandler: authenticate }, async (req, reply) => {
+    const batch = raidBatchSchema.safeParse(req.body);
+    if (!batch.success) return reply.code(400).send({ error: 'Lot GPS invalide' });
+    if (deps.raidQueue) {
+      let job = await deps.raidQueue.accept(req.user.sub, batch.data);
+      if (!job) return reply.code(409).send({ error: 'Séquence ou contenu du lot incompatible' });
+      for (let attempt = 0; job?.status === 'pending' && attempt < 8; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        job = await deps.raidQueue.get(req.user.sub, job.batchId);
+      }
+      if (job?.status === 'confirmed') return job.receipt;
+      if (job?.status === 'rejected') return reply.code(409).send({ error: job.reason });
+      return reply.code(503).send({ error: 'Lot reçu, confirmation en cours' });
+    }
+    if (!deps.raidRepo) return reply.code(503).send({ error: 'Raids indisponibles' });
+    const receipt = await deps.raidRepo.confirm(req.user.sub, batch.data);
+    if (!receipt) return reply.code(409).send({ error: 'Séquence ou contenu du lot incompatible' });
+    if (receipt.contributions.some(({ appliedDamage }) => appliedDamage > 0)) refreshRaids();
+    return receipt;
+  });
+  app.post('/api/raids/batches/async', { preHandler: authenticate }, async (req, reply) => {
+    if (!deps.raidQueue) return reply.code(404).send({ error: 'File de raid désactivée' });
+    const batch = raidBatchSchema.safeParse(req.body);
+    if (!batch.success) return reply.code(400).send({ error: 'Lot GPS invalide' });
+    const result = await deps.raidQueue.accept(req.user.sub, batch.data);
+    if (!result) return reply.code(409).send({ error: 'Séquence ou contenu du lot incompatible' });
+    return reply.code(202).send(result);
+  });
+  app.get('/api/raids/batches/:batchId', { preHandler: authenticate }, async (req, reply) => {
+    const params = z.object({ batchId: z.string().uuid() }).safeParse(req.params);
+    if (!params.success) return reply.code(400).send({ error: 'Identifiant de lot invalide' });
+    const result = await deps.raidQueue?.get(req.user.sub, params.data.batchId);
+    return result ?? reply.code(404).send({ error: 'Lot de raid introuvable' });
   });
 
   // 0. Root info route
