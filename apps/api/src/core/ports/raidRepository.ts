@@ -42,6 +42,7 @@ export interface LiveRaidSummary {
   finishedAt: Date | null;
   zone: object | null;
   personalDamage: number;
+  version: number;
   runWeight: number;
   bikeWeight: number;
   swimWeight: number;

@@ -6,6 +6,12 @@ import { selectRaidPortions, type RaidZoneInterval } from '../../../core/service
 import { findRaidZoneIntervals } from './pgRaidSegments.js';
 
 const sevenDays = 7 * 24 * 60 * 60 * 1000;
+export function hashRaidBatch(batch: RaidBatch): string {
+  const payload = [batch.sport, batch.samples.map((sample) => [
+    sample.recordedAt, sample.latitude, sample.longitude, sample.accuracyM, sample.altitudeM ?? null, sample.period,
+  ])];
+  return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+}
 const sports = {
   run: { reference: 3, maximum: 35 / 3.6 },
   bike: { reference: 7, maximum: 90 / 3.6 },
@@ -39,7 +45,7 @@ export class PgLiveRaids implements LiveRaidRepository {
         ST_X(r.location) AS longitude, ST_Y(r.location) AS latitude,
         CASE WHEN $3 THEN ST_AsGeoJSON(COALESCE(r.territory,
           ST_Buffer(r.location::geography, r.radius_meters)::geometry))::json END AS zone,
-        COALESCE(c.damage, 0)::float8 AS "personalDamage"
+        COALESCE(c.damage, 0)::float8 AS "personalDamage", r.state_version::float8 AS version
       FROM raids r
       LEFT JOIN LATERAL (
         SELECT sum(confirmed_damage) AS damage FROM raid_contributions
@@ -54,13 +60,10 @@ export class PgLiveRaids implements LiveRaidRepository {
     return rows;
   }
 
-  async confirm(playerId: string, batch: RaidBatch): Promise<RaidBatchReceipt | null> {
+  async confirm(playerId: string, batch: RaidBatch, receivedAt?: Date): Promise<RaidBatchReceipt | null> {
     const client = await this.pool.connect();
     const key = [playerId, batch.recordingId];
-    const payload = [batch.sport, batch.samples.map((sample) => [
-      sample.recordedAt, sample.latitude, sample.longitude, sample.accuracyM, sample.altitudeM ?? null, sample.period,
-    ])];
-    const hash = createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+    const hash = hashRaidBatch(batch);
     try {
       await client.query('BEGIN');
       await client.query(`INSERT INTO raid_recordings VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, [...key, batch.sport]);
@@ -89,12 +92,13 @@ export class PgLiveRaids implements LiveRaidRepository {
       let last = previous.rows[0]?.receipt.last;
       const { rows: [{ now }] } = await client.query<{ now: number }>(
         'SELECT (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::float8 AS now');
+      const arrival = receivedAt?.getTime() ?? now;
       const totals = new Map<string, number>();
       const sport = sports[batch.sport];
       let targets: RaidZoneInterval[] = [];
       for (const point of batch.samples) {
         const time = Date.parse(point.recordedAt);
-        if (time > now + 5000 || (last && time <= Date.parse(last.recordedAt))) continue;
+        if (time > arrival + 5000 || (last && time <= Date.parse(last.recordedAt))) continue;
         const start = last;
         last = point;
         targets = [];
@@ -106,7 +110,7 @@ export class PgLiveRaids implements LiveRaidRepository {
         targets = zones.filter(({ to }) => to === 1);
         for (const { raidId, from, to } of selectRaidPortions(zones)) {
           const expiration = raids.get(raidId)?.ended_at?.getTime();
-          if (expiration !== undefined && now > expiration + sevenDays) {
+          if (expiration !== undefined && arrival > expiration + sevenDays) {
             receipt.expiredContribution = true;
             continue;
           }
@@ -139,9 +143,12 @@ export class PgLiveRaids implements LiveRaidRepository {
         const appliedDamage = raidAlreadyEnded ? 0 : Math.min(confirmedDamage, Number(raid.current_health));
         if (appliedDamage) {
           await client.query(`UPDATE raids SET current_health = current_health - $2,
+            state_version = state_version + 1,
             status = CASE WHEN current_health = $2 THEN 'completed' ELSE status END,
             finished_at = CASE WHEN current_health = $2 THEN clock_timestamp() ELSE finished_at END
             WHERE id=$1 AND status='active'`, [raidId, appliedDamage]);
+        } else {
+          await client.query('UPDATE raids SET state_version=state_version+1 WHERE id=$1', [raidId]);
         }
         if (appliedDamage === Number(raid.current_health)) raid.status = 'completed';
         receipt.contributions.push({ raidId, confirmedDamage, appliedDamage, raidAlreadyEnded });
@@ -162,6 +169,9 @@ export class PgLiveRaids implements LiveRaidRepository {
       for (const contribution of receipt.contributions) {
         await client.query('INSERT INTO raid_contributions VALUES ($1,$2,$3,$4,$5,$6)',
           [...key, batch.sequence, contribution.raidId, contribution.confirmedDamage, contribution.appliedDamage]);
+      }
+      if (receipt.contributions.length > 0) {
+        await client.query("SELECT pg_notify('raid_changed', '')");
       }
       await client.query('COMMIT');
       return receipt;

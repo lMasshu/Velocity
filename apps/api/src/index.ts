@@ -11,6 +11,7 @@ import { PgNotificationRepository } from './infrastructure/repositories/postgres
 import { PgAvatarRepository } from './infrastructure/repositories/postgres/pgAvatarRepo.js';
 import { PgDailyQuestRepository } from './infrastructure/repositories/postgres/pgDailyQuestRepo.js';
 import { PgLiveRaids } from './infrastructure/repositories/postgres/pgLiveRaids.js';
+import { PgRaidQueue } from './infrastructure/repositories/postgres/pgRaidQueue.js';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -28,7 +29,7 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo'> & {
+  Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges'> & {
     close?: () => Promise<void>;
   }
 > {
@@ -56,6 +57,42 @@ async function storage(): Promise<
     avatarRepo: new PgAvatarRepository(pool),
     questRepo: new PgDailyQuestRepository(pool),
     raidRepo: new PgLiveRaids(pool),
+    ...(process.env.RAID_WORKER_ENABLED === 'true' ? {
+      raidQueue: new PgRaidQueue(pool),
+      subscribeRaidChanges: (refresh: () => void) => {
+        let closed = false;
+        let listener: pg.PoolClient | undefined;
+        let retry: ReturnType<typeof setTimeout> | undefined;
+        const connect = async () => {
+          try {
+            const client = await pool.connect();
+            if (closed) { client.release(); return; }
+            listener = client;
+            client.once('error', (error) => {
+              if (listener !== client) return;
+              listener = undefined;
+              client.release(error);
+              if (!closed) retry = setTimeout(() => { retry = undefined; void connect(); }, 1000);
+            });
+            client.on('notification', ({ channel }) => { if (channel === 'raid_changed') refresh(); });
+            await client.query('LISTEN raid_changed');
+          } catch (error) {
+            if (listener) {
+              listener.release(error instanceof Error ? error : true);
+              listener = undefined;
+            }
+            if (!closed && !retry) retry = setTimeout(() => { retry = undefined; void connect(); }, 1000);
+          }
+        };
+        void connect();
+        return () => {
+          closed = true;
+          if (retry) clearTimeout(retry);
+          listener?.release(true);
+          listener = undefined;
+        };
+      },
+    } : {}),
     close: () => pool.end(),
   };
 }

@@ -68,6 +68,8 @@ declare module '@fastify/jwt' {
 }
 
 export interface AppDependencies {
+  raidQueue?: Pick<import('../repositories/postgres/pgRaidQueue.js').PgRaidQueue, 'accept' | 'get'>;
+  subscribeRaidChanges?: (refresh: () => void) => () => void;
   raidRepo?: import('../../core/ports/raidRepository.js').LiveRaidRepository;
   /** Secret de signature des jetons de session (au moins 32 caractères). */
   jwtSecret: string;
@@ -320,6 +322,12 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     })).min(1).max(30),
   });
   const raidStreams = new Set<FastifyReply['raw']>();
+  const refreshRaids = () => {
+    for (const stream of raidStreams) {
+      if (!stream.write('data: raids\n\n')) stream.end();
+    }
+  };
+  const unsubscribeRaidChanges = deps.subscribeRaidChanges?.(refreshRaids);
   app.get('/api/raids/events', { preHandler: authenticate }, (req, reply) => {
     reply.hijack();
     for (const [name, value] of Object.entries(reply.getHeaders())) {
@@ -339,6 +347,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     });
   });
   app.addHook('preClose', async () => {
+    unsubscribeRaidChanges?.();
     for (const stream of raidStreams) stream.end();
   });
   app.get('/api/raids', { preHandler: authenticate }, async (req, reply) => {
@@ -359,15 +368,36 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   app.post('/api/raids/batches', { preHandler: authenticate }, async (req, reply) => {
     const batch = raidBatchSchema.safeParse(req.body);
     if (!batch.success) return reply.code(400).send({ error: 'Lot GPS invalide' });
+    if (deps.raidQueue) {
+      let job = await deps.raidQueue.accept(req.user.sub, batch.data);
+      if (!job) return reply.code(409).send({ error: 'Séquence ou contenu du lot incompatible' });
+      for (let attempt = 0; job?.status === 'pending' && attempt < 8; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        job = await deps.raidQueue.get(req.user.sub, job.batchId);
+      }
+      if (job?.status === 'confirmed') return job.receipt;
+      if (job?.status === 'rejected') return reply.code(409).send({ error: job.reason });
+      return reply.code(503).send({ error: 'Lot reçu, confirmation en cours' });
+    }
     if (!deps.raidRepo) return reply.code(503).send({ error: 'Raids indisponibles' });
     const receipt = await deps.raidRepo.confirm(req.user.sub, batch.data);
     if (!receipt) return reply.code(409).send({ error: 'Séquence ou contenu du lot incompatible' });
-    if (receipt.contributions.some(({ appliedDamage }) => appliedDamage > 0)) {
-      for (const stream of raidStreams) {
-        if (!stream.write('data: raids\n\n')) stream.end();
-      }
-    }
+    if (receipt.contributions.some(({ appliedDamage }) => appliedDamage > 0)) refreshRaids();
     return receipt;
+  });
+  app.post('/api/raids/batches/async', { preHandler: authenticate }, async (req, reply) => {
+    if (!deps.raidQueue) return reply.code(404).send({ error: 'File de raid désactivée' });
+    const batch = raidBatchSchema.safeParse(req.body);
+    if (!batch.success) return reply.code(400).send({ error: 'Lot GPS invalide' });
+    const result = await deps.raidQueue.accept(req.user.sub, batch.data);
+    if (!result) return reply.code(409).send({ error: 'Séquence ou contenu du lot incompatible' });
+    return reply.code(202).send(result);
+  });
+  app.get('/api/raids/batches/:batchId', { preHandler: authenticate }, async (req, reply) => {
+    const params = z.object({ batchId: z.string().uuid() }).safeParse(req.params);
+    if (!params.success) return reply.code(400).send({ error: 'Identifiant de lot invalide' });
+    const result = await deps.raidQueue?.get(req.user.sub, params.data.batchId);
+    return result ?? reply.code(404).send({ error: 'Lot de raid introuvable' });
   });
 
   // 0. Root info route
