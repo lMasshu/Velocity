@@ -171,3 +171,6 @@ Lors de la validation d'une activité par l'API REST, un événement est automat
    ```
 4. Insertion de la ligne d'historique dans la table PostgreSQL `raid_damage_events`.
 5. Publication de l'actualisation sur le canal Redis Pub/Sub pour diffusion en direct via le service WebSocket.
+# Contrat du raid GPS en direct
+
+En mode worker, `POST /api/raids/batches/async` accepte le lot GPS authentifié et renvoie `202` avec `batchId` et `status`. `GET /api/raids/batches/:batchId` est limité au propriétaire et donne le reçu une fois confirmé. Un lot renvoyé avec le même contenu garde le même identifiant ; un conflit de contenu renvoie `409`. `GET /api/raids/events` signale l’invalidation d’un état ; les lectures HTTP donnent les PV et la version confirmés. RabbitMQ reçoit uniquement l’identifiant du lot. La route historique `/api/raids/batches` reste compatible avec l’ancien APK.
