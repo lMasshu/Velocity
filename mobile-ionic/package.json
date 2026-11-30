@@ -22,6 +22,7 @@
     "@capacitor/haptics": "8.0.2",
     "@capacitor/keyboard": "8.0.5",
     "@capacitor/status-bar": "8.0.3",
+    "@capgo/background-geolocation": "8.6.5",
     "@capgo/capacitor-health": "8.13.0",
     "@ionic/react": "^9.0.0",
     "@ionic/react-router": "^9.0.0",

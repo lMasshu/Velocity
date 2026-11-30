@@ -5,7 +5,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import MapPage from "./Map";
@@ -125,6 +125,7 @@ it("choisit une quête dans Défis et ouvre seulement son suivi dans Enregistrer
     status: "tracking",
     error: null,
     resetSpeedHistory: vi.fn(),
+    retry: vi.fn(),
   });
   vi.spyOn(dailyQuestRoutes, "findDailyQuestRoute").mockImplementation(
     (type) =>
@@ -191,8 +192,10 @@ it("does not reset workout B when workout A's pending save completes", async () 
   fireEvent.click(
     screen.getByRole("button", { name: "Enregistrer l'activité" }),
   );
+  // La sortie A est en cours d'envoi : on la supprime de l'écran (avec confirmation) pour en démarrer une autre.
   fireEvent.click(screen.getByRole("button", { name: "Terminer" }));
-  fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+  fireEvent.click(screen.getByRole("button", { name: "Supprimer la sortie" }));
+  fireEvent.click(screen.getByRole("button", { name: "Supprimer" }));
   vi.mocked(Date.now).mockReturnValue(103000);
   fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
   await act(async () =>
@@ -311,7 +314,7 @@ it("keeps the finished course after a failed save and retries its original snaps
   );
   await waitFor(() =>
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Course conservée en mémoire",
+      "Sortie conservée en mémoire",
     ),
   );
   expect(
@@ -336,4 +339,116 @@ it("keeps the finished course after a failed save and retries its original snaps
   expect(screen.getByRole("button", { name: "Démarrer" })).toBeInTheDocument();
   expect(save.mock.calls[0][0]).toEqual(save.mock.calls[1][0]);
   expect(save.mock.calls[1][0].endedAt).toBe("1970-01-01T00:01:45.250Z");
+});
+
+const SAVE_OK: ActivitySaveResult = {
+  activityId: "id",
+  xpEarned: 0,
+  newLevel: 1,
+  previousLevel: 1,
+  levelUp: false,
+  totalExperience: 0,
+  distanceMeters: 0,
+  durationSeconds: 1,
+};
+
+it("« Annuler » dans la fenêtre de fin reprend la course au lieu de l'effacer", () => {
+  render(
+    <MemoryRouter>
+      <MapPage />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
+  vi.mocked(Date.now).mockReturnValue(101000);
+  fireEvent.click(screen.getByRole("button", { name: "Terminer" }));
+  // « Terminer » met la course en pause le temps de choisir.
+  expect(screen.getByRole("button", { name: "Reprendre" })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+
+  expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Démarrer" })).toBeNull();
+});
+
+it("supprimer une sortie demande une confirmation ; « Garder » ne perd rien", () => {
+  render(
+    <MemoryRouter>
+      <MapPage />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
+  fireEvent.click(screen.getByRole("button", { name: "Terminer" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Supprimer la sortie" }));
+  fireEvent.click(screen.getByRole("button", { name: "Garder" }));
+  expect(
+    screen.getByRole("button", { name: "Enregistrer l'activité" }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Démarrer" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Supprimer la sortie" }));
+  fireEvent.click(screen.getByRole("button", { name: "Supprimer" }));
+  expect(screen.getByRole("button", { name: "Démarrer" })).toBeInTheDocument();
+});
+
+it("enregistre le sport choisi avant le départ et affiche la vitesse à vélo", async () => {
+  localStorage.clear();
+  const save = vi.spyOn(apiClient, "saveActivity").mockResolvedValue(SAVE_OK);
+  render(
+    <MemoryRouter>
+      <MapPage />
+    </MemoryRouter>,
+  );
+  const [velo] = screen.getAllByRole("radio", { name: "Vélo" });
+  fireEvent.click(velo);
+  expect(screen.getAllByLabelText("Vitesse (km/h)").length).toBeGreaterThan(0);
+  expect(localStorage.getItem("stride_last_sport")).toBe("bike");
+
+  fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
+  // Pendant la course, le sport ne se change plus.
+  expect(screen.queryByRole("radio", { name: "Vélo" })).toBeNull();
+  vi.mocked(Date.now).mockReturnValue(104000);
+  fireEvent.click(screen.getByRole("button", { name: "Terminer" }));
+  await act(async () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enregistrer l'activité" }),
+    ),
+  );
+
+  expect(save).toHaveBeenCalledOnce();
+  expect(save.mock.calls[0][0].activityType).toBe("bike");
+  localStorage.clear();
+});
+
+it("après l'enregistrement, ouvre l'historique du profil", async () => {
+  vi.spyOn(apiClient, "saveActivity").mockResolvedValue(SAVE_OK);
+  function ProfileStub() {
+    const location = useLocation();
+    return (
+      <p>
+        profil, onglet{" "}
+        {(location.state as { profileTab?: string } | null)?.profileTab}
+      </p>
+    );
+  }
+  render(
+    <MemoryRouter initialEntries={["/enregistrer"]}>
+      <Routes>
+        <Route path="/enregistrer" element={<MapPage />} />
+        <Route path="/profil" element={<ProfileStub />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
+  vi.mocked(Date.now).mockReturnValue(102000);
+  fireEvent.click(screen.getByRole("button", { name: "Terminer" }));
+  await act(async () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enregistrer l'activité" }),
+    ),
+  );
+
+  expect(
+    await screen.findByText("profil, onglet activities"),
+  ).toBeInTheDocument();
 });

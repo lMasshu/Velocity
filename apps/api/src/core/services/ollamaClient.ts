@@ -64,7 +64,8 @@ export class OllamaClient implements IOllamaClient {
           options: {
             temperature: 0.2,
             repeat_penalty: 1.15,
-            num_predict: 450,
+            // Même plafond que le flux : un programme complet n'est plus coupé en plein milieu.
+            num_predict: 1000,
           },
         }),
         signal: AbortSignal.timeout(this.timeoutMs),

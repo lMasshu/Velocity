@@ -1,0 +1,38 @@
+.sq-sport-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 4px;
+  background: var(--sq-surface-card-subtle, rgba(148, 163, 184, 0.08));
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+}
+
+.sq-sport-picker button {
+  min-height: 40px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--sq-text-muted);
+  background: transparent;
+  border: none;
+  border-radius: calc(var(--sq-radius-md, 12px) - 4px);
+  cursor: pointer;
+}
+
+.sq-sport-picker button.is-active {
+  color: var(--ion-color-primary-contrast, #0f172a);
+  background: var(--sq-green-athletic);
+}
+
+.sq-sport-picker button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.sq-sport-picker button:focus-visible {
+  outline: 3px solid var(--sq-border-highlight);
+  outline-offset: 2px;
+}
