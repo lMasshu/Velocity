@@ -43,6 +43,7 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
 ### 2. Enregistrer et sauvegarder une course
 
 - [ ] **À vérifier — Recetter la chaîne GPS → sauvegarde → historique et corriger les écarts.**
+  - **Suivi pendant une sortie Android** : à l’écran, les points viennent du suivi Capacitor classique ; quand l’app est masquée, le service Android déjà démarré prend le relais. Les tests couvrent les deux transitions et l’ignorance des points du fournisseur inactif (56 tests ciblés réussis). Déplacement réel et verrouillage à vérifier. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
   - **Existant** : `mobile-ionic/src/pages/Map.tsx` envoie l'enregistrement à `POST /api/activities` ; l'API expose `GET /api/activities/me`.
   - **Validation attendue** : sur téléphone, accorder la permission GPS, courir, mettre en pause, reprendre et sauvegarder. Après relance, l'historique affiche une seule activité avec le tracé et des métriques cohérentes. Tester aussi le GPS refusé et la coupure réseau au moment de l'envoi : l'échec est visible, la course reste récupérable et le réessai ne crée pas de doublon.
   - **Preuves hors ligne** : tests IndexedDB de conservation et de fusion par UUID, test API d'envois concurrents sans double course ni double XP. Recette de fermeture et réouverture hors ligne encore à faire sur téléphone.

@@ -322,11 +322,13 @@ export function useActiveWorkout(
       currentPosition,
       gpsStatus: tracker.status,
       gpsError: tracker.error,
-      gpsQuality: !currentPosition
-        ? "none"
-        : currentPosition.accuracy !== null && currentPosition.accuracy <= 20
-          ? "optimal"
-          : "weak",
+      gpsQuality:
+        !currentPosition ||
+        (status === "recording" && pace.state === "unavailable")
+          ? "none"
+          : currentPosition.accuracy !== null && currentPosition.accuracy <= 20
+            ? "optimal"
+            : "weak",
       simulating,
     },
     startWorkout,

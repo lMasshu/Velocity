@@ -995,7 +995,9 @@ const MapPage: React.FC = () => {
                       <span className="sq-gps-dot-indicator" />
                       {workout.metrics.gpsQuality === "optimal"
                         ? "GPS Optimal"
-                        : "GPS Faible"}
+                        : workout.metrics.gpsQuality === "weak"
+                          ? "GPS Faible"
+                          : "Recherche GPS"}
                     </span>
                   )}
                   <span
