@@ -36,6 +36,7 @@ import { createQuestMarkerElement } from "../services/questMarker";
 import { getLivePaceCaption } from "../services/livePacePresentation";
 import { createActivityPayload } from "../services/activityPayload";
 import { createWorkoutTrackFeature } from "../services/workoutTrack";
+import { addRouteArrowLayer } from "../services/mapRouteArrows";
 import "./Map.css";
 
 function formatDuration(totalSeconds: number): string {
@@ -305,6 +306,8 @@ const MapPage: React.FC = () => {
             "line-opacity": 1,
           },
         });
+
+        addRouteArrowLayer(map, "route-source");
       }
     };
 
