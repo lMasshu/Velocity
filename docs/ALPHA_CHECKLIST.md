@@ -30,6 +30,7 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
 - [ ] **À vérifier sur Android — Gestes et navigation du [plan UX](superpowers/plans/2026-11-28-ux-19-criteres.md).**
   - **Preuve navigateur** : Cypress sous Chrome vérifie les états de chargement à 320 et 390 px (décalage du repère ≤ 4 px), la fiche de parcours, le sous-menu desktop, le voile du coach, l’indice de défilement et l’annulation de « Tout lire ».
   - **Reste à vérifier sur téléphone** ([#49](https://github.com/lMasshu/strave-like-rpg/issues/49)) : glissement et élévation du panneau, inertie, recentrage GPS, reprise hors ligne, mouvements réduits et bouton système Retour. L’APK debug a été compilé et sa signature vérifiée ; la recette sur appareil reste ouverte. **Travail local : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
+  - **Écarts corrigés sur Samsung (30/11/2026)** : la carte redemandait à chaque montage les polygones de raid (592 Ko mesurés) ; ils sont désormais réutilisés depuis le cache local. Le suivi GPS et le flux de raids des onglets Ionic s’arrêtent hors écran, et le rythme réel distingue « Précision GPS insuffisante » d’une réelle perte de signal. Tests mobile et builds verts ; la recette complète sur téléphone reste ouverte. **Fait par : @lMasshu** · **IA / modèle : DeepSeek V4.1 Flash Free (OpenCode)**.
 
 ### 1. Préparer un environnement alpha reproductible
 
