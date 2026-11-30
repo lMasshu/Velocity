@@ -31,6 +31,22 @@ describe("getLivePace", () => {
 
   it.each([
     null,
+    { ...fix, timestamp: now + 1 },
+    { ...fix, timestamp: 0 },
+    { ...fix, timestamp: NaN },
+    { ...fix, timestamp: now - 3000 },
+    { ...fix, speed: 0, timestamp: now - 3000 },
+  ])(
+    "signale l’absence de signal quand aucune position récente n’est disponible: %j",
+    (position) => {
+      expect(getLivePace(position, now, "recording")).toEqual({
+        state: "unavailable",
+        paceMinPerKm: "--:--",
+      });
+    },
+  );
+
+  it.each([
     { ...fix, speed: null },
     { ...fix, speed: NaN },
     { ...fix, speed: Infinity },
@@ -39,16 +55,11 @@ describe("getLivePace", () => {
     { ...fix, accuracy: -1 },
     { ...fix, accuracy: NaN },
     { ...fix, accuracy: null },
-    { ...fix, timestamp: now + 1 },
-    { ...fix, timestamp: 0 },
-    { ...fix, timestamp: NaN },
-    { ...fix, timestamp: now - 3000 },
-    { ...fix, speed: 0, timestamp: now - 3000 },
   ])(
-    "does not interpret an unreliable fix as movement or a stop: %j",
+    "distingue une position récente mais imprécise d’une perte de signal: %j",
     (position) => {
       expect(getLivePace(position, now, "recording")).toEqual({
-        state: "unavailable",
+        state: "weak",
         paceMinPerKm: "--:--",
       });
     },

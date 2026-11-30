@@ -5,6 +5,7 @@ describe("getLivePaceCaption", () => {
   it.each([
     ["moving", "min/km • à cet instant"],
     ["stopped", "À l'arrêt"],
+    ["weak", "Précision GPS insuffisante"],
     ["unavailable", "Signal GPS indisponible"],
     ["paused", "En pause"],
     ["inactive", "min/km"],
