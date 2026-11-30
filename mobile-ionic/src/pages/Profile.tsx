@@ -1,3 +1,4 @@
+import { useLocation } from "react-router-dom";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   cacheRemoteActivities,
@@ -38,6 +39,7 @@ import { historyOutline } from "../components/customIcons";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
 import ProfileStatsPanel from "../components/ProfileStatsPanel";
 import PlayerAvatar from "../components/PlayerAvatar";
+import ActivityTrace from "../components/ActivityTrace";
 import { levelProgress, XP_PER_LEVEL } from "../services/playerLevel";
 import {
   periodRange,
@@ -210,6 +212,13 @@ const Profile: React.FC = () => {
   const [friendsCount, setFriendsCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<ProfileTabId>("stats");
+  // Arrivée depuis l'enregistrement d'une sortie : on ouvre directement l'historique.
+  const location = useLocation();
+  useEffect(() => {
+    const requested = (location.state as { profileTab?: unknown } | null)
+      ?.profileTab;
+    if (requested === "activities") setActiveTab("activities");
+  }, [location.key, location.state]);
   const [statsPeriod, setStatsPeriod] = useState<StatsPeriod>("week");
   const [periodActivities, setPeriodActivities] = useState<
     ActivitySummaryDto[]
@@ -340,6 +349,7 @@ const Profile: React.FC = () => {
     ...formatApiActivityToUserActivity(activity),
     pendingSync: activity.pendingSync,
     syncRejection: activity.syncRejection,
+    coordinates: activity.coordinates,
   }));
 
   const displayName = accountPlayer?.username ?? DEMO_USER_PROFILE.username;
@@ -622,6 +632,12 @@ const Profile: React.FC = () => {
                             </div>
                           </div>
                         </div>
+
+                        {/* Tracé réel (absent pour une séance de montre ou une course pas encore synchronisée) */}
+                        <ActivityTrace
+                          coordinates={activity.coordinates ?? []}
+                          label={`Tracé de la sortie « ${activity.title} » du ${activity.date}`}
+                        />
 
                         {activity.syncRejection && (
                           <p className="sq-activity-source">

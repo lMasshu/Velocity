@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Geolocation, type Position } from "@capacitor/geolocation";
+import {
+  BackgroundGeolocation,
+  type Location as BackgroundLocation,
+} from "@capgo/background-geolocation";
 import { haversineMeters, type LngLat } from "../services/geo";
 
 export interface TrackedPosition {
@@ -23,6 +27,39 @@ interface GeolocationTracker {
   status: GeolocationStatus;
   error: string | null;
   resetSpeedHistory: () => void;
+  /** Relance la demande de position (ex. après avoir accordé la permission dans les réglages). */
+  retry: () => void;
+}
+
+/** Notification Android affichée tant qu'une sortie est suivie écran éteint. */
+export const BACKGROUND_TRACKING_NOTIFICATION = {
+  backgroundTitle: "Stride Quest — sortie en cours",
+  backgroundMessage:
+    "Ta position est enregistrée pendant ta sortie, même écran éteint.",
+};
+
+/** Position du suivi en arrière-plan, convertie au format du plugin Geolocation. */
+export function backgroundLocationToPosition(
+  location: BackgroundLocation,
+  receivedAtMs: number,
+): Position {
+  return {
+    timestamp: location.time ?? receivedAtMs,
+    coords: {
+      latitude: location.latitude,
+      longitude: location.longitude,
+      accuracy: location.accuracy,
+      altitude: location.altitude,
+      altitudeAccuracy: location.altitudeAccuracy,
+      speed: location.speed,
+      heading: location.bearing,
+      // Non fournis par le suivi en arrière-plan.
+      magneticHeading: null,
+      trueHeading: null,
+      headingAccuracy: null,
+      course: null,
+    },
+  };
 }
 
 export const GPS_TRACKING_OPTIONS = {
@@ -38,17 +75,24 @@ export const GPS_TRACKING_OPTIONS = {
  * Suit la position GPS de l'appareil tant que `enabled` vaut true.
  * Dans le navigateur, le plugin Capacitor s'appuie sur la géolocalisation
  * du navigateur (localhost ou HTTPS obligatoire).
+ * Avec `background` (sortie en cours) sur téléphone, le suivi passe par un service Android
+ * au premier plan, avec notification : il continue écran éteint ou appli en arrière-plan.
  */
 export function useGeolocationTracker(
   enabled: boolean,
   onPosition?: (position: TrackedPosition) => void,
   onSignalLost?: () => void,
+  background = false,
 ): GeolocationTracker {
   const listeners = useRef({ onPosition, onSignalLost });
   listeners.current = { onPosition, onSignalLost };
   const [position, setPosition] = useState<TrackedPosition | null>(null);
   const [status, setStatus] = useState<GeolocationStatus>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  // Seul un téléphone change de mode de suivi pendant une sortie : dans le navigateur,
+  // démarrer une sortie ne relance pas le suivi (aucune position perdue).
+  const backgroundActive = background && Capacitor.isNativePlatform();
 
   const lastFixRef = useRef<{
     coords: LngLat;
@@ -73,6 +117,7 @@ export function useGeolocationTracker(
 
     let cancelled = false;
     let watchId: string | null = null;
+    let backgroundStarted = false;
 
     const handleValidPosition = (nextPosition: Position) => {
       const coords = nextPosition.coords;
@@ -226,6 +271,42 @@ export function useGeolocationTracker(
 
         if (cancelled) return;
 
+        // Sortie en cours sur téléphone : suivi maintenu écran éteint (service Android + notification).
+        if (backgroundActive) {
+          await BackgroundGeolocation.start(
+            {
+              ...BACKGROUND_TRACKING_NOTIFICATION,
+              requestPermissions: true,
+              stale: false,
+              distanceFilter: 0,
+            },
+            (location, backgroundError) => {
+              if (cancelled) return;
+              if (backgroundError || !location) {
+                lastFixRef.current = null;
+                listeners.current.onSignalLost?.();
+                if (backgroundError?.code === "NOT_AUTHORIZED") {
+                  setStatus("denied");
+                  setError("Permission de localisation refusée.");
+                } else {
+                  setStatus("waiting");
+                  setError("Signal GPS indisponible pour le moment.");
+                }
+                return;
+              }
+              handleValidPosition(
+                backgroundLocationToPosition(location, Date.now()),
+              );
+            },
+          );
+          if (cancelled) {
+            void BackgroundGeolocation.stop().catch(() => undefined);
+          } else {
+            backgroundStarted = true;
+          }
+          return;
+        }
+
         // 1. Positionnement immédiat sans attendre le premier tick de watchPosition
         if (typeof Geolocation.getCurrentPosition === "function") {
           void Geolocation.getCurrentPosition(GPS_TRACKING_OPTIONS)
@@ -346,8 +427,12 @@ export function useGeolocationTracker(
       if (watchId !== null) {
         void Geolocation.clearWatch({ id: watchId }).catch(() => undefined);
       }
+      if (backgroundStarted) {
+        void BackgroundGeolocation.stop().catch(() => undefined);
+      }
     };
-  }, [enabled]);
+  }, [enabled, attempt, backgroundActive]);
 
-  return { position, status, error, resetSpeedHistory };
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  return { position, status, error, resetSpeedHistory, retry };
 }

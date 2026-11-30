@@ -4,9 +4,12 @@ import "./WorkoutMapHud.css";
 export default function WorkoutMapHud({
   metrics,
   actions,
+  notice,
 }: {
   metrics: ReactNode;
   actions: ReactNode;
+  /** Alerte affichée même quand les métriques sont repliées (ex. GPS refusé). */
+  notice?: ReactNode;
 }): React.JSX.Element {
   const [collapsed, setCollapsed] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
@@ -65,6 +68,7 @@ export default function WorkoutMapHud({
       >
         <span aria-hidden="true">━</span>
       </button>
+      {notice}
       <div id={id} hidden={collapsed} className="map-workout-live-metrics">
         {metrics}
       </div>

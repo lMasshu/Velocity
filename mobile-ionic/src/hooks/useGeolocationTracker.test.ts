@@ -7,11 +7,27 @@ import {
   type Position,
   type WatchPositionCallback,
 } from "@capacitor/geolocation";
-import { useGeolocationTracker } from "./useGeolocationTracker";
+import {
+  BackgroundGeolocation,
+  type CallbackError,
+  type Location as BackgroundLocation,
+} from "@capgo/background-geolocation";
+import {
+  BACKGROUND_TRACKING_NOTIFICATION,
+  backgroundLocationToPosition,
+  useGeolocationTracker,
+} from "./useGeolocationTracker";
 
 vi.mock("@capacitor/core", () => ({
   Capacitor: {
     isNativePlatform: vi.fn(),
+  },
+}));
+
+vi.mock("@capgo/background-geolocation", () => ({
+  BackgroundGeolocation: {
+    start: vi.fn(),
+    stop: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -633,4 +649,148 @@ describe("useGeolocationTracker hook", () => {
       expect(result.current.position?.speedSource).toBeNull();
     },
   );
+});
+
+describe("suivi en arrière-plan pendant une sortie", () => {
+  type BackgroundCallback = (
+    location?: BackgroundLocation,
+    error?: CallbackError,
+  ) => void;
+  let backgroundCallback: BackgroundCallback | null = null;
+
+  const location = (
+    overrides: Partial<BackgroundLocation> = {},
+  ): BackgroundLocation => ({
+    latitude: 49.8941,
+    longitude: 2.2958,
+    accuracy: 6,
+    altitude: 31,
+    altitudeAccuracy: 4,
+    simulated: false,
+    bearing: 90,
+    speed: 3.2,
+    time: 1800000000000,
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(Date, "now").mockReturnValue(1800000000500);
+    backgroundCallback = null;
+    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+    vi.mocked(Geolocation.requestPermissions).mockResolvedValue({
+      location: "granted",
+      coarseLocation: "granted",
+    });
+    vi.mocked(Geolocation.watchPosition).mockResolvedValue("watch-1");
+    vi.mocked(Geolocation.clearWatch).mockResolvedValue(undefined);
+    vi.mocked(BackgroundGeolocation.start).mockImplementation(
+      async (_options, callback) => {
+        backgroundCallback = callback;
+      },
+    );
+    vi.mocked(BackgroundGeolocation.stop).mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("sur téléphone, passe par le service avec notification et transmet les positions", async () => {
+    const onPosition = vi.fn();
+    const { result, unmount } = renderHook(() =>
+      useGeolocationTracker(true, onPosition, undefined, true),
+    );
+
+    await waitFor(() => expect(BackgroundGeolocation.start).toHaveBeenCalled());
+    expect(
+      vi.mocked(BackgroundGeolocation.start).mock.calls[0][0],
+    ).toMatchObject({
+      ...BACKGROUND_TRACKING_NOTIFICATION,
+      requestPermissions: true,
+      stale: false,
+    });
+    expect(Geolocation.watchPosition).not.toHaveBeenCalled();
+
+    act(() => backgroundCallback?.(location()));
+    expect(result.current.status).toBe("tracking");
+    expect(onPosition).toHaveBeenCalledWith(
+      expect.objectContaining({
+        latitude: 49.8941,
+        longitude: 2.2958,
+        accuracy: 6,
+      }),
+    );
+
+    unmount();
+    expect(BackgroundGeolocation.stop).toHaveBeenCalled();
+  });
+
+  it("dans le navigateur, garde le suivi classique même pendant une sortie", async () => {
+    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(false);
+    vi.mocked(Geolocation.checkPermissions).mockResolvedValue({
+      location: "granted",
+      coarseLocation: "granted",
+    });
+    renderHook(() => useGeolocationTracker(true, vi.fn(), undefined, true));
+
+    await waitFor(() => expect(Geolocation.watchPosition).toHaveBeenCalled());
+    expect(BackgroundGeolocation.start).not.toHaveBeenCalled();
+  });
+
+  it("revient au suivi classique à la fin de la sortie", async () => {
+    const { rerender } = renderHook(
+      ({ background }) =>
+        useGeolocationTracker(true, vi.fn(), undefined, background),
+      { initialProps: { background: true } },
+    );
+    await waitFor(() => expect(BackgroundGeolocation.start).toHaveBeenCalled());
+
+    rerender({ background: false });
+
+    await waitFor(() => expect(Geolocation.watchPosition).toHaveBeenCalled());
+    expect(BackgroundGeolocation.stop).toHaveBeenCalled();
+  });
+
+  it("permission refusée par le service : statut « refusé »", async () => {
+    const { result } = renderHook(() =>
+      useGeolocationTracker(true, vi.fn(), undefined, true),
+    );
+    await waitFor(() => expect(BackgroundGeolocation.start).toHaveBeenCalled());
+
+    const denied = Object.assign(new Error("User denied location permission"), {
+      code: "NOT_AUTHORIZED",
+    });
+    act(() => backgroundCallback?.(undefined, denied));
+
+    expect(result.current.status).toBe("denied");
+    expect(result.current.error).toBe("Permission de localisation refusée.");
+  });
+
+  it("« Réessayer » relance la demande de position", async () => {
+    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(false);
+    vi.mocked(Geolocation.checkPermissions).mockResolvedValue({
+      location: "granted",
+      coarseLocation: "granted",
+    });
+    const { result } = renderHook(() => useGeolocationTracker(true));
+    await waitFor(() =>
+      expect(Geolocation.watchPosition).toHaveBeenCalledTimes(1),
+    );
+
+    act(() => result.current.retry());
+
+    await waitFor(() =>
+      expect(Geolocation.watchPosition).toHaveBeenCalledTimes(2),
+    );
+  });
+
+  it("convertit une position du service, avec l'heure de réception à défaut", () => {
+    expect(
+      backgroundLocationToPosition(location({ time: null }), 42),
+    ).toMatchObject({
+      timestamp: 42,
+      coords: { latitude: 49.8941, speed: 3.2, heading: 90, course: null },
+    });
+  });
 });

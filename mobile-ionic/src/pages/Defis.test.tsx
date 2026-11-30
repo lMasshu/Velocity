@@ -254,6 +254,7 @@ describe("Defis Page (Quêtes et Raids)", () => {
       status: "tracking",
       error: null,
       resetSpeedHistory: vi.fn(),
+      retry: vi.fn(),
     });
     vi.spyOn(quests, "findNearbyPoiTarget").mockRejectedValue(
       new quests.QuestPoiUnavailableError(),
@@ -293,6 +294,7 @@ describe("Defis Page (Quêtes et Raids)", () => {
       status: "tracking",
       error: null,
       resetSpeedHistory: vi.fn(),
+      retry: vi.fn(),
     });
     render(
       <MemoryRouter initialEntries={["/defis"]}>

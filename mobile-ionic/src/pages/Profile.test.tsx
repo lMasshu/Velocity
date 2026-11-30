@@ -171,6 +171,24 @@ describe("Profile Page (Adventurer Card)", () => {
     expect(await screen.findByText("1 compagnon")).toBeInTheDocument();
   });
 
+  it("ouvre directement l'historique en arrivant de l'enregistrement d'une sortie", async () => {
+    // État de navigation posé par l'écran Enregistrer (react-router le range sous « usr »).
+    window.history.replaceState(
+      { usr: { profileTab: "activities" }, key: "apres-sortie", idx: 0 },
+      "",
+      "/profil",
+    );
+    renderProfile();
+
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /Activités/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    window.history.replaceState(null, "", "/");
+  });
+
   it("organise le profil en trois onglets sous la fiche, Statistiques par défaut", () => {
     renderProfile();
     expect(
@@ -290,6 +308,37 @@ describe("Profile Page (Adventurer Card)", () => {
     expect(await screen.findByText(/Course d'endurance/i)).toBeInTheDocument();
     expect(screen.getByText(/6,5 km/i)).toBeInTheDocument();
     expect(screen.getByText(/1 réelle/i)).toBeInTheDocument();
+  });
+
+  it("affiche le tracé réel d'une sortie GPS, rien pour une sortie sans tracé", async () => {
+    getActivities.mockResolvedValue([
+      {
+        ...REAL_RUN,
+        id: "avec-trace",
+        startedAt: "2026-11-17T08:00:00.000Z",
+        coordinates: [
+          [2.2958, 49.8941],
+          [2.2961, 49.8952],
+          [2.2975, 49.8958],
+        ],
+      },
+      {
+        ...REAL_RUN,
+        id: "montre-sans-trace",
+        startedAt: "2026-11-10T08:00:00.000Z",
+        coordinates: [],
+      },
+    ]);
+
+    renderProfile();
+    openTab(/Activités/);
+
+    const cards = await screen.findAllByRole("article");
+    const withTrace = cards.filter((card) =>
+      card.querySelector("svg[role='img'][aria-label^='Tracé de la sortie']"),
+    );
+    expect(withTrace).toHaveLength(1);
+    expect(withTrace[0].querySelector("polyline")).not.toBeNull();
   });
 
   it("mélange téléphone et montres, la plus récente en haut, avec la provenance à côté de la date", async () => {

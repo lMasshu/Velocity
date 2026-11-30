@@ -1,0 +1,43 @@
+import { SPORTS, type SportType } from "./activityStats";
+
+/** Dernier sport choisi, proposé par défaut à la sortie suivante. */
+export const LAST_SPORT_KEY = "stride_last_sport";
+
+export function isSportType(value: unknown): value is SportType {
+  return SPORTS.some((sport) => sport.id === value);
+}
+
+/** Sport mémorisé sur cet appareil, « run » par défaut (stockage indisponible compris). */
+export function readLastSport(): SportType {
+  try {
+    const saved = localStorage.getItem(LAST_SPORT_KEY);
+    return isSportType(saved) ? saved : "run";
+  } catch {
+    return "run";
+  }
+}
+
+export function saveLastSport(sport: SportType): void {
+  try {
+    localStorage.setItem(LAST_SPORT_KEY, sport);
+  } catch {
+    // Préférence de confort : sans stockage, on repartira sur « Course ».
+  }
+}
+
+/**
+ * Convertit une allure « m:ss » (min/km) en vitesse « 23,4 » (km/h) pour le vélo.
+ * Renvoie « -- » si l'allure n'est pas disponible.
+ */
+export function paceToSpeedKmh(pace: string): string {
+  const match = /^(\d+):([0-5]\d)$/.exec(pace.trim());
+  if (!match) return "--";
+  const minutes = Number(match[1]) + Number(match[2]) / 60;
+  if (minutes <= 0) return "--";
+  return (60 / minutes).toFixed(1).replace(".", ",");
+}
+
+/** Le vélo s'affiche en vitesse (km/h), les autres sports en allure (min/km). */
+export function usesSpeed(sport: SportType): boolean {
+  return sport === "bike";
+}

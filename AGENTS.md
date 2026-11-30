@@ -70,7 +70,7 @@ strave-like-rpg/
 ```
 
 ### Stack Technique en Place :
-- **Mobile** : React 19, Ionic React 9, TypeScript 5.8, Vite 8, Mapbox GL 3.32, Capacitor 8 (Geolocation, Haptics, App, Status-bar, Health Connect).
+- **Mobile** : React 19, Ionic React 9, TypeScript 5.8, Vite 8, Mapbox GL 3.32, Capacitor 8 (Geolocation, Haptics, App, Status-bar, Health Connect, `@capgo/background-geolocation`).
 - **Backend API** : Node.js 22+, Fastify 5, Zod 3, Jose (JWKS Auth0), @fastify/jwt, @fastify/rate-limit, pg 8.
 - **Base de Données** : PostgreSQL 16 avec extensions PostGIS 3.4, `citext` et `pgcrypto`.
 - **Cache & Concurrence** : Redis 7 (Alpine).
@@ -110,6 +110,13 @@ strave-like-rpg/
   - Envelopper les écrans majeurs dans `<ErrorBoundary>` pour prévenir les écrans blancs en cas d'erreur de rendu.
   - Respecter la charte graphique sobre (vert athlétique Stride Quest `#65a30d`, pas de dégradés violets génériques, pas de glassmorphism excessif détruisant le contraste WCAG AA).
   - Gérer systématiquement les 4 états de vie : chargement avec skeleton animé, succès hiérarchisé, état vide accueillant, état d'erreur avec bouton de réessai.
+- **Enregistrement d'une course (`Map.tsx`, `/enregistrer`)** :
+  - Sport choisi avant de démarrer (`SportPicker.tsx` : Course, Marche, Randonnée, Vélo, Natation), mémorisé sur l'appareil (`stride_last_sport`) et envoyé comme `activityType` : il pilote les statistiques et le contrôle anti-triche. Course, Vélo et Natation peuvent contribuer aux raids via ce même enregistrement. Le vélo s'affiche en vitesse (km/h), les autres sports en allure (min/km) — `services/workoutSport.ts`.
+  - « Terminer » met la sortie en pause et ouvre « Terminer la sortie ? » : **Annuler** reprend la course (jamais de perte), **Supprimer la sortie** demande une confirmation, **Enregistrer** clôt la sortie à l'heure du clic sur « Terminer » (`finishWorkout(timestampMs)` renvoie l'enregistrement final) puis ouvre l'historique du profil (`navigate("/profil", { state: { profileTab: "activities" } })`).
+  - Suivi écran éteint : sur téléphone, pendant une sortie (en cours ou en pause), `useGeolocationTracker` bascule sur `@capgo/background-geolocation` (service Android au premier plan, notification « Stride Quest — sortie en cours ») ; dans le navigateur et avant le départ, le suivi `@capacitor/geolocation` reste utilisé. `android.useLegacyBridge: true` est requis dans `capacitor.config.ts` (sinon Android coupe les positions après 5 min en arrière-plan). La permission `ACCESS_BACKGROUND_LOCATION` n'est pas utilisée. Après installation d'un plugin, lancer `npx cap sync android`.
+  - GPS refusé ou indisponible : l'écran affiche une alerte (`role="alert"`) avec **Réessayer** (`retryGps`, qui relance `useGeolocationTracker`) ; **Démarrer** reste désactivé tant que la permission est refusée.
+  - Historique (`Profile.tsx`) : chaque sortie affiche son tracé réel (`ActivityTrace.tsx`, projection dans `services/traceProjection.ts`) ; aucun tracé pour une séance de montre ou une course en attente de synchronisation.
+  - Recette de bout en bout : `cypress/e2e/recette-course.cy.ts` (API et PostgreSQL réels, GPS simulé) couvre pause/reprise, sauvegarde unique, coupure réseau puis réessai sans doublon, et GPS refusé. Les comptes créés (`recette.*@cypress.local`) sont à supprimer après coup.
 - **Montres Connectées (`@capgo/capacitor-health`)** :
   - Liaison en lecture seule Health Connect / Apple Santé.
   - Synchronisation automatique et dédoublonnée des séances de montre (`watchSync.ts`).
@@ -132,6 +139,8 @@ strave-like-rpg/
       1. *Générale / Hors-sport / Calcul* (ex: "2+2", "bonjour") : prompt minimaliste sans injection de profil running -> réponse en ~1,9s (10-15 tokens) au lieu de 50s.
       2. *Conseil Running / Récupération* (douleurs, nutrition, équipement) : prompt ciblé conseil sans structure de plan -> réponse bienveillante en 10-15s sans parasitage.
       3. *Programme d'Entraînement Explicite* : cadrage strict (Foncier, Spécifique, Affûtage, max 3 séances/semaine, plafond de sortie longue à 18 km pour semi / 32 km pour marathon).
+  - **Périmètre & garde-fous santé (`coachGuard.ts`)** : le coach traite uniquement la course, l'entraînement, la nutrition du sportif et la récupération. `classifyCoachMessage` répond sans appeler le LLM aux demandes hors sujet, aux tentatives d'injection de consignes, aux questions médicales (maladie, traitement, médicament : renvoi vers un médecin) et aux urgences (15 / 112, 3114). `sanitizeCoachReply` retire le Markdown et remplace toute mention de médicament ; une réponse qui ressemble à un refus est remplacée par le repli heuristique.
+  - **Plans datés & réalistes (`coachPlanFacts.ts`)** : durées de préparation de référence par distance (5 km 6–8 sem., 10 km 8–10, semi 10–12, marathon 16–18), lecture de la date de course dans le message (« le 12 avril », « dans 10 semaines »). Si le délai est trop court, le serveur répond lui-même avec une alternative réaliste ; sinon, il place en tête de réponse un calendrier daté des phases (base, développement, semaines allégées, affûtage, course) calculé côté serveur.
   - **Persistance en RAM (keep_alive)** : maintien du modèle chargé en mémoire vive (`keep_alive: '60m'`) pour éliminer le délai de rechargement SSD de 9s à chaque requête.
   - **Évaluation Paresseuse (Lazy Evaluation)** : les bilans hebdomadaires sont calculés à la demande lors de la première consultation de la semaine et mis en cache dans `coach_weekly_reports` (zéro appel LLM inutile).
   - **Sobriété de Stockage & Rétention Stricte** : l'historique de discussion est automatiquement purgé au-delà des 30 derniers messages (`purgeOldMessages(playerId, 30)`), garantissant un coût de stockage minime (~15 Ko max par joueur).
@@ -247,4 +256,5 @@ Toute contribution de code par un agent doit scrupuleusement respecter les règl
 | **Formatage Prettier** | `npm --prefix mobile-ionic run format` |
 | **Initialisation BDD PostGIS (PowerShell)** | `Get-Content database/init.sql \| docker exec -i infrastructure-postgres-1 psql -U stride -d stride_quest` |
 | **Chargement Jeu de Test / Seed (PowerShell)**| `Get-Content database/seed.sql \| docker exec -i infrastructure-postgres-1 psql -U stride -d stride_quest` |
+| **Recette « enregistrer une course » (Cypress, API réelle)** | Dans `mobile-ionic/` : `npx cypress run --browser chrome --spec cypress/e2e/recette-course.cy.ts --config baseUrl=http://127.0.0.1:5173` *(API et front démarrés)* |
 | **Vérification Workflow Complet** | Utiliser le skill `@commit-push` |

@@ -1,0 +1,27 @@
+.sq-activity-trace {
+  display: block;
+  width: 100%;
+  height: 96px;
+  margin-top: 10px;
+  background: var(--sq-surface-card-subtle, rgba(148, 163, 184, 0.08));
+  border-radius: var(--sq-radius-md, 12px);
+}
+
+.sq-activity-trace-line {
+  fill: none;
+  stroke: var(--sq-green-athletic, #65a30d);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Départ : point plein ; arrivée : point cerclé */
+.sq-activity-trace-start {
+  fill: var(--sq-green-athletic, #65a30d);
+}
+
+.sq-activity-trace-end {
+  fill: var(--sq-surface-card, #ffffff);
+  stroke: var(--sq-green-athletic, #65a30d);
+  stroke-width: 2.5;
+}

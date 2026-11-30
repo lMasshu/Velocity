@@ -47,9 +47,15 @@ export interface ActiveWorkoutController {
   startWorkout: () => void;
   pauseWorkout: () => void;
   resumeWorkout: () => void;
-  finishWorkout: () => void;
+  /**
+   * Termine la séance (à `timestampMs`, par défaut maintenant) et renvoie l'enregistrement
+   * final ; null si rien n'était en cours.
+   */
+  finishWorkout: (timestampMs?: number) => RecordingSnapshot | null;
   resetWorkout: () => void;
   toggleSimulation: () => void;
+  /** Relance la demande de position GPS (ex. après avoir accordé la permission). */
+  retryGps: () => void;
 }
 
 const SIMULATION_SPEED_MS = 3;
@@ -119,6 +125,8 @@ export function useActiveWorkout(
     !simulating,
     capturePosition,
     captureSignalLoss,
+    // Sortie en cours ou en pause : le suivi continue écran éteint sur téléphone.
+    status === "recording" || status === "paused",
   );
   const { resetSpeedHistory } = tracker;
   const currentPosition = simulating ? simulatedPosition : tracker.position;
@@ -228,7 +236,21 @@ export function useActiveWorkout(
     apply({ type: "resume", timestampMs: Date.now() });
   }, [apply, resetSpeedHistory]);
   const finishWorkout = useCallback(
-    (): void => apply({ type: "finish", timestampMs: Date.now() }),
+    (timestampMs?: number): RecordingSnapshot | null => {
+      const now = timestampMs ?? Date.now();
+      apply({ type: "finish", timestampMs: now });
+      // L'état est appliqué de façon synchrone : on peut enregistrer sans attendre le rendu.
+      const snapshot = getRecordingSnapshot(sessionRef.current, now);
+      return snapshot
+        ? {
+            ...snapshot,
+            recording: {
+              ...snapshot.recording,
+              ...getRecordingDurations(sessionRef.current, now),
+            },
+          }
+        : null;
+    },
     [apply],
   );
   const resetWorkout = useCallback((): void => {
@@ -309,5 +331,6 @@ export function useActiveWorkout(
     finishWorkout,
     resetWorkout,
     toggleSimulation,
+    retryGps: tracker.retry,
   };
 }

@@ -22,6 +22,15 @@ import { PoiResult } from "../services/mapboxGeocoding";
 import QuestRunHud from "../components/QuestRunHud";
 import GeolocationDebugConsole from "../components/GeolocationDebugConsole";
 import LivePaceMetric from "../components/LivePaceMetric";
+import SportPicker from "../components/SportPicker";
+import type { SportType } from "../services/activityStats";
+import type { RecordingSnapshot } from "../services/workoutRecording";
+import {
+  paceToSpeedKmh,
+  readLastSport,
+  saveLastSport,
+  usesSpeed,
+} from "../services/workoutSport";
 import {
   GeneratedQuest,
   generateRandomQuest,
@@ -162,7 +171,11 @@ const MapPage: React.FC = () => {
   const { showToast } = useToasts();
   const savingRef = useRef(false);
   const playerId = useContext(AuthContext)?.player?.id;
-  const [sport, setSport] = useState<RaidSport>("run");
+  const [sport, setSport] = useState<SportType>(readLastSport);
+  const changeSport = useCallback((next: SportType) => {
+    setSport(next);
+    saveLastSport(next);
+  }, []);
   const [raidTarget, setRaidTarget] = useState<string | null>(null);
   const [raidPending, setRaidPending] = useState(false);
   const liveRaids = useRaidFeed(playerId)?.active;
@@ -178,6 +191,12 @@ const MapPage: React.FC = () => {
     last?: RaidSample;
   }>(null);
   const recordedSport = activeQuest ? "run" : sport;
+  const raidSport: RaidSport | null =
+    recordedSport === "run" ||
+    recordedSport === "bike" ||
+    recordedSport === "swim"
+      ? recordedSport
+      : null;
   const { recordingSessionId, recordingSnapshot, status } = workout.metrics;
   const samples = recordingSnapshot?.recording.samples;
   const segments = recordingSnapshot?.recording.segments;
@@ -191,7 +210,7 @@ const MapPage: React.FC = () => {
     };
   }, []);
   useEffect(() => {
-    if (!playerId || !samples?.length || !segments) return;
+    if (!playerId || !raidSport || !samples?.length || !segments) return;
     const version = apiClient.authSessionVersion;
     const isCurrent = () => version === apiClient.authSessionVersion;
     if (
@@ -231,7 +250,7 @@ const MapPage: React.FC = () => {
     );
     recording.writing = true;
     const persist = fresh.length
-      ? appendRaidSamples(playerId, recording.id, recordedSport, fresh)
+      ? appendRaidSamples(playerId, recording.id, raidSport, fresh)
       : Promise.resolve();
     void persist
       .then(() => {
@@ -265,7 +284,7 @@ const MapPage: React.FC = () => {
     samples,
     segments,
     recordingSessionId,
-    recordedSport,
+    raidSport,
     status,
     showToast,
     offline,
@@ -299,45 +318,84 @@ const MapPage: React.FC = () => {
     };
   }, []);
 
-  const handleSaveWorkout = useCallback(async () => {
-    if (savingRef.current || !workout.metrics.recordingSnapshot) return;
-    const savedSessionId = workout.metrics.recordingSessionId;
-    savingRef.current = true;
-    try {
-      const payload = createActivityPayload(
-        workout.metrics.recordingSnapshot,
-        recordedSport,
-      );
-      if (playerId) {
-        await enqueueActivity(playerId, crypto.randomUUID(), payload);
+  const speedDisplay = usesSpeed(recordedSport);
+  /** « Annuler » dans la fenêtre de fin reprend la course si elle tournait avant « Terminer ». */
+  const resumeOnCancelRef = useRef(false);
+  /** Heure du clic sur « Terminer » : c'est la fin réelle de la sortie, même si on enregistre après. */
+  const finishRequestedAtRef = useRef<number | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+
+  // GPS refusé ou indisponible : le joueur est prévenu au lieu de lancer une course vide.
+  const gpsDenied =
+    workout.metrics.gpsStatus === "denied" && !workout.metrics.simulating;
+  const gpsNotice =
+    !workout.metrics.simulating && workout.metrics.gpsError ? (
+      <div className="sq-workout-gps-alert" role="alert">
+        <p>
+          {gpsDenied
+            ? "Localisation refusée : autorise Stride Quest à utiliser ta position (réglages du téléphone ou du navigateur) pour enregistrer ta course."
+            : workout.metrics.gpsError}
+        </p>
+        <button type="button" onClick={workout.retryGps}>
+          Réessayer
+        </button>
+      </div>
+    ) : null;
+
+  const handleSaveWorkout = useCallback(
+    async (snapshot: RecordingSnapshot | null) => {
+      if (savingRef.current || !snapshot) return;
+      const savedSessionId =
+        latestWorkoutRef.current.metrics.recordingSessionId;
+      savingRef.current = true;
+      try {
+        const payload = createActivityPayload(snapshot, recordedSport);
+        if (playerId) {
+          await enqueueActivity(playerId, crypto.randomUUID(), payload);
+          showToast({
+            message:
+              "Sortie enregistrée sur cet appareil. Synchronisation automatique dès que l’API répond.",
+            tone: "success",
+          });
+        } else {
+          const result = await apiClient.saveActivity(payload);
+          showToast({
+            message: `Sortie enregistrée sur l'API ! +${formatMetricNumber(result.xpEarned)} XP.`,
+            tone: "success",
+          });
+        }
+        if (
+          latestWorkoutRef.current.metrics.recordingSessionId === savedSessionId
+        ) {
+          latestWorkoutRef.current.resetWorkout();
+          setWorkoutSegment("map");
+          finishRequestedAtRef.current = null;
+        }
+        // La sortie apparaît en haut de l'historique (y compris hors ligne, en attente de synchronisation).
+        navigate("/profil", { state: { profileTab: "activities" } });
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Erreur réseau";
         showToast({
-          message:
-            "Course enregistrée sur cet appareil. Synchronisation automatique dès que l’API répond.",
-          tone: "success",
+          message: `Échec de sauvegarde (${msg}). Sortie conservée en mémoire : réessaie sans fermer l'application.`,
+          tone: "error",
         });
-      } else {
-        const result = await apiClient.saveActivity(payload);
-        showToast({
-          message: `Course enregistrée sur l'API ! +${formatMetricNumber(result.xpEarned)} XP.`,
-          tone: "success",
-        });
+        // La fenêtre revient pour permettre un nouvel essai.
+        setWorkoutFinishedModal(true);
+      } finally {
+        savingRef.current = false;
       }
-      if (
-        latestWorkoutRef.current.metrics.recordingSessionId === savedSessionId
-      ) {
-        latestWorkoutRef.current.resetWorkout();
-        setWorkoutSegment("map");
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Erreur réseau";
-      showToast({
-        message: `Échec de sauvegarde (${msg}). Course conservée en mémoire : réessayez sans fermer l'application.`,
-        tone: "error",
-      });
-    } finally {
-      savingRef.current = false;
-    }
-  }, [playerId, workout, showToast, recordedSport]);
+    },
+    [playerId, recordedSport, showToast, navigate],
+  );
+
+  /** « Terminer » met la sortie en pause et demande quoi en faire. */
+  const openFinishDialog = useCallback(() => {
+    finishRequestedAtRef.current ??= Date.now();
+    resumeOnCancelRef.current =
+      latestWorkoutRef.current.metrics.status === "recording";
+    if (resumeOnCancelRef.current) latestWorkoutRef.current.pauseWorkout();
+    setWorkoutFinishedModal(true);
+  }, []);
 
   // Centrage & Suivi automatique du joueur (Follow-me)
   const hasInitialCenteredRef = useRef(false);
@@ -860,17 +918,6 @@ const MapPage: React.FC = () => {
 
           {/* Barre Supérieure Épurée : Sélecteur Statistiques / Carte */}
           <div className="map-unified-header">
-            {status === "idle" && !activeQuest && (
-              <select
-                aria-label="Sport à enregistrer"
-                value={sport}
-                onChange={(event) => setSport(event.target.value as RaidSport)}
-              >
-                <option value="run">Course</option>
-                <option value="bike">Vélo</option>
-                <option value="swim">Natation</option>
-              </select>
-            )}
             {status === "recording" &&
               liveRaids
                 ?.filter((raid) => raid.id === raidTarget)
@@ -880,7 +927,7 @@ const MapPage: React.FC = () => {
                     {raid.personalDamage} dégâts confirmés
                   </div>
                 ))}
-            {status === "recording" && offline && (
+            {status === "recording" && raidSport && offline && (
               <div role="status">
                 {liveRaids?.length
                   ? `≈ ${Math.floor(raidEstimate)} dégâts estimés · En attente de validation`
@@ -969,14 +1016,22 @@ const MapPage: React.FC = () => {
               </div>
 
               <div className="sq-workout-realtime-pace">
-                <span className="sq-workout-pace-label">Rythme réel</span>
+                <span className="sq-workout-pace-label">
+                  {speedDisplay ? "Vitesse" : "Rythme réel"}
+                </span>
                 <div className="sq-workout-pace-value sq-tabular">
-                  {workout.metrics.status !== "idle"
-                    ? workout.metrics.paceMinPerKm
-                    : "--:--"}
+                  {workout.metrics.status === "idle"
+                    ? speedDisplay
+                      ? "--"
+                      : "--:--"
+                    : speedDisplay
+                      ? paceToSpeedKmh(workout.metrics.paceMinPerKm)
+                      : workout.metrics.paceMinPerKm}
                 </div>
                 <span className="sq-workout-pace-unit">
-                  {getLivePaceCaption(workout.metrics.paceState)}
+                  {speedDisplay
+                    ? "km/h"
+                    : getLivePaceCaption(workout.metrics.paceState)}
                 </span>
               </div>
 
@@ -1030,12 +1085,17 @@ const MapPage: React.FC = () => {
                 </div>
               </div>
 
+              {gpsNotice}
+              {workout.metrics.status === "idle" && (
+                <SportPicker value={sport} onChange={changeSport} />
+              )}
               <div className="sq-workout-actions-row">
                 {workout.metrics.status === "idle" ? (
                   <button
                     type="button"
                     className="sq-button-primary sq-workout-action-btn"
                     onClick={workout.startWorkout}
+                    disabled={gpsDenied}
                     style={{ flex: 1 }}
                   >
                     Démarrer la course
@@ -1058,10 +1118,7 @@ const MapPage: React.FC = () => {
                     <button
                       type="button"
                       className="sq-button-primary sq-workout-action-btn"
-                      onClick={() => {
-                        workout.finishWorkout();
-                        setWorkoutFinishedModal(true);
-                      }}
+                      onClick={openFinishDialog}
                     >
                       Terminer
                     </button>
@@ -1156,11 +1213,20 @@ const MapPage: React.FC = () => {
             {/* HUD d'enregistrement Live sur Carte */}
             {workoutSegment === "map" && (
               <WorkoutMapHud
+                notice={
+                  <>
+                    {gpsNotice}
+                    {workout.metrics.status === "idle" && (
+                      <SportPicker value={sport} onChange={changeSport} />
+                    )}
+                  </>
+                }
                 metrics={
                   <>
                     <LivePaceMetric
                       state={workout.metrics.paceState}
                       paceMinPerKm={workout.metrics.paceMinPerKm}
+                      speed={speedDisplay}
                     />
 
                     <div className="live-metric-item">
@@ -1202,6 +1268,7 @@ const MapPage: React.FC = () => {
                         type="button"
                         className="sq-button-primary live-action-btn"
                         onClick={workout.startWorkout}
+                        disabled={gpsDenied}
                         style={{ flex: 1 }}
                       >
                         Démarrer
@@ -1224,10 +1291,7 @@ const MapPage: React.FC = () => {
                         <button
                           type="button"
                           className="sq-button-primary live-action-btn"
-                          onClick={() => {
-                            workout.finishWorkout();
-                            setWorkoutFinishedModal(true);
-                          }}
+                          onClick={openFinishDialog}
                         >
                           Terminer
                         </button>
@@ -1261,25 +1325,68 @@ const MapPage: React.FC = () => {
 
         <IonAlert
           isOpen={workoutFinishedModal}
+          backdropDismiss={false}
           onDidDismiss={() => {
             setWorkoutFinishedModal(false);
           }}
-          header="Sortie terminée !"
+          header="Terminer la sortie ?"
           subHeader={`${formatMetricNumber(workout.metrics.distanceKm, { maximumFractionDigits: 2 })} km parcourus • +${formatMetricNumber(workout.metrics.xpEarned)} XP`}
-          message={`Temps total : ${formatDuration(workout.metrics.elapsedSeconds)} • Allure : ${workout.metrics.paceMinPerKm} min/km • Dénivelé : +${workout.metrics.elevationGainMeters} m.`}
+          message={`Temps total : ${formatDuration(workout.metrics.elapsedSeconds)} • ${
+            speedDisplay
+              ? `Vitesse : ${paceToSpeedKmh(workout.metrics.paceMinPerKm)} km/h`
+              : `Allure : ${workout.metrics.paceMinPerKm} min/km`
+          } • Dénivelé : +${workout.metrics.elevationGainMeters} m.`}
           buttons={[
             {
+              // Revenir en arrière ne fait jamais perdre la sortie : elle reprend.
               text: "Annuler",
               role: "cancel",
               handler: () => {
-                setWorkoutSegment("map");
-                workout.resetWorkout();
+                finishRequestedAtRef.current = null;
+                if (resumeOnCancelRef.current) workout.resumeWorkout();
+              },
+            },
+            {
+              text: "Supprimer la sortie",
+              role: "destructive",
+              handler: () => {
+                setConfirmDeleteOpen(true);
               },
             },
             {
               text: "Enregistrer l'activité",
               handler: () => {
-                handleSaveWorkout();
+                void handleSaveWorkout(
+                  workout.finishWorkout(
+                    finishRequestedAtRef.current ?? undefined,
+                  ),
+                );
+              },
+            },
+          ]}
+        />
+
+        <IonAlert
+          isOpen={confirmDeleteOpen}
+          backdropDismiss={false}
+          onDidDismiss={() => setConfirmDeleteOpen(false)}
+          header="Supprimer cette sortie ?"
+          message="Elle ne sera pas enregistrée. Cette action est définitive."
+          buttons={[
+            {
+              text: "Garder",
+              role: "cancel",
+              handler: () => {
+                setWorkoutFinishedModal(true);
+              },
+            },
+            {
+              text: "Supprimer",
+              role: "destructive",
+              handler: () => {
+                finishRequestedAtRef.current = null;
+                setWorkoutSegment("map");
+                workout.resetWorkout();
               },
             },
           ]}
