@@ -235,6 +235,12 @@ Toute contribution de code par un agent doit scrupuleusement respecter les règl
 
 ## 5. Commandes Essentielles
 
+### Tests d’intégration et parcours Cypress en CI
+
+- `Validate Backend API` initialise `database/init.sql` sur un PostGIS éphémère et définit `TEST_DATABASE_URL` avant Vitest.
+- `Cypress user journeys` lance l’API, le worker RabbitMQ et le front compilé sur des services de test isolés. Exécuter `test.cy.ts`, `recette-course.cy.ts` et `recette-raid.cy.ts` ; initialiser `mobile-ionic/cypress/fixtures/live-raid.sql` sur la base de test pour le raid. L’URL de l’API dans les specs est configurable via `CYPRESS_STRIDE_API_URL`.
+- Les suites `ux-*.cy.ts` restent hors de ce job pendant la remise en état de leurs fixtures. La recette Android native reste suivie dans l’issue #56.
+
 ### Budgets des bundles frontend
 
 - L'écran d'enregistrement est chargé avec `React.lazy` et un état de chargement accessible.
