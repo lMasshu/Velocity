@@ -1,0 +1,39 @@
+.sq-rolling {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+.sq-digit-window {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  width: 1ch;
+}
+.sq-digit {
+  display: inline-block;
+  animation: sq-roll-up 200ms ease-out;
+}
+.sq-rolling-down .sq-digit {
+  animation-name: sq-roll-down;
+}
+@keyframes sq-roll-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes sq-roll-down {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sq-digit {
+    animation: none;
+  }
+}

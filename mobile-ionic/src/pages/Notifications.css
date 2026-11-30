@@ -121,6 +121,13 @@
   border-left: 3px solid var(--sq-green-athletic, #16a34a);
 }
 
+.notif-dot {
+  transition: opacity 200ms ease;
+}
+.notif-card.is-read .notif-dot {
+  opacity: 0;
+}
+
 .notif-card.is-read {
   opacity: 0.85;
 }

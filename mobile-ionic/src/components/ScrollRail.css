@@ -1,0 +1,25 @@
+.sq-rail-wrap {
+  position: relative;
+  min-width: 0;
+}
+.sq-rail-wrap > div {
+  overflow-x: auto;
+}
+.sq-rail-more {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 4px;
+  min-width: 32px;
+  min-height: 44px;
+  border: 1px solid var(--sq-border);
+  border-radius: 8px;
+  background: var(--sq-surface-card);
+  color: var(--sq-text-main);
+  font-size: 24px;
+  box-shadow: -6px 0 8px #0002;
+}
+.friends-bubble-item,
+.notif-filter-chip {
+  flex-shrink: 0;
+}

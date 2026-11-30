@@ -18,12 +18,11 @@ import {
   trophyOutline,
 } from "ionicons/icons";
 import { useMemo, useState } from "react";
-import {
-  AppNotification,
-  DEMO_NOTIFICATIONS,
-  NotificationType,
-} from "../data/demo";
+import { AppNotification, NotificationType } from "../data/demo";
 import "./Notifications.css";
+import { useNotificationReadState } from "../data/notificationReadState";
+import { useToasts } from "../hooks/useToasts";
+import ScrollRail from "../components/ScrollRail";
 
 type NotificationCategory = "all" | "raids" | "succes" | "amis";
 
@@ -54,23 +53,21 @@ const CATEGORY_LABELS: Record<NotificationType, string> = {
 };
 
 const Notifications: React.FC = () => {
-  const [notifications, setNotifications] =
-    useState<AppNotification[]>(DEMO_NOTIFICATIONS);
+  const {
+    notifications,
+    read: markAsRead,
+    readAll,
+  } = useNotificationReadState();
+  const { showToast } = useToasts();
   const [activeCategory, setActiveCategory] =
     useState<NotificationCategory>("all");
 
   const markAllAsRead = () => {
-    setNotifications((current) =>
-      current.map((notification) => ({ ...notification, read: true })),
-    );
-  };
-
-  const markAsRead = (id: string) => {
-    setNotifications((current) =>
-      current.map((notification) =>
-        notification.id === id ? { ...notification, read: true } : notification,
-      ),
-    );
+    const undo = readAll();
+    showToast({
+      message: "Notifications marquées comme lues",
+      action: { label: "Annuler", run: undo },
+    });
   };
 
   const matchesCategory = (
@@ -140,7 +137,7 @@ const Notifications: React.FC = () => {
       <IonContent className="notif-page-content">
         <main className="notif-container">
           {/* Onglets de filtrage par catégorie */}
-          <nav
+          <ScrollRail
             className="notif-filters"
             role="tablist"
             aria-label="Filtres des notifications"
@@ -165,7 +162,7 @@ const Notifications: React.FC = () => {
                 </button>
               );
             })}
-          </nav>
+          </ScrollRail>
 
           {/* Liste des notifications */}
           {filteredNotifications.length === 0 ? (
@@ -210,11 +207,18 @@ const Notifications: React.FC = () => {
                     <p className="notif-message">{notification.message}</p>
                   </div>
 
-                  {!notification.read && (
+                  {!notification.read ? (
                     <span
                       className="notif-dot"
                       aria-label="Notification non lue"
                     />
+                  ) : (
+                    <span
+                      className="notif-read-indicator sq-change"
+                      aria-label="Notification lue"
+                    >
+                      ✓
+                    </span>
                   )}
                 </article>
               ))}

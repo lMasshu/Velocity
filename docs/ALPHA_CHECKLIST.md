@@ -25,6 +25,12 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
 
 ## Tâches restantes
 
+### Recette transversale de l’interface
+
+- [ ] **À vérifier sur Android — Gestes et navigation du [plan UX](superpowers/plans/2026-11-28-ux-19-criteres.md).**
+  - **Preuve navigateur** : Cypress sous Chrome vérifie les états de chargement à 320 et 390 px (décalage du repère ≤ 4 px), la fiche de parcours, le sous-menu desktop, le voile du coach, l’indice de défilement et l’annulation de « Tout lire ».
+  - **Reste à vérifier sur téléphone** ([#49](https://github.com/lMasshu/strave-like-rpg/issues/49)) : glissement et élévation du panneau, inertie, recentrage GPS, reprise hors ligne, mouvements réduits et bouton système Retour. L’APK debug a été compilé et sa signature vérifiée ; la recette sur appareil reste ouverte. **Travail local : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
+
 ### 1. Préparer un environnement alpha reproductible
 
 - [ ] **À faire — Déployer une instance de recette et distribuer un build Android.**

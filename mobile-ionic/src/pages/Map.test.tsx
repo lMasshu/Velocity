@@ -1,7 +1,7 @@
 import {
   act,
   fireEvent,
-  render,
+  render as renderWithoutToasts,
   screen,
   waitFor,
 } from "@testing-library/react";
@@ -10,6 +10,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import MapPage from "./Map";
 import Defis from "./Defis";
+import ToastHost from "../components/ToastHost";
+const render = (ui: ReactNode) =>
+  renderWithoutToasts(<ToastHost>{ui}</ToastHost>);
 import { apiClient } from "../services/apiClient";
 import type { ActivitySaveResult } from "../services/apiClient";
 import * as geolocation from "../hooks/useGeolocationTracker";
@@ -307,7 +310,7 @@ it("keeps the finished course after a failed save and retries its original snaps
     screen.getByRole("button", { name: "Enregistrer l'activité" }),
   );
   await waitFor(() =>
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(screen.getByRole("alert")).toHaveTextContent(
       "Course conservée en mémoire",
     ),
   );

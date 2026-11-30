@@ -34,9 +34,7 @@ const PERIODS: { id: StatsPeriod; label: string; chartTitle: string }[] = [
   { id: "year", label: "Année", chartTitle: "Distance par mois" },
 ];
 
-function formatThousands(value: number): string {
-  return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-}
+import { formatMetricNumber } from "../services/formatMetricNumber";
 
 interface DistanceBarChartProps {
   bars: DistanceBar[];
@@ -145,16 +143,23 @@ const ProfileStatsPanel: React.FC<ProfileStatsPanelProps> = ({
           </p>
         )}
 
-        <div className="sq-profile-stats-grid">
-          <StatMetric label="Distance" value={totals.distanceKm} unit="km" />
+        <div
+          className={`sq-profile-stats-grid ${loading && activities.length === 0 ? "sq-skeleton-region" : ""}`}
+          aria-busy={loading}
+        >
+          <StatMetric
+            label="Distance"
+            value={formatMetricNumber(totals.distanceKm)}
+            unit="km"
+          />
           <StatMetric
             label="Dénivelé"
-            value={formatThousands(totals.elevationMeters)}
+            value={formatMetricNumber(totals.elevationMeters)}
             unit="m D+"
           />
           <StatMetric
             label="Sorties"
-            value={totals.activityCount}
+            value={formatMetricNumber(totals.activityCount)}
             unit={totals.activityCount > 1 ? "sorties" : "sortie"}
           />
           <StatMetric

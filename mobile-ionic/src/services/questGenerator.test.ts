@@ -94,14 +94,17 @@ describe("questGenerator service", () => {
 
     it("does not invent a destination when no point of interest is available", async () => {
       globalThis.fetch = vi.fn().mockRejectedValue(new Error("Offline"));
+      const progress = vi.fn();
 
       await expect(
         generateRandomQuest({
           userLocation: PARIS_COORDS,
           preferredType: "poi",
           targetDistanceKm: 2,
+          onProgress: progress,
         }),
       ).rejects.toThrow("Aucun point d’intérêt trouvé à proximité.");
+      expect(progress.mock.calls).toEqual([["finding-target"]]);
     });
 
     it("should extract rural POIs (bois, mairie, église) directly from mapbox features", async () => {

@@ -1,3 +1,4 @@
+import ScrollRail from "../components/ScrollRail";
 import {
   IonBackButton,
   IonButton,
@@ -408,7 +409,7 @@ const FriendSearch: React.FC = () => {
                 ))}
               </div>
             ) : (
-              <div className="friends-bubbles-row" role="list">
+              <ScrollRail className="friends-bubbles-row" role="list">
                 {friends.slice(0, VISIBLE_FRIENDS).map((friend) => (
                   <div
                     key={friend.id}
@@ -436,7 +437,7 @@ const FriendSearch: React.FC = () => {
                     <span className="friends-bubble-name">Voir tout</span>
                   </button>
                 )}
-              </div>
+              </ScrollRail>
             )}
           </section>
 

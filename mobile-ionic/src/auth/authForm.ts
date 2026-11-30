@@ -88,10 +88,31 @@ export function validateAuthForm(
   mode: AuthMode,
   values: AuthFormValues,
 ): string | null {
-  if (mode === "register" && !USERNAME_RE.test(values.username.trim())) {
+  for (const field of ["username", "email", "password", "confirm"] as const) {
+    const error = validateAuthField(mode, field, values);
+    if (error) return error;
+  }
+  return null;
+}
+
+export function validateAuthField(
+  mode: AuthMode,
+  field: keyof AuthFormValues,
+  values: AuthFormValues,
+): string | null {
+  if (field === "username") {
+    if (mode !== "register" || USERNAME_RE.test(values.username.trim()))
+      return null;
     return "Le pseudo doit faire 3 à 40 caractères : lettres, chiffres, _ . -";
   }
-  if (!EMAIL_RE.test(values.email.trim())) return "Saisissez un e-mail valide.";
+  if (field === "email")
+    return EMAIL_RE.test(values.email.trim())
+      ? null
+      : "Saisissez un e-mail valide.";
+  if (field === "confirm")
+    return mode === "register" && values.password !== values.confirm
+      ? "Les deux mots de passe ne correspondent pas."
+      : null;
   if (mode === "login") {
     return values.password ? null : "Saisissez votre mot de passe.";
   }
@@ -107,9 +128,6 @@ export function validateAuthForm(
       .filter((c) => !c.met)
       .map((c) => c.label.toLowerCase());
     return `Le mot de passe doit respecter les normes : ${missing.join(", ")}.`;
-  }
-  if (values.password !== values.confirm) {
-    return "Les deux mots de passe ne correspondent pas.";
   }
   return null;
 }

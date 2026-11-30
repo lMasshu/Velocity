@@ -129,7 +129,7 @@ describe("Profile Page (Adventurer Card)", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("inscrit@example.com")).toBeInTheDocument();
     // 820 XP : niveau 1, 820 XP sur les 1 000 du niveau
-    expect(screen.getByText("820 / 1000 XP")).toBeInTheDocument();
+    expect(screen.getByText("820 / 1 000 XP")).toBeInTheDocument();
     expect(screen.getByText("Niveau 1")).toBeInTheDocument();
     expect(screen.getByText(/Novice des Sentiers/i)).toBeInTheDocument();
     // Plus de bandeau « Se connecter » ni de déconnexion ici (elle est dans les Paramètres).
@@ -148,8 +148,8 @@ describe("Profile Page (Adventurer Card)", () => {
     renderProfile(fakeAuth({ player: account }));
 
     expect(await screen.findByText("Niveau 8")).toBeInTheDocument();
-    expect(screen.getByText("0 / 1000 XP")).toBeInTheDocument();
-    expect(screen.getByText("1000 XP avant le rang 9")).toBeInTheDocument();
+    expect(screen.getByText("0 / 1 000 XP")).toBeInTheDocument();
+    expect(screen.getByText("1 000 XP avant le rang 9")).toBeInTheDocument();
     expect(
       screen.getByRole("progressbar", {
         name: "Progression vers le niveau suivant",
@@ -216,7 +216,7 @@ describe("Profile Page (Adventurer Card)", () => {
     await waitFor(() =>
       expect(
         screen.getByText("Distance").closest(".sq-stat-metric"),
-      ).toHaveTextContent("6.5km"),
+      ).toHaveTextContent("6,5km"),
     );
     expect(
       screen.getByText("Dénivelé").closest(".sq-stat-metric"),
@@ -288,7 +288,7 @@ describe("Profile Page (Adventurer Card)", () => {
 
     openTab(/Activités/);
     expect(await screen.findByText(/Course d'endurance/i)).toBeInTheDocument();
-    expect(screen.getByText(/6.5 km/i)).toBeInTheDocument();
+    expect(screen.getByText(/6,5 km/i)).toBeInTheDocument();
     expect(screen.getByText(/1 réelle/i)).toBeInTheDocument();
   });
 

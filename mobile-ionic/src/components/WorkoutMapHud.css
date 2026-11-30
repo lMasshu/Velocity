@@ -1,0 +1,34 @@
+.sq-workout-hud {
+  transition:
+    transform 240ms ease,
+    box-shadow 200ms ease;
+}
+.sq-workout-hud.is-dragging {
+  transition: none;
+  box-shadow: 0 16px 40px #0006;
+}
+.sq-hud-handle {
+  align-self: center;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--sq-text-muted);
+  touch-action: none;
+  cursor: grab;
+}
+.is-dragging .sq-hud-handle {
+  cursor: grabbing;
+}
+.sq-workout-hud [hidden] {
+  display: none;
+}
+.sq-workout-hud .live-metric-val {
+  min-width: 7ch;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sq-workout-hud {
+    transition: none;
+  }
+}

@@ -103,6 +103,7 @@ strave-like-rpg/
 - **Isolation des Formulaires (Anti-conflit Autofill)** :
   - Utiliser systématiquement une clé React propre au mode (`key={mode}` sur `<form>`, et `key={isRegister ? "reg-pwd" : "login-pwd"}` sur l'input) pour forcer le démontage/remontage DOM propre.
   - En mode Connexion, `autoComplete="current-password"` et `name="password"` pour que le navigateur propose les identifiants enregistrés sans suggérer de mot de passe généré.
+- **Interactions UX** : les validations à la frappe réutilisent les règles de soumission. Les chargements conservent leur géométrie via des squelettes décoratifs et un état lisible. L’écran Défis indique la recherche du tracé puis le démarrage de la quête quotidienne. Les toasts sont gérés dans la session authentifiée ; l’annulation de « Tout lire » préserve les lectures postérieures. Les animations respectent `prefers-reduced-motion`. Voir le [plan UX et sa matrice de recette](docs/superpowers/plans/2026-11-28-ux-19-criteres.md).
 - **Résilience UI & Bouclier Anti-Vibecode** :
   - Envelopper les écrans majeurs dans `<ErrorBoundary>` pour prévenir les écrans blancs en cas d'erreur de rendu.
   - Respecter la charte graphique sobre (vert athlétique Stride Quest `#65a30d`, pas de dégradés violets génériques, pas de glassmorphism excessif détruisant le contraste WCAG AA).

@@ -28,7 +28,9 @@ export interface GeneratedQuest {
   createdAt: number;
 }
 
+export type QuestGenerationPhase = "finding-target" | "routing" | "refining";
 export interface QuestGeneratorOptions {
+  onProgress?: (phase: QuestGenerationPhase) => void;
   userLocation: [number, number]; // [lng, lat]
   preferredType?: QuestType | "any";
   poiTarget?: Awaited<ReturnType<typeof findNearbyPoiTarget>>;
@@ -992,6 +994,7 @@ export async function generateRandomQuest(
     }
 
     case "poi": {
+      if (!options.poiTarget) options.onProgress?.("finding-target");
       const poiTarget =
         options.poiTarget ??
         (await findNearbyPoiTarget(
@@ -1020,6 +1023,7 @@ export async function generateRandomQuest(
   }
 
   // Calcul du tracé réel via Mapbox Directions / OSRM
+  options.onProgress?.("routing");
   let route = await fetchMultiPointRoute(waypoints, {
     accessToken: mapboxToken,
     costing: profile,
@@ -1035,6 +1039,7 @@ export async function generateRandomQuest(
 
     // Si une superposition significative est détectée (demi-tour sur la même rue)
     if (overlap.hasSignificantOverlap) {
+      options.onProgress?.("refining");
       // Stratégie 1 : Décaler et écarter latéralement les sommets vers l'extérieur
       const widenedWaypoints = widenWaypointsOnOverlap(
         waypoints,
@@ -1087,6 +1092,7 @@ export async function generateRandomQuest(
     const errorRatio =
       Math.abs(route.distanceKm - targetDistanceKm) / targetDistanceKm;
     if (errorRatio > 0.22) {
+      options.onProgress?.("refining");
       const correction = targetDistanceKm / route.distanceKm;
       const clampedScale = Math.max(0.6, Math.min(1.7, correction));
       const calibratedWaypoints = generateLoopWaypoints(

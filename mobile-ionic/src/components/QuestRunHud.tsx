@@ -64,6 +64,9 @@ function formatTime(totalSeconds: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
+import RollingNumber from "./RollingNumber";
+import { formatMetricNumber } from "../services/formatMetricNumber";
+
 function formatDistance(meters: number): string {
   if (meters >= 1000) {
     return `${(meters / 1000).toFixed(2)} km`;
@@ -290,7 +293,9 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
                 </span>
                 <span className="quest-hud-badge">Quête active</span>
                 {!quest.attempt && (
-                  <span className="quest-hud-xp">+{quest.xpReward} XP</span>
+                  <span className="quest-hud-xp">
+                    +{formatMetricNumber(quest.xpReward)} XP
+                  </span>
                 )}
               </div>
               <strong className="quest-hud-quest-title">{quest.title}</strong>
@@ -325,7 +330,10 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
                   isUrgent ? "quest-run-value urgent" : "quest-run-value"
                 }
               >
-                {formatTime(state.remainingSeconds)}
+                <RollingNumber
+                  text={formatTime(state.remainingSeconds)}
+                  direction="down"
+                />
               </span>
             </div>
 
@@ -337,7 +345,7 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
                 ) : quest.type === "poi" ? (
                   <small>Destination</small>
                 ) : (
-                  <small>
+                  <small key={state.checkpointIndex} className="sq-change">
                     {isReturn ? "Retour au départ " : "Étape "}
                     {Math.min(
                       state.checkpointIndex + 1,
