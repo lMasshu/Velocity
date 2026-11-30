@@ -44,18 +44,18 @@ function fakeContext() {
 }
 
 describe("drawRouteArrow", () => {
-  it("trace un chevron sombre pointant vers la droite", () => {
+  it("trace un chevron vert avec un contour sombre", () => {
     const context = fakeContext();
 
     drawRouteArrow(context as unknown as CanvasRenderingContext2D);
 
-    expect(context.strokeStyle).toBe("#020617");
-    expect(context.lineWidth).toBe(3.5);
+    expect(context.strokeStyle).toBe("#aff33e");
+    expect(context.lineWidth).toBe(2.5);
     expect(context.lineCap).toBe("round");
-    expect(context.moveTo).toHaveBeenCalledWith(14, 6.5);
-    expect(context.lineTo).toHaveBeenNthCalledWith(1, 24, 12);
-    expect(context.lineTo).toHaveBeenNthCalledWith(2, 14, 17.5);
-    expect(context.stroke).toHaveBeenCalledTimes(1);
+    expect(context.moveTo).toHaveBeenCalledWith(8, 6.5);
+    expect(context.lineTo).toHaveBeenNthCalledWith(1, 18, 12);
+    expect(context.lineTo).toHaveBeenNthCalledWith(2, 8, 17.5);
+    expect(context.stroke).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -13,13 +13,16 @@ export const ROUTE_ARROW_PIXEL_RATIO = 2;
  */
 export function drawRouteArrow(context: CanvasRenderingContext2D): void {
   context.strokeStyle = "#020617";
-  context.lineWidth = 3.5;
+  context.lineWidth = 4.5;
   context.lineCap = "round";
   context.lineJoin = "round";
   context.beginPath();
-  context.moveTo(14, 6.5);
-  context.lineTo(24, 12);
-  context.lineTo(14, 17.5);
+  context.moveTo(8, 6.5);
+  context.lineTo(18, 12);
+  context.lineTo(8, 17.5);
+  context.stroke();
+  context.strokeStyle = "#aff33e";
+  context.lineWidth = 2.5;
   context.stroke();
 }
 
