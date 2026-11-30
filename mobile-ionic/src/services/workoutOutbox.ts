@@ -17,6 +17,7 @@ import type {
 export const WORKOUT_OUTBOX_CHANGED = "stride:workout-outbox-changed";
 export const QUEST_PROOF_REJECTED = "stride:quest-proof-rejected";
 export const RAID_RECEIPT = "stride:raid-receipt";
+export const RAID_PENDING = "stride:raid-pending";
 
 type Entry = { key: string; playerId: string } & (
   | { type: "activity"; activity: ActivityDto; payload?: SaveActivityDto }
@@ -29,7 +30,12 @@ type Entry = { key: string; playerId: string } & (
     }
   | { type: "quest-progress"; quest: GeneratedQuest; fixes: DailyQuestFix[] }
   | { type: "raid-draft"; batch: RaidBatch; rejected?: boolean }
-  | { type: "raid-batch"; batch: RaidBatch; rejected?: boolean }
+  | {
+      type: "raid-batch";
+      batch: RaidBatch;
+      rejected?: boolean;
+      batchId?: string;
+    }
 );
 
 let database: Promise<IDBDatabase> | undefined;
@@ -193,7 +199,42 @@ export function syncRaidOutbox(
         continue;
       }
       try {
-        const receipt = await apiClient.confirmRaidBatch(entry.batch);
+        const lookup = entry.batchId
+          ? await apiClient
+              .getRaidBatch(entry.batchId)
+              .catch((error: unknown) => {
+                if (error instanceof ApiError && error.status === 404)
+                  return null;
+                throw error;
+              })
+          : null;
+        if (!isCurrent()) return;
+        const job =
+          lookup ??
+          (await apiClient
+            .enqueueRaidBatch(entry.batch)
+            .catch((error: unknown) => {
+              if (error instanceof ApiError && error.status === 404)
+                return null;
+              throw error;
+            }));
+        if (job?.status === "pending") {
+          await update(
+            (store) => store.put({ ...entry, batchId: job.batchId }),
+            false,
+          );
+          if (isCurrent())
+            window.dispatchEvent(
+              new CustomEvent(RAID_PENDING, {
+                detail: { recordingId: entry.batch.recordingId },
+              }),
+            );
+          continue;
+        }
+        if (!isCurrent()) return;
+        if (job?.status === "rejected") throw new ApiError(job.reason, 409);
+        const receipt =
+          job?.receipt ?? (await apiClient.confirmRaidBatch(entry.batch));
         await update((store) => store.delete(entry.key), false);
         if (isCurrent()) {
           window.dispatchEvent(

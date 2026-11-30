@@ -1,5 +1,10 @@
 import type { ActivityRecording } from "../data/activityRecording";
-import type { LiveRaid, RaidBatch, RaidReceipt } from "../data/liveRaid";
+import type {
+  LiveRaid,
+  RaidBatch,
+  RaidJobStatus,
+  RaidReceipt,
+} from "../data/liveRaid";
 
 /** Séance importée depuis le magasin santé du téléphone (sert au dédoublonnage côté API). */
 export interface ExternalActivityRef {
@@ -347,6 +352,23 @@ export class ApiClient {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(batch),
     });
+    return response.json();
+  }
+
+  async enqueueRaidBatch(batch: RaidBatch): Promise<RaidJobStatus> {
+    const response = await this.authorizedFetch("/api/raids/batches/async", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(batch),
+    });
+    return response.json();
+  }
+
+  async getRaidBatch(batchId: string): Promise<RaidJobStatus> {
+    const response = await this.authorizedFetch(
+      `/api/raids/batches/${batchId}`,
+      {},
+    );
     return response.json();
   }
 

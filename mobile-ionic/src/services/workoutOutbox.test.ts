@@ -11,7 +11,41 @@ import {
 import * as outbox from "./workoutOutbox";
 import type { GeneratedQuest } from "./questGenerator";
 
+it("retrouve le reçu d’un lot accepté sans renvoyer ses relevés", async () => {
+  const enqueue = vi.spyOn(apiClient, "enqueueRaidBatch").mockResolvedValue({
+    batchId: "worker-job",
+    status: "pending",
+  });
+  const get = vi.spyOn(apiClient, "getRaidBatch").mockResolvedValue({
+    batchId: "worker-job",
+    status: "confirmed",
+    receipt: {
+      recordingId: "worker-recording",
+      targetRaidId: null,
+      contributions: [],
+    },
+  });
+  await outbox.appendRaidSamples("worker-owner", "worker-recording", "run", [
+    {
+      recordedAt: "2026-11-30T12:00:00Z",
+      longitude: 2,
+      latitude: 49,
+      accuracyM: 5,
+      period: 0,
+    },
+  ]);
+  await outbox.syncRaidOutbox("worker-owner", () => true);
+  expect(get).not.toHaveBeenCalled();
+  await outbox.syncRaidOutbox("worker-owner", () => true);
+  await outbox.syncRaidOutbox("worker-owner", () => true);
+  expect(get).toHaveBeenCalledExactlyOnceWith("worker-job");
+  expect(enqueue).toHaveBeenCalledTimes(1);
+});
+
 it("rejoue le même lot GPS après une réponse perdue sans mélanger les comptes", async () => {
+  vi.spyOn(apiClient, "enqueueRaidBatch").mockRejectedValue(
+    new ApiError("File désactivée", 404),
+  );
   const confirm = vi
     .spyOn(apiClient, "confirmRaidBatch")
     .mockRejectedValueOnce(new Error("réponse perdue"))

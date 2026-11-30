@@ -28,12 +28,18 @@ export interface RaidReceipt {
   }[];
 }
 
+export type RaidJobStatus =
+  | { batchId: string; status: "pending" }
+  | { batchId: string; status: "confirmed"; receipt: RaidReceipt }
+  | { batchId: string; status: "rejected"; reason: string };
+
 export interface LiveRaid {
   id: string;
   name: string;
   maxHealth: number;
   currentHealth: number;
   personalDamage: number;
+  version?: number;
   status: "active" | "completed" | "expired";
   expiresAt: string | null;
   runWeight?: number;

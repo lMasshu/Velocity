@@ -11,6 +11,7 @@ export function useRaidFeed(playerId?: string, includeRecent = false) {
     const controller = new AbortController();
     const key = `stride:raid-feed:${playerId}:${includeRecent ? "history" : "map"}`;
     const zones = new Map<string, NonNullable<LiveRaid["zone"]>>();
+    const latest = new Map<string, LiveRaid>();
     let fetchZones = !includeRecent;
     try {
       const cached = localStorage.getItem(key);
@@ -33,13 +34,25 @@ export function useRaidFeed(playerId?: string, includeRecent = false) {
             if (raid.zone) zones.set(raid.id, raid.zone);
           fetchZones =
             !includeRecent && active.some((raid) => !zones.has(raid.id));
+          const keepNewest = (raid: LiveRaid): LiveRaid => {
+            const previous = latest.get(raid.id);
+            if ((previous?.version ?? 0) > (raid.version ?? 0))
+              return previous!;
+            latest.set(raid.id, raid);
+            return raid;
+          };
           const next = {
             playerId,
-            active: active.map((raid) => ({
-              ...raid,
-              zone: zones.get(raid.id) ?? null,
-            })),
-            recent,
+            active: active
+              .map(keepNewest)
+              .filter((raid) => raid.status === "active")
+              .map((raid) => ({
+                ...raid,
+                zone: zones.get(raid.id) ?? null,
+              })),
+            recent: recent
+              .map(keepNewest)
+              .filter((raid) => raid.status !== "active"),
           };
           setFeed(next);
           try {

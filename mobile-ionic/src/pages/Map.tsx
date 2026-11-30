@@ -34,6 +34,7 @@ import {
   appendRaidSamples,
   enqueueActivity,
   RAID_RECEIPT,
+  RAID_PENDING,
   syncRaidOutbox,
 } from "../services/workoutOutbox";
 import type { RaidReceipt, RaidSample, RaidSport } from "../data/liveRaid";
@@ -163,14 +164,17 @@ const MapPage: React.FC = () => {
   const playerId = useContext(AuthContext)?.player?.id;
   const [sport, setSport] = useState<RaidSport>("run");
   const [raidTarget, setRaidTarget] = useState<string | null>(null);
+  const [raidPending, setRaidPending] = useState(false);
   const liveRaids = useRaidFeed(playerId)?.active;
   const [offline, setOffline] = useState(() => navigator.onLine === false);
   const [raidEstimate, setRaidEstimate] = useState(0);
+  const [raidWriteTick, setRaidWriteTick] = useState(0);
   const raidRecording = useRef<{
     playerId: string;
     session: number;
     id: string;
     copied: number;
+    writing?: boolean;
     last?: RaidSample;
   }>(null);
   const recordedSport = activeQuest ? "run" : sport;
@@ -202,8 +206,10 @@ const MapPage: React.FC = () => {
       };
       setRaidEstimate(0);
       setRaidTarget(null);
+      setRaidPending(false);
     }
     const recording = raidRecording.current;
+    if (recording.writing || recording.copied >= samples.length) return;
     const fresh = segments.flatMap((segment, period) =>
       segment.sampleIndices.flatMap((index) => {
         const sample = samples[index];
@@ -223,28 +229,37 @@ const MapPage: React.FC = () => {
           : [];
       }),
     );
-    recording.copied = samples.length;
-    let estimate = 0;
-    for (const sample of fresh) {
-      if (offline && liveRaids && recording.last)
-        estimate += estimateRaidDamage(recording.last, sample, liveRaids);
-      recording.last = sample;
-    }
-    if (estimate) setRaidEstimate((value) => value + estimate);
+    recording.writing = true;
     const persist = fresh.length
       ? appendRaidSamples(playerId, recording.id, recordedSport, fresh)
       : Promise.resolve();
     void persist
       .then(() => {
-        if (status === "finished" && isCurrent())
-          return syncRaidOutbox(playerId, isCurrent);
+        recording.copied = samples.length;
+        recording.writing = false;
+        if (!isCurrent() || raidRecording.current !== recording) return;
+        let estimate = 0;
+        for (const sample of fresh) {
+          if (offline && liveRaids && recording.last)
+            estimate += estimateRaidDamage(recording.last, sample, liveRaids);
+          recording.last = sample;
+        }
+        if (estimate) setRaidEstimate((value) => value + estimate);
+        setRaidWriteTick((value) => value + 1);
+        if (status === "finished")
+          void syncRaidOutbox(playerId, isCurrent).catch(() => undefined);
       })
-      .catch(() =>
+      .catch(() => {
+        recording.writing = false;
         showToast({
           message: "La contribution au raid n’a pas pu être enregistrée.",
           tone: "error",
-        }),
-      );
+        });
+        window.setTimeout(() => {
+          if (isCurrent() && raidRecording.current === recording)
+            setRaidWriteTick((value) => value + 1);
+        }, 5000);
+      });
   }, [
     playerId,
     samples,
@@ -255,6 +270,7 @@ const MapPage: React.FC = () => {
     showToast,
     offline,
     liveRaids,
+    raidWriteTick,
   ]);
   useEffect(() => {
     const onReceipt = (event: Event) => {
@@ -262,12 +278,25 @@ const MapPage: React.FC = () => {
         event as CustomEvent<RaidReceipt & { recordingId: string }>
       ).detail;
       if (receipt.recordingId === raidRecording.current?.id) {
+        setRaidPending(false);
         setRaidTarget(receipt.targetRaidId);
         setRaidEstimate(0);
       }
     };
+    const onPending = (event: Event) => {
+      if (
+        (event as CustomEvent<{ recordingId: string }>).detail.recordingId ===
+        raidRecording.current?.id
+      ) {
+        setRaidPending(true);
+      }
+    };
     window.addEventListener(RAID_RECEIPT, onReceipt);
-    return () => window.removeEventListener(RAID_RECEIPT, onReceipt);
+    window.addEventListener(RAID_PENDING, onPending);
+    return () => {
+      window.removeEventListener(RAID_RECEIPT, onReceipt);
+      window.removeEventListener(RAID_PENDING, onPending);
+    };
   }, []);
 
   const handleSaveWorkout = useCallback(async () => {
@@ -857,6 +886,9 @@ const MapPage: React.FC = () => {
                   ? `≈ ${Math.floor(raidEstimate)} dégâts estimés · En attente de validation`
                   : "Vérification à la reconnexion"}
               </div>
+            )}
+            {status === "recording" && !offline && raidPending && (
+              <div role="status">Contribution en attente de validation</div>
             )}
             <div className="map-workout-segment-bar" role="tablist">
               <button
