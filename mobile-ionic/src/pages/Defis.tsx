@@ -9,7 +9,7 @@ import {
   clearQuestProgress,
   WORKOUT_OUTBOX_CHANGED,
 } from "../services/workoutOutbox";
-import { IonAlert, IonContent, IonIcon, IonPage } from "@ionic/react";
+import { IonAlert, IonContent, IonIcon } from "@ionic/react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   checkmarkCircleOutline,
@@ -355,7 +355,7 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
   };
 
   return (
-    <IonPage>
+    <>
       <TopBar title="Défis" />
 
       <IonContent fullscreen className="sq-defis-content">
@@ -666,7 +666,7 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
           onDidDismiss={() => setConfirmAbandon(false)}
         />
       </IonContent>
-    </IonPage>
+    </>
   );
 };
 

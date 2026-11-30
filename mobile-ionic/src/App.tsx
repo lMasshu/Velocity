@@ -3,6 +3,7 @@ import {
   IonApp,
   IonIcon,
   IonLabel,
+  IonPage,
   IonRouterOutlet,
   IonTabBar,
   IonTabButton,
@@ -32,8 +33,10 @@ import {
   syncRaidOutbox,
   WORKOUT_OUTBOX_CHANGED,
 } from "./services/workoutOutbox";
-const MapPage = lazy(() => import("./pages/Map"));
-const Defis = lazy(() => import("./pages/Defis"));
+const loadMap = () => import("./pages/Map");
+const loadDefis = () => import("./pages/Defis");
+const MapPage = lazy(loadMap);
+const Defis = lazy(loadDefis);
 import Parcours from "./pages/Parcours";
 import ParcoursDetail from "./pages/ParcoursDetail";
 import Profile from "./pages/Profile";
@@ -164,6 +167,22 @@ const AppTabs: React.FC = () => {
       window.removeEventListener(DAILY_QUEST_COMPLETED_EVENT, onCompletion);
     };
   }, [pathname, playerId]);
+  useEffect(() => {
+    if (!playerId || pathname !== "/accueil") return;
+    const warmTabs = () => {
+      void loadDefis().catch(() => undefined);
+      void loadMap()
+        .then(() => import("mapbox-gl"))
+        .then(({ default: mapbox }) => mapbox.prewarm())
+        .catch(() => undefined);
+    };
+    if (typeof window.requestIdleCallback !== "function") {
+      const timer = window.setTimeout(warmTabs, 500);
+      return () => window.clearTimeout(timer);
+    }
+    const idle = window.requestIdleCallback(warmTabs, { timeout: 1000 });
+    return () => window.cancelIdleCallback(idle);
+  }, [pathname, playerId]);
   const hideTabBar = ROUTES_WITHOUT_TAB_BAR.includes(pathname);
 
   const isActive = (path: string) => pathname === path;
@@ -178,19 +197,29 @@ const AppTabs: React.FC = () => {
         <Route
           path="/enregistrer"
           element={
-            <Suspense
-              fallback={<PageSkeleton label="Chargement de la carte" />}
-            >
-              <MapPage />
-            </Suspense>
+            <IonPage>
+              <Suspense
+                fallback={
+                  <PageSkeleton insidePage label="Chargement de la carte" />
+                }
+              >
+                <MapPage />
+              </Suspense>
+            </IonPage>
           }
         />
         <Route
           path="/defis"
           element={
-            <Suspense fallback={<PageSkeleton label="Chargement des défis" />}>
-              <Defis playerLevel={player?.level} />
-            </Suspense>
+            <IonPage>
+              <Suspense
+                fallback={
+                  <PageSkeleton insidePage label="Chargement des défis" />
+                }
+              >
+                <Defis playerLevel={player?.level} />
+              </Suspense>
+            </IonPage>
           }
         />
         <Route path="/amis" element={<FriendSearch />} />

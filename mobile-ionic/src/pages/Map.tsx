@@ -2,7 +2,6 @@ import {
   IonAlert,
   IonContent,
   IonIcon,
-  IonPage,
   useIonViewDidEnter,
 } from "@ionic/react";
 import {
@@ -909,7 +908,7 @@ const MapPage: React.FC = () => {
   };
 
   return (
-    <IonPage>
+    <>
       <IonContent fullscreen className="map-page-content">
         <div className="map-shell">
           {workout.metrics.recordingError && (
@@ -1409,7 +1408,7 @@ const MapPage: React.FC = () => {
           buttons={["OK"]}
         />
       </IonContent>
-    </IonPage>
+    </>
   );
 };
 
