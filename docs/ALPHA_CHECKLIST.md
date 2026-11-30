@@ -114,3 +114,6 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
   - **Fait par** : @nom_user_github — à renseigner
   - **IA / modèle utilisé** : à renseigner, ou `sans IA`
   - **Documentation** : `AGENTS.md` et cette checklist mis à jour à la clôture
+# Recette des chevrons de quête
+
+- [x] Vérifier la lisibilité et le sens des chevrons verts sur le tracé de quête. **Preuve :** rendu confirmé sur Samsung SM-A236B après installation de l’APK debug. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
