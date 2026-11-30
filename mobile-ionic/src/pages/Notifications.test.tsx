@@ -69,6 +69,13 @@ describe("page Notifications", () => {
     expect(screen.queryByText(/Lucas_Run/)).toBeNull();
   });
 
+  it("signale aux développeurs les types de notification restant à brancher", () => {
+    setup([]);
+    expect(screen.getByRole("note")).toHaveTextContent(
+      /TODO : vérifier \/ mettre en place les notifications des défis, succès/,
+    );
+  });
+
   it("message clair quand il n'y a aucune notification", async () => {
     setup([]);
     expect(

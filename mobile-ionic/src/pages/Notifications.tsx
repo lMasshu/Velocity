@@ -27,6 +27,7 @@ import {
 import { formatRelativeTime } from "../services/relativeTime";
 import { useToasts } from "../hooks/useToasts";
 import ScrollRail from "../components/ScrollRail";
+import TodoPlaceholder from "../components/TodoPlaceholder";
 
 type NotificationCategory = "all" | "raids" | "succes" | "amis";
 
@@ -196,6 +197,14 @@ const Notifications: React.FC = () => {
               );
             })}
           </ScrollRail>
+
+          {/* Seuls les suivis (« X a commencé à te suivre ») produisent des notifications pour
+              l'instant. Les autres types (défis, succès, raids, félicitations) restent à brancher :
+              table notifications (CHECK sur type), API /api/notifications et toAppNotification. */}
+          <TodoPlaceholder>
+            TODO : vérifier / mettre en place les notifications des défis,
+            succès, raids et félicitations (seules celles des amis fonctionnent)
+          </TodoPlaceholder>
 
           {/* Liste des notifications */}
           {!loaded ? (
