@@ -14,6 +14,35 @@ function fill(label: RegExp | string, value: string) {
 }
 
 describe("AuthPage", () => {
+  it("validates touched fields before submission and rechecks confirmation", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("tab", { name: "Inscription" }));
+    expect(
+      screen.queryByText("Saisissez un e-mail valide."),
+    ).not.toBeInTheDocument();
+    fill("E-mail", "invalide");
+    expect(screen.getByLabelText("E-mail")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    fill("E-mail", "valid@example.com");
+    expect(screen.getByLabelText("E-mail")).not.toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    fill("Pseudo", "x");
+    expect(screen.getByLabelText("Pseudo")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    fill("Mot de passe", "Trail-running-42!");
+    fill("Confirmer le mot de passe", "Trail-running-42!");
+    fill("Mot de passe", "Trail-running-43!");
+    expect(screen.getByLabelText("Confirmer le mot de passe")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+  });
   it("propose par défaut la connexion par e-mail, Google en simple logo", () => {
     renderPage();
 
