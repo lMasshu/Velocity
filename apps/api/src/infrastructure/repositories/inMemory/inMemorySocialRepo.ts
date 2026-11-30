@@ -5,6 +5,7 @@ import type {
   ISocialRepository,
   NearbyPlayer,
   PlayerDistance,
+  SocialProfileDetails,
 } from '../../../core/ports/socialRepository.js';
 import { distanceMeters } from '../../../core/services/homeZone.js';
 import type { InMemoryActivityRepository } from './inMemoryActivityRepo.js';
@@ -39,6 +40,31 @@ export class InMemorySocialRepository implements ISocialRepository {
   /** Le joueur suit-il `followedId` ? (utilisé par les notifications en mémoire) */
   isFollowing(followerId: string, followedId: string): boolean {
     return this.follows.get(followerId)?.has(followedId) ?? false;
+  }
+
+  async profileDetails(playerId: string, peerId: string, from: Date, to: Date): Promise<SocialProfileDetails> {
+    const following = this.isFollowing(playerId, peerId);
+    let followerCount = 0;
+    for (const followed of this.follows.values()) {
+      if (followed.has(peerId)) followerCount += 1;
+    }
+    const activitySummary = following
+      ? this.activities.all().reduce((total, activity) => {
+          if (activity.playerId === peerId && activity.startedAt >= from && activity.startedAt < to) {
+            total.activityCount += 1;
+            total.distanceMeters += activity.distanceMeters;
+            total.durationSeconds += activity.durationSeconds;
+          }
+          return total;
+        }, { activityCount: 0, distanceMeters: 0, durationSeconds: 0 })
+      : null;
+    return {
+      following,
+      followsMe: this.isFollowing(peerId, playerId),
+      followerCount,
+      followingCount: this.follows.get(peerId)?.size ?? 0,
+      activitySummary,
+    };
   }
 
   async listFollowing(playerId: string): Promise<PublicPlayer[]> {

@@ -28,6 +28,9 @@ import { InMemoryPlayerRepository } from '../repositories/inMemory/inMemoryPlaye
 import { InMemorySocialRepository } from '../repositories/inMemory/inMemorySocialRepo.js';
 import { InMemoryNotificationRepository } from '../repositories/inMemory/inMemoryNotificationRepo.js';
 import { InMemoryAvatarRepository } from '../repositories/inMemory/inMemoryAvatarRepo.js';
+import { InMemoryPrivateMessageRepository } from '../repositories/inMemory/inMemoryPrivateMessageRepo.js';
+import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
+import { registerFriendMessagesRoutes } from './friendMessagesRoutes.js';
 import type { IAvatarRepository } from '../../core/ports/avatarRepository.js';
 import { AvatarService, InvalidAvatarError } from '../../core/services/avatarService.js';
 import type { INotificationRepository } from '../../core/ports/notificationRepository.js';
@@ -86,6 +89,7 @@ export interface AppDependencies {
   notificationRepo?: INotificationRepository;
   /** Photos de profil ; obligatoire avec des dépôts autres qu'en mémoire. */
   avatarRepo?: IAvatarRepository;
+  privateMessageRepo?: IPrivateMessageRepository;
   /** Vérificateur Auth0 pour « Continuer avec Google » ; absent = connexion Google désactivée. */
   googleVerifier?: IGoogleIdentityVerifier | null;
   /** Tentatives d'authentification autorisées par minute et par adresse IP. */
@@ -622,6 +626,11 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     await socialService.unfollow(req.user.sub, id);
     return reply.status(204).send();
   });
+
+  const privateMessageRepo = deps.privateMessageRepo ??
+    (socialRepo instanceof InMemorySocialRepository ? new InMemoryPrivateMessageRepository(socialRepo) : null);
+  if (!privateMessageRepo) throw new Error('privateMessageRepo requis avec un dépôt social persistant');
+  registerFriendMessagesRoutes(app, authenticate, playerRepo, socialRepo, privateMessageRepo);
 
   // 3 ter. Notifications du joueur connecté (la plus récente en premier)
   app.get('/api/notifications', { preHandler: authenticate }, async (req, reply) => {

@@ -105,7 +105,10 @@ strave-like-rpg/
 - **Isolation des Formulaires (Anti-conflit Autofill)** :
   - Utiliser systématiquement une clé React propre au mode (`key={mode}` sur `<form>`, et `key={isRegister ? "reg-pwd" : "login-pwd"}` sur l'input) pour forcer le démontage/remontage DOM propre.
   - En mode Connexion, `autoComplete="current-password"` et `name="password"` pour que le navigateur propose les identifiants enregistrés sans suggérer de mot de passe généré.
+  - Remasquer le mot de passe au changement de formulaire. L’icône représente l’état de visibilité et le libellé accessible décrit l’action.
 - **Interactions UX** : les onglets Ionic restent montés ; le suivi GPS et le flux de raids s'arrêtent hors écran, et les polygones de raid sont réutilisés depuis le cache local. Le rythme réel distingue une précision GPS insuffisante d'une perte de signal. Les validations à la frappe réutilisent les règles de soumission. Les chargements conservent leur géométrie via des squelettes décoratifs et un état lisible. L’écran Défis indique la recherche du tracé puis le démarrage de la quête quotidienne. Les toasts sont gérés dans la session authentifiée ; l’annulation de « Tout lire » préserve les lectures postérieures. Les animations respectent `prefers-reduced-motion`. Le tracé de quête porte des chevrons de sens créés à l’exécution (`mapRouteArrows.ts`), donc visibles aussi en carte de repli sans glyphes. Voir le [plan UX et sa matrice de recette](docs/superpowers/plans/2026-11-28-ux-19-criteres.md).
+- **Amis et conversations**. Les cartes et l’en-tête de la conversation ouvrent le profil du joueur. Le profil indique l’ancienneté, le niveau, la progression, les abonnés, les abonnements et l’état de suivi. La liste des suggestions distingue le chargement, l’absence de résultat et l’échec réessayable. Le raccourci Messages de l’en-tête et de la page Amis ouvre `/messages`. Le compteur de non-lus se charge à l’ouverture de la session et se rafraîchit toutes les 5 secondes au premier plan. Une notification dans l’application propose d’ouvrir la boîte de réception au premier constat de messages non lus et à chaque hausse du compteur en dehors de la messagerie. La conversation affiche les messages reçus à gauche, avec le pseudo de leur auteur, et les messages envoyés à droite, avec la mention « Toi ». Elle actualise l’historique tant qu’elle est visible et conserve le texte d’un envoi en échec.
+  - Les flèches du profil et de la messagerie affichent leur destination. Depuis une discussion, elles ramènent à **Messages → Amis** ou à **Profil → Amis**, selon l’écran d’entrée. Une discussion ouverte par lien direct revient à Messages. Le profil consulté depuis la discussion permet de la reprendre. Le contexte de retour est conservé dans l’URL pour les rechargements.
 - **Résilience UI & Bouclier Anti-Vibecode** :
   - Envelopper les écrans majeurs dans `<ErrorBoundary>` pour prévenir les écrans blancs en cas d'erreur de rendu.
   - Respecter la charte graphique sobre (vert athlétique Stride Quest `#65a30d`, pas de dégradés violets génériques, pas de glassmorphism excessif détruisant le contraste WCAG AA).
@@ -126,6 +129,9 @@ strave-like-rpg/
 - **Architecture & Ports/Adapters** :
   - Séparation stricte entre le Core métier (`entities`, `services`, interfaces de `ports`) et l'Infrastructure (`repositories/postgres`, `http/app.ts`).
   - Dépôts PostgreSQL natifs avec `pg.Pool`. Au démarrage de l’API, `DATABASE_URL` est obligatoire ; `ALLOW_IN_MEMORY_STORAGE=true` permet un stockage temporaire hors production uniquement. Les tests unitaires peuvent injecter des dépôts en mémoire.
+- **Profils publics**. `GET /api/friends/:id` renvoie l’identité publique, la date d’inscription, l’XP, le nombre d’abonnés et d’abonnements et les deux directions de suivi. Le nombre d’activités, la distance et la durée cumulées sur les 30 derniers jours sont calculés côté serveur et réservés aux joueurs qui suivent ce profil.
+- **Messagerie privée**. Les lectures et écritures sur `/api/friends/:id/messages` portent sur la paire formée par le joueur authentifié et le destinataire. Le suivi réciproque est vérifié à chaque requête. Retirer un suivi suspend l’accès aux deux joueurs et les messages sont conservés. Le curseur `before` charge les messages précédents. L’identifiant d’envoi fourni par le client évite les doublons lors des réessais.
+  - `GET /api/messages/inbox` liste les conversations autorisées par dernier message, avec aperçu et nombre de non lus. `GET /api/messages/unread-count` alimente le badge global. `PUT /api/friends/:id/messages/read-state` ne marque que les messages reçus par le joueur connecté, jusqu’au message affiché. Le compteur est persistant entre sessions.
 - **Maître de Guilde (Service LLM Local & Souverain)** :
   - Intégration d'Ollama (`mistral:7b` recommandé par défaut pour sa pertinence en français et sa logique d'instructions, ou `llama3.2:3b` pour contrainte CPU stricte) via `OllamaClient` avec timeout calibré (120s), température resserrée (`0.3`), pénalité de répétition (`repeat_penalty: 1.15`) et repli heuristique autonome.
   - **Sobriété de Réponse & Pertinence Contextuelle** : le prompt n'injecte plus d'exemples rigides de templates qui provoquaient des fuites de méta-consignes et des plans de semi-marathon sur des questions simples (comme "2+2"). Les questions non sportives ou simples sont répondues en une phrase concise, et un programme n'est déployé que sur demande explicite.
@@ -177,6 +183,7 @@ strave-like-rpg/
 
 #### Gestion des Migrations & Seed :
 - Les nouvelles tables et colonnes doivent être ajoutées dans `database/init.sql` pour les nouvelles bases, et sous forme de script incrémental dans `database/migrations/` (ex. `002_coach_guild_master.sql`) pour les bases existantes.
+- Sur une base existante, appliquer `012_private_messages.sql` pour la messagerie puis `013_private_message_reads.sql` pour l’état de lecture. L’ordre des messages repose sur une position attribuée par PostgreSQL et indexée par paire. Les envois d’une même paire sont sérialisés pour garder cet ordre sous concurrence. Les tests d’intégration utilisent une base PostGIS dédiée via `TEST_DATABASE_URL`.
 - Ne jamais commiter de données de production dans `database/seed.sql`.
 
 ---
@@ -187,7 +194,7 @@ strave-like-rpg/
   - Protection des routes d'authentification (`/api/auth/login`, `/api/auth/register`) et de dialogue IA (`/api/coach/messages`) via `@fastify/rate-limit`.
 - **Variables d'Environnement** :
   - Backend (`apps/api/.env`) : `DATABASE_URL`, `JWT_SECRET`, `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `OLLAMA_URL`, `OLLAMA_MODEL`, `PORT`, `HOST`.
-  - Frontend (`mobile-ionic/.env`) : `VITE_API_URL`, `VITE_MAPBOX_TOKEN`, `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`.
+  - Frontend (`mobile-ionic/.env`) : `VITE_API_BASE_URL`, `VITE_MAPBOX_TOKEN`, `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`.
 - **Conteneurs Docker** :
   - PostgreSQL / PostGIS 16 (port hôte 5432).
   - Redis 7 Alpine (port hôte 6379).
@@ -204,7 +211,7 @@ Toute contribution de code par un agent doit scrupuleusement respecter les règl
 
    - **Clôture des tâches alpha** : à la complétion de chaque tâche, mettre à jour **à la fois `AGENTS.md` et [`docs/ALPHA_CHECKLIST.md`](docs/ALPHA_CHECKLIST.md)** dans la même livraison. Consigner ici les changements pertinents d'état, d'architecture ou de conventions ; dans la checklist, cocher uniquement les tâches validées, renseigner les preuves de validation, `Fait par : @nom_user_github` et l'IA / modèle utilisé (ou `sans IA`). Ne jamais inventer une attribution ni déclarer terminée une tâche non vérifiée.
 
-   - **État alpha** : la checklist recense les parcours existants à recetter (course, quête et suggestions), les livrables manquants (intégration du raid et messagerie privée), ainsi que les conditions de distribution et de validation du build candidat.
+   - **État alpha** : la checklist recense les parcours à recetter (course, quête, suggestions et messagerie privée), l’intégration du raid à livrer et les conditions de distribution et de validation du build candidat.
 
 2. **TypeScript Strict & Typage aux Frontières** :
    - Typage explicite des paramètres, retours de fonctions et structures de données. Aucun `any` implicite.
@@ -214,15 +221,12 @@ Toute contribution de code par un agent doit scrupuleusement respecter les règl
    - Backend : `apps/api/vitest.config.mts` limite la découverte aux tests sources `src/**/*.test.ts`. Le build TypeScript exclut ces tests ; les anciennes copies éventuellement présentes dans `dist/` ne doivent jamais être exécutées par Vitest.
    - Tout nouveau service, endpoint ou composant sensible **doit** s'accompagner d'un fichier de test unitaire Vitest (`*.test.ts` ou `*.test.tsx`).
    - Le build et l'intégralité des tests doivent passer au vert avant de considérer une tâche terminée.
+   - Pour un parcours entre joueurs, rejouer les actions demandées avec deux comptes distincts et deux sessions navigateur isolées, sur l’API cible. Vérifier ce que voit chaque compte et l’état après relance. Consigner l’instance testée et le résultat de chaque vérification.
+   - Avant de fournir un compte de recette, vérifier sa connexion sur l’instance indiquée et préciser où le compte existe. Pour un parcours sur l’instance IUT, vérifier l’accès depuis le réseau IUT ou son VPN.
 
 4. **Protocole de Validation CI Pré-Push OBLIGATOIRE (Zéro échec toléré)** :
-   - Avant TOUT commit ou push, exécuter **intégralement** la chaîne de vérification CI locale :
-     1. `npm --prefix mobile-ionic run format` puis `npm --prefix mobile-ionic run format:check` (Prettier)
-     2. `npm --prefix mobile-ionic run lint` (ESLint)
-     3. `npm --prefix mobile-ionic run test.unit -- --run` (Vitest frontend)
-     4. `npm --prefix mobile-ionic run build` (Vite build)
-     5. `npm run api:build` (TypeScript backend)
-     6. `npm run api:test` (Vitest backend)
+   - Avant tout commit ou push, exécuter `npm --prefix mobile-ionic run format`, puis `npm run check` pour vérifier le formatage, le lint, les tests unitaires et les deux builds.
+   - Pour lancer aussi les tests d’intégration PostGIS et les scénarios Cypress avec API simulée, utiliser `npm run check -- --recette`. La commande utilise Docker et Chrome, crée sa propre base PostGIS et sert le build sur un port local disponible le temps des tests.
    - Interdiction formelle de commiter ou pousser si la moindre étape échoue ou renvoie un warning.
 
 5. **Style, Formatage & Conventions Git** :
@@ -238,6 +242,7 @@ Toute contribution de code par un agent doit scrupuleusement respecter les règl
 ### Budgets des bundles frontend
 
 - L'écran d'enregistrement est chargé avec `React.lazy` et un état de chargement accessible.
+- Les composants de conversation et de profil détaillé sont chargés à l’ouverture de leur écran. Le conteneur Ionic de la page reste monté pendant le chargement.
 - `stride-bundle-budgets` dans `mobile-ionic/vite.config.ts` fait échouer le build au-delà de 500 000 octets par chunk JavaScript.
 - Seul le chunk nommé `mapbox`, contenant exclusivement Mapbox et les modules virtuels du bundler, dispose d'un budget de 2 100 000 octets : la distribution Mapbox est précompilée et indivisible.
 - Les bundles modernes et legacy sont contrôlés. Ne pas désactiver ce contrôle ni relever les budgets pour contourner un échec.
@@ -255,7 +260,8 @@ Toute contribution de code par un agent doit scrupuleusement respecter les règl
 | **Compilation TypeScript & Vite Frontend** | `npm run build` *(ou `npm --prefix mobile-ionic run build`)* |
 | **Linter ESLint** | `npm run lint` *(ou `npm --prefix mobile-ionic run lint`)* |
 | **Formatage Prettier** | `npm --prefix mobile-ionic run format` |
-| **Initialisation BDD PostGIS (PowerShell)** | `Get-Content database/init.sql \| docker exec -i infrastructure-postgres-1 psql -U stride -d stride_quest` |
-| **Chargement Jeu de Test / Seed (PowerShell)**| `Get-Content database/seed.sql \| docker exec -i infrastructure-postgres-1 psql -U stride -d stride_quest` |
-| **Recette « enregistrer une course » (Cypress, API réelle)** | Dans `mobile-ionic/` : `npx cypress run --browser chrome --spec cypress/e2e/recette-course.cy.ts --config baseUrl=http://127.0.0.1:5173` *(API et front démarrés)* |
-| **Vérification Workflow Complet** | Utiliser le skill `@commit-push` |
+| **Initialisation BDD PostGIS (PowerShell)** | `Get-Content database/init.sql \| docker compose -f infrastructure/docker-compose.yml exec -T postgres psql -U stride -d stride_quest` |
+| **Chargement Jeu de Test / Seed (PowerShell)**| `Get-Content database/seed.sql \| docker compose -f infrastructure/docker-compose.yml exec -T postgres psql -U stride -d stride_quest` |
+| **Recette « enregistrer une course » (Cypress, API réelle)** | Dans `mobile-ionic/`, lancer `npx cypress run --browser chrome --spec cypress/e2e/recette-course.cy.ts --config baseUrl=http://127.0.0.1:5173` avec une API de recette et le frontend démarrés. |
+| **Validation locale** | `npm run check` |
+| **Validation avec PostGIS et Cypress** | `npm run check -- --recette` |

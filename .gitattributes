@@ -1,0 +1,5 @@
+/mobile-ionic/src/**/*.ts text eol=lf
+/mobile-ionic/src/**/*.tsx text eol=lf
+/mobile-ionic/src/**/*.css text eol=lf
+/mobile-ionic/vite.config.ts text eol=lf
+/mobile-ionic/cypress.config.ts text eol=lf

@@ -80,6 +80,7 @@ const AuthPage: React.FC = () => {
   const switchMode = (next: Mode) => {
     if (submitting.current) return;
     setMode(next);
+    setShowPassword(false);
     setTouched({});
     setError(null);
     setValues((current) => ({ ...current, password: "", confirm: "" }));
@@ -261,7 +262,7 @@ const AuthPage: React.FC = () => {
                     }
                   >
                     <IonIcon
-                      icon={showPassword ? eyeOffOutline : eyeOutline}
+                      icon={showPassword ? eyeOutline : eyeOffOutline}
                       aria-hidden="true"
                     />
                   </button>
