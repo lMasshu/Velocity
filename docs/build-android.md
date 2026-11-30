@@ -48,6 +48,8 @@ npx cap sync android
 ```
 *Capacitor copie les assets dans `android/app/src/main/assets/public` et met à jour les plugins (`geolocation`, `haptics`, `app`, `keyboard`, `status-bar`).*
 
+Pour tester sur un téléphone avec l’API HTTP du PC, utiliser son adresse IP locale au build web (`$env:VITE_API_BASE_URL="http://<IP-du-PC>:3000"` sous PowerShell), puis définir `$env:STRIDE_ANDROID_LOCAL_API="1"` avant `cap sync android` et générer l’APK `debug`. Les deux appareils doivent partager le même réseau. Pour un build de distribution, utiliser une API HTTPS et retirer `STRIDE_ANDROID_LOCAL_API` avant la synchronisation.
+
 ### Étape 3 : Compilation Native Gradle (Génération APK)
 Rendez-vous dans le dossier Android :
 ```bash
