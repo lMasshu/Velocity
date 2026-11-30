@@ -15,7 +15,7 @@
 - Envoi et rafraîchissement environ toutes les **5 secondes** ; SSE pour les événements confirmés, avec rafraîchissement de secours.
 - Course, Vélo et Natation en eau libre ; aucun import de montre. Conserver les types et sorties historiques existants.
 - Une portion en mouvement et hors pause compte pour le boss actif admissible dont le centre est le plus proche. Seuls les mètres à l’intérieur de la zone comptent.
-- Premiers boss : **Géant Skelette**, cercle de **10 km** autour de Cuignière (60130), et **Tasty Crousty**, zone délimitée par les frontières de la France métropolitaine, Corse comprise. Son épicentre reste à fixer dans les données de recette.
+- Premiers boss : **Géant Skelette**, cercle de **10 km** autour de Cuignière (60130), et **Tasty Crousty**, zone délimitée par les frontières de la France métropolitaine, Corse comprise. Son épicentre provisoire de recette est à 2,2137° E et 46,6034° N.
 - L’endurance est cumulée par enregistrement et par boss ; seules les nouvelles secondes profitent du palier atteint. Le D+ bonifie ; le D− réduit légèrement la portion de descente ; dénivelé neutre en natation.
 - Jusqu’à **7 jours après la fin**, un effort antérieur à la fin peut être confirmé dans le bilan personnel sans changer les PV ou le résultat. Une sortie supprimée ne retire pas les dégâts confirmés.
 - Le client estime ; le serveur confirme. Aucun calcul à partir d’un total de dégâts transmis par le client.

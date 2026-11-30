@@ -15,7 +15,7 @@ La fiche du boss affiche les PV, ses sensibilités et la contribution personnell
 | Géant Skelette | Cercle de **10 km de rayon** autour de Cuignière (60130). |
 | Tasty Crousty | **France métropolitaine, Corse comprise**, représentée par ses limites géographiques. |
 
-L’épicentre de Tasty Crousty, utilisé uniquement pour départager les zones qui se chevauchent, reste à fixer dans les données de recette.
+Pour la recette, Tasty Crousty a un épicentre provisoire au centre de la métropole (2,2137° E, 46,6034° N). Il sert uniquement à départager les zones qui se chevauchent.
 
 ## Calcul des dégâts
 
