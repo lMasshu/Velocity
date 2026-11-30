@@ -61,7 +61,7 @@ CREATE INDEX IF NOT EXISTS raids_status_idx ON raids (status);
 CREATE TABLE IF NOT EXISTS activities (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
-    activity_type VARCHAR(20) NOT NULL CHECK (activity_type IN ('walk', 'run', 'bike', 'hike')),
+    activity_type VARCHAR(20) NOT NULL CHECK (activity_type IN ('walk', 'run', 'bike', 'hike', 'swim')),
     started_at TIMESTAMPTZ NOT NULL,
     ended_at TIMESTAMPTZ,
     distance_meters INTEGER NOT NULL DEFAULT 0 CHECK (distance_meters >= 0),
@@ -200,3 +200,8 @@ CREATE TABLE IF NOT EXISTS raid_contributions (
 );
 
 CREATE INDEX IF NOT EXISTS raid_contributions_raid_player_idx ON raid_contributions (raid_id, player_id);
+
+ALTER TABLE raids
+    ADD COLUMN IF NOT EXISTS run_weight NUMERIC(4,2) NOT NULL DEFAULT 1.00 CHECK (run_weight > 0),
+    ADD COLUMN IF NOT EXISTS bike_weight NUMERIC(4,2) NOT NULL DEFAULT 1.00 CHECK (bike_weight > 0),
+    ADD COLUMN IF NOT EXISTS swim_weight NUMERIC(4,2) NOT NULL DEFAULT 1.00 CHECK (swim_weight > 0);

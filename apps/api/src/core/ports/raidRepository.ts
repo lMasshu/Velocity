@@ -28,4 +28,27 @@ export interface RaidBatchReceipt {
   sequence: number;
   targetRaidId: string | null;
   contributions: RaidContribution[];
+  expiredContribution?: boolean;
+}
+
+export interface LiveRaidSummary {
+  id: string;
+  name: string;
+  maxHealth: number;
+  currentHealth: number;
+  status: 'active' | 'completed' | 'expired';
+  expiresAt: Date | null;
+  opensAt: Date;
+  finishedAt: Date | null;
+  zone: object | null;
+  personalDamage: number;
+  runWeight: number;
+  bikeWeight: number;
+  swimWeight: number;
+  elevationWeight: number;
+}
+
+export interface LiveRaidRepository {
+  list(playerId: string, recent: boolean, zones: boolean, raidId?: string): Promise<LiveRaidSummary[]>;
+  confirm(playerId: string, batch: RaidBatch): Promise<RaidBatchReceipt | null>;
 }

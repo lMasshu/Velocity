@@ -1,5 +1,5 @@
 import type { ActivityRecording } from './activityRecording.js';
-export type ActivityType = 'walk' | 'run' | 'bike' | 'hike';
+export type ActivityType = 'walk' | 'run' | 'bike' | 'hike' | 'swim';
 
 export interface GeoPoint {
   longitude: number;
