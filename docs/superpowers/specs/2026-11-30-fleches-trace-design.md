@@ -32,9 +32,9 @@ Le rendu attendu reprend la forme d'un trait ponctué de chevrons :
 
 ## Conception
 
-- Une image de chevron sombre (`#020617`) est dessinée dans un canevas de 24 px logiques à 2× puis ajoutée à la carte sous l'identifiant `route-arrow`.
+- Une image de chevron vert (`#aff33e`) avec un contour sombre (`#020617`) est dessinée dans un canevas de 24 px logiques à 2× puis ajoutée à la carte sous l'identifiant `route-arrow`.
 - Une couche `symbol` `route-arrows` consomme `route-source` avec `symbol-placement: "line"`, `symbol-spacing: 55`, `icon-rotation-alignment: "map"`, `icon-allow-overlap: true`.
-- La couche est masquée sous le zoom 13,5 pour ne pas saturer la vue d'ensemble.
+- Les chevrons restent disponibles au zoom choisi automatiquement pour cadrer la quête.
 - L'image et la couche sont reposées à chaque `style.load`, car un changement de thème recrée le style.
 
 ## Décisions laissées au constructeur
