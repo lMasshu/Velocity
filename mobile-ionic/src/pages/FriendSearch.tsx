@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
 import { panelId, tabId } from "../components/profileTabIds";
 import QuestTracePreview from "../components/QuestTracePreview";
+import PlayerAvatar from "../components/PlayerAvatar";
 import { periodRange } from "../services/activityStats";
 import {
   formatDistanceKm,
@@ -93,9 +94,11 @@ const PlayerCard: React.FC<PlayerCardProps> = ({
   >
     <div className="friends-card-main">
       <div className="friends-avatar-wrap">
-        <div className="friends-avatar" aria-hidden="true">
-          {player.username.charAt(0).toUpperCase()}
-        </div>
+        <PlayerAvatar
+          username={player.username}
+          avatarUrl={player.avatarUrl}
+          className="friends-avatar"
+        />
         <span
           className="friends-level-tag"
           aria-label={`Niveau ${player.level}`}
@@ -275,9 +278,11 @@ const FriendSearch: React.FC = () => {
           {style.medal}
         </div>
         <div className="guild-podium-avatar-container" aria-hidden="true">
-          <div className="friends-avatar guild-podium-avatar">
-            {entry.username.charAt(0).toUpperCase()}
-          </div>
+          <PlayerAvatar
+            username={entry.username}
+            avatarUrl={entry.avatarUrl}
+            className="friends-avatar guild-podium-avatar"
+          />
           <span className="guild-podium-rank-tag">#{entry.rank}</span>
         </div>
         <span className="guild-podium-username" aria-hidden="true">
@@ -416,9 +421,11 @@ const FriendSearch: React.FC = () => {
                     className="friends-bubble-item"
                     role="listitem"
                   >
-                    <div className="friends-bubble-avatar" aria-hidden="true">
-                      {friend.username.charAt(0).toUpperCase()}
-                    </div>
+                    <PlayerAvatar
+                      username={friend.username}
+                      avatarUrl={friend.avatarUrl}
+                      className="friends-bubble-avatar"
+                    />
                     <span className="friends-bubble-name">
                       {friend.username}
                     </span>

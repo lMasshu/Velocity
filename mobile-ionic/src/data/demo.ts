@@ -1,13 +1,3 @@
-export type NotificationType = "follow" | "kudos" | "raid" | "level";
-
-export interface AppNotification {
-  id: string;
-  type: NotificationType;
-  message: string;
-  time: string;
-  read: boolean;
-}
-
 export type AthleteActivityStatus =
   "en_course" | "actif_recemment" | "au_repos";
 
@@ -90,51 +80,6 @@ export interface UserProfile {
 }
 
 // Données de démonstration, à remplacer par l'API quand elle existera.
-export const DEMO_NOTIFICATIONS: AppNotification[] = [
-  {
-    id: "n1",
-    type: "follow",
-    message: "Lucas_Run a commencé à vous suivre.",
-    time: "Il y a 5 min",
-    read: false,
-  },
-  {
-    id: "n2",
-    type: "kudos",
-    message: "Emma_Trail a aimé votre sortie « Footing du matin ».",
-    time: "Il y a 1 h",
-    read: false,
-  },
-  {
-    id: "n3",
-    type: "raid",
-    message: "Le Dragon de Somme a perdu 12 % de ses points de vie !",
-    time: "Il y a 3 h",
-    read: false,
-  },
-  {
-    id: "n4",
-    type: "level",
-    message: "Bravo, vous passez au niveau 5.",
-    time: "Hier",
-    read: true,
-  },
-  {
-    id: "n5",
-    type: "raid",
-    message: "Le Titan d'Acier est entré en phase de rage.",
-    time: "Il y a 2 jours",
-    read: true,
-  },
-  {
-    id: "n6",
-    type: "level",
-    message: "Trophée débloqué : Pionnier 10K !",
-    time: "Il y a 3 jours",
-    read: true,
-  },
-];
-
 export const DEMO_ATHLETES: Athlete[] = [
   {
     id: "a1",
@@ -439,7 +384,3 @@ export const DEMO_WEEKLY_BARS: WeeklyDistanceBar[] = [
   { label: "S5", km: 25 },
   { label: "Act.", km: 24.6, isCurrent: true },
 ];
-
-export function getUnreadCount(): number {
-  return DEMO_NOTIFICATIONS.filter((notification) => !notification.read).length;
-}

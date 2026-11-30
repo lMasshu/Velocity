@@ -55,8 +55,9 @@
 .friends-bubbles-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  /* Bulles alignées à gauche, côte à côte, quel que soit le nombre d'amis */
+  justify-content: flex-start;
+  gap: 16px;
   overflow-x: auto;
   padding-bottom: 2px;
 }
@@ -66,7 +67,6 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  cursor: pointer;
 }
 
 .friends-bubble-avatar {

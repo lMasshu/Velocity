@@ -21,12 +21,14 @@ export interface Player {
   coachEnabled: boolean;
   coachGoal: CoachGoal;
   createdAt: Date;
+  /** Date du dernier changement de photo de profil ; absent ou `null` sans photo. */
+  avatarUpdatedAt?: Date | null;
 }
 
 /** Données nécessaires à la création d'un compte (l'identifiant est généré par le dépôt). */
 export type NewPlayer = Omit<
   Player,
-  'id' | 'level' | 'experience' | 'createdAt' | 'coachEnabled' | 'coachGoal'
+  'id' | 'level' | 'experience' | 'createdAt' | 'coachEnabled' | 'coachGoal' | 'avatarUpdatedAt'
 > & {
   coachEnabled?: boolean;
   coachGoal?: CoachGoal;
@@ -45,6 +47,8 @@ export interface PlayerProfile {
   /** Moyens de connexion disponibles, pour l'écran Paramètres. */
   hasPassword: boolean;
   googleLinked: boolean;
+  /** Chemin de la photo de profil (voir {@link avatarPath}), `null` sans photo. */
+  avatarUrl: string | null;
 }
 
 /** Vue publique (consultée par d'autres joueurs) : sans e-mail ni secrets. */
@@ -54,6 +58,17 @@ export interface PublicPlayer {
   level: number;
   experience: number;
   createdAt: Date;
+  /** Chemin de la photo de profil (voir {@link avatarPath}) ; absent ou `null` sans photo. */
+  avatarUrl?: string | null;
+}
+
+/**
+ * Chemin public de la photo d'un joueur. La version change à chaque nouvelle photo :
+ * le navigateur peut la garder en cache sans jamais afficher l'ancienne.
+ */
+export function avatarPath(playerId: string, updatedAt: Date | null | undefined): string | null {
+  if (!updatedAt) return null;
+  return `/api/players/${playerId}/avatar?v=${updatedAt.getTime()}`;
 }
 
 export function toPlayerProfile(player: Player): PlayerProfile {
@@ -68,6 +83,7 @@ export function toPlayerProfile(player: Player): PlayerProfile {
     createdAt: player.createdAt,
     hasPassword: player.passwordHash !== null,
     googleLinked: player.auth0Sub !== null,
+    avatarUrl: avatarPath(player.id, player.avatarUpdatedAt),
   };
 }
 
@@ -78,6 +94,7 @@ export function toPublicPlayer(player: Player): PublicPlayer {
     level: player.level,
     experience: player.experience,
     createdAt: player.createdAt,
+    avatarUrl: avatarPath(player.id, player.avatarUpdatedAt),
   };
 }
 

@@ -23,15 +23,22 @@ export class InMemorySocialRepository implements ISocialRepository {
     private readonly activities: InMemoryActivityRepository,
   ) {}
 
-  async follow(followerId: string, followedId: string): Promise<void> {
-    if (followerId === followedId) return;
+  async follow(followerId: string, followedId: string): Promise<boolean> {
+    if (followerId === followedId) return false;
     const followed = this.follows.get(followerId) ?? new Set<string>();
+    const created = !followed.has(followedId);
     followed.add(followedId);
     this.follows.set(followerId, followed);
+    return created;
   }
 
-  async unfollow(followerId: string, followedId: string): Promise<void> {
-    this.follows.get(followerId)?.delete(followedId);
+  async unfollow(followerId: string, followedId: string): Promise<boolean> {
+    return this.follows.get(followerId)?.delete(followedId) ?? false;
+  }
+
+  /** Le joueur suit-il `followedId` ? (utilisé par les notifications en mémoire) */
+  isFollowing(followerId: string, followedId: string): boolean {
+    return this.follows.get(followerId)?.has(followedId) ?? false;
   }
 
   async listFollowing(playerId: string): Promise<PublicPlayer[]> {

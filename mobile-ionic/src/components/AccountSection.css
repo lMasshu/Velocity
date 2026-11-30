@@ -98,3 +98,82 @@
   outline: 3px solid var(--sq-border-highlight);
   outline-offset: 2px;
 }
+
+/* Photo de profil */
+.account-avatar.sq-player-avatar[data-has-photo] {
+  background: var(--sq-surface-card-subtle, #e2e8f0);
+}
+
+.account-photo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account-photo-hint {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--sq-text-muted);
+}
+
+.account-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.account-photo-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--ion-color-primary-contrast, #0f172a);
+  background: var(--sq-green-athletic);
+  border: none;
+  border-radius: var(--sq-radius-md);
+  cursor: pointer;
+}
+
+.account-photo-button.is-secondary {
+  color: var(--sq-text-main);
+  background: transparent;
+  border: 1px solid var(--sq-border);
+}
+
+.account-photo-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.account-photo-button:focus-visible {
+  outline: 3px solid var(--sq-border-highlight);
+  outline-offset: 2px;
+}
+
+/* Champ fichier masqué : on passe par le bouton « Changer la photo » */
+.account-photo-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.account-photo-status {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--sq-text-muted);
+}
+
+.account-photo-status.is-done {
+  color: var(--sq-green-athletic);
+}
+
+.account-photo-status.is-error {
+  color: var(--ion-color-danger);
+}

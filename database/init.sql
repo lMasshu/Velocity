@@ -16,9 +16,20 @@ CREATE TABLE IF NOT EXISTS players (
     experience INTEGER NOT NULL DEFAULT 0 CHECK (experience >= 0),
     coach_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     coach_goal VARCHAR(30) NOT NULL DEFAULT 'casual' CHECK (coach_goal IN ('casual', 'active', 'marathon', 'half-marathon', '10k', '5k')),
+    -- Photo de profil (image déjà réduite à 256×256 par l'appli), NULL si aucune
+    avatar_image BYTEA,
+    avatar_mime VARCHAR(20),
+    avatar_updated_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     -- Un compte doit toujours avoir au moins un moyen de connexion
-    CHECK (password_hash IS NOT NULL OR auth0_sub IS NOT NULL)
+    CHECK (password_hash IS NOT NULL OR auth0_sub IS NOT NULL),
+    -- Les trois colonnes de la photo sont renseignées ensemble, ou vides ensemble
+    CONSTRAINT players_avatar_check CHECK (
+        (avatar_image IS NULL) = (avatar_mime IS NULL)
+        AND (avatar_image IS NULL) = (avatar_updated_at IS NULL)
+        AND (avatar_mime IS NULL OR avatar_mime IN ('image/jpeg', 'image/png', 'image/webp'))
+        AND (avatar_image IS NULL OR octet_length(avatar_image) <= 262144)
+    )
 );
 
 -- 2. Table des Boss de Raid (géolocalisés)
@@ -129,3 +140,23 @@ CREATE TABLE IF NOT EXISTS follows (
 
 -- « Qui me suit ? » (la clé primaire couvre déjà « qui je suis »)
 CREATE INDEX IF NOT EXISTS follows_followed_id_idx ON follows (followed_id);
+
+-- 8. Notifications des joueurs (pour l'instant : « X a commencé à te suivre »)
+CREATE TABLE IF NOT EXISTS notifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    -- Destinataire
+    player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    type VARCHAR(20) NOT NULL CHECK (type IN ('follow')),
+    -- Joueur à l'origine de l'événement (celui qui suit)
+    actor_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- NULL tant que la notification n'a pas été lue
+    read_at TIMESTAMPTZ,
+    CHECK (player_id <> actor_id),
+    -- Un seul « X te suit » par couple : un nouveau suivi ravive la notification existante
+    UNIQUE (player_id, type, actor_id)
+);
+
+-- Liste des notifications d'un joueur, la plus récente en premier
+CREATE INDEX IF NOT EXISTS notifications_player_created_idx
+    ON notifications (player_id, created_at DESC);

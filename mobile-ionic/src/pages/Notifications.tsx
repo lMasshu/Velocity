@@ -17,12 +17,17 @@ import {
   personAddOutline,
   trophyOutline,
 } from "ionicons/icons";
-import { useMemo, useState } from "react";
-import { AppNotification, NotificationType } from "../data/demo";
+import { useEffect, useMemo, useState } from "react";
 import "./Notifications.css";
-import { useNotificationReadState } from "../data/notificationReadState";
+import {
+  AppNotification,
+  NotificationType,
+  useNotificationReadState,
+} from "../data/notificationReadState";
+import { formatRelativeTime } from "../services/relativeTime";
 import { useToasts } from "../hooks/useToasts";
 import ScrollRail from "../components/ScrollRail";
+import TodoPlaceholder from "../components/TodoPlaceholder";
 
 type NotificationCategory = "all" | "raids" | "succes" | "amis";
 
@@ -55,12 +60,41 @@ const CATEGORY_LABELS: Record<NotificationType, string> = {
 const Notifications: React.FC = () => {
   const {
     notifications,
+    loaded,
     read: markAsRead,
     readAll,
+    refresh,
+    followBack,
   } = useNotificationReadState();
   const { showToast } = useToasts();
   const [activeCategory, setActiveCategory] =
     useState<NotificationCategory>("all");
+  /** Auteurs en cours de suivi en retour : bouton désactivé le temps de la requête. */
+  const [following, setFollowing] = useState<Set<string>>(new Set());
+
+  // Toujours à jour en ouvrant la page, sans attendre la vérification périodique.
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const handleFollowBack = async (notification: AppNotification) => {
+    const actor = notification.actor;
+    if (!actor) return;
+    markAsRead(notification.id);
+    setFollowing((current) => new Set(current).add(actor.id));
+    try {
+      await followBack(actor.id);
+      showToast({ message: `Tu suis maintenant ${actor.username}.` });
+    } catch {
+      showToast({ message: `Impossible de suivre ${actor.username}.` });
+    } finally {
+      setFollowing((current) => {
+        const next = new Set(current);
+        next.delete(actor.id);
+        return next;
+      });
+    }
+  };
 
   const markAllAsRead = () => {
     const undo = readAll();
@@ -164,15 +198,30 @@ const Notifications: React.FC = () => {
             })}
           </ScrollRail>
 
+          {/* Seuls les suivis (« X a commencé à te suivre ») produisent des notifications pour
+              l'instant. Les autres types (défis, succès, raids, félicitations) restent à brancher :
+              table notifications (CHECK sur type), API /api/notifications et toAppNotification. */}
+          <TodoPlaceholder>
+            TODO : vérifier / mettre en place les notifications des défis,
+            succès, raids et félicitations (seules celles des amis fonctionnent)
+          </TodoPlaceholder>
+
           {/* Liste des notifications */}
-          {filteredNotifications.length === 0 ? (
+          {!loaded ? (
+            <p className="notif-loading" role="status">
+              Chargement des notifications…
+            </p>
+          ) : filteredNotifications.length === 0 ? (
             <div className="sq-card notif-empty-card">
               <div className="notif-empty-icon-wrap">
                 <IonIcon icon={notificationsOutline} />
               </div>
               <p className="notif-empty">
-                Aucune notification dans la catégorie «{" "}
-                {CATEGORY_TABS.find((t) => t.id === activeCategory)?.label} ».
+                {activeCategory === "all"
+                  ? "Aucune notification pour le moment. Quand quelqu'un te suivra, tu le verras ici."
+                  : `Aucune notification dans la catégorie « ${
+                      CATEGORY_TABS.find((t) => t.id === activeCategory)?.label
+                    } ».`}
               </p>
             </div>
           ) : (
@@ -202,9 +251,32 @@ const Notifications: React.FC = () => {
                       <span className="notif-tag">
                         {CATEGORY_LABELS[notification.type]}
                       </span>
-                      <span className="notif-time">{notification.time}</span>
+                      <time
+                        className="notif-time"
+                        dateTime={notification.createdAt}
+                      >
+                        {formatRelativeTime(notification.createdAt, new Date())}
+                      </time>
                     </div>
                     <p className="notif-message">{notification.message}</p>
+                    {notification.type === "follow" &&
+                      notification.actor &&
+                      (notification.followingBack ? (
+                        <span className="notif-mutual">Vous vous suivez</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="notif-follow-back"
+                          disabled={following.has(notification.actor.id)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void handleFollowBack(notification);
+                          }}
+                          onKeyDown={(event) => event.stopPropagation()}
+                        >
+                          Suivre en retour
+                        </button>
+                      ))}
                   </div>
 
                   {!notification.read ? (

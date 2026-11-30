@@ -1,4 +1,5 @@
 import type { PublicPlayer } from '../entities/player.js';
+import type { INotificationRepository } from '../ports/notificationRepository.js';
 import type { IPlayerRepository } from '../ports/playerRepository.js';
 import type {
   FriendActivity,
@@ -52,16 +53,23 @@ export class SocialService {
   constructor(
     private readonly social: ISocialRepository,
     private readonly players: IPlayerRepository,
+    private readonly notifications: INotificationRepository,
   ) {}
 
   async follow(playerId: string, targetId: string): Promise<void> {
     if (playerId === targetId) throw new CannotFollowSelfError();
     if (!(await this.players.findById(targetId))) throw new PlayerNotFoundError();
-    await this.social.follow(playerId, targetId);
+    // Seul un nouveau suivi prévient le joueur suivi (un double clic ne renotifie pas).
+    if (await this.social.follow(playerId, targetId)) {
+      await this.notifications.upsertFollow(targetId, playerId);
+    }
   }
 
   async unfollow(playerId: string, targetId: string): Promise<void> {
-    await this.social.unfollow(playerId, targetId);
+    // « X te suit » n'est plus vrai : la notification disparaît.
+    if (await this.social.unfollow(playerId, targetId)) {
+      await this.notifications.removeFollow(targetId, playerId);
+    }
   }
 
   async friends(playerId: string): Promise<PublicPlayer[]> {

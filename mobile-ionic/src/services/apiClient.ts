@@ -123,6 +123,8 @@ export interface PlayerProfileDto {
   hasPassword: boolean;
   /** Un compte Google est rattaché. */
   googleLinked: boolean;
+  /** Chemin de la photo de profil (à passer à `apiClient.resolveUrl`), `null` sans photo. */
+  avatarUrl?: string | null;
 }
 
 /** Session ouverte par l'inscription ou la connexion. */
@@ -162,12 +164,36 @@ export interface ActivityDto {
 export type ActivitySummaryDto = Omit<ActivityDto, "coordinates" | "recording">;
 
 /** Profil public d'un autre joueur (jamais d'e-mail). */
+/** Notification reçue (pour l'instant : « X a commencé à te suivre »). */
+export interface NotificationDto {
+  id: string;
+  type: "follow";
+  createdAt: string;
+  read: boolean;
+  /** Je suis déjà l'auteur en retour. */
+  followingBack: boolean;
+  actor: {
+    id: string;
+    username: string;
+    level: number;
+    avatarUrl?: string | null;
+  };
+}
+
+export interface NotificationInboxDto {
+  notifications: NotificationDto[];
+  /** Total des non lues (pastille de la cloche), au-delà de la page renvoyée. */
+  unreadCount: number;
+}
+
 export interface PublicPlayerDto {
   id: string;
   username: string;
   level: number;
   experience: number;
   createdAt: string;
+  /** Chemin de la photo de profil, `null` (ou absent) sans photo. */
+  avatarUrl?: string | null;
 }
 
 /** Joueur trouvé par la recherche : on sait si on le suit déjà. */
@@ -247,6 +273,27 @@ export class ApiClient {
       (typeof import.meta !== "undefined" &&
         import.meta.env?.VITE_API_BASE_URL) ||
       "http://localhost:3000";
+  }
+
+  /** Adresse complète d'un chemin renvoyé par l'API (ex. photo de profil). */
+  resolveUrl(path: string): string {
+    return `${this.baseUrl}${path}`;
+  }
+
+  /** Remplace ma photo de profil (data URL JPEG/PNG/WebP) ; renvoie son nouveau chemin. */
+  async uploadAvatar(dataUrl: string): Promise<string> {
+    const res = await this.authorizedFetch("/api/players/me/avatar", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: dataUrl }),
+    });
+    const data = (await res.json()) as { avatarUrl: string };
+    return data.avatarUrl;
+  }
+
+  /** Retire ma photo de profil (retour à l'initiale du pseudo). */
+  async deleteAvatar(): Promise<void> {
+    await this.authorizedFetch("/api/players/me/avatar", { method: "DELETE" });
   }
 
   /** Définit (ou efface) le jeton envoyé avec chaque requête authentifiée. */
@@ -616,6 +663,36 @@ export class ApiClient {
     await this.authorizedFetch(`/api/friends/${encodeURIComponent(playerId)}`, {
       method: "DELETE",
     });
+  }
+
+  /** Mes notifications (la plus récente en premier) et le total des non lues. */
+  async getNotifications(limit?: number): Promise<NotificationInboxDto> {
+    const query = limit === undefined ? "" : `?limit=${limit}`;
+    const res = await this.authorizedFetch(`/api/notifications${query}`, {
+      method: "GET",
+    });
+    const data = (await res.json()) as Partial<NotificationInboxDto>;
+    return {
+      notifications: data.notifications ?? [],
+      unreadCount: data.unreadCount ?? 0,
+    };
+  }
+
+  /**
+   * Marque mes notifications lues (ou non lues) ; toutes si `ids` est absent.
+   * Renvoie le nouveau total de non lues.
+   */
+  async setNotificationsRead(
+    ids: string[] | undefined,
+    read: boolean,
+  ): Promise<number> {
+    const res = await this.authorizedFetch("/api/notifications/read-state", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(ids === undefined ? { read } : { ids, read }),
+    });
+    const data = (await res.json()) as { unreadCount?: number };
+    return data.unreadCount ?? 0;
   }
 
   private async authRequest(path: string, body: unknown): Promise<AuthSession> {

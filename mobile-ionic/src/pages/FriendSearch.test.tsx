@@ -272,6 +272,30 @@ describe("FriendSearch : amis, communauté et recherche", () => {
     });
   });
 
+  describe("photos de profil", () => {
+    it("affiche la photo des membres qui en ont une, l'initiale sinon", async () => {
+      registered = [
+        { ...TEST, avatarUrl: "/api/players/p-test/avatar?v=1" },
+        HUGO,
+      ];
+      renderPage();
+
+      const members = await screen.findByRole("list", { name: "Membres" });
+      const testCard = await within(members).findByRole("listitem", {
+        name: "test",
+      });
+      expect(testCard.querySelector("img")).toHaveAttribute(
+        "src",
+        apiClient.resolveUrl("/api/players/p-test/avatar?v=1"),
+      );
+      const hugoCard = within(members).getByRole("listitem", {
+        name: "Hugo_Bike",
+      });
+      expect(hugoCard.querySelector("img")).toBeNull();
+      expect(within(hugoCard).getByText("H")).toBeInTheDocument();
+    });
+  });
+
   describe("mes amis", () => {
     it("pas de « Voir tout » tant que les places ne sont pas toutes prises", async () => {
       friends = [HUGO, LUCAS];

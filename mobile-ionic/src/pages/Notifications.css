@@ -244,3 +244,44 @@
   color: var(--sq-text-secondary, #94a3b8);
   font-size: 0.9rem;
 }
+
+/* Notifications réelles : chargement, « Suivre en retour », suivi mutuel */
+.notif-loading {
+  margin: 24px 0;
+  font-size: 0.9rem;
+  color: var(--sq-text-muted, #94a3b8);
+  text-align: center;
+}
+
+.notif-follow-back {
+  align-self: flex-start;
+  margin-top: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ion-color-primary-contrast, #0f172a);
+  background: var(--sq-green-athletic, #16a34a);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.notif-follow-back:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.notif-follow-back:focus-visible {
+  outline: 3px solid var(--sq-border-highlight, rgba(22, 163, 74, 0.4));
+  outline-offset: 2px;
+}
+
+.notif-mutual {
+  align-self: flex-start;
+  margin-top: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--sq-green-athletic, #16a34a);
+}

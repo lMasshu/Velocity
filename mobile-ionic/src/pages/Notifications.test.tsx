@@ -1,118 +1,167 @@
-import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, it, expect } from "vitest";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { IonReactRouter } from "@ionic/react-router";
 import Notifications from "./Notifications";
+import {
+  createNotificationReadState,
+  NotificationApi,
+  NotificationReadContext,
+} from "../data/notificationReadState";
+import { ToastContext } from "../hooks/useToasts";
+import type { NotificationDto } from "../services/apiClient";
 
-describe("Notifications Page", () => {
-  it("renders page header and category filter tabs", () => {
-    render(
-      <IonReactRouter>
-        <Notifications />
-      </IonReactRouter>,
+const minutesAgo = (minutes: number) =>
+  new Date(Date.now() - minutes * 60_000).toISOString();
+
+const follow = (
+  id: string,
+  username: string,
+  options: Partial<NotificationDto> = {},
+): NotificationDto => ({
+  id,
+  type: "follow",
+  createdAt: minutesAgo(5),
+  read: false,
+  followingBack: false,
+  actor: { id: `p-${id}`, username, level: 3 },
+  ...options,
+});
+
+function setup(notifications: NotificationDto[]) {
+  const api = {
+    getNotifications: vi.fn(async () => ({
+      notifications,
+      unreadCount: notifications.filter((n) => !n.read).length,
+    })),
+    setNotificationsRead: vi.fn(async () => 0),
+    followPlayer: vi.fn(async () => undefined),
+  } satisfies NotificationApi;
+  const store = createNotificationReadState(api);
+  const showToast = vi.fn(() => "toast-1");
+  const utils = render(
+    <ToastContext.Provider value={{ showToast, dismissToast: vi.fn() }}>
+      <NotificationReadContext.Provider value={store}>
+        <IonReactRouter>
+          <Notifications />
+        </IonReactRouter>
+      </NotificationReadContext.Provider>
+    </ToastContext.Provider>,
+  );
+  return { ...utils, api, store, showToast };
+}
+
+describe("page Notifications", () => {
+  it("affiche les vraies notifications de suivi, plus aucune donnée de démo", async () => {
+    setup([follow("n1", "mathieu_sueur")]);
+
+    const card = await screen.findByText(
+      "mathieu_sueur a commencé à te suivre.",
     );
-
-    expect(screen.getByText("Notifications")).toBeInTheDocument();
-    expect(screen.getByText("Tout lire")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Tous/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Raids/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Succès/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Amis/i })).toBeInTheDocument();
+    expect(card.closest("article")).toHaveClass("is-unread");
+    expect(screen.getByText("Il y a 5 min")).toBeInTheDocument();
+    expect(screen.queryByText(/Dragon de Somme/)).toBeNull();
+    expect(screen.queryByText(/Lucas_Run/)).toBeNull();
   });
 
-  it("filters notifications when category tab is selected", () => {
-    render(
-      <IonReactRouter>
-        <Notifications />
-      </IonReactRouter>,
+  it("signale aux développeurs les types de notification restant à brancher", () => {
+    setup([]);
+    expect(screen.getByRole("note")).toHaveTextContent(
+      /TODO : vérifier \/ mettre en place les notifications des défis, succès/,
+    );
+  });
+
+  it("message clair quand il n'y a aucune notification", async () => {
+    setup([]);
+    expect(
+      await screen.findByText(/Aucune notification pour le moment/),
+    ).toBeInTheDocument();
+  });
+
+  it("« Suivre en retour » suit l'auteur, marque lu et confirme", async () => {
+    const { api, showToast } = setup([follow("n1", "mathieu_sueur")]);
+
+    const card = (await screen.findByText(/a commencé à te suivre/)).closest(
+      "article",
+    ) as HTMLElement;
+    fireEvent.click(
+      within(card).getByRole("button", { name: "Suivre en retour" }),
     );
 
-    // Default "Tous" shows raid and follow notifications
+    await waitFor(() => expect(api.followPlayer).toHaveBeenCalledWith("p-n1"));
+    expect(api.setNotificationsRead).toHaveBeenCalledWith(["n1"], true);
     expect(
-      screen.getByText(/Le Dragon de Somme a perdu 12 %/i),
+      await within(card).findByText("Vous vous suivez"),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Lucas_Run a commencé à vous suivre/i),
-    ).toBeInTheDocument();
+    expect(card).toHaveClass("is-read");
+    expect(showToast).toHaveBeenCalledWith({
+      message: "Tu suis maintenant mathieu_sueur.",
+    });
+  });
 
-    // Select "Raids" tab
-    const raidsTab = screen.getByRole("tab", { name: /Raids/i });
-    fireEvent.click(raidsTab);
-
+  it("affiche « Vous vous suivez » quand je suis déjà l'auteur", async () => {
+    setup([follow("n1", "test", { followingBack: true })]);
+    expect(await screen.findByText("Vous vous suivez")).toBeInTheDocument();
     expect(
-      screen.getByText(/Le Dragon de Somme a perdu 12 %/i),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText(/Lucas_Run a commencé à vous suivre/i),
+      screen.queryByRole("button", { name: "Suivre en retour" }),
     ).toBeNull();
-
-    // Select "Succès" tab
-    const succesTab = screen.getByRole("tab", { name: /Succès/i });
-    fireEvent.click(succesTab);
-
-    expect(
-      screen.getByText(/Bravo, vous passez au niveau 5/i),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/Le Dragon de Somme a perdu 12 %/i)).toBeNull();
-
-    // Select "Amis" tab
-    const amisTab = screen.getByRole("tab", { name: /Amis/i });
-    fireEvent.click(amisTab);
-
-    expect(
-      screen.getByText(/Lucas_Run a commencé à vous suivre/i),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Emma_Trail a aimé votre sortie/i),
-    ).toBeInTheDocument();
   });
 
-  it("marks all notifications as read when clicking Tout lire", () => {
-    const { container } = render(
-      <IonReactRouter>
-        <Notifications />
-      </IonReactRouter>,
-    );
+  it("un clic sur la carte la marque comme lue", async () => {
+    const { api } = setup([follow("n1", "test")]);
+    const card = (await screen.findByText(/a commencé à te suivre/)).closest(
+      "article",
+    ) as HTMLElement;
 
-    const markAllBtn = screen.getByText("Tout lire");
-    expect(container.querySelectorAll(".notif-dot").length).toBeGreaterThan(0);
+    fireEvent.click(card);
 
-    fireEvent.click(markAllBtn);
-
-    // No more unread dots
-    expect(container.querySelectorAll(".notif-dot").length).toBe(0);
+    expect(card).toHaveClass("is-read");
+    expect(api.setNotificationsRead).toHaveBeenCalledWith(["n1"], true);
   });
 
-  it("marks an individual notification as read on click", () => {
-    const { container } = render(
-      <IonReactRouter>
-        <Notifications />
-      </IonReactRouter>,
+  it("Entrée et Espace marquent aussi comme lu", async () => {
+    setup([follow("n1", "a"), follow("n2", "b")]);
+    const cards = (await screen.findAllByText(/a commencé à te suivre/)).map(
+      (el) => el.closest("article") as HTMLElement,
     );
 
-    const unreadItem = container.querySelector(".notif-card.is-unread");
-    expect(unreadItem).toBeInTheDocument();
+    fireEvent.keyDown(cards[0], { key: "Enter" });
+    fireEvent.keyDown(cards[1], { key: " " });
 
-    fireEvent.click(unreadItem!);
-
-    expect(unreadItem?.classList.contains("is-read")).toBe(true);
+    expect(cards[0]).toHaveClass("is-read");
+    expect(cards[1]).toHaveClass("is-read");
   });
 
-  it("marks an individual notification as read with Enter and Space keys", () => {
-    const { container } = render(
-      <IonReactRouter>
-        <Notifications />
-      </IonReactRouter>,
+  it("« Tout lire » marque tout et propose d'annuler", async () => {
+    const { api, showToast, container } = setup([
+      follow("n1", "a"),
+      follow("n2", "b", { createdAt: minutesAgo(90) }),
+    ]);
+    await screen.findAllByText(/a commencé à te suivre/);
+    expect(container.querySelectorAll(".notif-dot")).toHaveLength(2);
+
+    fireEvent.click(screen.getByText("Tout lire"));
+
+    expect(container.querySelectorAll(".notif-dot")).toHaveLength(0);
+    expect(api.setNotificationsRead).toHaveBeenCalledWith(undefined, true);
+    expect(showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Notifications marquées comme lues" }),
     );
+  });
 
-    const unreadItems = container.querySelectorAll(".notif-card.is-unread");
-    expect(unreadItems.length).toBeGreaterThanOrEqual(2);
+  it("les suivis sont rangés dans l'onglet Amis", async () => {
+    setup([follow("n1", "test")]);
+    await screen.findByText(/a commencé à te suivre/);
 
-    // Test Enter key on first unread item
-    fireEvent.keyDown(unreadItems[0], { key: "Enter" });
-    expect(unreadItems[0].classList.contains("is-read")).toBe(true);
+    fireEvent.click(screen.getByRole("tab", { name: /Raids/ }));
+    expect(screen.queryByText(/a commencé à te suivre/)).toBeNull();
 
-    // Test Space key on second unread item
-    fireEvent.keyDown(unreadItems[1], { key: " " });
-    expect(unreadItems[1].classList.contains("is-read")).toBe(true);
+    fireEvent.click(screen.getByRole("tab", { name: /Amis/ }));
+    expect(screen.getByText(/a commencé à te suivre/)).toBeInTheDocument();
   });
 });

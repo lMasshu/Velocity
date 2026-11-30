@@ -6,6 +6,8 @@ import { PlayerConflictError } from '../../../core/ports/playerRepository.js';
 import { PgActivityRepository } from './pgActivityRepo.js';
 import { PgPlayerRepository } from './pgPlayerRepo.js';
 import { PgSocialRepository } from './pgSocialRepo.js';
+import { PgNotificationRepository } from './pgNotificationRepo.js';
+import { PgAvatarRepository } from './pgAvatarRepo.js';
 import { PgDailyQuestRepository } from './pgDailyQuestRepo.js';
 import { newDailyQuest } from '../../../core/services/dailyQuest.js';
 
@@ -21,6 +23,8 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
   let players: PgPlayerRepository;
   let activities: PgActivityRepository;
   let social: PgSocialRepository;
+  let notifications: PgNotificationRepository;
+  let avatars: PgAvatarRepository;
   const tag = randomUUID().slice(0, 8);
   const email = (name: string) => `${name}.${tag}@integration.test`;
 
@@ -29,6 +33,8 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     players = new PgPlayerRepository(pool);
     activities = new PgActivityRepository(pool);
     social = new PgSocialRepository(pool);
+    notifications = new PgNotificationRepository(pool);
+    avatars = new PgAvatarRepository(pool);
   });
 
   afterAll(async () => {
@@ -354,5 +360,76 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       10,
     );
     expect(near.map((n) => [n.player.id, n.activityCount])).toEqual([[voisin.id, 2]]);
+  });
+
+  it('notifications de suivi : création, ravivage, suivi en retour et lecture', async () => {
+    const [moi, ami] = await Promise.all(
+      ['notif_moi', 'notif_ami'].map((name) =>
+        players.create({ email: email(name), username: `${name}_${tag}`, passwordHash: 'x', auth0Sub: null }),
+      ),
+    );
+    expect(await social.follow(ami.id, moi.id)).toBe(true);
+    expect(await social.follow(ami.id, moi.id)).toBe(false);
+    await notifications.upsertFollow(moi.id, ami.id);
+    await notifications.upsertFollow(moi.id, ami.id); // ravive, pas de doublon
+
+    let [n] = await notifications.list(moi.id, 10);
+    expect(await notifications.list(moi.id, 10)).toHaveLength(1);
+    expect(n).toMatchObject({
+      type: 'follow',
+      read: false,
+      followingBack: false,
+      actor: { id: ami.id, username: `notif_ami_${tag}` },
+    });
+    expect(await notifications.unreadCount(moi.id)).toBe(1);
+
+    await social.follow(moi.id, ami.id);
+    [n] = await notifications.list(moi.id, 10);
+    expect(n.followingBack).toBe(true);
+
+    await notifications.setRead(ami.id, [n.id], true); // pas le destinataire : ignoré
+    expect(await notifications.unreadCount(moi.id)).toBe(1);
+    await notifications.setRead(moi.id, [n.id, 'pas-un-uuid'], true);
+    expect(await notifications.unreadCount(moi.id)).toBe(0);
+    await notifications.setRead(moi.id, undefined, false);
+    expect(await notifications.unreadCount(moi.id)).toBe(1);
+
+    expect(await social.unfollow(ami.id, moi.id)).toBe(true);
+    await notifications.removeFollow(moi.id, ami.id);
+    expect(await notifications.list(moi.id, 10)).toEqual([]);
+    expect(await social.unfollow(ami.id, moi.id)).toBe(false);
+  });
+
+  it('photo de profil : enregistrée, visible dans la vue publique, puis retirée', async () => {
+    const [moi, ami] = await Promise.all(
+      ['avatar_moi', 'avatar_ami'].map((name) =>
+        players.create({ email: email(name), username: `${name}_${tag}`, passwordHash: 'x', auth0Sub: null }),
+      ),
+    );
+    expect(moi.avatarUpdatedAt).toBeNull();
+    const bytes = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      'base64',
+    );
+
+    const updatedAt = await avatars.save(moi.id, { bytes, mime: 'image/png' });
+    const stored = await avatars.find(moi.id);
+    expect(stored?.mime).toBe('image/png');
+    expect(stored?.bytes.equals(bytes)).toBe(true);
+    expect((await players.findById(moi.id))?.avatarUpdatedAt).toEqual(updatedAt);
+
+    const [found] = await social.searchPlayers(`avatar_moi_${tag}`, ami.id, 5);
+    expect(found.avatarUrl).toBe(`/api/players/${moi.id}/avatar?v=${updatedAt.getTime()}`);
+
+    await avatars.remove(moi.id);
+    expect(await avatars.find(moi.id)).toBeNull();
+    expect((await social.searchPlayers(`avatar_moi_${tag}`, ami.id, 5))[0].avatarUrl).toBeNull();
+    // La base refuse un format non autorisé, même si l'application était contournée.
+    await expect(
+      pool.query(
+        `UPDATE players SET avatar_image = $2, avatar_mime = 'image/svg+xml', avatar_updated_at = now() WHERE id = $1`,
+        [moi.id, bytes],
+      ),
+    ).rejects.toThrow();
   });
 });

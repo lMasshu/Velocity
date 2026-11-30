@@ -60,6 +60,7 @@ import "./theme/navigation.css";
 import "./theme/ux.css";
 import PageSkeleton from "./components/PageSkeleton";
 import ToastHost from "./components/ToastHost";
+import { useNotificationPolling } from "./data/notificationReadState";
 
 setupIonicReact();
 
@@ -68,6 +69,8 @@ const ROUTES_WITHOUT_TAB_BAR = ["/notifications", "/parametres"];
 
 const AppTabs: React.FC = () => {
   const { pathname } = useLocation();
+  // Nouvelles notifications (ex. « X a commencé à te suivre ») : pastille de la cloche.
+  useNotificationPolling();
   const { player } = useAuth();
   const [questPending, setQuestPending] = useState(false);
   const playerId = player?.id;

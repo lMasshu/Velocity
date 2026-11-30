@@ -17,10 +17,11 @@ interface PlayerRow {
   coach_enabled: boolean;
   coach_goal: string;
   created_at: Date;
+  avatar_updated_at: Date | null;
 }
 
 const COLUMNS =
-  'id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal, created_at';
+  'id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal, created_at, avatar_updated_at';
 
 function toPlayer(row: PlayerRow): Player {
   return {
@@ -34,6 +35,7 @@ function toPlayer(row: PlayerRow): Player {
     coachEnabled: row.coach_enabled,
     coachGoal: row.coach_goal as CoachGoal,
     createdAt: row.created_at,
+    avatarUpdatedAt: row.avatar_updated_at,
   };
 }
 

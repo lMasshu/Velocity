@@ -5,6 +5,7 @@ import type { Player } from '../entities/player.js';
 import { InMemoryActivityRepository } from '../../infrastructure/repositories/inMemory/inMemoryActivityRepo.js';
 import { InMemoryPlayerRepository } from '../../infrastructure/repositories/inMemory/inMemoryPlayerRepo.js';
 import { InMemorySocialRepository } from '../../infrastructure/repositories/inMemory/inMemorySocialRepo.js';
+import { InMemoryNotificationRepository } from '../../infrastructure/repositories/inMemory/inMemoryNotificationRepo.js';
 import { CannotFollowSelfError, PlayerNotFoundError, SocialService } from './socialService.js';
 
 const PARIS: CoordinatePair = [2.3522, 48.8566];
@@ -38,7 +39,12 @@ describe('SocialService', () => {
   beforeEach(async () => {
     players = new InMemoryPlayerRepository();
     activities = new InMemoryActivityRepository();
-    service = new SocialService(new InMemorySocialRepository(players, activities), players);
+    const social = new InMemorySocialRepository(players, activities);
+    service = new SocialService(
+      social,
+      players,
+      new InMemoryNotificationRepository(players, social),
+    );
     me = await player('moi');
   });
 

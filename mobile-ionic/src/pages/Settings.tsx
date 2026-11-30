@@ -48,7 +48,7 @@ const PALETTES: PaletteOption[] = [
 const Settings: React.FC = () => {
   const { palette, setPalette } = useThemeMode();
   const watch = useWatchLink();
-  const { player, logout } = useAuth();
+  const { player, logout, refreshPlayer } = useAuth();
 
   return (
     <IonPage>
@@ -70,7 +70,11 @@ const Settings: React.FC = () => {
           </header>
 
           {/* La déconnexion efface la session : l'appli affiche alors la page de connexion. */}
-          <AccountSection player={player} onLogout={logout} />
+          <AccountSection
+            player={player}
+            onLogout={logout}
+            onAvatarChanged={refreshPlayer}
+          />
 
           {/* Configuration du Maître de Guilde (Coach IA) */}
           <CoachSettingsSection />
