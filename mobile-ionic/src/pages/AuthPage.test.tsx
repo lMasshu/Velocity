@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { eyeOffOutline, eyeOutline } from "ionicons/icons";
 import AuthPage from "./AuthPage";
 import { ApiError } from "../services/apiClient";
 import { fakeAuth, withAuth } from "../test/authTestUtils";
@@ -172,18 +173,52 @@ describe("AuthPage", () => {
     );
   });
 
-  it("affiche ou masque le mot de passe", () => {
-    renderPage();
-    const input = screen.getByLabelText("Mot de passe");
+  it.each(["Connexion", "Inscription"])(
+    "l’œil reflète la visibilité du mot de passe en mode %s",
+    (mode) => {
+      renderPage();
+      if (mode === "Inscription") {
+        fireEvent.click(screen.getByRole("tab", { name: mode }));
+      }
+      const input = screen.getByLabelText("Mot de passe");
+      const toggle = screen.getByRole("button", {
+        name: "Afficher le mot de passe",
+      });
+      const icon = () => {
+        const element = toggle.querySelector<HTMLIonIconElement>("ion-icon");
+        return element?.icon ?? element?.getAttribute("icon");
+      };
 
+      expect(input).toHaveAttribute("type", "password");
+      expect(icon()).toBe(eyeOffOutline);
+
+      fireEvent.click(toggle);
+      expect(input).toHaveAttribute("type", "text");
+      expect(icon()).toBe(eyeOutline);
+      expect(toggle).toHaveAccessibleName("Masquer le mot de passe");
+
+      fireEvent.click(toggle);
+      expect(input).toHaveAttribute("type", "password");
+      expect(icon()).toBe(eyeOffOutline);
+      expect(toggle).toHaveAccessibleName("Afficher le mot de passe");
+    },
+  );
+
+  it("remasque les deux champs après un changement de formulaire", () => {
+    renderPage();
     fireEvent.click(
       screen.getByRole("button", { name: "Afficher le mot de passe" }),
     );
-    expect(input).toHaveAttribute("type", "text");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Masquer le mot de passe" }),
+    fireEvent.click(screen.getByRole("tab", { name: "Inscription" }));
+
+    expect(screen.getByLabelText("Mot de passe")).toHaveAttribute(
+      "type",
+      "password",
     );
-    expect(input).toHaveAttribute("type", "password");
+    expect(screen.getByLabelText("Confirmer le mot de passe")).toHaveAttribute(
+      "type",
+      "password",
+    );
   });
 
   it("lance la connexion Google depuis le logo et affiche son erreur", async () => {
