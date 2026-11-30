@@ -37,6 +37,7 @@ import ErrorBoundary from "../components/ErrorBoundary";
 import { historyOutline } from "../components/customIcons";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
 import ProfileStatsPanel from "../components/ProfileStatsPanel";
+import PlayerAvatar from "../components/PlayerAvatar";
 import { levelProgress, XP_PER_LEVEL } from "../services/playerLevel";
 import {
   periodRange,
@@ -341,9 +342,6 @@ const Profile: React.FC = () => {
 
   const displayName = accountPlayer?.username ?? DEMO_USER_PROFILE.username;
 
-  const displayAvatarLetter =
-    (displayName && displayName.charAt(0).toUpperCase()) || "A";
-
   const unlockedBadgesCount = DEMO_BADGES.filter((b) => b.unlocked).length;
 
   return (
@@ -361,9 +359,11 @@ const Profile: React.FC = () => {
               <div className="sq-profile-avatar-row">
                 <div className="sq-profile-avatar-container">
                   <div className="sq-profile-avatar-ring">
-                    <div className="sq-profile-avatar">
-                      {displayAvatarLetter}
-                    </div>
+                    <PlayerAvatar
+                      username={displayName || "A"}
+                      avatarUrl={accountPlayer?.avatarUrl}
+                      className="sq-profile-avatar"
+                    />
                   </div>
                   <span className="sq-profile-avatar-level-chip">
                     Niv. {profile.level}

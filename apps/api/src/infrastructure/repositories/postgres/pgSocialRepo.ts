@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import type { PublicPlayer } from '../../../core/entities/player.js';
+import { avatarPath, type PublicPlayer } from '../../../core/entities/player.js';
 import type {
   ActivityStart,
   FriendActivity,
@@ -15,9 +15,10 @@ interface PublicPlayerRow {
   level: number;
   experience: number;
   created_at: Date;
+  avatar_updated_at: Date | null;
 }
 
-const PUBLIC_COLUMNS = 'p.id, p.username, p.level, p.experience, p.created_at';
+const PUBLIC_COLUMNS = 'p.id, p.username, p.level, p.experience, p.created_at, p.avatar_updated_at';
 
 function toPublicPlayer(row: PublicPlayerRow): PublicPlayer {
   return {
@@ -26,6 +27,7 @@ function toPublicPlayer(row: PublicPlayerRow): PublicPlayer {
     level: row.level,
     experience: row.experience,
     createdAt: row.created_at,
+    avatarUrl: avatarPath(row.id, row.avatar_updated_at),
   };
 }
 

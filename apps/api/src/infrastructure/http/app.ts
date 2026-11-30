@@ -27,6 +27,9 @@ import { InMemoryActivityRepository } from '../repositories/inMemory/inMemoryAct
 import { InMemoryPlayerRepository } from '../repositories/inMemory/inMemoryPlayerRepo.js';
 import { InMemorySocialRepository } from '../repositories/inMemory/inMemorySocialRepo.js';
 import { InMemoryNotificationRepository } from '../repositories/inMemory/inMemoryNotificationRepo.js';
+import { InMemoryAvatarRepository } from '../repositories/inMemory/inMemoryAvatarRepo.js';
+import type { IAvatarRepository } from '../../core/ports/avatarRepository.js';
+import { AvatarService, InvalidAvatarError } from '../../core/services/avatarService.js';
 import type { INotificationRepository } from '../../core/ports/notificationRepository.js';
 import {
   NOTIFICATIONS_DEFAULT_LIMIT,
@@ -78,6 +81,8 @@ export interface AppDependencies {
   socialRepo?: ISocialRepository;
   /** Notifications (« X te suit ») ; obligatoire avec des dépôts autres qu'en mémoire. */
   notificationRepo?: INotificationRepository;
+  /** Photos de profil ; obligatoire avec des dépôts autres qu'en mémoire. */
+  avatarRepo?: IAvatarRepository;
   /** Vérificateur Auth0 pour « Continuer avec Google » ; absent = connexion Google désactivée. */
   googleVerifier?: IGoogleIdentityVerifier | null;
   /** Tentatives d'authentification autorisées par minute et par adresse IP. */
@@ -194,6 +199,11 @@ const playerSearchSchema = z.object({
     .default(SEARCH_DEFAULT_LIMIT),
 });
 
+const avatarUploadSchema = z.object({
+  /** Data URL « data:image/jpeg;base64,… » (base64 d'une image de 256 Ko au plus). */
+  image: z.string({ error: "L'image est obligatoire" }).max(400_000, 'Image trop lourde (256 Ko maximum).'),
+});
+
 const notificationsQuerySchema = z.object({
   limit: z.coerce
     .number()
@@ -275,6 +285,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   const notificationRepo = defaultNotificationRepo(deps, playerRepo, socialRepo);
   const socialService = new SocialService(socialRepo, playerRepo, notificationRepo);
   const notificationService = new NotificationService(notificationRepo);
+  const avatarService = new AvatarService(defaultAvatarRepo(deps, playerRepo));
 
   const authRateLimit = {
     rateLimit: { max: deps.authRateLimitPerMinute ?? 10, timeWindow: '1 minute' },
@@ -393,6 +404,51 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return toPublicPlayer(player);
   });
 
+  // Photo de profil : publique comme le reste du profil (affichée dans les listes d'amis).
+  app.get('/api/players/:id/avatar', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const avatar = await avatarService.find(id);
+    if (!avatar) {
+      return reply.status(404).send({ error: 'Pas de photo de profil' });
+    }
+    // L'URL change à chaque nouvelle photo (?v=…) : le cache ne montre jamais l'ancienne.
+    return reply
+      .header('Content-Type', avatar.mime)
+      .header('Cache-Control', 'public, max-age=86400')
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Content-Security-Policy', "default-src 'none'")
+      .send(avatar.bytes);
+  });
+
+  app.put(
+    '/api/players/me/avatar',
+    {
+      preHandler: authenticate,
+      bodyLimit: 512 * 1024,
+      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+    },
+    async (req, reply) => {
+      const parsed = avatarUploadSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: firstIssue(parsed.error) });
+      }
+      try {
+        const avatarUrl = await avatarService.upload(req.user.sub, parsed.data.image);
+        return { avatarUrl };
+      } catch (err) {
+        if (err instanceof InvalidAvatarError) {
+          return reply.status(400).send({ error: err.message });
+        }
+        throw err;
+      }
+    },
+  );
+
+  app.delete('/api/players/me/avatar', { preHandler: authenticate }, async (req) => {
+    await avatarService.remove(req.user.sub);
+    return { avatarUrl: null };
+  });
+
   // 3 bis. Amis (le joueur est toujours celui du jeton)
   app.get('/api/players', { preHandler: authenticate }, async (req, reply) => {
     const parsed = playerSearchSchema.safeParse(req.query);
@@ -486,7 +542,12 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       unreadCount,
       notifications: notifications.map(({ actor, ...notification }) => ({
         ...notification,
-        actor: { id: actor.id, username: actor.username, level: actor.level },
+        actor: {
+          id: actor.id,
+          username: actor.username,
+          level: actor.level,
+          avatarUrl: actor.avatarUrl ?? null,
+        },
       })),
     };
   });
@@ -760,6 +821,14 @@ function defaultSocialRepo(
     return new InMemorySocialRepository(playerRepo, activityRepo);
   }
   throw new Error('socialRepo requis quand les joueurs ou activités ne sont pas en mémoire');
+}
+
+function defaultAvatarRepo(deps: AppDependencies, playerRepo: IPlayerRepository): IAvatarRepository {
+  if (deps.avatarRepo) return deps.avatarRepo;
+  if (playerRepo instanceof InMemoryPlayerRepository) {
+    return new InMemoryAvatarRepository(playerRepo);
+  }
+  throw new Error('avatarRepo requis quand les joueurs ne sont pas en mémoire');
 }
 
 function defaultNotificationRepo(

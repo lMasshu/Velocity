@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { avatarPath } from '../../../core/entities/player.js';
 import type {
   INotificationRepository,
   NotificationType,
@@ -17,6 +18,7 @@ interface NotificationRow {
   actor_level: number;
   actor_experience: number;
   actor_created_at: Date;
+  actor_avatar_updated_at: Date | null;
 }
 
 function toNotification(row: NotificationRow): PlayerNotification {
@@ -32,6 +34,7 @@ function toNotification(row: NotificationRow): PlayerNotification {
       level: row.actor_level,
       experience: row.actor_experience,
       createdAt: row.actor_created_at,
+      avatarUrl: avatarPath(row.actor_id, row.actor_avatar_updated_at),
     },
   };
 }
@@ -66,7 +69,8 @@ export class PgNotificationRepository implements INotificationRepository {
                  WHERE f.follower_id = n.player_id AND f.followed_id = n.actor_id
               ) AS following_back,
               p.id AS actor_id, p.username AS actor_username, p.level AS actor_level,
-              p.experience AS actor_experience, p.created_at AS actor_created_at
+              p.experience AS actor_experience, p.created_at AS actor_created_at,
+              p.avatar_updated_at AS actor_avatar_updated_at
          FROM notifications n
          JOIN players p ON p.id = n.actor_id
         WHERE n.player_id = $1

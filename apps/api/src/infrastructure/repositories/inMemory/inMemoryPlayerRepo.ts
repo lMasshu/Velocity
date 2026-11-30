@@ -73,6 +73,11 @@ export class InMemoryPlayerRepository implements IPlayerRepository {
     return Array.from(this.players.values(), (p) => ({ ...p }));
   }
 
+  /** Date de la photo de profil (tenue à jour par le dépôt de photos en mémoire). */
+  setAvatarUpdatedAt(id: string, avatarUpdatedAt: Date | null): void {
+    this.update(id, (p) => ({ ...p, avatarUpdatedAt }));
+  }
+
   private find(predicate: (player: Player) => boolean): Player | undefined {
     return Array.from(this.players.values()).find(predicate);
   }

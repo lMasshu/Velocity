@@ -18,7 +18,12 @@ export interface AppNotification {
   createdAt: string;
   read: boolean;
   /** Joueur à l'origine de la notification (celui qui suit). */
-  actor?: { id: string; username: string; level: number };
+  actor?: {
+    id: string;
+    username: string;
+    level: number;
+    avatarUrl?: string | null;
+  };
   /** Je suis déjà l'auteur en retour. */
   followingBack?: boolean;
 }

@@ -1,25 +1,85 @@
+import { useRef, useState } from "react";
 import { IonIcon } from "@ionic/react";
 import {
+  cameraOutline,
   keyOutline,
   logOutOutline,
   logoGoogle,
   mailOutline,
+  trashOutline,
 } from "ionicons/icons";
-import type { PlayerProfileDto } from "../services/apiClient";
-import TodoPlaceholder from "./TodoPlaceholder";
+import { apiClient, type PlayerProfileDto } from "../services/apiClient";
+import { AvatarImageError, prepareAvatar } from "../services/avatarImage";
+import PlayerAvatar from "./PlayerAvatar";
 import "./AccountSection.css";
 
 export interface AccountSectionProps {
   player: PlayerProfileDto | null;
   onLogout: () => void;
+  /** Recharge le compte après un changement de photo (pour l'afficher partout). */
+  onAvatarChanged?: () => Promise<void> | void;
 }
 
-/** Partie « Profil » des Paramètres : identité du compte et déconnexion. */
+type AvatarStatus =
+  | { state: "idle" }
+  | { state: "saving"; message: string }
+  | { state: "done"; message: string }
+  | { state: "error"; message: string };
+
+/** Partie « Profil » des Paramètres : identité, photo de profil et déconnexion. */
 const AccountSection: React.FC<AccountSectionProps> = ({
   player,
   onLogout,
+  onAvatarChanged,
 }) => {
-  const initial = player?.username.charAt(0).toUpperCase() ?? "?";
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [status, setStatus] = useState<AvatarStatus>({ state: "idle" });
+  const busy = status.state === "saving";
+  const hasPhoto = Boolean(player?.avatarUrl);
+
+  const run = async (
+    working: string,
+    action: () => Promise<void>,
+    done: string,
+  ) => {
+    setStatus({ state: "saving", message: working });
+    try {
+      await action();
+      await onAvatarChanged?.();
+      setStatus({ state: "done", message: done });
+    } catch (err) {
+      setStatus({
+        state: "error",
+        message:
+          err instanceof AvatarImageError
+            ? err.message
+            : err instanceof Error && err.message
+              ? `Photo non enregistrée : ${err.message}`
+              : "Photo non enregistrée, réessaie dans un instant.",
+      });
+    }
+  };
+
+  const handleFile = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // Permet de rechoisir le même fichier ensuite.
+    event.target.value = "";
+    if (!file) return;
+    void run(
+      "Envoi de la photo…",
+      async () => {
+        await apiClient.uploadAvatar(await prepareAvatar(file));
+      },
+      "Photo de profil mise à jour.",
+    );
+  };
+
+  const removePhoto = () =>
+    void run(
+      "Suppression de la photo…",
+      () => apiClient.deleteAvatar(),
+      "Photo de profil retirée.",
+    );
 
   return (
     <section aria-labelledby="account-heading" className="account-section">
@@ -30,9 +90,11 @@ const AccountSection: React.FC<AccountSectionProps> = ({
 
       <div className="account-card">
         <div className="account-identity">
-          <span className="account-avatar" aria-hidden="true">
-            {initial}
-          </span>
+          <PlayerAvatar
+            username={player?.username ?? "?"}
+            avatarUrl={player?.avatarUrl}
+            className="account-avatar"
+          />
           <div className="account-names">
             <strong>{player?.username ?? "Chargement…"}</strong>
             {player && (
@@ -44,7 +106,54 @@ const AccountSection: React.FC<AccountSectionProps> = ({
           </div>
         </div>
 
-        <TodoPlaceholder>TODO: gestion photo de profil</TodoPlaceholder>
+        {player && (
+          <div className="account-photo">
+            <p className="account-photo-hint">
+              Photo de profil, visible par les autres joueurs dans les listes
+              d'amis et la communauté.
+            </p>
+            <div className="account-photo-actions">
+              <button
+                type="button"
+                className="account-photo-button"
+                disabled={busy}
+                onClick={() => fileInput.current?.click()}
+              >
+                <IonIcon icon={cameraOutline} aria-hidden="true" />
+                {hasPhoto ? "Changer la photo" : "Ajouter une photo"}
+              </button>
+              {hasPhoto && (
+                <button
+                  type="button"
+                  className="account-photo-button is-secondary"
+                  disabled={busy}
+                  onClick={removePhoto}
+                >
+                  <IonIcon icon={trashOutline} aria-hidden="true" />
+                  Retirer
+                </button>
+              )}
+            </div>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/*"
+              className="account-photo-input"
+              tabIndex={-1}
+              aria-label="Choisir une photo de profil"
+              data-testid="avatar-file-input"
+              onChange={handleFile}
+            />
+            {status.state !== "idle" && (
+              <p
+                className={`account-photo-status is-${status.state}`}
+                role={status.state === "error" ? "alert" : "status"}
+              >
+                {status.message}
+              </p>
+            )}
+          </div>
+        )}
 
         {player && (
           <ul className="account-methods" aria-label="Moyens de connexion">

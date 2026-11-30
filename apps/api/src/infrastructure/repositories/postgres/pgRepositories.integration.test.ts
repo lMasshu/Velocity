@@ -7,6 +7,7 @@ import { PgActivityRepository } from './pgActivityRepo.js';
 import { PgPlayerRepository } from './pgPlayerRepo.js';
 import { PgSocialRepository } from './pgSocialRepo.js';
 import { PgNotificationRepository } from './pgNotificationRepo.js';
+import { PgAvatarRepository } from './pgAvatarRepo.js';
 import { PgDailyQuestRepository } from './pgDailyQuestRepo.js';
 import { newDailyQuest } from '../../../core/services/dailyQuest.js';
 
@@ -23,6 +24,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
   let activities: PgActivityRepository;
   let social: PgSocialRepository;
   let notifications: PgNotificationRepository;
+  let avatars: PgAvatarRepository;
   const tag = randomUUID().slice(0, 8);
   const email = (name: string) => `${name}.${tag}@integration.test`;
 
@@ -32,6 +34,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     activities = new PgActivityRepository(pool);
     social = new PgSocialRepository(pool);
     notifications = new PgNotificationRepository(pool);
+    avatars = new PgAvatarRepository(pool);
   });
 
   afterAll(async () => {
@@ -395,5 +398,38 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     await notifications.removeFollow(moi.id, ami.id);
     expect(await notifications.list(moi.id, 10)).toEqual([]);
     expect(await social.unfollow(ami.id, moi.id)).toBe(false);
+  });
+
+  it('photo de profil : enregistrée, visible dans la vue publique, puis retirée', async () => {
+    const [moi, ami] = await Promise.all(
+      ['avatar_moi', 'avatar_ami'].map((name) =>
+        players.create({ email: email(name), username: `${name}_${tag}`, passwordHash: 'x', auth0Sub: null }),
+      ),
+    );
+    expect(moi.avatarUpdatedAt).toBeNull();
+    const bytes = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      'base64',
+    );
+
+    const updatedAt = await avatars.save(moi.id, { bytes, mime: 'image/png' });
+    const stored = await avatars.find(moi.id);
+    expect(stored?.mime).toBe('image/png');
+    expect(stored?.bytes.equals(bytes)).toBe(true);
+    expect((await players.findById(moi.id))?.avatarUpdatedAt).toEqual(updatedAt);
+
+    const [found] = await social.searchPlayers(`avatar_moi_${tag}`, ami.id, 5);
+    expect(found.avatarUrl).toBe(`/api/players/${moi.id}/avatar?v=${updatedAt.getTime()}`);
+
+    await avatars.remove(moi.id);
+    expect(await avatars.find(moi.id)).toBeNull();
+    expect((await social.searchPlayers(`avatar_moi_${tag}`, ami.id, 5))[0].avatarUrl).toBeNull();
+    // La base refuse un format non autorisé, même si l'application était contournée.
+    await expect(
+      pool.query(
+        `UPDATE players SET avatar_image = $2, avatar_mime = 'image/svg+xml', avatar_updated_at = now() WHERE id = $1`,
+        [moi.id, bytes],
+      ),
+    ).rejects.toThrow();
   });
 });

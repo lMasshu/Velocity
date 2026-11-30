@@ -123,6 +123,8 @@ export interface PlayerProfileDto {
   hasPassword: boolean;
   /** Un compte Google est rattaché. */
   googleLinked: boolean;
+  /** Chemin de la photo de profil (à passer à `apiClient.resolveUrl`), `null` sans photo. */
+  avatarUrl?: string | null;
 }
 
 /** Session ouverte par l'inscription ou la connexion. */
@@ -170,7 +172,12 @@ export interface NotificationDto {
   read: boolean;
   /** Je suis déjà l'auteur en retour. */
   followingBack: boolean;
-  actor: { id: string; username: string; level: number };
+  actor: {
+    id: string;
+    username: string;
+    level: number;
+    avatarUrl?: string | null;
+  };
 }
 
 export interface NotificationInboxDto {
@@ -185,6 +192,8 @@ export interface PublicPlayerDto {
   level: number;
   experience: number;
   createdAt: string;
+  /** Chemin de la photo de profil, `null` (ou absent) sans photo. */
+  avatarUrl?: string | null;
 }
 
 /** Joueur trouvé par la recherche : on sait si on le suit déjà. */
@@ -264,6 +273,27 @@ export class ApiClient {
       (typeof import.meta !== "undefined" &&
         import.meta.env?.VITE_API_BASE_URL) ||
       "http://localhost:3000";
+  }
+
+  /** Adresse complète d'un chemin renvoyé par l'API (ex. photo de profil). */
+  resolveUrl(path: string): string {
+    return `${this.baseUrl}${path}`;
+  }
+
+  /** Remplace ma photo de profil (data URL JPEG/PNG/WebP) ; renvoie son nouveau chemin. */
+  async uploadAvatar(dataUrl: string): Promise<string> {
+    const res = await this.authorizedFetch("/api/players/me/avatar", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: dataUrl }),
+    });
+    const data = (await res.json()) as { avatarUrl: string };
+    return data.avatarUrl;
+  }
+
+  /** Retire ma photo de profil (retour à l'initiale du pseudo). */
+  async deleteAvatar(): Promise<void> {
+    await this.authorizedFetch("/api/players/me/avatar", { method: "DELETE" });
   }
 
   /** Définit (ou efface) le jeton envoyé avec chaque requête authentifiée. */

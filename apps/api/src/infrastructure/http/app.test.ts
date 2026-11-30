@@ -827,7 +827,7 @@ describe('notifications', () => {
         type: 'follow',
         read: false,
         followingBack: false,
-        actor: { id: mathieu.playerId, username: 'notif_mathieu', level: 1 },
+        actor: { id: mathieu.playerId, username: 'notif_mathieu', level: 1, avatarUrl: null },
       }),
     ]);
 
@@ -897,5 +897,103 @@ describe('notifications', () => {
       headers: moi.headers,
     });
     expect(tooMany.statusCode).toBe(400);
+  });
+});
+
+describe('photo de profil', () => {
+  const PNG_1PX =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    app = await buildTestApp();
+  }, 15000);
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const upload = (headers: Record<string, string>, image: string) =>
+    app.inject({ method: 'PUT', url: '/api/players/me/avatar', headers, payload: { image } });
+
+  it('exige une session pour changer ou retirer sa photo', async () => {
+    expect((await app.inject({ method: 'PUT', url: '/api/players/me/avatar' })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'DELETE', url: '/api/players/me/avatar' })).statusCode).toBe(
+      401,
+    );
+  });
+
+  it('enregistre la photo, la sert telle quelle et la montre aux autres joueurs', async () => {
+    const moi = await registerPlayer(app, { username: 'photo_moi' });
+    const autre = await registerPlayer(app, { username: 'photo_autre' });
+
+    const saved = await upload(moi.headers, `data:image/png;base64,${PNG_1PX}`);
+    expect(saved.statusCode).toBe(200);
+    const { avatarUrl } = saved.json();
+    expect(avatarUrl).toMatch(new RegExp(`^/api/players/${moi.playerId}/avatar\\?v=\\d+$`));
+
+    const me = await app.inject({ method: 'GET', url: '/api/players/me', headers: moi.headers });
+    expect(me.json().avatarUrl).toBe(avatarUrl);
+
+    const image = await app.inject({ method: 'GET', url: avatarUrl });
+    expect(image.statusCode).toBe(200);
+    expect(image.headers['content-type']).toBe('image/png');
+    expect(image.headers['x-content-type-options']).toBe('nosniff');
+    expect(image.rawPayload.equals(Buffer.from(PNG_1PX, 'base64'))).toBe(true);
+
+    const seen = await app.inject({
+      method: 'GET',
+      url: '/api/players?q=photo_moi',
+      headers: autre.headers,
+    });
+    expect(seen.json().players[0].avatarUrl).toBe(avatarUrl);
+
+    await app.inject({ method: 'PUT', url: `/api/friends/${autre.playerId}`, headers: moi.headers });
+    const notif = await app.inject({ method: 'GET', url: '/api/notifications', headers: autre.headers });
+    expect(notif.json().notifications[0].actor.avatarUrl).toBe(avatarUrl);
+  });
+
+  it('une nouvelle photo change l\'adresse ; la retirer revient à l\'initiale', async () => {
+    const moi = await registerPlayer(app);
+    const first = (await upload(moi.headers, `data:image/png;base64,${PNG_1PX}`)).json().avatarUrl;
+    const second = (await upload(moi.headers, `data:image/png;base64,${PNG_1PX}`)).json().avatarUrl;
+    expect(second).not.toBe(first);
+
+    const removed = await app.inject({
+      method: 'DELETE',
+      url: '/api/players/me/avatar',
+      headers: moi.headers,
+    });
+    expect(removed.json()).toEqual({ avatarUrl: null });
+    expect((await app.inject({ method: 'GET', url: second })).statusCode).toBe(404);
+    const me = await app.inject({ method: 'GET', url: '/api/players/me', headers: moi.headers });
+    expect(me.json().avatarUrl).toBeNull();
+  });
+
+  it('refuse le SVG, un faux fichier image et une requête mal formée', async () => {
+    const moi = await registerPlayer(app);
+    const svg = Buffer.from('<svg onload="alert(1)"/>').toString('base64');
+    for (const image of [
+      `data:image/svg+xml;base64,${svg}`,
+      `data:image/png;base64,${Buffer.from('<html>').toString('base64')}`,
+    ]) {
+      const response = await upload(moi.headers, image);
+      expect(response.statusCode, image.slice(0, 30)).toBe(400);
+    }
+    const missing = await app.inject({
+      method: 'PUT',
+      url: '/api/players/me/avatar',
+      headers: moi.headers,
+      payload: {},
+    });
+    expect(missing.statusCode).toBe(400);
+    const me = await app.inject({ method: 'GET', url: '/api/players/me', headers: moi.headers });
+    expect(me.json().avatarUrl).toBeNull();
+  });
+
+  it('404 pour un joueur sans photo ou inconnu', async () => {
+    const moi = await registerPlayer(app);
+    expect((await app.inject({ method: 'GET', url: `/api/players/${moi.playerId}/avatar` })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: '/api/players/inconnu/avatar' })).statusCode).toBe(404);
   });
 });

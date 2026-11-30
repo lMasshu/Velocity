@@ -68,7 +68,11 @@ describe("Settings page", () => {
     const methods = screen.getByRole("list", { name: "Moyens de connexion" });
     expect(methods).toHaveTextContent("E-mail et mot de passe");
     expect(methods).toHaveTextContent("Google");
-    expect(account).toHaveTextContent("TODO: gestion photo de profil");
+    // Le TODO est remplacé par le choix de la photo de profil.
+    expect(account).not.toHaveTextContent("TODO");
+    expect(
+      screen.getByRole("button", { name: /Ajouter une photo/ }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Se déconnecter/ }));
 
