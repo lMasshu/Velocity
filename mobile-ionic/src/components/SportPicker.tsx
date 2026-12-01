@@ -1,11 +1,31 @@
 import { useRef } from "react";
+import { IonIcon } from "@ionic/react";
+import {
+  bicycleOutline,
+  fitnessOutline,
+  trailSignOutline,
+  walkOutline,
+  waterOutline,
+} from "ionicons/icons";
 import { SPORTS, type SportType } from "../services/activityStats";
 import "./SportPicker.css";
+
+const SPORT_ICONS: Record<SportType, string> = {
+  run: fitnessOutline,
+  bike: bicycleOutline,
+  walk: walkOutline,
+  hike: trailSignOutline,
+  swim: waterOutline,
+};
 
 export interface SportPickerProps {
   value: SportType;
   onChange: (sport: SportType) => void;
   disabled?: boolean;
+  /** Sports proposés, tous par défaut. */
+  options?: { id: SportType; label: string }[];
+  /** « compact » : boutons en ligne (carte) ; « cards » : grandes cartes avec icône. */
+  variant?: "compact" | "cards";
 }
 
 /** Choix du sport avant de démarrer (groupe de boutons radio, flèches au clavier). */
@@ -13,18 +33,24 @@ export default function SportPicker({
   value,
   onChange,
   disabled = false,
+  options = SPORTS,
+  variant = "compact",
 }: SportPickerProps): React.JSX.Element {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
 
   const move = (index: number) => {
-    const next = (index + SPORTS.length) % SPORTS.length;
-    onChange(SPORTS[next].id);
+    const next = (index + options.length) % options.length;
+    onChange(options[next].id);
     buttons.current[next]?.focus();
   };
 
   return (
-    <div className="sq-sport-picker" role="radiogroup" aria-label="Sport">
-      {SPORTS.map((sport, index) => {
+    <div
+      className={`sq-sport-picker${variant === "cards" ? " sq-sport-picker--cards" : ""}`}
+      role="radiogroup"
+      aria-label="Sport"
+    >
+      {options.map((sport, index) => {
         const checked = sport.id === value;
         return (
           <button
@@ -49,7 +75,14 @@ export default function SportPicker({
               }
             }}
           >
-            {sport.label}
+            {variant === "cards" && (
+              <IonIcon
+                icon={SPORT_ICONS[sport.id]}
+                className="sq-sport-picker-icon"
+                aria-hidden="true"
+              />
+            )}
+            {variant === "cards" ? <span>{sport.label}</span> : sport.label}
           </button>
         );
       })}

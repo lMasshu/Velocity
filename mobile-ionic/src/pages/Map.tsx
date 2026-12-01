@@ -25,11 +25,15 @@ import SportPicker from "../components/SportPicker";
 import type { SportType } from "../services/activityStats";
 import type { RecordingSnapshot } from "../services/workoutRecording";
 import {
+  isRecordableSport,
   paceToSpeedKmh,
   readLastSport,
   saveLastSport,
   usesSpeed,
 } from "../services/workoutSport";
+import { sportLabel } from "../services/friendActivityFormat";
+import { setWorkoutInProgress } from "../hooks/useWorkoutInProgress";
+import type { WorkoutLaunchState } from "./SportSelection";
 import {
   GeneratedQuest,
   generateRandomQuest,
@@ -201,6 +205,13 @@ const MapPage: React.FC = () => {
   const { recordingSessionId, recordingSnapshot, status } = workout.metrics;
   const samples = recordingSnapshot?.recording.samples;
   const segments = recordingSnapshot?.recording.segments;
+  // L'onglet « Enregistrer » et l'accueil ramènent à une sortie ou quête en cours
+  // au lieu du choix du sport.
+  const sessionInProgress = status !== "idle" || activeQuest !== null;
+  useEffect(() => {
+    setWorkoutInProgress(sessionInProgress);
+  }, [sessionInProgress]);
+  useEffect(() => () => setWorkoutInProgress(false), []);
   useEffect(() => {
     const networkChanged = () => setOffline(navigator.onLine === false);
     window.addEventListener("online", networkChanged);
@@ -416,14 +427,19 @@ const MapPage: React.FC = () => {
 
   const isConfigured = Boolean(token);
 
-  // Auto-démarrage si l'utilisateur a cliqué sur "Démarrer une sortie" depuis l'accueil
+  // Démarrage demandé par « Lancer l'activité » (choix du sport) : sport choisi,
+  // vue Statistiques, chrono lancé.
   useEffect(() => {
-    const state = location.state as {
-      autoStart?: boolean;
-    } | null;
-    if (state?.autoStart && workout.metrics.status === "idle") {
+    if (location.pathname !== "/enregistrer") return;
+    const state = location.state as Partial<WorkoutLaunchState> | null;
+    if (!state?.autoStart) return;
+    if (workout.metrics.status === "idle" && !activeQuest) {
+      if (isRecordableSport(state.sport)) changeSport(state.sport);
+      if (state.view === "stats") setWorkoutSegment("stats");
       workout.startWorkout();
     }
+    // Demande consommée : un retour arrière ne doit pas relancer une sortie.
+    navigate(location.pathname, { replace: true, state: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state]);
 
@@ -979,7 +995,9 @@ const MapPage: React.FC = () => {
           {workoutSegment === "stats" && (
             <div className="sq-workout-stats-screen">
               <div className="sq-workout-stats-header">
-                <span className="sq-workout-activity-label">Course à pied</span>
+                <span className="sq-workout-activity-label">
+                  {sportLabel(recordedSport)}
+                </span>
                 <div
                   style={{ display: "flex", gap: "8px", alignItems: "center" }}
                 >
