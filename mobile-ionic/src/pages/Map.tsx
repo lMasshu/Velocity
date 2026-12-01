@@ -394,7 +394,9 @@ const MapPage: React.FC = () => {
     finishRequestedAtRef.current ??= Date.now();
     resumeOnCancelRef.current =
       latestWorkoutRef.current.metrics.status === "recording";
-    if (resumeOnCancelRef.current) latestWorkoutRef.current.pauseWorkout();
+    if (resumeOnCancelRef.current) {
+      latestWorkoutRef.current.pauseWorkout(finishRequestedAtRef.current);
+    }
     setWorkoutFinishedModal(true);
   }, []);
 
@@ -1111,7 +1113,7 @@ const MapPage: React.FC = () => {
                       onClick={
                         workout.metrics.status === "paused"
                           ? workout.resumeWorkout
-                          : workout.pauseWorkout
+                          : () => workout.pauseWorkout()
                       }
                     >
                       {workout.metrics.status === "paused"
@@ -1284,7 +1286,7 @@ const MapPage: React.FC = () => {
                           onClick={
                             workout.metrics.status === "paused"
                               ? workout.resumeWorkout
-                              : workout.pauseWorkout
+                              : () => workout.pauseWorkout()
                           }
                         >
                           {workout.metrics.status === "paused"

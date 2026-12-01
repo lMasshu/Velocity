@@ -16,35 +16,60 @@ export default defineConfig({
       let worker: ChildProcess | undefined;
       const stopRaidWorker = () =>
         new Promise<null>((done) => {
-          if (
-            !worker ||
-            worker.exitCode !== null ||
-            worker.signalCode !== null
-          ) {
+          const child = worker;
+          worker = undefined;
+          if (!child || child.exitCode !== null || child.signalCode !== null) {
             done(null);
             return;
           }
-          worker.once("exit", () => done(null));
-          worker.kill();
+          const timer = setTimeout(() => child.kill("SIGKILL"), 5_000);
+          child.once("exit", () => {
+            clearTimeout(timer);
+            done(null);
+          });
+          child.kill();
         });
+      const startRaidWorker = async (): Promise<null> => {
+        if (!workerLog) throw new Error("Missing STRIDE_CYPRESS_WORKER_LOG");
+        await stopRaidWorker();
+        const output = openSync(workerLog, "a");
+        try {
+          const child = spawn(process.execPath, ["dist/raidWorker.mjs"], {
+            cwd: fileURLToPath(new URL("../apps/api", import.meta.url)),
+            stdio: ["ignore", output, output, "ipc"],
+          });
+          worker = child;
+          await new Promise<void>((done, reject) => {
+            // Le lot ne doit partir qu'une fois la file RabbitMQ consommée.
+            const timer = setTimeout(() => {
+              child.kill();
+              reject(new Error("Worker raid : démarrage trop long"));
+            }, 20_000);
+            const settle = (error?: Error) => {
+              clearTimeout(timer);
+              child.off("message", onMessage);
+              child.off("exit", onExit);
+              child.off("error", onError);
+              if (error) reject(error);
+              else done();
+            };
+            const onMessage = (message: unknown) => {
+              if ((message as { ready?: boolean } | null)?.ready) settle();
+            };
+            const onExit = (code: number | null) =>
+              settle(new Error(`Worker raid arrêté (${code})`));
+            const onError = (error: Error) => settle(error);
+            child.on("message", onMessage);
+            child.once("exit", onExit);
+            child.once("error", onError);
+          });
+          return null;
+        } finally {
+          closeSync(output);
+        }
+      };
       on("task", {
-        startRaidWorker() {
-          if (!workerLog) throw new Error("Missing STRIDE_CYPRESS_WORKER_LOG");
-          const output = openSync(workerLog, "a");
-          try {
-            const child = spawn(process.execPath, ["dist/raidWorker.mjs"], {
-              cwd: fileURLToPath(new URL("../apps/api", import.meta.url)),
-              stdio: ["ignore", output, output],
-            });
-            worker = child;
-            return new Promise<null>((done, reject) => {
-              child.once("spawn", () => done(null));
-              child.once("error", reject);
-            });
-          } finally {
-            closeSync(output);
-          }
-        },
+        startRaidWorker,
         stopRaidWorker,
       });
       on("after:run", stopRaidWorker);

@@ -37,13 +37,15 @@ while (running) {
         }
         void jobs.process(id.data, raids.confirm.bind(raids))
           .catch(async (error: unknown) => {
-            console.error('Lot de raid à reprendre :', id.data, error instanceof Error ? error.name : 'WorkerError');
+            console.error('Lot de raid à reprendre :', id.data, error instanceof Error ? error.message : error);
             await jobs.retry(id.data, error);
           })
           .finally(() => { if (connected) channel.ack(message); })
           .catch(() => undefined);
       });
       console.log('Worker raid : file RabbitMQ connectée');
+      // Prévient Cypress que la file est consommée avant d'envoyer un lot.
+      process.send?.({ ready: true });
       while (running && connected) {
         for (const id of await jobs.claim()) {
           channel.sendToQueue(queueName, Buffer.from(id), { persistent: true, messageId: id });

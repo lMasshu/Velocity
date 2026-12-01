@@ -1,5 +1,7 @@
 const API = `${Cypress.expose("apiUrl")}/api`;
 const raidName = "Raid de recette";
+// Loin du tracé de recette-course.cy.ts : seuls les lots de ce spec touchent ce raid.
+const START = { lat: 48.8566, lng: 2.3522 };
 
 function register() {
   const suffix = `${Date.now().toString(36)}${Cypress._.random(10000)}`;
@@ -31,9 +33,9 @@ describe("Recette raid — deux comptes et des PV partagés", () => {
           recordingId: crypto.randomUUID(),
           sequence: 0,
           sport: "run",
-          samples: [49.8941, 49.8944].map((latitude, sample) => ({
+          samples: [START.lat, START.lat + 0.0003].map((latitude, sample) => ({
             latitude,
-            longitude: 2.2958,
+            longitude: START.lng,
             recordedAt: new Date(
               Date.now() - (2 - sample) * 10000,
             ).toISOString(),
@@ -42,27 +44,32 @@ describe("Recette raid — deux comptes et des PV partagés", () => {
           })),
         });
         const firstBatch = batch();
-        const send = (headers: typeof first, body: typeof firstBatch) =>
-          cy.request({
-            method: "POST",
-            url: `${API}/raids/batches`,
-            headers,
-            body,
-          });
-        const managesWorker = Cypress.expose("manageRaidWorker");
-        const waitForConfirmation = (
-          batchId: string,
-          attempts = 40,
-        ): Cypress.Chainable<unknown> =>
+        // L'application enfile les lots puis attend la confirmation : le spec suit
+        // le même chemin, insensible à une file déjà chargée par les autres specs.
+        const enqueue = (headers: typeof first, body: typeof firstBatch) =>
           cy
             .request({
-              url: `${API}/raids/batches/${batchId}`,
-              headers: second,
+              method: "POST",
+              url: `${API}/raids/batches/async`,
+              headers,
+              body,
             })
+            .then(({ status, body: job }) => {
+              expect(status).to.equal(202);
+              return job.batchId as string;
+            });
+        const managesWorker = Cypress.expose("manageRaidWorker");
+        const waitForConfirmation = (
+          headers: typeof first,
+          batchId: string,
+          attempts = 120,
+        ): Cypress.Chainable<unknown> =>
+          cy
+            .request({ url: `${API}/raids/batches/${batchId}`, headers })
             .then(({ body }) => {
               if (attempts > 1 && body.status === "pending") {
                 cy.wait(250);
-                return waitForConfirmation(batchId, attempts - 1);
+                return waitForConfirmation(headers, batchId, attempts - 1);
               }
               expect(body.status).to.equal("confirmed");
               return body;
@@ -70,54 +77,56 @@ describe("Recette raid — deux comptes et des PV partagés", () => {
 
         getRaid(first).then(({ currentHealth: before }) => {
           if (managesWorker) cy.task("startRaidWorker");
-          send(first, firstBatch);
-          if (managesWorker) {
-            cy.task("stopRaidWorker");
-            cy.request({
-              method: "POST",
-              url: `${API}/raids/batches/async`,
-              headers: second,
-              body: batch(),
-            }).then(({ status, body }) => {
-              expect(status).to.equal(202);
-              expect(body.status).to.equal("pending");
-              cy.task("startRaidWorker");
-              return waitForConfirmation(body.batchId);
-            });
-          } else {
-            send(second, batch());
-          }
-          getRaid(first).then(({ currentHealth, personalDamage }) => {
-            expect(currentHealth).to.be.lessThan(before);
-            expect(personalDamage).to.be.greaterThan(0);
-            send(first, firstBatch);
-            getRaid(first).its("currentHealth").should("eq", currentHealth);
-            getRaid(second).then((raid) => {
-              expect(raid.currentHealth).to.eq(currentHealth);
-              expect(raid.personalDamage).to.be.greaterThan(0);
-            });
-            for (const headers of [first, second]) {
-              cy.visit("/defis", {
-                onBeforeLoad(win) {
-                  win.localStorage.setItem(
-                    "stride_session_token",
-                    headers.Authorization.slice(7),
-                  );
-                },
-              });
-              cy.contains("h3", raidName).should("be.visible");
-              cy.contains(/Ta contribution : [1-9]\d* dégâts confirmés/).should(
-                "be.visible",
-              );
-              cy.get(".sq-raid-boss-hp-details > span:first-child")
-                .should("be.visible")
-                .should(($hp) => {
-                  expect($hp.text().replace(/\s/g, "")).to.equal(
-                    `${currentHealth}PV`,
-                  );
+          enqueue(first, firstBatch)
+            .then((batchId) => waitForConfirmation(first, batchId))
+            .then(() => {
+              if (managesWorker) {
+                cy.task("stopRaidWorker");
+                return enqueue(second, batch()).then((batchId) => {
+                  cy.task("startRaidWorker");
+                  return waitForConfirmation(second, batchId);
                 });
-            }
-          });
+              }
+              return enqueue(second, batch()).then((batchId) =>
+                waitForConfirmation(second, batchId),
+              );
+            })
+            .then(() => {
+              getRaid(first).then(({ currentHealth, personalDamage }) => {
+                expect(currentHealth).to.be.lessThan(before);
+                expect(personalDamage).to.be.greaterThan(0);
+                enqueue(first, firstBatch)
+                  .then((batchId) => waitForConfirmation(first, batchId))
+                  .then(() => {
+                    getRaid(first).its("currentHealth").should("eq", currentHealth);
+                    getRaid(second).then((raid) => {
+                      expect(raid.currentHealth).to.eq(currentHealth);
+                      expect(raid.personalDamage).to.be.greaterThan(0);
+                    });
+                    for (const headers of [first, second]) {
+                      cy.visit("/defis", {
+                        onBeforeLoad(win) {
+                          win.localStorage.setItem(
+                            "stride_session_token",
+                            headers.Authorization.slice(7),
+                          );
+                        },
+                      });
+                      cy.contains("h3", raidName).should("be.visible");
+                      cy.contains(
+                        /Ta contribution : [1-9]\d* dégâts confirmés/,
+                      ).should("be.visible");
+                      cy.get(".sq-raid-boss-hp-details > span:first-child")
+                        .should("be.visible")
+                        .should(($hp) => {
+                          expect($hp.text().replace(/\s/g, "")).to.equal(
+                            `${currentHealth}PV`,
+                          );
+                        });
+                    }
+                  });
+              });
+            });
         });
       });
     });

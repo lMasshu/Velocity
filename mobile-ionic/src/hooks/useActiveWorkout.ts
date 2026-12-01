@@ -45,7 +45,7 @@ export interface ActiveWorkoutMetrics {
 export interface ActiveWorkoutController {
   metrics: ActiveWorkoutMetrics;
   startWorkout: () => void;
-  pauseWorkout: () => void;
+  pauseWorkout: (timestampMs?: number) => void;
   resumeWorkout: () => void;
   /**
    * Termine la séance (à `timestampMs`, par défaut maintenant) et renvoie l'enregistrement
@@ -232,7 +232,7 @@ export function useActiveWorkout(
     apply({ type: "start", timestampMs: Date.now() });
   }, [apply, tracker.position, resetSpeedHistory]);
   const pauseWorkout = useCallback(
-    (): void => apply({ type: "pause", timestampMs: Date.now() }),
+    (timestampMs = Date.now()): void => apply({ type: "pause", timestampMs }),
     [apply],
   );
   const resumeWorkout = useCallback((): void => {

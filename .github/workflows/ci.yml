@@ -86,9 +86,13 @@ jobs:
         run: npm run build
 
   validate-e2e:
-    name: Cypress user journeys
+    name: Cypress user journeys (${{ matrix.spec }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        spec: [test, recette-course, recette-raid]
     services:
       rabbitmq:
         image: rabbitmq:4-alpine
@@ -152,12 +156,12 @@ jobs:
           working-directory: mobile-ionic
           install: false
           browser: chrome
-          spec: cypress/e2e/test.cy.ts,cypress/e2e/recette-course.cy.ts,cypress/e2e/recette-raid.cy.ts
+          spec: cypress/e2e/${{ matrix.spec }}.cy.ts
       - name: Upload diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: cypress-diagnostics
+          name: cypress-diagnostics-${{ matrix.spec }}
           path: |
             mobile-ionic/cypress/screenshots
             ${{ runner.temp }}/stride-api.log

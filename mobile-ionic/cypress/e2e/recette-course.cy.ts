@@ -208,6 +208,16 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
           .get('button[aria-label="Lancer la quête : Défi de distance"]')
           .should("be.enabled")
           .click({ scrollBehavior: "center" });
+      // Le bouton reste actif avant la première position : attendre que le suivi
+      // ait publié une position, sinon le clic est refusé.
+      const waitForGps = () => {
+        cy.get(".sq-defis-quests-list").should("be.visible");
+        cy.contains(
+          ".sq-defis-quest-metrics",
+          /En attente d’une position GPS précise/,
+          { timeout: 20_000 },
+        ).should("not.exist");
+      };
       cy.contains(".sq-defis-quest-meta", "3 km à parcourir").should(
         "be.visible",
       );
@@ -219,22 +229,24 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
             );
           }),
       );
+      waitForGps();
       launch();
-      cy.location("pathname").should("eq", "/enregistrer");
+      cy.location("pathname", { timeout: 20_000 }).should("eq", "/enregistrer");
 
       visitAs(session, "/defis");
       cy.contains("button", "Reprendre la quête").click({
         scrollBehavior: "center",
       });
-      cy.location("pathname").should("eq", "/enregistrer");
+      cy.location("pathname", { timeout: 20_000 }).should("eq", "/enregistrer");
 
       visitAs(session, "/defis");
       cy.contains("button", "Abandonner la tentative").click({
         scrollBehavior: "center",
       });
       cy.contains("ion-alert button", /^Abandonner$/).click();
+      waitForGps();
       launch();
-      cy.location("pathname").should("eq", "/enregistrer");
+      cy.location("pathname", { timeout: 20_000 }).should("eq", "/enregistrer");
     });
   });
 
