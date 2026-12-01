@@ -7,6 +7,21 @@ export function isSportType(value: unknown): value is SportType {
   return SPORTS.some((sport) => sport.id === value);
 }
 
+/**
+ * Sports proposés au lancement d'une sortie enregistrée par le téléphone.
+ * La natation n'y figure pas : elle n'arrive que d'une montre connectée.
+ */
+export const RECORDABLE_SPORTS: { id: SportType; label: string }[] = [
+  { id: "run", label: "Course" },
+  { id: "bike", label: "Vélo" },
+  { id: "walk", label: "Marche" },
+  { id: "hike", label: "Randonnée" },
+];
+
+export function isRecordableSport(value: unknown): value is SportType {
+  return RECORDABLE_SPORTS.some((sport) => sport.id === value);
+}
+
 /** Sport mémorisé sur cet appareil, « run » par défaut (stockage indisponible compris). */
 export function readLastSport(): SportType {
   try {

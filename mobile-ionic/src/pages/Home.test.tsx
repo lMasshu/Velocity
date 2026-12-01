@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IonReactRouter } from "@ionic/react-router";
@@ -6,6 +6,7 @@ import Home from "./Home";
 import { ActivityDto, apiClient } from "../services/apiClient";
 import * as workoutOutbox from "../services/workoutOutbox";
 import { fakeAuth, TEST_PLAYER, withAuth } from "../test/authTestUtils";
+import { setWorkoutInProgress } from "../hooks/useWorkoutInProgress";
 
 // Mardi 1er décembre 2026, midi : la semaine en cours commence le lundi 30 novembre.
 const NOW = new Date(2026, 11, 1, 12, 0);
@@ -67,6 +68,19 @@ describe("Accueil", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    setWorkoutInProgress(false);
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("« Démarrer une sortie » ouvre le choix du sport, ou la sortie déjà en cours", async () => {
+    renderHome();
+    await screen.findByText(/Aucune sortie pour l'instant/);
+    fireEvent.click(screen.getByText("Démarrer une sortie"));
+    expect(window.location.pathname).toBe("/enregistrer/sport");
+
+    act(() => setWorkoutInProgress(true));
+    fireEvent.click(screen.getByText("Démarrer une sortie"));
+    expect(window.location.pathname).toBe("/enregistrer");
   });
 
   it("salue le joueur connecté par le prénom tiré de son pseudo", async () => {

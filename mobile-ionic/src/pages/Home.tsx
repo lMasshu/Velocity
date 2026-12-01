@@ -11,6 +11,10 @@ import { chatbubbleEllipsesOutline, playCircle } from "ionicons/icons";
 import TopBar from "../components/TopBar";
 import ActivityTrace from "../components/ActivityTrace";
 import GuildMasterModal from "../components/GuildMasterModal";
+import {
+  recordEntryPath,
+  useWorkoutInProgress,
+} from "../hooks/useWorkoutInProgress";
 import { useAuth } from "../auth/authContext";
 import { DEMO_ACTIVE_RAID } from "../data/demo";
 import { ActivityDto, apiClient } from "../services/apiClient";
@@ -62,8 +66,11 @@ const Home: React.FC = () => {
   // Seule la réponse du dernier chargement est affichée.
   const requestRef = useRef(0);
 
+  const workoutInProgress = useWorkoutInProgress();
+
+  // Choix du sport avant une nouvelle sortie, ou retour à celle en cours.
   const handleStartWorkout = () => {
-    navigate("/enregistrer", { state: { autoStart: true } });
+    navigate(recordEntryPath(workoutInProgress));
   };
 
   const loadOverview = useCallback(async () => {
