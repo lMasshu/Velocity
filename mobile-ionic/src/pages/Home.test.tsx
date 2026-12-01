@@ -45,10 +45,14 @@ describe("Accueil", () => {
   let getSummaries: ReturnType<typeof vi.spyOn>;
   let getActivities: ReturnType<typeof vi.spyOn>;
   let getLocal: ReturnType<typeof vi.spyOn>;
+  let getPlayer: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
+    getPlayer = vi
+      .spyOn(apiClient, "getCurrentPlayer")
+      .mockResolvedValue(TEST_PLAYER);
     getSummaries = vi
       .spyOn(apiClient, "getActivitySummaries")
       .mockResolvedValue([]);
@@ -72,6 +76,23 @@ describe("Accueil", () => {
     expect(screen.getByText(/Prêt à bouger \?/i)).toBeInTheDocument();
     expect(screen.getByText(/Démarrer une sortie/i)).toBeInTheDocument();
     await screen.findByText(/Aucune sortie pour l'instant/);
+  });
+
+  it("affiche le vrai niveau du joueur, relu sur le serveur", async () => {
+    // Connexion à 820 XP (niveau 1), puis 2 500 XP après des sorties : niveau 3.
+    getPlayer.mockResolvedValue({ ...TEST_PLAYER, experience: 2500 });
+    renderHome();
+    expect(screen.getByText("Niv. 1")).toBeInTheDocument();
+    expect(await screen.findByText("Niv. 3")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Niveau 3" })).toBeInTheDocument();
+    expect(screen.queryByText(/N7/)).not.toBeInTheDocument();
+  });
+
+  it("garde le niveau du compte connecté si le serveur ne répond pas", async () => {
+    getPlayer.mockRejectedValue(new Error("hors ligne"));
+    renderHome();
+    await screen.findByText(/Aucune sortie pour l'instant/);
+    expect(screen.getByText("Niv. 1")).toBeInTheDocument();
   });
 
   it("affiche la semaine du compte, sorties hors ligne comprises", async () => {

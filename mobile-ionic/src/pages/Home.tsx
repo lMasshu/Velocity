@@ -12,7 +12,7 @@ import TopBar from "../components/TopBar";
 import ActivityTrace from "../components/ActivityTrace";
 import GuildMasterModal from "../components/GuildMasterModal";
 import { useAuth } from "../auth/authContext";
-import { DEMO_ACTIVE_RAID, DEMO_USER_PROFILE } from "../data/demo";
+import { DEMO_ACTIVE_RAID } from "../data/demo";
 import { ActivityDto, apiClient } from "../services/apiClient";
 import {
   formatActiveDuration,
@@ -34,6 +34,7 @@ import {
   getLocalActivities,
   WORKOUT_OUTBOX_CHANGED,
 } from "../services/workoutOutbox";
+import { levelProgress } from "../services/playerLevel";
 import "./Home.css";
 import { formatMetricNumber } from "../services/formatMetricNumber";
 
@@ -53,6 +54,11 @@ const Home: React.FC = () => {
     week: null,
     lastActivity: null,
   });
+  // XP relue sur le serveur : le niveau suit les sorties enregistrées depuis la connexion.
+  const [freshAccount, setFreshAccount] = useState<{
+    id: string;
+    experience: number;
+  } | null>(null);
   // Seule la réponse du dernier chargement est affichée.
   const requestRef = useRef(0);
 
@@ -63,6 +69,14 @@ const Home: React.FC = () => {
   const loadOverview = useCallback(async () => {
     if (!playerId) return;
     const request = ++requestRef.current;
+    // Sans réponse du serveur, le niveau reste celui du compte connecté.
+    void apiClient.getCurrentPlayer().then(
+      (account) => {
+        if (request === requestRef.current)
+          setFreshAccount({ id: account.id, experience: account.experience });
+      },
+      () => undefined,
+    );
     const range = periodRange("week", new Date());
     const local = await getLocalActivities(playerId).catch(
       (): ActivityDto[] => [],
@@ -108,6 +122,12 @@ const Home: React.FC = () => {
 
   const { status, week, lastActivity } = overview;
   const isLoading = status === "loading";
+  // Même règle que le profil et l'API : niveau = XP / 1000 + 1.
+  const experience =
+    freshAccount && freshAccount.id === player?.id
+      ? freshAccount.experience
+      : player?.experience;
+  const level = player ? levelProgress(experience ?? 0).level : null;
 
   return (
     <IonPage>
@@ -125,9 +145,15 @@ const Home: React.FC = () => {
               </span>
               <h1 className="sq-home-greeting-title">Prêt à bouger ?</h1>
             </div>
-            <div className="sq-home-level-badge">
-              N{DEMO_USER_PROFILE.level}
-            </div>
+            {level !== null && (
+              <div
+                className="sq-home-level-badge"
+                role="img"
+                aria-label={`Niveau ${level}`}
+              >
+                Niv. {level}
+              </div>
+            )}
           </header>
 
           {/* Grand Bouton Hero : Démarrer une sortie (Maquette Page 1) */}

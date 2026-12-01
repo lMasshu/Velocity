@@ -50,14 +50,17 @@
 }
 
 .sq-home-level-badge {
-  width: 48px;
+  /* Pastille qui s'élargit avec le niveau (« Niv. 1 », « Niv. 12 »). */
+  min-width: 48px;
   height: 48px;
-  border-radius: 50%;
+  padding: 0 14px;
+  border-radius: var(--sq-radius-full, 999px);
+  white-space: nowrap;
   background: var(--sq-surface-card);
   border: 2px solid var(--sq-border);
   color: var(--sq-text-main);
   font-family: var(--sq-font-mono, monospace);
-  font-size: 1.1rem;
+  font-size: 1rem;
   font-weight: 800;
   display: flex;
   align-items: center;
