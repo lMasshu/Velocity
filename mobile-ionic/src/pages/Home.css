@@ -290,8 +290,32 @@
   border-radius: var(--sq-radius-full);
 }
 
-.sq-home-last-trace {
-  width: 100%;
+.sq-last-activity-date {
+  margin-top: -8px;
+  font-size: 0.8rem;
+  color: var(--sq-text-muted);
+}
+
+/* Chargement : garde la hauteur d'une carte remplie. */
+.sq-home-last-activity-skeleton {
+  min-height: 220px;
+  cursor: default;
+}
+
+/* État vide ou erreur, à la place des chiffres. */
+.sq-home-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--sq-text-muted);
+}
+
+.sq-home-state p {
+  margin: 0;
 }
 
 .sq-last-activity-stats-row {
