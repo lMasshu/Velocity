@@ -2,6 +2,56 @@
   --background: var(--sq-bg-base);
 }
 
+.sq-defis-sport {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  color: var(--sq-text-main);
+  font-weight: 700;
+}
+
+.sq-defis-sport::after {
+  position: absolute;
+  right: 18px;
+  bottom: 21px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  pointer-events: none;
+  content: "";
+}
+
+.sq-defis-sport select {
+  appearance: none;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 40px 8px 12px;
+  font: inherit;
+  color: inherit;
+  background: var(--sq-surface-card-subtle, var(--sq-bg-base));
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+  cursor: pointer;
+}
+
+.sq-defis-sport select:focus-visible {
+  outline: 2px solid var(--sq-border-highlight);
+  outline-offset: 2px;
+}
+
+.sq-defis-sport select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  .sq-defis-sport select:enabled:hover {
+    border-color: var(--sq-green-athletic-shade);
+  }
+}
+
 .sq-defis-quest-heading {
   display: flex;
   align-items: center;

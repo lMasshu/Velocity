@@ -237,14 +237,22 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     const repo = new PgDailyQuestRepository(pool);
     const now = Date.parse('2026-11-26T12:00:00Z');
     const goal = { type: 'distance', meters: 3000 } as const;
-    const old = newDailyQuest(goal, 300, now);
+    const old = newDailyQuest({ type: 'swim', meters: 500 }, 300, now, 'swim');
     const replacement = newDailyQuest(goal, 300, old.expiresAt + 1);
     const next = newDailyQuest(goal, 300, now + 86_400_000);
     expect(await repo.start(player.id, old)).toBe(true);
     expect(await repo.start(player.id, replacement)).toBe(true);
     expect(await repo.start(player.id, next)).toBe(true);
     expect(await repo.get(player.id, old.day, old.id)).toEqual(old);
-    expect(await repo.finish(player.id, old, 'completed', next.startedAt)).toBe(true);
+    expect(await repo.findSwimAttempt(player.id, old.day, now, now + 100_000)).toBeNull();
+    expect(await repo.findSwimAttempt(player.id, old.day, now + 1000, old.expiresAt + 1)).toBeNull();
+    expect(await repo.findSwimAttempt(player.id, old.day, now + 1000, old.expiresAt)).toEqual(old);
+    const completions = await Promise.all([
+      repo.finish(player.id, old, 'completed', next.startedAt),
+      repo.finish(player.id, old, 'completed', next.startedAt),
+    ]);
+    expect(completions.sort()).toEqual([false, true]);
+    expect(await repo.findSwimAttempt(player.id, old.day, now + 1000, old.expiresAt)).toBeNull();
     expect(await repo.get(player.id, old.day)).toMatchObject({ id: old.id, status: 'completed' });
     expect(await repo.get(player.id, next.day)).toEqual(next);
   });

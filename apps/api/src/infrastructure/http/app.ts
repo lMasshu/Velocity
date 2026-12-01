@@ -61,7 +61,7 @@ import type { IActivityRepository, PersistActivity } from '../../core/ports/acti
 import type { IPlayerRepository } from '../../core/ports/playerRepository.js';
 import type { IEventPublisher } from '../../core/ports/eventPublisher.js';
 import type { ICoachRepository } from '../../core/ports/coachRepository.js';
-import { hasSeparatedLoopCheckpoints, MemoryDailyQuestRepository, newDailyQuest, questDay, verifiesQuest, type DailyQuestRepository } from '../../core/services/dailyQuest.js';
+import { confirmImportedSwim, hasSeparatedLoopCheckpoints, MemoryDailyQuestRepository, newDailyQuest, questDay, verifiesQuest, type DailyQuestRepository } from '../../core/services/dailyQuest.js';
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
@@ -669,6 +669,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return { unreadCount };
   });
 
+  const questRepo = deps.questRepo ?? new MemoryDailyQuestRepository();
+
   // 4. Activity routes (toujours rattachées au joueur du jeton, jamais à un identifiant envoyé par le client)
   app.post(
     '/api/activities',
@@ -700,6 +702,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
           external: body.external,
         });
 
+        await confirmImportedSwim(questRepo, result.activity, Date.now());
         return reply.status(201).send({
           activityId: result.activity.id,
           xpEarned: result.xpEarned,
@@ -712,6 +715,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
         });
       } catch (err: unknown) {
         if (err instanceof DuplicateActivityError) {
+          if (body.activityType === 'swim' && body.external) {
+            const existing = await activityRepo.findByExternalRef(req.user.sub, body.external);
+            if (existing) await confirmImportedSwim(questRepo, existing, Date.now());
+          }
           return reply.status(409).send({
             error: err.message,
             activityId: err.existingActivityId,
@@ -726,14 +733,19 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     },
   );
 
-  const questRepo = deps.questRepo ?? new MemoryDailyQuestRepository();
   const questPoint = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]);
   const questGoal = z.discriminatedUnion('type', [
-    z.object({ type: z.literal('distance'), meters: z.union([z.literal(1500), z.literal(3000), z.literal(5000), z.literal(8000)]) }),
+    z.object({ type: z.literal('distance'), meters: z.union([z.literal(1500), z.literal(3000), z.literal(5000), z.literal(8000), z.literal(12000), z.literal(20000), z.literal(30000)]) }),
+    z.object({ type: z.literal('swim'), meters: z.literal(500) }),
     z.object({ type: z.literal('loop'), checkpoints: z.array(questPoint).min(2).max(32) }),
     z.object({ type: z.literal('poi'), checkpoints: z.tuple([questPoint]) }),
   ]);
-  const startQuest = z.object({ goal: questGoal, seconds: z.number().int().min(300).max(14_400) });
+  const startQuest = z.object({
+    goal: questGoal, seconds: z.number().int().min(300).max(14_400),
+    sport: z.enum(['run', 'walk', 'hike', 'bike', 'swim']).optional(),
+  }).refine(({ goal, sport }) =>
+    (goal.type === 'swim') === (sport === 'swim') &&
+    (goal.type !== 'distance' || goal.meters <= 8000 || sport === 'bike'));
   const finishQuest = z.discriminatedUnion('status', [
     z.object({ id: z.string().uuid(), status: z.literal('abandoned') }),
     z.object({ id: z.string().uuid(), status: z.literal('completed'), day: z.string().date().optional(), fixes: z.array(z.object({
@@ -753,7 +765,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     if (parsed.data.goal.type === 'loop' && !hasSeparatedLoopCheckpoints(parsed.data.goal.checkpoints)) {
       return reply.code(422).send({ error: 'La boucle doit comporter une étape à plus de 100 m de l’arrivée.' });
     }
-    const quest = newDailyQuest(parsed.data.goal, parsed.data.seconds, Date.now());
+    const quest = newDailyQuest(parsed.data.goal, parsed.data.seconds, Date.now(), parsed.data.sport);
     if (!await questRepo.start(req.user.sub, quest)) {
       return reply.code(409).send({ error: 'Une quête est déjà en cours ou réussie aujourd’hui.' });
     }

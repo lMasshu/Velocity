@@ -47,6 +47,9 @@ const WORKOUT_TYPE_TO_ACTIVITY: Partial<
   cycling: "bike",
   bikingStationary: "bike",
   handCycling: "bike",
+  swimming: "swim",
+  swimmingPool: "swim",
+  swimmingOpenWater: "swim",
 };
 
 /** Convertit un type de séance natif en type d'activité Stride Quest, `null` si non géré. */

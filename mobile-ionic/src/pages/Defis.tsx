@@ -37,6 +37,10 @@ import "./Defis.css";
 
 import RaidBossBanner from "../components/RaidBossBanner";
 import { useRaidFeed } from "../hooks/useRaidFeed";
+import { useWatchLink } from "../hooks/useWatchLink";
+import { importWatchWorkouts } from "../services/watchSync";
+import { RECORDABLE_SPORTS, isRecordableSport } from "../services/workoutSport";
+import type { SportType } from "../services/activityStats";
 
 const questOptions = [
   {
@@ -65,6 +69,14 @@ const questOptions = [
   },
 ] as const;
 
+const sportDistances = {
+  walk: [1.5, 3, 5],
+  hike: [3, 5, 8],
+  bike: [12, 20, 30],
+} as const;
+
+const SWIM_TARGET_METERS = 500;
+
 const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -78,6 +90,11 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
   const [pendingProof, setPendingProof] = useState(false);
   const [rejectedProof, setRejectedProof] = useState(false);
   const playerId = useContext(AuthContext)?.player?.id;
+  const [selectedSport, setSelectedSport] = useState<SportType>("run");
+  const watchLinked = useWatchLink().status?.state === "linked";
+  const sport =
+    selectedSport === "swim" && !watchLinked ? "run" : selectedSport;
+  const profile = sport === "bike" ? "bicycle" : undefined;
   // Ionic garde les pages montées : le flux de raids s'arrête en quittant l'onglet.
   const pageActive = location.pathname === "/defis";
   const raids = useRaidFeed(playerId, true, pageActive);
@@ -90,6 +107,7 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
   const tier = playerLevel >= 10 ? 2 : playerLevel >= 5 ? 1 : 0;
   const { position, status: gpsStatus } = useGeolocationTracker(
     location.pathname === "/defis" &&
+      sport !== "swim" &&
       !checking &&
       !quotaError &&
       attempt?.status !== "active" &&
@@ -156,11 +174,8 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
   }, [location.key, playerId]);
 
   useEffect(() => {
-    if (location.pathname !== "/defis") {
-      setDiscoveryOrigin(null);
-      setDiscovery(undefined);
-      setLoop(undefined);
-    } else if (
+    if (
+      pageActive &&
       !discoveryOrigin &&
       position &&
       position.accuracy !== null &&
@@ -168,10 +183,10 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
     ) {
       setDiscoveryOrigin(position.coords);
     }
-  }, [discoveryOrigin, location.pathname, position]);
+  }, [discoveryOrigin, pageActive, position]);
 
   useEffect(() => {
-    if (!discoveryOrigin || location.pathname !== "/defis") return;
+    if (!discoveryOrigin || sport === "swim") return;
     let current = true;
     setDiscovery(undefined);
     setLoop(undefined);
@@ -179,8 +194,11 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
     void findDailyQuestRoute(
       "poi",
       discoveryOrigin,
-      questOptions[1].distances[tier],
+      sport === "run"
+        ? questOptions[1].distances[tier]
+        : sportDistances[sport][tier],
       token,
+      profile,
     ).then(
       (quest) => {
         if (current) setDiscovery(quest);
@@ -192,8 +210,11 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
     void findDailyQuestRoute(
       "loop",
       discoveryOrigin,
-      questOptions[0].distances[tier],
+      sport === "run"
+        ? questOptions[0].distances[tier]
+        : sportDistances[sport][tier],
       token,
+      profile,
     ).then(
       (quest) => {
         if (current) setLoop(quest);
@@ -205,7 +226,7 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
     return () => {
       current = false;
     };
-  }, [discoveryOrigin, location.pathname, tier, routeRefresh]);
+  }, [discoveryOrigin, tier, routeRefresh, sport, profile]);
 
   useEffect(() => {
     if (location.pathname !== "/defis") return;
@@ -273,7 +294,7 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
   const launch = async (
     option: (typeof questOptions)[number],
   ): Promise<void> => {
-    if (busy) return;
+    if (busy || sport === "swim") return;
     setError(null);
     const limit = option.type === "distance" ? 25 : 50;
     if (
@@ -304,10 +325,14 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
             : await generateRandomQuest({
                 userLocation: position?.coords ?? [0, 0],
                 preferredType: "distance",
-                targetDistanceKm: option.distances[tier],
+                targetDistanceKm:
+                  sport === "run"
+                    ? option.distances[tier]
+                    : sportDistances[sport][tier],
+                profile,
               });
       if (!quest) return;
-      await startDailyQuest(quest);
+      await startDailyQuest(quest, sport);
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -336,15 +361,26 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
     }
   };
 
-  const startDailyQuest = async (quest: GeneratedQuest): Promise<void> => {
+  const startDailyQuest = async (
+    quest: GeneratedQuest,
+    questSport: SportType,
+  ): Promise<void> => {
     if (quest.type === "linear") return;
     const goal =
       quest.type === "distance"
         ? { type: quest.type, meters: quest.targetDistanceMeters! }
         : { type: quest.type, checkpoints: getQuestCheckpoints(quest) };
+    const timeLimit = getQuestTimeLimitSeconds(quest);
     const attempt = await apiClient.startDailyQuest(
       goal,
-      getQuestTimeLimitSeconds(quest),
+      Math.min(
+        14_400,
+        Math.ceil(
+          timeLimit *
+            (questSport === "hike" ? 1.3 : questSport === "walk" ? 1.15 : 1),
+        ),
+      ),
+      questSport,
     );
     const dailyQuest = { ...quest, id: attempt.id, attempt };
     if (playerId)
@@ -354,11 +390,48 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
     });
   };
 
+  const startSwim = async (): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      setAttempt(
+        await apiClient.startDailyQuest(
+          { type: "swim", meters: SWIM_TARGET_METERS },
+          3600,
+          "swim",
+        ),
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Quête indisponible.");
+      setRefresh((value) => value + 1);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const syncSwim = async (): Promise<void> => {
+    if (!playerId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await importWatchWorkouts(playerId);
+      if (result.state === "skipped" || result.failed)
+        setError(
+          "Impossible de synchroniser la montre. Vérifie la connexion et réessaie.",
+        );
+    } catch {
+      setError("Impossible de synchroniser la montre. Réessaie.");
+    } finally {
+      setRefresh((value) => value + 1);
+      setBusy(false);
+    }
+  };
+
   return (
     <>
       <TopBar title="Défis" />
 
-      <IonContent fullscreen className="sq-defis-content">
+      <IonContent className="sq-defis-content">
         <main className="sq-defis-container">
           <header className="sq-defis-header">
             <h1 className="sq-defis-title">Défis</h1>
@@ -432,10 +505,22 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
                 <div className="sq-defis-quest-status sq-defis-current-quest">
                   <strong>{resume?.quest.title ?? "Quête en cours"}</strong>
                   <span>
-                    {resume
-                      ? "Ton chrono continue pendant la pause du suivi."
-                      : "Le suivi est disponible sur l’appareil où tu as démarré."}
+                    {attempt?.sport === "swim"
+                      ? "Nage 500 m avec ta montre, puis synchronise ta séance."
+                      : resume
+                        ? "Ton chrono continue pendant la pause du suivi."
+                        : "Le suivi est disponible sur l’appareil où tu as démarré."}
                   </span>
+                  {attempt?.sport === "swim" && (
+                    <button
+                      type="button"
+                      className="sq-button-primary"
+                      disabled={busy || !watchLinked}
+                      onClick={() => void syncSwim()}
+                    >
+                      Synchroniser la montre
+                    </button>
+                  )}
                   {resume && (
                     <button
                       type="button"
@@ -484,116 +569,163 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
               attempt?.status !== "active" &&
               attempt?.status !== "completed" && (
                 <div className="sq-defis-quests-list">
-                  {questOptions
-                    .filter(
-                      (option) => option.type !== "poi" || discovery !== null,
-                    )
-                    .map((option) => {
-                      const route = option.type === "loop" ? loop : discovery;
-                      const targetKm = option.distances[tier];
-                      const requiresRoute = option.type !== "distance";
-                      const ready = !requiresRoute || Boolean(route);
-                      const farFromDeparture =
-                        option.type === "loop" && departureMeters > 100;
-                      return (
-                        <article
-                          key={option.type}
-                          className="sq-card sq-defis-daily-card"
-                        >
-                          <div
-                            className="sq-defis-daily-art"
-                            aria-hidden="true"
+                  <label className="sq-defis-sport">
+                    <span>Sport de la quête</span>
+                    <select
+                      value={sport}
+                      disabled={busy}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        if (value === sport) return;
+                        if (
+                          !isRecordableSport(value) &&
+                          !(watchLinked && value === "swim")
+                        )
+                          return;
+                        setDiscovery(undefined);
+                        setLoop(undefined);
+                        setSelectedSport(value);
+                      }}
+                    >
+                      {RECORDABLE_SPORTS.map(({ id, label }) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                      {watchLinked && <option value="swim">Natation</option>}
+                    </select>
+                  </label>
+                  {sport === "swim" ? (
+                    <article className="sq-card sq-defis-current-quest">
+                      <strong>Défi de natation · 500 m</strong>
+                      <span>
+                        Démarre la quête avant de nager. Tu as jusqu’à une heure
+                        pour terminer ta séance.
+                      </span>
+                      <button
+                        type="button"
+                        className="sq-button-primary"
+                        disabled={busy || checking || quotaError}
+                        onClick={() => void startSwim()}
+                      >
+                        Lancer la quête de natation
+                      </button>
+                    </article>
+                  ) : (
+                    questOptions
+                      .filter(
+                        (option) => option.type !== "poi" || discovery !== null,
+                      )
+                      .map((option) => {
+                        const route = option.type === "loop" ? loop : discovery;
+                        const targetKm =
+                          sport === "run"
+                            ? option.distances[tier]
+                            : sportDistances[sport][tier];
+                        const requiresRoute = option.type !== "distance";
+                        const ready = !requiresRoute || Boolean(route);
+                        const farFromDeparture =
+                          option.type === "loop" && departureMeters > 100;
+                        return (
+                          <article
+                            key={option.type}
+                            className="sq-card sq-defis-daily-card"
                           >
-                            <svg viewBox="0 0 64 64" fill="none">
-                              <path
-                                d="M-4 51C12 51 9 35 22 35S29 55 43 55 48 42 68 42M-4 59C10 59 14 46 22 46S29 64 43 64 55 49 68 49M-5 26C11 26 8 9 22 9S34 19 46 19 55 5 68 5M-3 32C13 32 15 17 22 17S35 27 46 27 56 14 67 14"
-                                stroke="currentColor"
-                                strokeWidth="1"
+                            <div
+                              className="sq-defis-daily-art"
+                              aria-hidden="true"
+                            >
+                              <svg viewBox="0 0 64 64" fill="none">
+                                <path
+                                  d="M-4 51C12 51 9 35 22 35S29 55 43 55 48 42 68 42M-4 59C10 59 14 46 22 46S29 64 43 64 55 49 68 49M-5 26C11 26 8 9 22 9S34 19 46 19 55 5 68 5M-3 32C13 32 15 17 22 17S35 27 46 27 56 14 67 14"
+                                  stroke="currentColor"
+                                  strokeWidth="1"
+                                />
+                              </svg>
+                              <IonIcon
+                                icon={option.icon}
+                                className="sq-defis-daily-icon"
                               />
-                            </svg>
-                            <IonIcon
-                              icon={option.icon}
-                              className="sq-defis-daily-icon"
-                            />
-                          </div>
-                          <div className="sq-defis-quest-info">
-                            <h3 className="sq-defis-quest-name">
-                              {option.title}
-                            </h3>
-                            <p className="sq-defis-quest-metrics">
-                              {option.type === "poi" && route?.targetPoiName
-                                ? `Rejoins ${route.targetPoiName}.`
-                                : option.description}
-                            </p>
-                            <p className="sq-defis-quest-meta">
-                              {option.difficulty}
-                              {requiresRoute &&
-                                route &&
-                                ` · ${route.route.distanceKm.toLocaleString("fr-FR")} km${option.type === "poi" ? " aller" : ""} · ${route.route.durationMinutes} min estimées`}
-                              {!requiresRoute &&
-                                ` · ${targetKm.toLocaleString("fr-FR")} km à parcourir`}
-                            </p>
-                            {!ready && (
+                            </div>
+                            <div className="sq-defis-quest-info">
+                              <h3 className="sq-defis-quest-name">
+                                {option.title}
+                              </h3>
                               <p className="sq-defis-quest-metrics">
-                                {route === null
-                                  ? "Aucun circuit praticable trouvé."
-                                  : discoveryOrigin
-                                    ? "Recherche d’un tracé…"
-                                    : gpsStatus === "denied"
-                                      ? "Autorise la localisation précise dans les réglages."
-                                      : "En attente d’une position GPS précise."}
+                                {option.type === "poi" && route?.targetPoiName
+                                  ? `Rejoins ${route.targetPoiName}.`
+                                  : option.description}
                               </p>
-                            )}
-                            {option.type === "loop" &&
-                              route &&
-                              Math.abs(route.route.distanceKm - targetKm) >
-                                questDistanceToleranceKm(targetKm) && (
+                              <p className="sq-defis-quest-meta">
+                                {option.difficulty}
+                                {requiresRoute &&
+                                  route &&
+                                  ` · ${route.route.distanceKm.toLocaleString("fr-FR")} km${option.type === "poi" ? " aller" : ""} · ${route.route.durationMinutes} min estimées`}
+                                {!requiresRoute &&
+                                  ` · ${targetKm.toLocaleString("fr-FR")} km à parcourir`}
+                              </p>
+                              {!ready && (
                                 <p className="sq-defis-quest-metrics">
-                                  Circuit le plus proche de la cible de{" "}
-                                  {targetKm.toLocaleString("fr-FR")} km.
+                                  {route === null
+                                    ? "Aucun circuit praticable trouvé."
+                                    : discoveryOrigin
+                                      ? "Recherche d’un tracé…"
+                                      : gpsStatus === "denied"
+                                        ? "Autorise la localisation précise dans les réglages."
+                                        : "En attente d’une position GPS précise."}
                                 </p>
                               )}
-                            {farFromDeparture && (
-                              <p className="sq-defis-quest-metrics">
-                                Départ à {Math.round(departureMeters)} m.
-                              </p>
-                            )}
-                          </div>
-                          <button
-                            className="sq-button-primary"
-                            type="button"
-                            disabled={
-                              busy ||
-                              checking ||
-                              quotaError ||
-                              pendingProof ||
-                              (!ready && route !== null) ||
-                              attempt?.status === "active" ||
-                              attempt?.status === "completed"
-                            }
-                            aria-label={
-                              (route === null && requiresRoute) ||
-                              farFromDeparture
-                                ? undefined
-                                : `Lancer la quête : ${option.title}`
-                            }
-                            onClick={() => {
-                              if (farFromDeparture && position)
-                                setDiscoveryOrigin(position.coords);
-                              else if (!ready)
-                                setRouteRefresh((value) => value + 1);
-                              else void launch(option);
-                            }}
-                          >
-                            {farFromDeparture
-                              ? "Recalculer depuis ma position"
-                              : !ready && route === null
-                                ? "Réessayer"
-                                : "Lancer la quête"}
-                          </button>
-                        </article>
-                      );
-                    })}
+                              {option.type === "loop" &&
+                                route &&
+                                Math.abs(route.route.distanceKm - targetKm) >
+                                  questDistanceToleranceKm(targetKm) && (
+                                  <p className="sq-defis-quest-metrics">
+                                    Circuit le plus proche de la cible de{" "}
+                                    {targetKm.toLocaleString("fr-FR")} km.
+                                  </p>
+                                )}
+                              {farFromDeparture && (
+                                <p className="sq-defis-quest-metrics">
+                                  Départ à {Math.round(departureMeters)} m.
+                                </p>
+                              )}
+                            </div>
+                            <button
+                              className="sq-button-primary"
+                              type="button"
+                              disabled={
+                                busy ||
+                                checking ||
+                                quotaError ||
+                                pendingProof ||
+                                (!ready && route !== null) ||
+                                attempt?.status === "active" ||
+                                attempt?.status === "completed"
+                              }
+                              aria-label={
+                                (route === null && requiresRoute) ||
+                                farFromDeparture
+                                  ? undefined
+                                  : `Lancer la quête : ${option.title}`
+                              }
+                              onClick={() => {
+                                if (farFromDeparture && position)
+                                  setDiscoveryOrigin(position.coords);
+                                else if (!ready)
+                                  setRouteRefresh((value) => value + 1);
+                                else void launch(option);
+                              }}
+                            >
+                              {farFromDeparture
+                                ? "Recalculer depuis ma position"
+                                : !ready && route === null
+                                  ? "Réessayer"
+                                  : "Lancer la quête"}
+                            </button>
+                          </article>
+                        );
+                      })
+                  )}
                 </div>
               )}
           </section>

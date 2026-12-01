@@ -373,10 +373,12 @@ export const DAILY_QUEST_COMPLETED_EVENT = "stride:daily-quest-completed";
 
 export type DailyQuestGoal =
   | { type: "distance"; meters: number }
+  | { type: "swim"; meters: 500 }
   | { type: "loop" | "poi"; checkpoints: [number, number][] };
 
 export interface DailyQuestAttempt {
   id: string;
+  sport?: SaveActivityDto["activityType"];
   day: string;
   startedAt: number;
   expiresAt: number;
@@ -548,11 +550,12 @@ export class ApiClient {
   async startDailyQuest(
     goal: DailyQuestGoal,
     seconds: number,
+    sport?: SaveActivityDto["activityType"],
   ): Promise<DailyQuestAttempt> {
     const res = await this.authorizedFetch("/api/quests/today", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ goal, seconds }),
+      body: JSON.stringify({ goal, seconds, sport }),
     });
     const { quest } = (await res.json()) as { quest: DailyQuestAttempt };
     return quest;

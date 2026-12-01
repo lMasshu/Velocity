@@ -195,7 +195,9 @@ const MapPage: React.FC = () => {
     writing?: boolean;
     last?: RaidSample;
   }>(null);
-  const recordedSport = activeQuest ? "run" : sport;
+  const recordedSport = activeQuest
+    ? (activeQuest.attempt?.sport ?? "run")
+    : sport;
   const raidSport: RaidSport | null =
     recordedSport === "run" ||
     recordedSport === "bike" ||
@@ -365,8 +367,7 @@ const MapPage: React.FC = () => {
         if (playerId) {
           await enqueueActivity(playerId, crypto.randomUUID(), payload);
           showToast({
-            message:
-              "Sortie enregistrée sur cet appareil. Synchronisation automatique dès que l’API répond.",
+            message: "Sortie enregistrée.",
             tone: "success",
           });
         } else {
@@ -1109,7 +1110,7 @@ const MapPage: React.FC = () => {
               </div>
 
               {gpsNotice}
-              {workout.metrics.status === "idle" && (
+              {!activeQuest && workout.metrics.status === "idle" && (
                 <SportPicker value={sport} onChange={changeSport} />
               )}
               <div className="sq-workout-actions-row">
@@ -1239,7 +1240,7 @@ const MapPage: React.FC = () => {
                 notice={
                   <>
                     {gpsNotice}
-                    {workout.metrics.status === "idle" && (
+                    {!activeQuest && workout.metrics.status === "idle" && (
                       <SportPicker value={sport} onChange={changeSport} />
                     )}
                   </>

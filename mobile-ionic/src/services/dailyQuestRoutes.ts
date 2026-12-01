@@ -16,6 +16,7 @@ export async function findDailyQuestRoute(
   origin: [number, number],
   targetDistanceKm: number,
   mapboxToken?: string,
+  profile?: Parameters<typeof generateRandomQuest>[0]["profile"],
 ): Promise<GeneratedQuest | null> {
   const tolerance = questDistanceToleranceKm(targetDistanceKm);
   let best: GeneratedQuest | null = null;
@@ -39,6 +40,7 @@ export async function findDailyQuestRoute(
         userLocation: origin,
         targetDistanceKm,
         mapboxToken,
+        profile,
         poiTarget,
       });
       if (

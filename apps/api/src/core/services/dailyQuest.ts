@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import type { Activity, ActivityType } from '../entities/activity.js';
 
 export type QuestPoint = [number, number];
 export type QuestGoal =
   | { type: 'distance'; meters: number }
+  | { type: 'swim'; meters: 500 }
   | { type: 'loop' | 'poi'; checkpoints: QuestPoint[] };
 
 export interface QuestFix {
@@ -15,6 +17,7 @@ export interface DailyQuest {
   id: string;
   day: string;
   goal: QuestGoal;
+  sport?: ActivityType;
   startedAt: number;
   expiresAt: number;
   status: 'active' | 'completed' | 'abandoned';
@@ -22,6 +25,7 @@ export interface DailyQuest {
 
 export interface DailyQuestRepository {
   get(playerId: string, day: string, id?: string): Promise<DailyQuest | null>;
+  findSwimAttempt(playerId: string, day: string, startedAt: number, endedAt: number): Promise<DailyQuest | null>;
   start(playerId: string, quest: DailyQuest): Promise<boolean>;
   finish(playerId: string, quest: DailyQuest, status: 'completed' | 'abandoned', now: number): Promise<boolean>;
 }
@@ -30,11 +34,12 @@ export function questDay(now: number): string {
   return new Date(now).toISOString().slice(0, 10);
 }
 
-export function newDailyQuest(goal: QuestGoal, seconds: number, now: number): DailyQuest {
+export function newDailyQuest(goal: QuestGoal, seconds: number, now: number, sport?: ActivityType): DailyQuest {
   return {
     id: randomUUID(),
     day: questDay(now),
     goal,
+    ...(sport ? { sport } : {}),
     startedAt: now,
     expiresAt: Math.min(now + seconds * 1000, Date.parse(`${questDay(now)}T00:00:00Z`) + 86_400_000),
     status: 'active',
@@ -56,6 +61,7 @@ export function hasSeparatedLoopCheckpoints(checkpoints: QuestPoint[]): boolean 
 }
 
 export function verifiesQuest(quest: DailyQuest, fixes: QuestFix[], now: number): boolean {
+  if (quest.goal.type === 'swim') return false;
   let nextCheckpoint = 0;
   let distance = 0;
   let previous: QuestFix | undefined;
@@ -80,7 +86,7 @@ export function verifiesQuest(quest: DailyQuest, fixes: QuestFix[], now: number)
     }
     const delta = metersBetween(previous.coords, fix.coords);
     const seconds = (fix.timestamp - previous.timestamp) / 1000;
-    if (delta / seconds > 12) {
+    if (delta / seconds > (quest.sport === 'bike' ? 25 : 12)) {
       previous = undefined;
     } else if (delta >= Math.max(2, fix.accuracy * 0.4)) {
       distance += delta;
@@ -91,6 +97,15 @@ export function verifiesQuest(quest: DailyQuest, fixes: QuestFix[], now: number)
   return false;
 }
 
+export async function confirmImportedSwim(repo: DailyQuestRepository, activity: Activity, now: number): Promise<void> {
+  if (activity.activityType !== 'swim' || !activity.external || activity.distanceMeters < 500) return;
+  const startedAt = activity.startedAt.getTime();
+  const endedAt = activity.endedAt.getTime();
+  if (endedAt > now) return;
+  const quest = await repo.findSwimAttempt(activity.playerId, questDay(startedAt), startedAt, endedAt);
+  if (quest) await repo.finish(activity.playerId, quest, 'completed', now);
+}
+
 export class MemoryDailyQuestRepository implements DailyQuestRepository {
   private readonly quests = new Map<string, DailyQuest>();
   private readonly history = new Map<string, DailyQuest>();
@@ -98,6 +113,15 @@ export class MemoryDailyQuestRepository implements DailyQuestRepository {
   async get(playerId: string, day: string, id?: string): Promise<DailyQuest | null> {
     const current = this.quests.get(`${playerId}:${day}`);
     return (id && current?.id !== id ? this.history.get(`${playerId}:${day}:${id}`) : current) ?? null;
+  }
+
+  async findSwimAttempt(playerId: string, day: string, startedAt: number, endedAt: number): Promise<DailyQuest | null> {
+    const key = `${playerId}:${day}`;
+    const current = this.quests.get(key);
+    if (current?.status === 'completed') return null;
+    return [current, ...[...this.history.entries()].filter(([id]) => id.startsWith(`${key}:`)).map(([, quest]) => quest)]
+      .find((quest) => quest?.goal.type === 'swim' && quest.status === 'active' &&
+        startedAt > quest.startedAt && endedAt <= quest.expiresAt) ?? null;
   }
 
   async start(playerId: string, quest: DailyQuest): Promise<boolean> {
