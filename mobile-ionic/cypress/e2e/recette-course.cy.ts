@@ -13,7 +13,7 @@
 
 const apiRecette: unknown = Cypress.expose("apiRecette");
 const API =
-  typeof apiRecette === "string" ? apiRecette : "http://localhost:3000";
+  typeof apiRecette === "string" ? apiRecette : Cypress.expose("apiUrl");
 const PASSWORD = "Recette-Course-2026!";
 const SPEED_MS = 3.2;
 const START = { lat: 49.8941, lng: 2.2958 };
@@ -171,6 +171,17 @@ function recordRun(runSeconds: number, sport = "Course") {
   cy.contains(".map-workout-live-hud button", /^Démarrer$/, { timeout: 30_000 })
     .should("be.enabled")
     .click();
+  finishRun(runSeconds);
+}
+
+function finishRun(runSeconds: number) {
+  cy.get(".mapboxgl-marker").should("be.visible");
+  cy.contains(
+    ".live-metric-item:visible, .sq-workout-stat-card:visible",
+    "Distance",
+  )
+    .find(".live-metric-val, .sq-workout-stat-val")
+    .should("not.contain.text", "0,00");
   cy.wait((runSeconds / 2) * 1000);
   cy.contains("button:visible", /^Pause$/).click();
   // En pause, le bouton propose de reprendre ; les positions reçues ne comptent pas.
@@ -200,10 +211,109 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
     cy.viewport(390, 844);
   });
 
+  it("retrouve une quête après relance et peut en lancer une autre après abandon", () => {
+    createAccount().then((session) => {
+      visitAs(session, "/defis");
+      const launch = () =>
+        cy
+          .get('button[aria-label="Lancer la quête : Défi de distance"]')
+          .should("be.enabled")
+          .click({ scrollBehavior: "center" });
+      // Le bouton reste actif avant la première position : attendre que le suivi
+      // ait publié une position, sinon le clic est refusé.
+      const waitForGps = () => {
+        cy.get(".sq-defis-quests-list").should("be.visible");
+        cy.contains(
+          ".sq-defis-quest-metrics",
+          /En attente d’une position GPS précise/,
+          { timeout: 20_000 },
+        ).should("not.exist");
+      };
+      cy.contains(".sq-defis-quest-meta", "3 km à parcourir").should(
+        "be.visible",
+      );
+      cy.window().then(
+        (win) =>
+          new Cypress.Promise<void>((resolve) => {
+            win.navigator.geolocation.getCurrentPosition(() =>
+              win.requestAnimationFrame(() => resolve()),
+            );
+          }),
+      );
+      waitForGps();
+      launch();
+      cy.location("pathname", { timeout: 20_000 }).should("eq", "/enregistrer");
+
+      visitAs(session, "/defis");
+      cy.contains("button", "Reprendre la quête").click({
+        scrollBehavior: "center",
+      });
+      cy.location("pathname", { timeout: 20_000 }).should("eq", "/enregistrer");
+
+      visitAs(session, "/defis");
+      cy.contains("button", "Abandonner la tentative").click({
+        scrollBehavior: "center",
+      });
+      cy.contains("ion-alert button", /^Abandonner$/).click();
+      waitForGps();
+      launch();
+      cy.location("pathname", { timeout: 20_000 }).should("eq", "/enregistrer");
+    });
+  });
+
+  it("affiche une réussite confirmée par l’API après relance et conserve le quota", () => {
+    createAccount().then((session) => {
+      const headers = { Authorization: `Bearer ${session.token}` };
+      const url = `${API}/api/quests/today`;
+      const body = {
+        goal: { type: "poi", checkpoints: [[2, 49]] },
+        seconds: 300,
+      };
+      cy.request({ method: "POST", url, headers, body }).then(
+        ({ body: result }) => {
+          const { id, startedAt } = result.quest;
+          cy.request({
+            method: "PUT",
+            url,
+            headers,
+            body: {
+              id,
+              status: "completed",
+              fixes: [
+                { coords: [2, 49], accuracy: 5, timestamp: startedAt + 1 },
+              ],
+            },
+          })
+            .its("status")
+            .should("eq", 200);
+        },
+      );
+      visitAs(session, "/defis");
+      cy.contains("Tu as réussi ta quête du jour.").should("be.visible");
+      cy.reload();
+      cy.contains("Tu as réussi ta quête du jour.").should("be.visible");
+      cy.request({
+        method: "POST",
+        url,
+        headers,
+        body,
+        failOnStatusCode: false,
+      })
+        .its("status")
+        .should("eq", 409);
+    });
+  });
+
   it("GPS → pause / reprise → sauvegarde → une seule activité avec tracé, même après relance", () => {
     createAccount().then((session) => {
-      visitAs(session, "/enregistrer");
-      recordRun(16);
+      visitAs(session, "/accueil");
+      cy.get('ion-tab-button[tab="enregistrer"]').click();
+      cy.location("pathname").should("eq", "/enregistrer/sport");
+      cy.contains("[role=radio]:visible", /^Course$/).click();
+      cy.contains("button:visible", "Lancer l'activité").click();
+      cy.location("pathname").should("eq", "/enregistrer");
+      cy.get(".mapboxgl-canvas").should("be.visible");
+      finishRun(16);
       cy.contains(".sq-toast", "Sortie enregistrée", {
         timeout: 15_000,
       }).should("be.visible");

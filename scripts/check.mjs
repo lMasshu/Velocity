@@ -189,7 +189,7 @@ async function verifierCypress() {
         '--browser',
         'chrome',
         '--config',
-        `baseUrl=http://127.0.0.1:${port},excludeSpecPattern=**/recette-course.cy.ts`,
+        `baseUrl=http://127.0.0.1:${port},excludeSpecPattern=**/recette-*.cy.ts`,
       ],
       { env },
     );
