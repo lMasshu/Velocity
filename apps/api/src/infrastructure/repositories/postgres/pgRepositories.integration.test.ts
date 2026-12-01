@@ -7,14 +7,16 @@ import { PgActivityRepository } from './pgActivityRepo.js';
 import { PgPlayerRepository } from './pgPlayerRepo.js';
 import { PgSocialRepository } from './pgSocialRepo.js';
 import { PgNotificationRepository } from './pgNotificationRepo.js';
+import { PgPrivateMessageRepository } from './pgPrivateMessageRepo.js';
 import { PgAvatarRepository } from './pgAvatarRepo.js';
 import { PgDailyQuestRepository } from './pgDailyQuestRepo.js';
 import { newDailyQuest } from '../../../core/services/dailyQuest.js';
 
 /**
  * Tests sur une vraie base PostGIS (schéma database/init.sql).
- * Lancement : TEST_DATABASE_URL=postgres://stride:stride_dev@localhost:5432/stride_quest npx vitest run
- * Sans cette variable (CI), la suite est ignorée.
+ * Depuis la racine, `npm run check -- --recette` crée une base PostGIS jetable.
+ * Pour un lancement manuel, renseigner TEST_DATABASE_URL avec une base de test dédiée.
+ * Sans cette variable, la suite est ignorée.
  */
 const url = process.env.TEST_DATABASE_URL;
 
@@ -37,10 +39,101 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     avatars = new PgAvatarRepository(pool);
   });
 
+  it('retrouve une conversation sur une nouvelle connexion et dédoublonne deux envois concurrents', async () => {
+    const alice = await players.create({
+      email: email('message_alice'), username: `message_alice_${tag}`, passwordHash: 'x', auth0Sub: null,
+    });
+    const bob = await players.create({
+      email: email('message_bob'), username: `message_bob_${tag}`, passwordHash: 'x', auth0Sub: null,
+    });
+    const camille = await players.create({
+      email: email('message_camille'), username: `message_camille_${tag}`, passwordHash: 'x', auth0Sub: null,
+    });
+    const writer = new PgPrivateMessageRepository(pool);
+    const secondPool = new pg.Pool({ connectionString: url });
+    const reopened = new PgPrivateMessageRepository(secondPool);
+    try {
+      await social.follow(alice.id, bob.id);
+      expect(await reopened.list(alice.id, bob.id, undefined, 10)).toBeNull();
+      await social.follow(bob.id, alice.id);
+      expect(await reopened.list(alice.id, bob.id, undefined, 10)).toEqual([]);
+
+      const input = {
+        senderId: alice.id, recipientId: bob.id, clientMessageId: randomUUID(), text: 'Salut !',
+      };
+      const [message, retry] = await Promise.all([writer.send(input), reopened.send(input)]);
+      expect(message).toMatchObject({ senderId: alice.id, text: 'Salut !' });
+      expect(retry).toEqual(message);
+      expect(await writer.send({ ...input, text: 'Un autre texte' })).toBe('conflict');
+
+      const response = await reopened.send({
+        senderId: bob.id, recipientId: alice.id, clientMessageId: randomUUID(), text: 'À demain.',
+      });
+      expect(typeof response).toBe('object');
+      if (typeof response === 'string') throw new Error('Réponse à la conversation non enregistrée.');
+      expect(await reopened.list(bob.id, alice.id, undefined, 10)).toEqual([response, message]);
+      expect(await reopened.list(alice.id, bob.id, response.id, 10)).toEqual([message]);
+      expect(await reopened.list(camille.id, bob.id, undefined, 10)).toBeNull();
+      expect(await reopened.countUnread(bob.id)).toBe(1);
+      expect(await reopened.inbox(bob.id, undefined, 10)).toMatchObject([
+        { peer: { id: alice.id }, lastMessage: response, unreadCount: 1 },
+      ]);
+      expect(await reopened.inbox(bob.id, response.id, 10)).toEqual([]);
+      expect(await reopened.markRead(bob.id, alice.id, response.id)).toBe('marked');
+      expect(await reopened.markRead(bob.id, alice.id, response.id)).toBe('marked');
+      expect(await writer.countUnread(bob.id)).toBe(0);
+      expect(await writer.countUnread(alice.id)).toBe(1);
+
+      await social.follow(camille.id, bob.id);
+      await social.follow(bob.id, camille.id);
+      expect(await reopened.list(camille.id, bob.id, response.id, 10)).toEqual([]);
+
+      await social.unfollow(alice.id, bob.id);
+      expect(await reopened.list(bob.id, alice.id, undefined, 10)).toBeNull();
+      expect(await reopened.send(input)).toBe('forbidden');
+    } finally {
+      await secondPool.end();
+    }
+  });
+
   afterAll(async () => {
     // Les activités partent en cascade avec les joueurs.
     await pool.query(`DELETE FROM players WHERE email LIKE $1`, [`%.${tag}@integration.test`]);
     await pool.end();
+  });
+
+  it('calcule les agrégats du profil sur la période et respecte le suivi', async () => {
+    const viewer = await players.create({
+      email: email('profile_viewer'), username: `profile_viewer_${tag}`, passwordHash: 'x', auth0Sub: null,
+    });
+    const peer = await players.create({
+      email: email('profile_peer'), username: `profile_peer_${tag}`, passwordHash: 'x', auth0Sub: null,
+    });
+    const from = new Date('2026-11-01T00:00:00Z');
+    const to = new Date('2026-12-01T00:00:00Z');
+    await activities.create({
+      id: randomUUID(), playerId: peer.id, activityType: 'run', startedAt: from,
+      endedAt: new Date('2026-11-01T00:20:00Z'), durationSeconds: 1200,
+      distanceMeters: 2500, elevationGainMeters: 10, coordinates: [],
+      createdAt: from,
+    });
+    await activities.create({
+      id: randomUUID(), playerId: peer.id, activityType: 'run', startedAt: to,
+      endedAt: new Date('2026-12-01T00:20:00Z'), durationSeconds: 1200,
+      distanceMeters: 5000, elevationGainMeters: 10, coordinates: [],
+      createdAt: to,
+    });
+    expect(await social.profileDetails(viewer.id, peer.id, from, to)).toMatchObject({
+      following: false, followerCount: 0, activitySummary: null,
+    });
+    await social.follow(viewer.id, peer.id);
+    await social.follow(peer.id, viewer.id);
+    expect(await social.profileDetails(viewer.id, peer.id, from, to)).toEqual({
+      following: true, followsMe: true, followerCount: 1, followingCount: 1,
+      activitySummary: { activityCount: 1, distanceMeters: 2500, durationSeconds: 1200 },
+    });
+    await social.unfollow(viewer.id, peer.id);
+    expect((await social.profileDetails(viewer.id, peer.id, from, to)).activitySummary).toBeNull();
   });
 
   it('crée un joueur, le retrouve par e-mail sans tenir compte de la casse et refuse les doublons', async () => {

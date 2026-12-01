@@ -6,10 +6,14 @@
  * Prérequis : API sur http://localhost:3000 (npm run api:dev) et front sur le port 5173.
  * Lancement : npx cypress run --browser chrome --spec cypress/e2e/recette-course.cy.ts
  *             --config baseUrl=http://127.0.0.1:5173
+ * Avec une API de recette sur un autre port, régler VITE_API_BASE_URL côté front
+ * et passer la même URL à Cypress avec --expose apiRecette=http://127.0.0.1:3419.
  * Les comptes créés portent l'e-mail « recette.*@cypress.local ».
  */
 
-const API = Cypress.expose("apiUrl");
+const apiRecette: unknown = Cypress.expose("apiRecette");
+const API =
+  typeof apiRecette === "string" ? apiRecette : Cypress.expose("apiUrl");
 const PASSWORD = "Recette-Course-2026!";
 const SPEED_MS = 3.2;
 const START = { lat: 49.8941, lng: 2.2958 };
@@ -167,6 +171,10 @@ function recordRun(runSeconds: number, sport = "Course") {
   cy.contains(".map-workout-live-hud button", /^Démarrer$/, { timeout: 30_000 })
     .should("be.enabled")
     .click();
+  finishRun(runSeconds);
+}
+
+function finishRun(runSeconds: number) {
   cy.get(".mapboxgl-marker").should("be.visible");
   cy.contains(".live-metric-item:visible", "Distance")
     .find(".live-metric-val")
@@ -297,9 +305,12 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
     createAccount().then((session) => {
       visitAs(session, "/accueil");
       cy.get('ion-tab-button[tab="enregistrer"]').click();
+      cy.location("pathname").should("eq", "/enregistrer/sport");
+      cy.contains("[role=radio]:visible", /^Course$/).click();
+      cy.contains("button:visible", "Lancer l'activité").click();
       cy.location("pathname").should("eq", "/enregistrer");
       cy.get(".mapboxgl-canvas").should("be.visible");
-      recordRun(16);
+      finishRun(16);
       cy.contains(".sq-toast", "Sortie enregistrée", {
         timeout: 15_000,
       }).should("be.visible");
@@ -400,6 +411,52 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
       expectApiActivities(session, 1).then(([activity]) => {
         expect(activity.activityType, "sport").to.equal("bike");
       });
+    });
+  });
+
+  it("« Démarrer une sortie » : choix du sport, puis sortie lancée sur les statistiques", () => {
+    createAccount().then((session) => {
+      visitAs(session, "/accueil");
+      // Centré à l'écran : en haut, le bouton passerait sous l'en-tête fixe.
+      cy.contains(".sq-home-start-hero", "Démarrer une sortie").click({
+        scrollBehavior: "center",
+      });
+      cy.location("pathname").should("eq", "/enregistrer/sport");
+      cy.contains("h1", "Quel sport ?").should("be.visible");
+      cy.contains("[role=radio]:visible", "Natation").should("not.exist");
+      cy.contains("[role=radio]:visible", "Randonnée").click();
+      cy.contains("button:visible", "Lancer l'activité").click();
+
+      // Arrivée sur les statistiques, sortie déjà démarrée dans le bon sport.
+      cy.location("pathname").should("eq", "/enregistrer");
+      cy.get(".sq-workout-stats-screen").should("be.visible");
+      cy.contains(".sq-workout-activity-label", "Randonnée").should(
+        "be.visible",
+      );
+      cy.contains(".sq-workout-status-badge", "En cours").should("be.visible");
+
+      // Pendant la sortie, l'onglet « Enregistrer » y ramène au lieu du choix du sport.
+      cy.get("ion-tab-button[tab=accueil]").click();
+      cy.location("pathname").should("eq", "/accueil");
+      cy.get("ion-tab-button[tab=enregistrer]").click();
+      cy.location("pathname").should("eq", "/enregistrer");
+      cy.contains("button:visible", /^Pause$/).should("exist");
+
+      cy.wait(4000);
+      cy.contains("button:visible", /^Terminer$/).click();
+      cy.contains("ion-alert button", "Enregistrer l'activité").click();
+      cy.location("pathname", { timeout: 15_000 }).should("eq", "/profil");
+      expectApiActivities(session, 1).then(([activity]) => {
+        expect(activity.activityType, "sport").to.equal("hike");
+      });
+
+      // Un retour arrière ne relance pas de sortie ; « Enregistrer » repropose le choix.
+      cy.go("back");
+      cy.location("pathname").should("eq", "/enregistrer");
+      cy.contains("button:visible", /^Pause$/).should("not.exist");
+      cy.get("ion-tab-button[tab=enregistrer]").click();
+      cy.location("pathname").should("eq", "/enregistrer/sport");
+      expectApiActivities(session, 1);
     });
   });
 

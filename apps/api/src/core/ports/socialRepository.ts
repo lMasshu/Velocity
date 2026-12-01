@@ -33,11 +33,25 @@ export interface FriendActivity {
   elevationGainMeters: number;
 }
 
+export interface SocialProfileDetails {
+  following: boolean;
+  followsMe: boolean;
+  followerCount: number;
+  followingCount: number;
+  activitySummary: {
+    activityCount: number;
+    distanceMeters: number;
+    durationSeconds: number;
+  } | null;
+}
+
 export interface ISocialRepository {
   /** Suit un joueur ; sans effet s'il est déjà suivi. Renvoie true si le suivi vient d'être créé. */
   follow(followerId: string, followedId: string): Promise<boolean>;
   /** Ne suit plus un joueur ; sans effet s'il n'était pas suivi. Renvoie true si un suivi a été retiré. */
   unfollow(followerId: string, followedId: string): Promise<boolean>;
+  /** Le bilan de la période est réservé aux joueurs qui suivent ce profil. */
+  profileDetails(playerId: string, peerId: string, from: Date, to: Date): Promise<SocialProfileDetails>;
   /** Joueurs suivis, par pseudo. */
   listFollowing(playerId: string): Promise<PublicPlayer[]>;
   /** Joueurs inscrits dont le pseudo contient `query` (casse ignorée), par pseudo ; tous si `query` est vide. */

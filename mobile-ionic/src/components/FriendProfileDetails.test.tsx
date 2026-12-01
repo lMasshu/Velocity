@@ -1,0 +1,79 @@
+import { render, screen, within } from "@testing-library/react";
+import { IonReactRouter } from "@ionic/react-router";
+import { describe, expect, it, vi } from "vitest";
+import type { FriendProfileDto } from "../services/apiClient";
+import FriendProfileDetails from "./FriendProfileDetails";
+
+const profile: FriendProfileDto = {
+  player: {
+    id: "lea",
+    username: "Léa",
+    level: 4,
+    experience: 3450,
+    createdAt: "2026-01-15T10:00:00.000Z",
+  },
+  following: true,
+  followsMe: true,
+  followerCount: 12,
+  followingCount: 7,
+  activitySummary: {
+    activityCount: 2,
+    distanceMeters: 7450,
+    durationSeconds: 3600,
+  },
+};
+
+function renderProfile(value: FriendProfileDto) {
+  return render(
+    <IonReactRouter>
+      <FriendProfileDetails
+        profile={value}
+        conversationPath="/amis/lea/messages"
+        pending={false}
+        onFollow={vi.fn()}
+      />
+    </IonReactRouter>,
+  );
+}
+
+describe("profil détaillé d’un joueur", () => {
+  it("affiche l’ancienneté, le réseau, l’expérience et le bilan autorisé", () => {
+    renderProfile(profile);
+    expect(screen.getByRole("heading", { name: "Léa" })).toBeVisible();
+    expect(screen.getByText("Membre depuis janvier 2026")).toBeVisible();
+    expect(screen.getByText("12")).toBeVisible();
+    expect(screen.getByText("7")).toBeVisible();
+    const progress = screen.getByRole("progressbar", {
+      name: "Progression vers le niveau 5",
+    });
+    expect(progress).toHaveAttribute("value", "450");
+    const activity = screen.getByRole("region", { name: "Activité récente" });
+    expect(within(activity).getByText("7,5 km")).toBeVisible();
+    expect(within(activity).getByText("2")).toBeVisible();
+    expect(screen.getByText("Discuter")).toBeVisible();
+  });
+
+  it("réserve l’activité au suivi et distingue un bilan vide", () => {
+    const page = renderProfile({
+      ...profile,
+      following: false,
+      activitySummary: null,
+    });
+    expect(
+      screen.getByText("Suis ce joueur pour voir le bilan de ses sorties."),
+    ).toBeVisible();
+    expect(screen.queryByText("Discuter")).toBeNull();
+    page.unmount();
+    renderProfile({
+      ...profile,
+      activitySummary: {
+        activityCount: 0,
+        distanceMeters: 0,
+        durationSeconds: 0,
+      },
+    });
+    expect(
+      screen.getByText("Aucune sortie enregistrée sur cette période."),
+    ).toBeVisible();
+  });
+});

@@ -14,7 +14,26 @@
 // ***********************************************************
 
 // Import commands.js using ES2015 syntax:
-import './commands'
+import "./commands";
+
+beforeEach(() => {
+  // Les scénarios UI munis d'un jeton factice restent isolés de l'API locale.
+  cy.intercept("**/api/**", (req) => {
+    if (req.headers.authorization !== "Bearer fixture") return;
+
+    const chemin = new URL(req.url).pathname;
+    if (req.method === "GET" && chemin === "/api/notifications") {
+      req.reply({ notifications: [], unreadCount: 0 });
+    } else if (
+      req.method === "GET" &&
+      chemin === "/api/messages/unread-count"
+    ) {
+      req.reply({ unreadCount: 0 });
+    } else {
+      req.reply(501, { error: "Réponse de test non configurée." });
+    }
+  });
+});
 
 // Alternatively you can use CommonJS syntax:
 // require('./commands')

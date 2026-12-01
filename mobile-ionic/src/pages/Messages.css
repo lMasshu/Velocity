@@ -1,0 +1,144 @@
+.messages-create {
+  min-width: 44px;
+  min-height: 44px;
+  --color: var(--sq-text-main);
+}
+
+.messages-content {
+  --background: var(--sq-bg-base);
+  color: var(--sq-text-main);
+}
+
+.message-inbox {
+  width: min(calc(100% - 24px), 44rem);
+  margin-inline: auto;
+  padding-block: 18px max(18px, env(safe-area-inset-bottom));
+}
+
+.message-inbox-list {
+  border: 1px solid var(--sq-border);
+  background: var(--sq-surface-card);
+  border-radius: var(--sq-radius-xl);
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.message-inbox-list li + li {
+  border-top: 1px solid var(--sq-border);
+}
+
+.message-thread {
+  min-height: 78px;
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  color: var(--sq-text-main);
+  text-decoration: none;
+  border-radius: var(--sq-radius-lg);
+}
+
+.message-thread-unread {
+  background: color-mix(
+    in srgb,
+    var(--sq-surface-card) 93%,
+    var(--sq-color-primary)
+  );
+}
+
+@media (hover: hover) {
+  .message-thread:hover {
+    background: var(--sq-surface-card-hover);
+  }
+}
+
+.message-thread:focus-visible {
+  outline: 2px solid var(--sq-color-primary);
+  outline-offset: -2px;
+}
+
+.message-thread-avatar,
+.message-inbox-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--sq-surface-card-subtle);
+  font-weight: 700;
+}
+
+.message-thread-copy,
+.message-thread-meta {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.message-thread-copy > *,
+.message-thread-meta time {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-thread-copy > span,
+.message-thread-meta time,
+.message-inbox-state p {
+  color: var(--sq-text-secondary);
+}
+
+.message-thread-copy > span {
+  font-size: 0.9rem;
+}
+
+.message-thread-unread .message-thread-copy > span {
+  color: var(--sq-text-main);
+  font-weight: 600;
+}
+
+.message-thread-meta {
+  align-self: start;
+  justify-items: end;
+  max-width: 6.5rem;
+  padding-top: 3px;
+  font-size: 0.75rem;
+}
+
+.message-thread-meta time {
+  max-width: 100%;
+}
+
+.message-thread-badge {
+  display: grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  padding-inline: 4px;
+  border-radius: 999px;
+  background: var(--sq-color-primary);
+  color: var(--sq-primary-fg);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.message-inbox-state {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 26px 16px;
+  text-align: center;
+}
+
+.message-inbox-state h1,
+.message-inbox-state p {
+  margin: 0;
+}
+
+.message-inbox-empty-icon {
+  width: 54px;
+  height: 54px;
+  font-size: 1.45rem;
+}

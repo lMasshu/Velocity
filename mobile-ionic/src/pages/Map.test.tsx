@@ -17,6 +17,7 @@ import { apiClient } from "../services/apiClient";
 import type { ActivitySaveResult } from "../services/apiClient";
 import * as geolocation from "../hooks/useGeolocationTracker";
 import * as dailyQuestRoutes from "../services/dailyQuestRoutes";
+import { isWorkoutInProgress } from "../hooks/useWorkoutInProgress";
 
 vi.mock("../hooks/useGeolocationTracker", () => ({
   useGeolocationTracker: vi.fn(() => ({
@@ -294,6 +295,50 @@ it("should automatically start workout when arriving with autoStart state from H
   );
   expect(screen.getByText("Pause")).toBeInTheDocument();
   expect(screen.getByText("Terminer")).toBeInTheDocument();
+});
+
+it("lancée depuis le choix du sport : vue Statistiques, sport choisi et chrono démarré", async () => {
+  localStorage.clear();
+  const save = vi.spyOn(apiClient, "saveActivity").mockResolvedValue(SAVE_OK);
+  function LaunchRequest() {
+    const location = useLocation();
+    return <p data-testid="demande">{JSON.stringify(location.state)}</p>;
+  }
+  const { unmount } = render(
+    <MemoryRouter
+      initialEntries={[
+        {
+          pathname: "/enregistrer",
+          state: { autoStart: true, sport: "bike", view: "stats" },
+        },
+      ]}
+    >
+      <MapPage />
+      <LaunchRequest />
+    </MemoryRouter>,
+  );
+
+  // Écran Statistiques, avec le sport choisi et la sortie en cours.
+  expect(screen.getByText("Vélo")).toBeInTheDocument();
+  expect(screen.getByText("Vitesse")).toBeInTheDocument();
+  expect(screen.getByText("En cours")).toBeInTheDocument();
+  expect(isWorkoutInProgress()).toBe(true);
+  // La demande est consommée : un retour arrière ne relance pas de sortie.
+  await waitFor(() =>
+    expect(screen.getByTestId("demande")).toHaveTextContent("null"),
+  );
+
+  vi.mocked(Date.now).mockReturnValue(104000);
+  fireEvent.click(screen.getByRole("button", { name: "Terminer" }));
+  await act(async () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enregistrer l'activité" }),
+    ),
+  );
+  expect(save.mock.calls[0][0].activityType).toBe("bike");
+  unmount();
+  expect(isWorkoutInProgress()).toBe(false);
+  localStorage.clear();
 });
 
 it("keeps the finished course after a failed save and retries its original snapshot", async () => {

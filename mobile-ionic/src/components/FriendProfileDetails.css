@@ -1,0 +1,108 @@
+.friend-detail-profile {
+  display: grid;
+  gap: 12px;
+  width: min(calc(100% - 24px), 40rem);
+  margin: 16px auto max(20px, env(safe-area-inset-bottom));
+}
+
+.friend-profile-hero,
+.friend-profile-panel {
+  display: grid;
+  gap: 10px;
+  padding: clamp(14px, 4vw, 24px);
+}
+
+.friend-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.friend-profile-identity > div {
+  min-width: 0;
+}
+
+.friend-profile-identity .friend-detail-avatar {
+  flex: none;
+  width: clamp(64px, 16vw, 80px);
+  height: clamp(64px, 16vw, 80px);
+}
+
+.friend-detail-profile h1,
+.friend-detail-profile h2,
+.friend-detail-profile p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.friend-detail-profile h1 {
+  font-size: clamp(1.32rem, 5vw, 1.85rem);
+  font-weight: 750;
+}
+
+.friend-profile-panel h2 {
+  font-size: 1.1rem;
+  font-weight: 750;
+}
+
+.friend-detail-profile p,
+.friend-profile-metrics dt {
+  color: var(--sq-text-secondary);
+}
+
+.friend-profile-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 4px 0 0;
+}
+
+.friend-profile-network {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.friend-profile-metrics > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 4px;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md);
+  background: var(--sq-surface-card-subtle);
+}
+
+.friend-profile-metrics dt {
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.friend-profile-metrics dd {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.friend-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 3px;
+}
+
+.friend-detail-actions ion-button {
+  min-height: 44px;
+  margin: 0;
+}
+
+.friend-profile-hint {
+  font-size: 0.86rem;
+}
+
+.friend-profile-panel progress {
+  width: 100%;
+  height: 9px;
+  accent-color: var(--sq-color-primary);
+}

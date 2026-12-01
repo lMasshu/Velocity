@@ -207,6 +207,128 @@ export interface SearchedPlayerDto extends PublicPlayerDto {
   following: boolean;
 }
 
+export interface FriendProfileDto {
+  player: PublicPlayerDto;
+  following: boolean;
+  followsMe: boolean;
+  followerCount: number;
+  followingCount: number;
+  activitySummary: FriendActivitySummaryDto | null;
+}
+
+export interface FriendActivitySummaryDto {
+  activityCount: number;
+  distanceMeters: number;
+  durationSeconds: number;
+}
+
+export interface PrivateMessageDto {
+  id: string;
+  senderId: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface PrivateMessagePageDto {
+  messages: PrivateMessageDto[];
+  nextCursor: string | null;
+}
+
+export type MessagePeerDto = Pick<
+  PublicPlayerDto,
+  "id" | "username" | "avatarUrl"
+>;
+
+export interface MessageThreadDto {
+  peer: MessagePeerDto;
+  lastMessage: PrivateMessageDto;
+  unreadCount: number;
+}
+
+export interface MessageInboxDto {
+  conversations: MessageThreadDto[];
+  nextCursor: string | null;
+}
+
+function isMessagePeer(value: unknown): value is MessagePeerDto {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "username" in value &&
+    typeof value.username === "string" &&
+    (!("avatarUrl" in value) ||
+      value.avatarUrl === null ||
+      typeof value.avatarUrl === "string")
+  );
+}
+
+function isPublicPlayer(value: unknown): value is PublicPlayerDto {
+  return (
+    isMessagePeer(value) &&
+    "level" in value &&
+    typeof value.level === "number" &&
+    "experience" in value &&
+    typeof value.experience === "number" &&
+    "createdAt" in value &&
+    typeof value.createdAt === "string" &&
+    Number.isFinite(Date.parse(value.createdAt))
+  );
+}
+
+function isPrivateMessage(value: unknown): value is PrivateMessageDto {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "senderId" in value &&
+    typeof value.senderId === "string" &&
+    "text" in value &&
+    typeof value.text === "string" &&
+    "createdAt" in value &&
+    typeof value.createdAt === "string" &&
+    Number.isFinite(Date.parse(value.createdAt))
+  );
+}
+
+function isNonNegativeCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isNonNegativeNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function isFriendActivitySummary(
+  value: unknown,
+): value is FriendActivitySummaryDto {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "activityCount" in value &&
+    isNonNegativeCount(value.activityCount) &&
+    "distanceMeters" in value &&
+    isNonNegativeNumber(value.distanceMeters) &&
+    "durationSeconds" in value &&
+    isNonNegativeNumber(value.durationSeconds)
+  );
+}
+
+function isMessageThread(value: unknown): value is MessageThreadDto {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "peer" in value &&
+    isMessagePeer(value.peer) &&
+    "lastMessage" in value &&
+    isPrivateMessage(value.lastMessage) &&
+    "unreadCount" in value &&
+    isNonNegativeCount(value.unreadCount)
+  );
+}
+
 /** Joueur suggéré : actif dans ma zone principale ou dans celle de ma dernière sortie. */
 export interface SuggestedPlayerDto extends PublicPlayerDto {
   reason: "main-zone" | "last-zone";
@@ -680,10 +802,149 @@ export class ApiClient {
     return data.friends || [];
   }
 
+  async getFriendProfile(
+    playerId: string,
+    signal?: AbortSignal,
+  ): Promise<FriendProfileDto> {
+    const response = await this.authorizedFetch(
+      `/api/friends/${encodeURIComponent(playerId)}`,
+      { method: "GET", signal },
+    );
+    const data: unknown = await response.json();
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("player" in data) ||
+      !isPublicPlayer(data.player) ||
+      !("following" in data) ||
+      typeof data.following !== "boolean" ||
+      !("followsMe" in data) ||
+      typeof data.followsMe !== "boolean" ||
+      !("followerCount" in data) ||
+      !isNonNegativeCount(data.followerCount) ||
+      !("followingCount" in data) ||
+      !isNonNegativeCount(data.followingCount) ||
+      !("activitySummary" in data) ||
+      (data.activitySummary !== null &&
+        !isFriendActivitySummary(data.activitySummary))
+    ) {
+      throw new Error("Réponse de profil invalide.");
+    }
+    return {
+      player: data.player,
+      following: data.following,
+      followsMe: data.followsMe,
+      followerCount: data.followerCount,
+      followingCount: data.followingCount,
+      activitySummary: data.activitySummary,
+    };
+  }
+
+  async getPrivateMessages(
+    playerId: string,
+    before?: string,
+    signal?: AbortSignal,
+  ): Promise<PrivateMessagePageDto> {
+    const query = before ? `?${new URLSearchParams({ before })}` : "";
+    const response = await this.authorizedFetch(
+      `/api/friends/${encodeURIComponent(playerId)}/messages${query}`,
+      { method: "GET", signal },
+    );
+    const data: unknown = await response.json();
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("messages" in data) ||
+      !Array.isArray(data.messages) ||
+      !data.messages.every(isPrivateMessage) ||
+      !("nextCursor" in data) ||
+      (data.nextCursor !== null && typeof data.nextCursor !== "string")
+    ) {
+      throw new Error("Historique de conversation invalide.");
+    }
+    return { messages: data.messages, nextCursor: data.nextCursor };
+  }
+
+  async getMessageInbox(
+    before?: string,
+    signal?: AbortSignal,
+  ): Promise<MessageInboxDto> {
+    const query = before ? `?${new URLSearchParams({ before })}` : "";
+    const response = await this.authorizedFetch(`/api/messages/inbox${query}`, {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await response.json();
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("conversations" in data) ||
+      !Array.isArray(data.conversations) ||
+      !data.conversations.every(isMessageThread) ||
+      !("nextCursor" in data) ||
+      (data.nextCursor !== null && typeof data.nextCursor !== "string")
+    ) {
+      throw new Error("Boîte de réception invalide.");
+    }
+    return { conversations: data.conversations, nextCursor: data.nextCursor };
+  }
+
+  async getUnreadMessageCount(signal?: AbortSignal): Promise<number> {
+    const response = await this.authorizedFetch("/api/messages/unread-count", {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await response.json();
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("unreadCount" in data) ||
+      !isNonNegativeCount(data.unreadCount)
+    ) {
+      throw new Error("Compteur de messages invalide.");
+    }
+    return data.unreadCount;
+  }
+
+  async markPrivateMessagesRead(
+    playerId: string,
+    through: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await this.authorizedFetch(
+      `/api/friends/${encodeURIComponent(playerId)}/messages/read-state`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ through }),
+        signal,
+      },
+    );
+  }
+
+  async sendPrivateMessage(
+    playerId: string,
+    message: { clientMessageId: string; text: string },
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await this.authorizedFetch(
+      `/api/friends/${encodeURIComponent(playerId)}/messages`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(message),
+        signal,
+      },
+    );
+  }
+
   /** Jusqu'à 10 joueurs actifs là où je cours. */
-  async getFriendSuggestions(): Promise<SuggestedPlayerDto[]> {
+  async getFriendSuggestions(
+    signal?: AbortSignal,
+  ): Promise<SuggestedPlayerDto[]> {
     const res = await this.authorizedFetch("/api/friends/suggestions", {
       method: "GET",
+      signal,
     });
     const data = (await res.json()) as { suggestions?: SuggestedPlayerDto[] };
     return data.suggestions || [];

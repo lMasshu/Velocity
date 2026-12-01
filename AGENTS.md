@@ -10,12 +10,7 @@
 
 ## Vérification et livraison
 
-- Avant commit ou push, exécuter dans l’ordre :
-  1. `npm --prefix mobile-ionic run format`, puis `npm --prefix mobile-ionic run format:check`
-  2. `npm --prefix mobile-ionic run lint`
-  3. `npm --prefix mobile-ionic run test.unit -- --run`
-  4. `npm --prefix mobile-ionic run build`
-  5. `npm run api:build`, puis `npm run api:test`
+- Avant commit ou push, exécuter `npm --prefix mobile-ionic run format`, puis `npm run check`. `npm run check -- --recette` ajoute les intégrations PostGIS sur une base Docker jetable et les scénarios Cypress avec API simulée.
 - Pour cibler un test : `npm --prefix mobile-ionic run test.unit -- --run useActiveWorkout` ou `npm run api:test -- pgRaidQueue`. Vitest API découvre uniquement `src/**/*.test.ts` ; les copies éventuelles dans `dist/` ne font pas partie de la suite.
 - Sans `TEST_DATABASE_URL`, Vitest saute les intégrations PostGIS. Utiliser une base de test jetable initialisée par `database/init.sql`, jamais une base de développement partagée ou de production. `npm test` n’exécute pas Cypress.
 - Cypress attend l’API et le front démarrés. Depuis `mobile-ionic`, lancer `npm run test.e2e -- --browser chrome --spec cypress/e2e/recette-course.cy.ts`. Les valeurs par défaut sont `http://localhost:5173` et `http://localhost:3000` ; si les ports changent, configurer `--config baseUrl=…`, `CYPRESS_STRIDE_API_URL`, `VITE_API_BASE_URL` et `CORS_ORIGINS` ensemble.
@@ -23,6 +18,9 @@
 - Commits conventionnels en français, branches `feature/...` ou `fix/...`, PR vers `develop` avec `.github/pull_request_template.md`. Avant fusion, lier dans la PR les issues des problèmes non bloquants reportés. Pour une clôture alpha, mettre à jour `AGENTS.md` et [`docs/ALPHA_CHECKLIST.md`](docs/ALPHA_CHECKLIST.md) dans la même livraison ; ne cocher que les tâches vérifiées et renseigner le compte GitHub et le modèle effectivement utilisés.
 
 ## Pièges à préserver
+
+- **Départ d’une sortie :** hors sortie ou quête en cours, l’onglet Enregistrer et le raccourci de l’accueil ouvrent `/enregistrer/sport`. Le lancement ouvre les statistiques et consomme la demande de démarrage une seule fois.
+- **Messagerie :** vérifier le suivi réciproque à chaque requête, conserver les messages si le suivi est retiré et ne marquer comme lus que les messages reçus par le joueur connecté. Appliquer `012_private_messages.sql` puis `013_private_message_reads.sql` sur une base existante. Recetter avec deux comptes et des sessions isolées sur l’API cible, y compris après relance. Garder le contexte de retour dans l’URL et les conteneurs Ionic montés pendant le chargement du profil et de la conversation.
 
 - **Navigation Ionic :** les onglets restent montés. Garder un `IonPage` stable autour de `Suspense` pour Carte et Défis ; suspendre GPS et flux de raid hors écran sauf le suivi d’une sortie en cours ou en pause. Réutiliser les zones de raid mises en cache : le polygone peut être beaucoup plus lourd que les PV.
 - **GPS Android :** démarrer le service natif pendant que l’app est visible ; accepter les points Capacitor au premier plan et ceux du service quand l’app est masquée. Garder `android.useLegacyBridge: true`. Après changement de plugin, `npx cap sync android` depuis `mobile-ionic` ; pour des assets web seuls, `npx cap copy android` après le build. Cypress simule le GPS ; le relais écran éteint se vérifie sur appareil (#56).

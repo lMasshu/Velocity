@@ -35,6 +35,55 @@
   position: relative;
 }
 
+.messages-shortcut {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  --color: var(--sq-text-main);
+}
+
+.messages-shortcut .top-bar-badge {
+  top: 3px;
+  right: 2px;
+  background: var(--sq-color-primary);
+  color: var(--sq-primary-fg);
+  box-shadow: none;
+}
+
+.messages-header ion-toolbar {
+  --background: var(--sq-bg-base);
+  --color: var(--sq-text-main);
+  --border-color: var(--sq-border);
+}
+
+.messages-header ion-title {
+  font-weight: 750;
+}
+
+.friends-back-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 8px;
+  border: 0;
+  border-radius: var(--sq-radius-md, 8px);
+  background: transparent;
+  color: var(--sq-text-main);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.friends-back-button:focus-visible {
+  outline: 2px solid var(--sq-color-primary);
+  outline-offset: -2px;
+}
+
 .top-bar-badge {
   position: absolute;
   top: 2px;

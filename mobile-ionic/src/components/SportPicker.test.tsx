@@ -32,6 +32,29 @@ describe("SportPicker", () => {
     expect(onChange).toHaveBeenLastCalledWith("swim");
   });
 
+  it("en cartes, ne propose que les sports demandés et parcourt cette liste", () => {
+    const onChange = vi.fn();
+    render(
+      <SportPicker
+        variant="cards"
+        options={[
+          { id: "run", label: "Course" },
+          { id: "bike", label: "Vélo" },
+        ]}
+        value="bike"
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual([
+      "Course",
+      "Vélo",
+    ]);
+    fireEvent.keyDown(screen.getByRole("radio", { name: "Vélo" }), {
+      key: "ArrowRight",
+    });
+    expect(onChange).toHaveBeenLastCalledWith("run");
+  });
+
   it("peut être désactivé pendant une course", () => {
     render(<SportPicker value="run" onChange={vi.fn()} disabled />);
     for (const radio of screen.getAllByRole("radio")) {

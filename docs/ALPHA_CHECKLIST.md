@@ -23,6 +23,16 @@ Ne pas inventer d'attribution. Un code présent mais non validé reste **à vér
 
 Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier** désigne un parcours déjà câblé à recetter ; **à faire** désigne un livrable manquant. Toutes les tâches ci-dessous sont bloquantes pour le périmètre convenu. Les preuves et attributions seront renseignées à la clôture.
 
+## Validation locale
+
+- Après un pull qui modifie un `package-lock.json`, réinstaller les dépendances du paquet concerné avant de lancer les vérifications.
+- `npm run check` lance Prettier, ESLint, les tests unitaires et les builds frontend et API. Le bilan signale que les suites PostGIS et Cypress sont ignorées dans ce mode.
+- `npm run check -- --recette` lance aussi les tests sur une base PostGIS jetable et les scénarios Cypress sur une prévisualisation locale avec API simulée. Ce mode utilise Docker, Chrome et le binaire Cypress.
+- La recette de course `recette-course.cy.ts` s’exécute séparément avec sa propre API et une base de test dédiée. Pour une API sur un port différent, régler `VITE_API_BASE_URL` côté frontend et renseigner la même adresse avec `--expose apiRecette=http://127.0.0.1:3419` côté Cypress.
+- Pour une recette entre joueurs, vérifier la connexion des comptes sur l’instance de recette et utiliser un profil de navigateur distinct par compte. Rejouer les actions des deux côtés et vérifier l’état après relance.
+
+**Validation de la commande sur Windows.** Après synchronisation avec `develop`, le formatage, le lint et les deux builds passent. Le mode recette exécute 520 tests frontend, 310 tests API avec PostGIS et 22 scénarios Cypress sous Chrome. Les cinq scénarios de course passent séparément sur une API et une base jetables. Travail local de @lMasshu avec Codex (GPT-6).
+
 ## Tâches restantes
 
 ### Recette transversale de l’interface
@@ -66,6 +76,11 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
     - **Preuves** : recette Cypress sous Chrome contre l'API réelle et PostgreSQL **5/5** (parcours complet avec ouverture de l'historique, coupure réseau, GPS refusé, sortie à vélo enregistrée en `bike`, « Annuler » qui reprend la course) ; **501 tests mobile** après mise à jour sur `develop` (dont le basculement de suivi simulé), lint sans avertissement, build Vite, build API, **290 tests API avec PostgreSQL**.
     - **Non vérifié** : la compilation Android native du plugin (pas de JDK 21 / Android Studio sur le poste) et tout le comportement sur téléphone — notification, positions écran éteint au-delà de 5 min, permission de notification Android 13+. À couvrir lors de la recette téléphone.
     - **Fait par : @à_confirmer** (identifiant GitHub de Mathieu SUEUR) · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
+  - **Choix du sport sur une page intermédiaire (01/12/2026, demandé par Mathieu SUEUR)** :
+    - « Enregistrer » et « Démarrer une sortie » ouvrent `/enregistrer/sport` : Course, Vélo, Marche, Randonnée (pas de natation, uniquement par montre ; pas de type « Autre » côté API). « Lancer l'activité » ouvre la vue Statistiques avec la sortie démarrée, et l'en-tête affiche le vrai sport (il indiquait toujours « Course à pied »). Pendant une sortie ou une quête, ces entrées ramènent à la sortie en cours.
+    - **Preuves** : recette Cypress sous Chrome contre l'API réelle et PostgreSQL **6/6** (nouveau parcours : accueil → Randonnée → statistiques, retour par l'onglet pendant la sortie, sortie enregistrée en `hike`, retour arrière sans relance) ; `npm run check` vert : **529 tests mobile**, lint sans avertissement, builds, **291 tests API**.
+    - **Non vérifié** : le parcours sur téléphone.
+    - **Fait par : @à_confirmer** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
 
 ### 3. Accomplir une quête
 
@@ -101,12 +116,18 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
 ### 5. Découvrir des personnes et discuter avec ses amis
 
 - [ ] **À vérifier — Recetter les suggestions et le suivi entre joueurs.**
-  - **Existant** : `FriendSearch.tsx` et `GET /api/friends/suggestions`.
-  - **Validation attendue** : avec des comptes de recette, voir une suggestion, ouvrir son profil, suivre puis ne plus suivre la personne et retrouver l'état attendu après relance. Vérifier les états vide et erreur réseau.
-- [ ] **À faire — Ajouter la messagerie privée entre amis.**
-  - **Constat** : les routes de messages existantes concernent le Maître de Guilde ; aucun parcours de messagerie entre joueurs n'a été identifié.
-  - **À livrer** : définir quelles relations de suivi autorisent une conversation, puis ajouter le stockage, les routes authentifiées et l'écran de conversation individuelle.
-  - **Validation attendue** : deux comptes autorisés échangent des messages texte, dans l'ordre, et retrouvent l'historique après relance. Un troisième compte ne peut ni lire ni écrire dans leur conversation. Un message vide est refusé et un échec d'envoi reste visible et réessayable.
+  - **Implémentation locale**. Les cartes et l’en-tête d’une conversation ouvrent le profil public du joueur. Il affiche la date d’inscription, les abonnés, les abonnements, le niveau et la progression. Suivre le joueur donne accès à son nombre de sorties, à sa distance et à sa durée d’activité sur les 30 derniers jours. Les suggestions ont un état vide et un état d’erreur avec réessai.
+  - **Recette**. Avec deux comptes A et B, enregistrer une sortie GPS chacun avec des départs proches. Dans **Amis → Communauté**, ouvrir B depuis les suggestions d’A. Suivre B, recharger son profil, puis arrêter de le suivre et recharger à nouveau. Revenir aux suggestions et vérifier que B est de nouveau suggéré. Pour l’état vide, utiliser un compte sans sortie GPS. Pour l’erreur, bloquer la requête à `/api/friends/suggestions` avec les outils du navigateur, revenir dans Amis, puis débloquer la requête et cliquer sur **Réessayer**.
+- [ ] **À vérifier — Recetter la messagerie privée entre amis.**
+  - **Implémentation locale**. Les comptes qui se suivent mutuellement ont accès à une conversation dédiée. L’API revérifie la relation à la lecture et à l’envoi. Le stockage PostgreSQL nécessite la migration `012_private_messages.sql` sur une base existante. L’historique survit à une rupture du suivi et redevient accessible quand le suivi est de nouveau réciproque.
+  - **Recette**. Depuis deux sessions, A et B se suivent puis ouvrent **Discuter** dans leurs profils respectifs. Envoyer deux messages et vérifier leur ordre dans les deux sessions, puis fermer et rouvrir l’app pour retrouver l’historique. Vérifier que le bouton d’envoi reste désactivé avec des espaces seuls. Couper la connexion pendant un envoi, rétablir le réseau et utiliser **Réessayer l’envoi**. Le texte reste visible en cas d’échec et apparaît une seule fois dans l’historique après réessai. Avec un compte C sans suivi réciproque, ouvrir l’URL de la conversation et vérifier le refus d’accès.
+  - **Réception et lecture**. Utiliser deux profils de navigateur pour isoler les sessions. Après application de `013_private_message_reads.sql` sur une base existante, envoyer un message de A vers B puis ouvrir l’application avec B. Vérifier le badge **Messages** et la notification **Ouvrir** sur l’accueil. Dans la boîte de réception, vérifier l’aperçu et le compteur de la conversation. Dans l’échange, le nom de A apparaît à gauche chez B et sa réponse à droite sous « Toi ». Chez A, les côtés sont inversés. Revenir à l’accueil puis relancer B pour vérifier la disparition du badge du message lu.
+  - **Retour depuis la messagerie**. Ouvrir une discussion depuis la boîte de réception, puis utiliser les flèches **Messages → Amis**. Depuis la recherche d’amis, passer par un profil et utiliser **Profil → Amis** pour retrouver la recherche. Depuis une discussion, ouvrir le profil par le nom du joueur, recharger la page, puis vérifier que **Discussion** ramène à la même conversation.
+  - **Tests automatisés**. `friendMessagesRoutes.test.ts` couvre les droits, les deux sens d’échange, la validation et le retrait du suivi. `pgRepositories.integration.test.ts` couvre la persistance et les réessais concurrents sur PostGIS. `social.cy.ts` couvre la navigation et la relance dans le navigateur.
+
+**Preuves locales**. Les builds, le lint, Prettier, les 520 tests frontend, les 310 tests API avec PostGIS et les 22 scénarios Cypress sous Chrome passent. Les scénarios sociaux vérifient les erreurs, le réessai, le profil détaillé, la notification à l’ouverture, les auteurs et le positionnement des bulles. Les nouveaux scénarios vérifient les retours à 320 et 1280 px, la cible tactile de 44 px, la conservation de la recherche et la reprise de la discussion après rechargement. Vitest vérifie l’activation du bouton Retour avec la touche Entrée. Un scénario Chrome précédent sur PostGIS avec deux comptes confirme la notification et son bouton, l’inversion des côtés selon la session, la persistance de la lecture après relance et les statistiques sportives du profil. Les contrôles sur l’API jetable valident l’envoi, le compteur après lecture et le refus pour un troisième compte. Le schéma vierge et le rejeu des migrations 012 et 013 sur le schéma des raids sont validés.
+
+Recette sur l’instance IUT à valider après publication de la version. Travail local de @lMasshu avec Codex (GPT-6).
 
 ### 6. Valider la version candidate
 

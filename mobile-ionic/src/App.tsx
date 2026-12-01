@@ -42,7 +42,10 @@ import ParcoursDetail from "./pages/ParcoursDetail";
 import Profile from "./pages/Profile";
 import Notifications from "./pages/Notifications";
 import FriendSearch from "./pages/FriendSearch";
+import FriendProfile from "./pages/FriendProfile";
+import Messages from "./pages/Messages";
 import Settings from "./pages/Settings";
+import SportSelection from "./pages/SportSelection";
 import AuthPage from "./pages/AuthPage";
 import AuthProvider from "./auth/AuthProvider";
 import { useAuth } from "./auth/authContext";
@@ -65,14 +68,21 @@ import "./theme/ux.css";
 import PageSkeleton from "./components/PageSkeleton";
 import ToastHost from "./components/ToastHost";
 import { useToasts } from "./hooks/useToasts";
+import {
+  NEW_WORKOUT_PATH,
+  recordEntryPath,
+  useWorkoutInProgress,
+} from "./hooks/useWorkoutInProgress";
 import type { RaidReceipt } from "./data/liveRaid";
 import { RAID_RECEIPT } from "./services/workoutOutbox";
 import { useNotificationPolling } from "./data/notificationReadState";
+import MessageUnreadProvider from "./data/MessageUnreadProvider";
+import MessageArrivalNotice from "./components/MessageArrivalNotice";
 
 setupIonicReact();
 
 // Pages "poussées" où la barre d'onglets est masquée
-const ROUTES_WITHOUT_TAB_BAR = ["/notifications", "/parametres"];
+const ROUTES_WITHOUT_TAB_BAR = ["/notifications", "/parametres", "/messages"];
 
 const AppTabs: React.FC = () => {
   const { pathname } = useLocation();
@@ -183,9 +193,14 @@ const AppTabs: React.FC = () => {
     const idle = window.requestIdleCallback(warmTabs, { timeout: 1000 });
     return () => window.cancelIdleCallback(idle);
   }, [pathname, playerId]);
-  const hideTabBar = ROUTES_WITHOUT_TAB_BAR.includes(pathname);
+  const hideTabBar =
+    ROUTES_WITHOUT_TAB_BAR.includes(pathname) || pathname.startsWith("/amis/");
 
   const isActive = (path: string) => pathname === path;
+  // « Enregistrer » : choix du sport, ou retour à la sortie déjà en cours.
+  const workoutInProgress = useWorkoutInProgress();
+  const recordingTabActive =
+    pathname === "/enregistrer" || pathname === NEW_WORKOUT_PATH;
 
   return (
     <IonTabs>
@@ -208,6 +223,7 @@ const AppTabs: React.FC = () => {
             </IonPage>
           }
         />
+        <Route path={NEW_WORKOUT_PATH} element={<SportSelection />} />
         <Route
           path="/defis"
           element={
@@ -223,9 +239,15 @@ const AppTabs: React.FC = () => {
           }
         />
         <Route path="/amis" element={<FriendSearch />} />
+        <Route path="/amis/:playerId" element={<FriendProfile />} />
+        <Route
+          path="/amis/:playerId/messages"
+          element={<FriendProfile conversation />}
+        />
         <Route path="/profil" element={<Profile />} />
 
         <Route path="/notifications" element={<Notifications />} />
+        <Route path="/messages" element={<Messages />} />
         <Route path="/parametres" element={<Settings />} />
         {/* Déjà connecté : les anciennes URLs de connexion ramènent à l'accueil */}
         <Route path="/login" element={<Navigate to="/accueil" replace />} />
@@ -248,11 +270,12 @@ const AppTabs: React.FC = () => {
           <IonLabel>Parcours</IonLabel>
         </IonTabButton>
 
-        <IonTabButton tab="enregistrer" href="/enregistrer">
+        <IonTabButton
+          tab="enregistrer"
+          href={recordEntryPath(workoutInProgress)}
+        >
           <IonIcon
-            icon={
-              isActive("/enregistrer") ? radioButtonOn : radioButtonOnOutline
-            }
+            icon={recordingTabActive ? radioButtonOn : radioButtonOnOutline}
           />
           <IonLabel>Enregistrer</IonLabel>
         </IonTabButton>
@@ -302,7 +325,7 @@ function goToHome(): void {
 
 /** Connexion obligatoire : l'appli n'est affichée qu'à un joueur connecté. */
 export const AuthGate: React.FC = () => {
-  const { status } = useAuth();
+  const { status, player } = useAuth();
 
   if (status === "loading") {
     return <PageSkeleton label="Restauration de votre session" />;
@@ -312,7 +335,10 @@ export const AuthGate: React.FC = () => {
   return (
     <ToastHost>
       <IonReactRouter>
-        <AppTabs />
+        <MessageUnreadProvider key={player?.id}>
+          <MessageArrivalNotice />
+          <AppTabs />
+        </MessageUnreadProvider>
       </IonReactRouter>
     </ToastHost>
   );
