@@ -31,6 +31,20 @@ export class PgDailyQuestRepository implements DailyQuestRepository {
     return result.rowCount === 1;
   }
 
+  async findSwimAttempt(playerId: string, day: string, startedAt: number, endedAt: number): Promise<DailyQuest | null> {
+    const result = await this.pool.query<{ candidate: DailyQuest }>(
+      `SELECT candidate
+       FROM daily_quests,
+         LATERAL jsonb_each(attempt_history || jsonb_build_object(attempt->>'id', attempt)) AS candidates(id, candidate)
+       WHERE player_id = $1 AND quest_day = $2 AND attempt->>'status' <> 'completed'
+         AND candidate->>'status' = 'active' AND candidate->'goal'->>'type' = 'swim'
+         AND (candidate->>'startedAt')::bigint < $3 AND (candidate->>'expiresAt')::bigint >= $4
+       LIMIT 1`,
+      [playerId, day, startedAt, endedAt],
+    );
+    return result.rows[0]?.candidate ?? null;
+  }
+
   async finish(playerId: string, quest: DailyQuest, status: 'completed' | 'abandoned', _now: number): Promise<boolean> {
     const result = await this.pool.query(
       `UPDATE daily_quests SET attempt = jsonb_set(

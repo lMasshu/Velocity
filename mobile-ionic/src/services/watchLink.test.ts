@@ -190,11 +190,13 @@ describe("mapWorkoutType", () => {
     expect(mapWorkoutType("walking")).toBe("walk");
     expect(mapWorkoutType("hiking")).toBe("hike");
     expect(mapWorkoutType("cycling")).toBe("bike");
+    expect(mapWorkoutType("swimming")).toBe("swim");
+    expect(mapWorkoutType("swimmingPool")).toBe("swim");
+    expect(mapWorkoutType("swimmingOpenWater")).toBe("swim");
   });
 
   it("ignore les sports non gérés", () => {
     expect(mapWorkoutType("yoga")).toBeNull();
-    expect(mapWorkoutType("swimming")).toBeNull();
   });
 });
 

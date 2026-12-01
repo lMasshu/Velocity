@@ -6,10 +6,11 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { Link, MemoryRouter } from "react-router-dom";
 import Defis from "./Defis";
 import { apiClient } from "../services/apiClient";
 import * as geolocation from "../hooks/useGeolocationTracker";
+import * as watchLink from "../hooks/useWatchLink";
 import * as quests from "../services/questGenerator";
 import * as outbox from "../services/workoutOutbox";
 import { withAuth } from "../test/authTestUtils";
@@ -17,6 +18,57 @@ import { withAuth } from "../test/authTestUtils";
 afterEach(() => vi.restoreAllMocks());
 
 describe("Defis Page (Quêtes et Raids)", () => {
+  it("adapte le défi au vélo et réserve la natation à une montre liée", async () => {
+    vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue(null);
+    const watch = vi.spyOn(watchLink, "useWatchLink").mockReturnValue({
+      status: null,
+      isBusy: false,
+      error: null,
+      link: vi.fn(),
+      refresh: vi.fn(),
+      openSettings: vi.fn(),
+    });
+    const view = (
+      <MemoryRouter initialEntries={["/defis"]}>
+        <Defis />
+      </MemoryRouter>
+    );
+    const { rerender } = render(view);
+    expect(
+      screen.queryByRole("option", { name: "Natation" }),
+    ).not.toBeInTheDocument();
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Sport de la quête" }),
+      {
+        target: { value: "bike" },
+      },
+    );
+    expect(screen.getByText(/12 km à parcourir/)).toBeInTheDocument();
+    watch.mockReturnValue({
+      ...watch.mock.results[0].value,
+      status: {
+        state: "linked",
+        platform: "android",
+        heartRateAuthorized: false,
+      },
+    });
+    rerender(
+      <MemoryRouter initialEntries={["/defis"]}>
+        <Defis />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("option", { name: "Natation" })).toBeVisible();
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Sport de la quête" }),
+      {
+        target: { value: "swim" },
+      },
+    );
+    expect(screen.getByText("Défi de natation · 500 m")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Boucle" }),
+    ).not.toBeInTheDocument();
+  });
   it("présente les quêtes en premier et affiche la contribution confirmée", async () => {
     vi.spyOn(apiClient, "watchRaids").mockResolvedValue();
     vi.spyOn(apiClient, "listRaids").mockImplementation(async (view) =>
@@ -257,15 +309,17 @@ describe("Defis Page (Quêtes et Raids)", () => {
       resetSpeedHistory: vi.fn(),
       retry: vi.fn(),
     });
-    vi.spyOn(quests, "findNearbyPoiTarget").mockRejectedValue(
-      new quests.QuestPoiUnavailableError(),
-    );
+    const findPoi = vi
+      .spyOn(quests, "findNearbyPoiTarget")
+      .mockRejectedValue(new quests.QuestPoiUnavailableError());
     vi.spyOn(quests, "generateRandomQuest").mockRejectedValue(
       new Error("Routage indisponible"),
     );
     render(
       <MemoryRouter initialEntries={["/defis"]}>
         <Defis />
+        <Link to="/amis">Aller aux amis</Link>
+        <Link to="/defis">Revenir aux défis</Link>
       </MemoryRouter>,
     );
     await waitFor(() =>
@@ -274,6 +328,12 @@ describe("Defis Page (Quêtes et Raids)", () => {
       ).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("heading", { name: "Boucle" })).toBeInTheDocument();
+    const initialLookups = findPoi.mock.calls.length;
+    await act(async () => fireEvent.click(screen.getByText("Aller aux amis")));
+    await act(async () =>
+      fireEvent.click(screen.getByText("Revenir aux défis")),
+    );
+    expect(findPoi).toHaveBeenCalledTimes(initialLookups);
     expect(
       screen.getByRole("heading", { name: "Défi de distance" }),
     ).toBeInTheDocument();

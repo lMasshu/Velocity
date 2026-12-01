@@ -354,7 +354,7 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
       );
       visitAs(session, "/enregistrer");
       recordRun(8);
-      cy.contains(".sq-toast", "Sortie enregistrée sur cet appareil", {
+      cy.contains(".sq-toast", "Sortie enregistrée.", {
         timeout: 15_000,
       }).should("be.visible");
       cy.wait("@envoiCoupe");

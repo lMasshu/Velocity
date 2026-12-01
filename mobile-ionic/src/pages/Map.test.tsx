@@ -168,9 +168,13 @@ it("choisit une quête dans Défis et ouvre seulement son suivi dans Enregistrer
     expect(start).toHaveBeenCalledWith(
       { type: "distance", meters: 3000 },
       3240,
+      "run",
     ),
   );
   expect(await screen.findByText("Distance restante")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("radiogroup", { name: "Sport" }),
+  ).not.toBeInTheDocument();
   expect(screen.queryByText("Quêtes du jour")).not.toBeInTheDocument();
 });
 
