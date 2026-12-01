@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useSyncExternalStore } from "react";
 
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
@@ -6,6 +6,26 @@ export type ColorPalette = "lime-frost" | "violet-bloom" | "scarlet-snow";
 
 const THEME_STORAGE_KEY = "stride_theme_preference";
 const PALETTE_STORAGE_KEY = "stride_color_palette";
+const APPARENCE_MODIFIEE = "stride:apparence-modifiee";
+
+function suivrePreferences(actualiser: () => void) {
+  window.addEventListener(APPARENCE_MODIFIEE, actualiser);
+  window.addEventListener("storage", actualiser);
+  return () => {
+    window.removeEventListener(APPARENCE_MODIFIEE, actualiser);
+    window.removeEventListener("storage", actualiser);
+  };
+}
+
+function lireTheme(): ThemePreference {
+  const saved = localStorage.getItem(THEME_STORAGE_KEY);
+  return saved === "light" || saved === "dark" ? saved : "system";
+}
+
+function lirePalette(): ColorPalette {
+  const saved = localStorage.getItem(PALETTE_STORAGE_KEY);
+  return isColorPalette(saved) ? saved : "lime-frost";
+}
 
 function isColorPalette(value: string | null): value is ColorPalette {
   return (
@@ -42,23 +62,17 @@ function applyThemeToDOM(resolved: ResolvedTheme) {
 }
 
 export function useThemeMode() {
-  const [theme, setThemeState] = useState<ThemePreference>(() => {
-    if (typeof localStorage === "undefined") return "system";
-    const saved = localStorage.getItem(
-      THEME_STORAGE_KEY,
-    ) as ThemePreference | null;
-    if (saved === "light" || saved === "dark" || saved === "system") {
-      return saved;
-    }
-    return "system";
-  });
-
+  const theme = useSyncExternalStore<ThemePreference>(
+    suivrePreferences,
+    lireTheme,
+    () => "system",
+  );
+  const palette = useSyncExternalStore<ColorPalette>(
+    suivrePreferences,
+    lirePalette,
+    () => "lime-frost",
+  );
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme);
-  const [palette, setPaletteState] = useState<ColorPalette>(() => {
-    if (typeof localStorage === "undefined") return "lime-frost";
-    const saved = localStorage.getItem(PALETTE_STORAGE_KEY);
-    return isColorPalette(saved) ? saved : "lime-frost";
-  });
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
@@ -90,10 +104,8 @@ export function useThemeMode() {
   }, [palette]);
 
   const setTheme = useCallback((newTheme: ThemePreference) => {
-    setThemeState(newTheme);
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem(THEME_STORAGE_KEY, newTheme);
-    }
+    localStorage.setItem(THEME_STORAGE_KEY, newTheme);
+    window.dispatchEvent(new Event(APPARENCE_MODIFIEE));
   }, []);
 
   const toggleTheme = useCallback(() => {
@@ -103,10 +115,8 @@ export function useThemeMode() {
   }, [resolvedTheme, setTheme]);
 
   const setPalette = useCallback((newPalette: ColorPalette) => {
-    setPaletteState(newPalette);
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem(PALETTE_STORAGE_KEY, newPalette);
-    }
+    localStorage.setItem(PALETTE_STORAGE_KEY, newPalette);
+    window.dispatchEvent(new Event(APPARENCE_MODIFIEE));
   }, []);
 
   return {

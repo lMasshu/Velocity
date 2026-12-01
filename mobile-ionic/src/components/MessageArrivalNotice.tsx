@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { unreadMessagesLabel, useMessageUnread } from "../data/messageUnread";
 import { useToasts } from "../hooks/useToasts";
+import { cheminMessagerie } from "../services/messageNavigation";
 
 export default function MessageArrivalNotice() {
   const { unreadCount } = useMessageUnread();
@@ -23,7 +24,10 @@ export default function MessageArrivalNotice() {
     if (increased && !reading) {
       noticeId.current = showToast({
         message: `Tu as ${unreadMessagesLabel(unreadCount)}.`,
-        action: { label: "Ouvrir", run: () => navigate("/messages") },
+        action: {
+          label: "Ouvrir",
+          run: () => navigate(cheminMessagerie(window.location.pathname)),
+        },
       });
     }
   }, [dismissToast, navigate, pathname, showToast, unreadCount]);

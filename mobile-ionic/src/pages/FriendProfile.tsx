@@ -67,16 +67,19 @@ function FriendProfilePage({
 }) {
   const router = useIonRouter();
   const { search } = useLocation();
-  const origine = new URLSearchParams(search).get("retour");
+  const params = new URLSearchParams(search);
+  const origine = params.get("retour");
+  const retourAccueil = params.get("boite") === "accueil";
+  const contexteBoite = retourAccueil ? "?boite=accueil" : "";
   const discussionDepuisProfil = origine === "profil";
   const profilDepuisDiscussion =
     origine === "discussion" || origine === "discussion-profil";
   const cheminDiscussion = `${profilePath}/messages`;
   const cheminPourDiscuter =
     origine === "discussion"
-      ? cheminDiscussion
+      ? `${cheminDiscussion}${contexteBoite}`
       : `${cheminDiscussion}?retour=profil`;
-  const cheminProfilDepuisDiscussion = `${profilePath}?retour=${discussionDepuisProfil ? "discussion-profil" : "discussion"}`;
+  const cheminProfilDepuisDiscussion = `${profilePath}?retour=${discussionDepuisProfil ? "discussion-profil" : "discussion"}${retourAccueil ? "&boite=accueil" : ""}`;
 
   let retour = {
     to: "/amis",
@@ -91,7 +94,7 @@ function FriendProfilePage({
           accessibleLabel: "Retour au profil",
         }
       : {
-          to: "/messages",
+          to: `/messages${contexteBoite}`,
           label: "Messages",
           accessibleLabel: "Retour aux messages",
         };

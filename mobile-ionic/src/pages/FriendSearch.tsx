@@ -1,6 +1,5 @@
 import ScrollRail from "../components/ScrollRail";
 import {
-  IonBackButton,
   IonButton,
   IonButtons,
   IonContent,
@@ -344,10 +343,6 @@ const FriendSearch: React.FC = () => {
     <IonPage>
       <IonHeader className="top-bar friends-header" translucent>
         <IonToolbar>
-          <IonButtons slot="start">
-            <IonBackButton defaultHref="/accueil" text="" />
-          </IonButtons>
-
           <IonTitle>Trouver des amis</IonTitle>
           <IonButtons slot="end">
             <MessagesButton />

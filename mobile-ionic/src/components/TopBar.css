@@ -17,7 +17,7 @@
 }
 
 .top-bar-action-btn {
-  --color: var(--sq-text-secondary, #94a3b8);
+  --color: var(--sq-text-main);
   width: 38px;
   height: 38px;
   border-radius: var(--sq-radius-md, 8px);
@@ -27,8 +27,36 @@
 }
 
 .top-bar-action-btn:hover {
-  --color: var(--sq-text-main, #f1f5f9);
   background: var(--sq-surface-card-subtle, rgba(255, 255, 255, 0.04));
+}
+
+.top-bar-navigation::part(container) {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, max-content) 1fr;
+}
+
+.top-bar-navigation ion-buttons[slot="start"] {
+  justify-self: start;
+}
+
+.top-bar-navigation ion-buttons[slot="end"] {
+  justify-self: end;
+}
+
+.top-bar-navigation ion-buttons,
+.top-bar-navigation .top-bar-action-btn {
+  margin-inline: 0;
+}
+
+.top-bar-navigation .top-bar-action-btn {
+  width: 44px;
+  height: 44px;
+}
+
+.top-bar-navigation ion-title {
+  position: static;
+  width: 100%;
+  padding-inline: 0;
 }
 
 .top-bar-notif-btn {
@@ -39,7 +67,6 @@
   position: relative;
   width: 44px;
   height: 44px;
-  --color: var(--sq-text-main);
 }
 
 .messages-shortcut .top-bar-badge {
@@ -104,6 +131,22 @@
   box-shadow: 0 0 8px rgba(239, 68, 68, 0.55);
 }
 
-.top-bar-profile-connected {
-  --color: var(--sq-color-primary, #aff33e);
+.top-bar ion-button.top-bar-profile-connected {
+  --padding-start: 0;
+  --padding-end: 0;
+  min-width: 44px;
+}
+
+.top-bar-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #654539;
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
 }

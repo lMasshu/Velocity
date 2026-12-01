@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { IonReactRouter } from "@ionic/react-router";
 import TopBar from "./TopBar";
+import { withAuth } from "../test/authTestUtils";
 import MessageUnreadProvider from "../data/MessageUnreadProvider";
 import { apiClient } from "../services/apiClient";
 import {
@@ -19,13 +20,15 @@ describe("TopBar Component", () => {
   it("renders app title and navigation buttons", async () => {
     render(
       <IonReactRouter>
-        <TopBar title="Test Title" />
+        {withAuth(<TopBar title="Test Title" />)}
       </IonReactRouter>,
     );
 
     expect(screen.getByText("Test Title")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mon Profil")).toHaveTextContent("L");
     expect(screen.getByLabelText("Messages")).toBeInTheDocument();
     expect(screen.getByLabelText(/Notifications/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Activer le mode/i)).toBeNull();
     fireEvent.click(screen.getByLabelText("Paramètres"));
     await waitFor(() => {
       expect(window.location.pathname).toBe("/parametres");
@@ -53,20 +56,6 @@ describe("TopBar Component", () => {
     } finally {
       count.mockRestore();
     }
-  });
-
-  it("renders theme toggle button and toggles theme on click", () => {
-    render(
-      <IonReactRouter>
-        <TopBar />
-      </IonReactRouter>,
-    );
-
-    const themeButton = screen.getByLabelText(/Activer le mode/i);
-    expect(themeButton).toBeInTheDocument();
-
-    fireEvent.click(themeButton);
-    expect(localStorage.getItem("stride_theme_preference")).toBeTruthy();
   });
 
   it("affiche le nombre de notifications non lues renvoyé par le serveur", async () => {

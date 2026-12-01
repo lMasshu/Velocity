@@ -1,14 +1,17 @@
 import { IonBadge, IonButton, IonIcon } from "@ionic/react";
 import { chatbubblesOutline } from "ionicons/icons";
+import { useLocation } from "react-router-dom";
 import { unreadMessagesLabel, useMessageUnread } from "../data/messageUnread";
+import { cheminMessagerie } from "../services/messageNavigation";
 import "./TopBar.css";
 
 export default function MessagesButton() {
   const { unreadCount } = useMessageUnread();
+  const { pathname } = useLocation();
 
   return (
     <IonButton
-      routerLink="/messages"
+      routerLink={cheminMessagerie(pathname)}
       routerDirection="forward"
       aria-label={
         unreadCount > 0

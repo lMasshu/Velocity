@@ -36,6 +36,41 @@ describe("Navigation et contrôle utilisateur", () => {
         win.localStorage.setItem("stride_session_token", "fixture"),
     });
   }
+  it("centre le titre entre les actions et mémorise le mode choisi dans les paramètres", () => {
+    visit("/accueil");
+    for (const largeur of [320, 375, 403, 1280]) {
+      cy.viewport(largeur, 800);
+      cy.get(".top-bar ion-title").should(($titre) => {
+        const titre = $titre[0];
+        const barre = titre.closest("ion-toolbar")!;
+        const texte = titre.ownerDocument.createRange();
+        texte.selectNodeContents(titre);
+        const rect = texte.getBoundingClientRect();
+        const cadre = barre.getBoundingClientRect();
+        const gauche = barre
+          .querySelector('[slot="start"]')!
+          .getBoundingClientRect();
+        const droite = barre
+          .querySelector('[slot="end"]')!
+          .getBoundingClientRect();
+        expect(rect.width).to.be.greaterThan(0);
+        expect(rect.left).to.be.at.least(gauche.right);
+        expect(rect.right).to.be.at.most(droite.left);
+        expect(rect.left + rect.width / 2).to.be.closeTo(
+          cadre.left + cadre.width / 2,
+          1,
+        );
+      });
+    }
+    cy.get('[aria-label="Paramètres"]').click();
+    cy.get("html").then(($html) => {
+      const attendu = $html.attr("data-theme") === "dark" ? "light" : "dark";
+      cy.contains("ion-toggle", "Mode sombre").click();
+      cy.get("html").should("have.attr", "data-theme", attendu);
+      visit("/accueil");
+      cy.get("html").should("have.attr", "data-theme", attendu);
+    });
+  });
   it("signale le débordement puis retire l'indice au bout du rail", () => {
     cy.viewport(320, 720);
     cy.intercept("GET", "**/api/notifications*", {

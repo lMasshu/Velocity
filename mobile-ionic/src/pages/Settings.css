@@ -49,6 +49,16 @@
   gap: 12px;
 }
 
+.settings-theme-toggle {
+  display: flex;
+  min-height: 48px;
+  margin-bottom: 12px;
+  padding-inline: 14px;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md);
+}
+
 .settings-palette-card {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr) 24px;
