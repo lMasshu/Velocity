@@ -4,8 +4,8 @@ import {
   IonContent,
   IonHeader,
   IonIcon,
-  IonPage,
   IonTitle,
+  IonToggle,
   IonToolbar,
 } from "@ionic/react";
 import { checkmarkCircle } from "ionicons/icons";
@@ -46,12 +46,12 @@ const PALETTES: PaletteOption[] = [
 ];
 
 const Settings: React.FC = () => {
-  const { palette, setPalette } = useThemeMode();
+  const { palette, setPalette, resolvedTheme, setTheme } = useThemeMode();
   const watch = useWatchLink();
   const { player, logout, refreshPlayer } = useAuth();
 
   return (
-    <IonPage>
+    <>
       <IonHeader className="top-bar" translucent>
         <IonToolbar>
           <IonButtons slot="start">
@@ -81,14 +81,19 @@ const Settings: React.FC = () => {
 
           <section aria-labelledby="palette-heading">
             <div className="settings-section-heading">
-              <div>
-                <h2 id="palette-heading">Thème de l’interface</h2>
-                <p>
-                  Choisissez une palette. Le mode clair ou sombre reste
-                  indépendant.
-                </p>
-              </div>
+              <h2 id="palette-heading">Thème de l’interface</h2>
             </div>
+
+            <IonToggle
+              className="settings-theme-toggle"
+              justify="space-between"
+              checked={resolvedTheme === "dark"}
+              onIonChange={(event) =>
+                setTheme(event.detail.checked ? "dark" : "light")
+              }
+            >
+              Mode sombre
+            </IonToggle>
 
             <div
               className="settings-palette-grid"
@@ -139,7 +144,7 @@ const Settings: React.FC = () => {
           />
         </main>
       </IonContent>
-    </IonPage>
+    </>
   );
 };
 

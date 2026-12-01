@@ -10,7 +10,7 @@ import {
 } from "@ionic/react";
 import { chatbubblesOutline, createOutline } from "ionicons/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useMatch } from "react-router-dom";
+import { Link, useMatch, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/authContext";
 import ErrorBoundary from "../components/ErrorBoundary";
 import FriendsBackButton from "../components/FriendsBackButton";
@@ -23,6 +23,8 @@ import "./Messages.css";
 export default function Messages() {
   const { player } = useAuth();
   const active = Boolean(useMatch("/messages"));
+  const [params] = useSearchParams();
+  const retourAccueil = params.get("boite") === "accueil";
   const { unreadCount } = useMessageUnread();
   const [page, setPage] = useState<MessageInboxDto | null>(null);
   const [error, setError] = useState(false);
@@ -92,9 +94,11 @@ export default function Messages() {
         <IonToolbar>
           <IonButtons slot="start">
             <FriendsBackButton
-              to="/amis"
-              label="Amis"
-              accessibleLabel="Retour aux amis"
+              to={retourAccueil ? "/accueil" : "/amis"}
+              label={retourAccueil ? "Accueil" : "Amis"}
+              accessibleLabel={
+                retourAccueil ? "Retour à l’accueil" : "Retour aux amis"
+              }
             />
           </IonButtons>
           <IonTitle>Messages</IonTitle>
@@ -152,7 +156,7 @@ export default function Messages() {
                   ({ peer, lastMessage, unreadCount: unread }) => (
                     <li key={peer.id}>
                       <Link
-                        to={`/amis/${encodeURIComponent(peer.id)}/messages`}
+                        to={`/amis/${encodeURIComponent(peer.id)}/messages${retourAccueil ? "?boite=accueil" : ""}`}
                         className={`message-thread${unread > 0 ? " message-thread-unread" : ""}`}
                       >
                         <PlayerAvatar

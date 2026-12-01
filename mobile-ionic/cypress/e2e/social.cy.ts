@@ -90,10 +90,41 @@ describe("Découverte et conversation entre amis", () => {
     cy.intercept("PUT", `${peerApi}/messages/read-state`, { statusCode: 204 });
   });
 
-  it("revient vers Messages puis Amis quand la conversation a été ouverte depuis l’accueil", () => {
+  it("revient à l’accueil depuis la boîte ouverte sur le profil personnel", () => {
+    preparerConversation();
+    visit("/profil");
+    cy.get('[aria-label="Mon Profil"] .top-bar-avatar').should(($avatar) => {
+      const { width, height } = $avatar[0].getBoundingClientRect();
+      expect(width).to.equal(32);
+      expect(height).to.equal(width);
+    });
+    cy.get('[aria-label="Messages"]').click();
+    boutonRetour("Retour à l’accueil").should("contain.text", "Accueil");
+    cy.get('[aria-label="Conversations"] a').click();
+    ouvrirProfilDepuisDiscussion();
+    cy.reload();
+    boutonRetour("Retour à la conversation").click();
+    boutonRetour("Retour aux messages").click();
+    boutonRetour("Retour à l’accueil").click();
+    cy.location("pathname").should("eq", "/accueil");
+  });
+
+  it("revient aux amis depuis la boîte ouverte sur la page Amis", () => {
+    preparerConversation();
+    visit("/amis");
+    cy.get(".friends-header ion-back-button").should("not.exist");
+    cy.get('[aria-label="Messages"]').click();
+    boutonRetour("Retour aux amis").click();
+    cy.location("pathname").should("eq", "/amis");
+  });
+
+  it("revient directement à l’accueil depuis Messages, y compris après une discussion", () => {
     preparerConversation();
     visit("/accueil");
     cy.get('[aria-label="Messages"]').click();
+    boutonRetour("Retour à l’accueil").click();
+    cy.location("pathname").should("eq", "/accueil");
+    cy.get('[aria-label="Messages"]:visible').click();
     cy.get('[aria-label="Conversations"] a').click();
     cy.contains("Sortie au parc ?").should("be.visible");
 
@@ -107,9 +138,8 @@ describe("Découverte et conversation entre amis", () => {
       .click();
     cy.location("pathname").should("eq", "/messages");
     cy.get('[aria-label="Conversations"] a').should("be.visible");
-    boutonRetour("Retour aux amis").click();
-    cy.location("pathname").should("eq", "/amis");
-    cy.contains("ion-title", "Trouver des amis").should("be.visible");
+    boutonRetour("Retour à l’accueil").click();
+    cy.location("pathname").should("eq", "/accueil");
   });
 
   it("revient au profil puis à la recherche d’amis en gardant le pseudo saisi", () => {
@@ -333,9 +363,8 @@ describe("Découverte et conversation entre amis", () => {
     });
     boutonRetour("Retour aux messages").click();
     cy.location("pathname").should("eq", "/messages");
-    boutonRetour("Retour aux amis").click();
-    cy.location("pathname").should("eq", "/amis");
-    visit("/accueil");
+    boutonRetour("Retour à l’accueil").click();
+    cy.location("pathname").should("eq", "/accueil");
     cy.get('[aria-label="Messages"]').should("be.visible");
     cy.get('[aria-label^="Messages,"]').should("not.exist");
   });

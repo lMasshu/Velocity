@@ -70,12 +70,14 @@ describe("useThemeMode hook", () => {
   });
 
   it("allows explicitly setting theme", () => {
+    const autreEcran = renderHook(() => useThemeMode());
     const { result } = renderHook(() => useThemeMode());
 
     act(() => {
       result.current.setTheme("dark");
     });
     expect(result.current.resolvedTheme).toBe("dark");
+    expect(autreEcran.result.current.resolvedTheme).toBe("dark");
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     expect(
       document.documentElement.classList.contains("ion-palette-dark"),

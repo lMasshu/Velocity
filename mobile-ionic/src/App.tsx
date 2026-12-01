@@ -44,7 +44,7 @@ import Notifications from "./pages/Notifications";
 import FriendSearch from "./pages/FriendSearch";
 import FriendProfile from "./pages/FriendProfile";
 import Messages from "./pages/Messages";
-import Settings from "./pages/Settings";
+const Settings = lazy(() => import("./pages/Settings"));
 import SportSelection from "./pages/SportSelection";
 import AuthPage from "./pages/AuthPage";
 import AuthProvider from "./auth/AuthProvider";
@@ -73,6 +73,7 @@ import {
   recordEntryPath,
   useWorkoutInProgress,
 } from "./hooks/useWorkoutInProgress";
+import { useThemeMode } from "./hooks/useThemeMode";
 import type { RaidReceipt } from "./data/liveRaid";
 import { RAID_RECEIPT } from "./services/workoutOutbox";
 import { useNotificationPolling } from "./data/notificationReadState";
@@ -248,7 +249,20 @@ const AppTabs: React.FC = () => {
 
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/messages" element={<Messages />} />
-        <Route path="/parametres" element={<Settings />} />
+        <Route
+          path="/parametres"
+          element={
+            <IonPage>
+              <Suspense
+                fallback={
+                  <PageSkeleton insidePage label="Chargement des paramètres" />
+                }
+              >
+                <Settings />
+              </Suspense>
+            </IonPage>
+          }
+        />
         {/* Déjà connecté : les anciennes URLs de connexion ramènent à l'accueil */}
         <Route path="/login" element={<Navigate to="/accueil" replace />} />
         <Route path="/connexion" element={<Navigate to="/accueil" replace />} />
@@ -325,6 +339,7 @@ function goToHome(): void {
 
 /** Connexion obligatoire : l'appli n'est affichée qu'à un joueur connecté. */
 export const AuthGate: React.FC = () => {
+  useThemeMode();
   const { status, player } = useAuth();
 
   if (status === "loading") {

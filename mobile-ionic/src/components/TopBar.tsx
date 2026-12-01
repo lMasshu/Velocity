@@ -7,16 +7,12 @@ import {
   IonTitle,
   IonToolbar,
 } from "@ionic/react";
-import {
-  moonOutline,
-  notificationsOutline,
-  person,
-  settingsOutline,
-  sunnyOutline,
-} from "ionicons/icons";
+import { notificationsOutline, settingsOutline } from "ionicons/icons";
+import { useContext } from "react";
+import { AuthContext } from "../auth/authContext";
 import { useNotificationReadState } from "../data/notificationReadState";
-import { useThemeMode } from "../hooks/useThemeMode";
 import MessagesButton from "./MessagesButton";
+import PlayerAvatar from "./PlayerAvatar";
 import "./TopBar.css";
 
 interface TopBarProps {
@@ -28,20 +24,15 @@ const TopBar: React.FC<TopBarProps> = ({
   title = "Stride Quest",
   unreadCount,
 }) => {
-  const { resolvedTheme, toggleTheme } = useThemeMode();
+  const player = useContext(AuthContext)?.player;
   const { unreadCount: serverUnread } = useNotificationReadState();
   unreadCount ??= serverUnread;
 
   return (
     <IonHeader className="top-bar" translucent>
-      <IonToolbar>
+      <IonToolbar className="top-bar-navigation">
         <IonButtons slot="start">
           <MessagesButton />
-        </IonButtons>
-
-        <IonTitle>{title}</IonTitle>
-
-        <IonButtons slot="end">
           <IonButton
             routerLink="/parametres"
             routerDirection="forward"
@@ -50,22 +41,11 @@ const TopBar: React.FC<TopBarProps> = ({
           >
             <IonIcon slot="icon-only" icon={settingsOutline} />
           </IonButton>
+        </IonButtons>
 
-          <IonButton
-            onClick={toggleTheme}
-            aria-label={
-              resolvedTheme === "dark"
-                ? "Activer le mode lumineux"
-                : "Activer le mode sombre"
-            }
-            className="top-bar-action-btn top-bar-theme-btn"
-          >
-            <IonIcon
-              slot="icon-only"
-              icon={resolvedTheme === "dark" ? sunnyOutline : moonOutline}
-            />
-          </IonButton>
+        <IonTitle>{title}</IonTitle>
 
+        <IonButtons slot="end">
           <IonButton
             routerLink="/notifications"
             routerDirection="forward"
@@ -88,7 +68,11 @@ const TopBar: React.FC<TopBarProps> = ({
             aria-label="Mon Profil"
             className="top-bar-action-btn top-bar-profile-connected"
           >
-            <IonIcon slot="icon-only" icon={person} />
+            <PlayerAvatar
+              username={player?.username ?? ""}
+              avatarUrl={player?.avatarUrl}
+              className="top-bar-avatar"
+            />
           </IonButton>
         </IonButtons>
       </IonToolbar>
