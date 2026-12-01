@@ -74,6 +74,11 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
     - **Preuves** : recette Cypress sous Chrome contre l'API réelle et PostgreSQL **5/5** (parcours complet avec ouverture de l'historique, coupure réseau, GPS refusé, sortie à vélo enregistrée en `bike`, « Annuler » qui reprend la course) ; **501 tests mobile** après mise à jour sur `develop` (dont le basculement de suivi simulé), lint sans avertissement, build Vite, build API, **290 tests API avec PostgreSQL**.
     - **Non vérifié** : la compilation Android native du plugin (pas de JDK 21 / Android Studio sur le poste) et tout le comportement sur téléphone — notification, positions écran éteint au-delà de 5 min, permission de notification Android 13+. À couvrir lors de la recette téléphone.
     - **Fait par : @à_confirmer** (identifiant GitHub de Mathieu SUEUR) · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
+  - **Choix du sport sur une page intermédiaire (01/12/2026, demandé par Mathieu SUEUR)** :
+    - « Enregistrer » et « Démarrer une sortie » ouvrent `/enregistrer/sport` : Course, Vélo, Marche, Randonnée (pas de natation, uniquement par montre ; pas de type « Autre » côté API). « Lancer l'activité » ouvre la vue Statistiques avec la sortie démarrée, et l'en-tête affiche le vrai sport (il indiquait toujours « Course à pied »). Pendant une sortie ou une quête, ces entrées ramènent à la sortie en cours.
+    - **Preuves** : recette Cypress sous Chrome contre l'API réelle et PostgreSQL **6/6** (nouveau parcours : accueil → Randonnée → statistiques, retour par l'onglet pendant la sortie, sortie enregistrée en `hike`, retour arrière sans relance) ; `npm run check` vert : **529 tests mobile**, lint sans avertissement, builds, **291 tests API**.
+    - **Non vérifié** : le parcours sur téléphone.
+    - **Fait par : @à_confirmer** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
 
 ### 3. Accomplir une quête
 

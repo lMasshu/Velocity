@@ -1,40 +1,140 @@
-import React, { useState } from "react";
-import { IonContent, IonIcon, IonPage } from "@ionic/react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  IonButton,
+  IonContent,
+  IonIcon,
+  IonPage,
+  useIonViewDidEnter,
+} from "@ionic/react";
 import { useNavigate } from "react-router-dom";
 import { chatbubbleEllipsesOutline, playCircle } from "ionicons/icons";
 import TopBar from "../components/TopBar";
-import QuestTracePreview from "../components/QuestTracePreview";
+import ActivityTrace from "../components/ActivityTrace";
 import GuildMasterModal from "../components/GuildMasterModal";
 import {
-  DEMO_ACTIVE_RAID,
-  DEMO_USER_ACTIVITIES,
-  DEMO_USER_PROFILE,
-} from "../data/demo";
+  recordEntryPath,
+  useWorkoutInProgress,
+} from "../hooks/useWorkoutInProgress";
+import { useAuth } from "../auth/authContext";
+import { DEMO_ACTIVE_RAID } from "../data/demo";
+import { ActivityDto, apiClient } from "../services/apiClient";
+import {
+  formatActiveDuration,
+  periodRange,
+  PeriodTotals,
+} from "../services/activityStats";
+import {
+  formatPaceOrSpeed,
+  formatStartedAt,
+  sportLabel,
+} from "../services/friendActivityFormat";
+import {
+  activityXp,
+  greetingName,
+  latestActivity,
+  weekTotals,
+} from "../services/homeOverview";
+import {
+  getLocalActivities,
+  WORKOUT_OUTBOX_CHANGED,
+} from "../services/workoutOutbox";
+import { levelProgress } from "../services/playerLevel";
 import "./Home.css";
 import { formatMetricNumber } from "../services/formatMetricNumber";
 
-function formatDuration(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const remainingMinutes = minutes % 60;
-  if (hours === 0) {
-    return `${remainingMinutes}m`;
-  }
-  return `${hours} h ${remainingMinutes > 0 ? String(remainingMinutes).padStart(2, "0") : ""}`;
+interface HomeOverview {
+  status: "loading" | "ready" | "error";
+  week: PeriodTotals | null;
+  lastActivity: ActivityDto | null;
 }
 
 const Home: React.FC = () => {
   const navigate = useNavigate();
+  const { player } = useAuth();
+  const playerId = player?.id;
   const [isCoachOpen, setIsCoachOpen] = useState(false);
+  const [overview, setOverview] = useState<HomeOverview>({
+    status: "loading",
+    week: null,
+    lastActivity: null,
+  });
+  // XP relue sur le serveur : le niveau suit les sorties enregistrées depuis la connexion.
+  const [freshAccount, setFreshAccount] = useState<{
+    id: string;
+    experience: number;
+  } | null>(null);
+  // Seule la réponse du dernier chargement est affichée.
+  const requestRef = useRef(0);
 
+  const workoutInProgress = useWorkoutInProgress();
+
+  // Choix du sport avant une nouvelle sortie, ou retour à celle en cours.
   const handleStartWorkout = () => {
-    navigate("/enregistrer", { state: { autoStart: true } });
+    navigate(recordEntryPath(workoutInProgress));
   };
 
-  const formattedWeeklyDuration = formatDuration(
-    DEMO_USER_PROFILE.weeklyStats.durationMinutes,
-  );
+  const loadOverview = useCallback(async () => {
+    if (!playerId) return;
+    const request = ++requestRef.current;
+    // Sans réponse du serveur, le niveau reste celui du compte connecté.
+    void apiClient.getCurrentPlayer().then(
+      (account) => {
+        if (request === requestRef.current)
+          setFreshAccount({ id: account.id, experience: account.experience });
+      },
+      () => undefined,
+    );
+    const range = periodRange("week", new Date());
+    const local = await getLocalActivities(playerId).catch(
+      (): ActivityDto[] => [],
+    );
+    try {
+      const [summaries, remote] = await Promise.all([
+        apiClient.getActivitySummaries(range.from, range.to),
+        apiClient.getPlayerActivities(),
+      ]);
+      if (request !== requestRef.current) return;
+      setOverview({
+        status: "ready",
+        week: weekTotals(summaries, local, range),
+        lastActivity: latestActivity(local, remote),
+      });
+    } catch {
+      if (request !== requestRef.current) return;
+      // Hors ligne : la dernière sortie gardée sur l'appareil reste visible.
+      setOverview({
+        status: "error",
+        week: null,
+        lastActivity: latestActivity(local, []),
+      });
+    }
+  }, [playerId]);
 
-  const lastActivity = DEMO_USER_ACTIVITIES[0];
+  useEffect(() => {
+    void loadOverview();
+    const reload = (): void => void loadOverview();
+    window.addEventListener(WORKOUT_OUTBOX_CHANGED, reload);
+    return () => window.removeEventListener(WORKOUT_OUTBOX_CHANGED, reload);
+  }, [loadOverview]);
+
+  // Retour sur l'accueil après une sortie : chiffres à jour.
+  useIonViewDidEnter(() => {
+    void loadOverview();
+  });
+
+  const retryOverview = (): void => {
+    setOverview((current) => ({ ...current, status: "loading" }));
+    void loadOverview();
+  };
+
+  const { status, week, lastActivity } = overview;
+  const isLoading = status === "loading";
+  // Même règle que le profil et l'API : niveau = XP / 1000 + 1.
+  const experience =
+    freshAccount && freshAccount.id === player?.id
+      ? freshAccount.experience
+      : player?.experience;
+  const level = player ? levelProgress(experience ?? 0).level : null;
 
   return (
     <IonPage>
@@ -46,13 +146,21 @@ const Home: React.FC = () => {
           <header className="sq-home-greeting">
             <div className="sq-home-greeting-text">
               <span className="sq-home-greeting-sub">
-                Bonjour {DEMO_USER_PROFILE.username}
+                {player
+                  ? `Bonjour ${greetingName(player.username)}`
+                  : "Bonjour"}
               </span>
               <h1 className="sq-home-greeting-title">Prêt à bouger ?</h1>
             </div>
-            <div className="sq-home-level-badge">
-              N{DEMO_USER_PROFILE.level}
-            </div>
+            {level !== null && (
+              <div
+                className="sq-home-level-badge"
+                role="img"
+                aria-label={`Niveau ${level}`}
+              >
+                Niv. {level}
+              </div>
+            )}
           </header>
 
           {/* Grand Bouton Hero : Démarrer une sortie (Maquette Page 1) */}
@@ -77,36 +185,47 @@ const Home: React.FC = () => {
 
           {/* Section Cette Semaine (Maquette Page 1 : 3 métriques) */}
           <section
-            className="sq-card sq-home-week-card"
+            className={`sq-card sq-home-week-card${isLoading ? " sq-skeleton-region" : ""}`}
             aria-label="Cette semaine"
+            aria-busy={isLoading}
           >
             <div className="sq-week-header">
               <h2 className="sq-week-title">Cette semaine</h2>
             </div>
-            <div className="sq-week-grid">
-              <div className="sq-week-metric">
-                <span className="sq-week-val sq-tabular">
-                  {formatMetricNumber(DEMO_USER_PROFILE.weeklyStats.distanceKm)}{" "}
-                  km
-                </span>
-                <span className="sq-week-lbl">Distance</span>
+            {isLoading && (
+              <span className="sq-visually-hidden" role="status">
+                Chargement de ta semaine…
+              </span>
+            )}
+            {status === "error" ? (
+              <div className="sq-home-state" role="alert">
+                <p>Impossible de charger ta semaine.</p>
+                <IonButton size="small" fill="outline" onClick={retryOverview}>
+                  Réessayer
+                </IonButton>
               </div>
-              <div className="sq-week-metric">
-                <span className="sq-week-val sq-tabular">
-                  {formattedWeeklyDuration}
-                </span>
-                <span className="sq-week-lbl">Temps</span>
+            ) : (
+              <div className="sq-week-grid">
+                <div className="sq-week-metric">
+                  <span className="sq-week-val sq-tabular">
+                    {formatMetricNumber(week?.distanceKm ?? 0)} km
+                  </span>
+                  <span className="sq-week-lbl">Distance</span>
+                </div>
+                <div className="sq-week-metric">
+                  <span className="sq-week-val sq-tabular">
+                    {formatActiveDuration(week?.durationSeconds ?? 0)}
+                  </span>
+                  <span className="sq-week-lbl">Temps</span>
+                </div>
+                <div className="sq-week-metric">
+                  <span className="sq-week-val sq-tabular">
+                    {formatMetricNumber(week?.elevationMeters ?? 0)} m
+                  </span>
+                  <span className="sq-week-lbl">Dénivelé</span>
+                </div>
               </div>
-              <div className="sq-week-metric">
-                <span className="sq-week-val sq-tabular">
-                  {formatMetricNumber(
-                    DEMO_USER_PROFILE.weeklyStats.elevationMeters,
-                  )}{" "}
-                  m
-                </span>
-                <span className="sq-week-lbl">Dénivelé</span>
-              </div>
-            </div>
+            )}
           </section>
 
           {/* Maître de Guilde (Coach IA) */}
@@ -145,7 +264,7 @@ const Home: React.FC = () => {
           </section>
 
           {/* Dernière sortie (Maquette Page 1) */}
-          {lastActivity && (
+          {lastActivity ? (
             <section
               className="sq-card sq-card-interactive sq-home-last-activity-card"
               aria-label="Dernière sortie"
@@ -161,41 +280,85 @@ const Home: React.FC = () => {
             >
               <div className="sq-last-activity-header">
                 <span className="sq-last-activity-name">
-                  Dernière sortie • Course à pied
+                  Dernière sortie • {sportLabel(lastActivity.activityType)}
                 </span>
                 <span className="sq-last-activity-pts">
-                  +{formatMetricNumber(lastActivity.xpEarned)} pts
+                  {lastActivity.pendingSync
+                    ? "En attente d'envoi"
+                    : `+${formatMetricNumber(
+                        activityXp(
+                          lastActivity.distanceMeters,
+                          lastActivity.elevationGainMeters,
+                        ),
+                      )} pts`}
                 </span>
               </div>
+              <span className="sq-last-activity-date">
+                {formatStartedAt(lastActivity.startedAt, new Date())}
+              </span>
 
-              <QuestTracePreview
-                distanceKm={lastActivity.distanceKm}
-                elevationMeters={lastActivity.elevationMeters}
-                className="sq-home-last-trace"
+              <ActivityTrace
+                coordinates={lastActivity.coordinates ?? []}
+                label={`Tracé de la dernière sortie : ${sportLabel(lastActivity.activityType)}`}
               />
 
               <div className="sq-last-activity-stats-row">
                 <div className="sq-last-stat">
                   <span className="sq-last-stat-val sq-tabular">
-                    {formatMetricNumber(lastActivity.distanceKm)} km
+                    {formatMetricNumber(lastActivity.distanceMeters / 1000, {
+                      maximumFractionDigits: 2,
+                    })}{" "}
+                    km
                   </span>
                   <span className="sq-last-stat-lbl">Distance</span>
                 </div>
                 <div className="sq-last-stat">
                   <span className="sq-last-stat-val sq-tabular">
-                    {Math.floor(lastActivity.durationMinutes)}:
-                    {String(
-                      Math.round((lastActivity.durationMinutes % 1) * 60),
-                    ).padStart(2, "0")}
+                    {formatActiveDuration(lastActivity.durationSeconds)}
                   </span>
                   <span className="sq-last-stat-lbl">Temps</span>
                 </div>
                 <div className="sq-last-stat">
-                  <span className="sq-last-stat-val sq-tabular">5:23</span>
-                  <span className="sq-last-stat-lbl">min/km</span>
+                  <span className="sq-last-stat-val sq-tabular">
+                    {formatPaceOrSpeed(
+                      lastActivity.activityType,
+                      lastActivity.distanceMeters,
+                      lastActivity.durationSeconds,
+                    )}
+                  </span>
+                  <span className="sq-last-stat-lbl">
+                    {lastActivity.activityType === "bike"
+                      ? "Vitesse moy."
+                      : "Allure moy."}
+                  </span>
                 </div>
               </div>
             </section>
+          ) : isLoading ? (
+            <section
+              className="sq-card sq-home-last-activity-card sq-home-last-activity-skeleton sq-skeleton-region"
+              aria-label="Dernière sortie"
+              aria-busy="true"
+            >
+              <span className="sq-visually-hidden" role="status">
+                Chargement de ta dernière sortie…
+              </span>
+            </section>
+          ) : (
+            status === "ready" && (
+              <section
+                className="sq-card sq-home-last-activity-card"
+                aria-label="Dernière sortie"
+              >
+                <div className="sq-last-activity-header">
+                  <span className="sq-last-activity-name">Dernière sortie</span>
+                </div>
+                <p className="sq-home-state">
+                  Aucune sortie pour l'instant. Lance ta première avec «
+                  Démarrer une sortie ».
+                </p>
+              </section>
+            )
           )}
 
           {/* Boss en cours (Maquette Page 1) */}

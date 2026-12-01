@@ -1,11 +1,27 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  isRecordableSport,
   LAST_SPORT_KEY,
   paceToSpeedKmh,
   readLastSport,
+  RECORDABLE_SPORTS,
   saveLastSport,
   usesSpeed,
 } from "./workoutSport";
+
+describe("sports enregistrables par le téléphone", () => {
+  it("proposent course, vélo, marche et randonnée, sans la natation", () => {
+    expect(RECORDABLE_SPORTS.map((sport) => sport.label)).toEqual([
+      "Course",
+      "Vélo",
+      "Marche",
+      "Randonnée",
+    ]);
+    expect(isRecordableSport("hike")).toBe(true);
+    expect(isRecordableSport("swim")).toBe(false);
+    expect(isRecordableSport("ski")).toBe(false);
+  });
+});
 
 describe("paceToSpeedKmh", () => {
   it("convertit une allure en vitesse", () => {
