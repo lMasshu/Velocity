@@ -176,8 +176,11 @@ function recordRun(runSeconds: number, sport = "Course") {
 
 function finishRun(runSeconds: number) {
   cy.get(".mapboxgl-marker").should("be.visible");
-  cy.contains(".live-metric-item:visible", "Distance")
-    .find(".live-metric-val")
+  cy.contains(
+    ".live-metric-item:visible, .sq-workout-stat-card:visible",
+    "Distance",
+  )
+    .find(".live-metric-val, .sq-workout-stat-val")
     .should("not.contain.text", "0,00");
   cy.wait((runSeconds / 2) * 1000);
   cy.contains("button:visible", /^Pause$/).click();
