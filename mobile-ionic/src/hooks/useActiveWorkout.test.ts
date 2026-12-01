@@ -98,6 +98,21 @@ describe("useActiveWorkout hook", () => {
     expect(result.current.metrics.elapsedSeconds).toBe(7);
   });
 
+  it("finishes at the pause timestamp even after waiting for confirmation", () => {
+    const { result } = renderHook(() => useActiveWorkout());
+    act(() => result.current.startWorkout());
+    const finishRequestedAt = Date.now() + 1000;
+    vi.setSystemTime(finishRequestedAt + 1);
+    act(() => result.current.pauseWorkout(finishRequestedAt));
+    vi.setSystemTime(finishRequestedAt + 5000);
+    act(() => {
+      expect(result.current.finishWorkout(finishRequestedAt)?.endedAtMs).toBe(
+        finishRequestedAt,
+      );
+    });
+    expect(result.current.metrics.status).toBe("finished");
+  });
+
   it("should finish and reset workout", () => {
     const { result } = renderHook(() => useActiveWorkout());
 
