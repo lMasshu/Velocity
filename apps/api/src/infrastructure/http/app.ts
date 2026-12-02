@@ -32,6 +32,7 @@ import { InMemoryAvatarRepository } from '../repositories/inMemory/inMemoryAvata
 import { InMemoryPrivateMessageRepository } from '../repositories/inMemory/inMemoryPrivateMessageRepo.js';
 import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
 import { registerFriendMessagesRoutes } from './friendMessagesRoutes.js';
+import { registerStravaRoutes, type StravaConnection } from './stravaRoutes.js';
 import type { IAvatarRepository } from '../../core/ports/avatarRepository.js';
 import { AvatarService, InvalidAvatarError } from '../../core/services/avatarService.js';
 import type { INotificationRepository } from '../../core/ports/notificationRepository.js';
@@ -72,6 +73,7 @@ declare module '@fastify/jwt' {
 }
 
 export interface AppDependencies {
+  strava?: StravaConnection;
   raidQueue?: Pick<import('../repositories/postgres/pgRaidQueue.js').PgRaidQueue, 'accept' | 'get'>;
   subscribeRaidChanges?: (refresh: () => void) => () => void;
   raidRepo?: import('../../core/ports/raidRepository.js').LiveRaidRepository;
@@ -632,6 +634,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     (socialRepo instanceof InMemorySocialRepository ? new InMemoryPrivateMessageRepository(socialRepo) : null);
   if (!privateMessageRepo) throw new Error('privateMessageRepo requis avec un dépôt social persistant');
   registerFriendMessagesRoutes(app, authenticate, playerRepo, socialRepo, privateMessageRepo);
+  registerStravaRoutes(app, authenticate, deps.strava);
 
   // 3 ter. Notifications du joueur connecté (la plus récente en premier)
   app.get('/api/notifications', { preHandler: authenticate }, async (req, reply) => {
