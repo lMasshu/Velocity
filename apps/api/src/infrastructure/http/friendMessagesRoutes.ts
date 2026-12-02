@@ -1,6 +1,8 @@
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
 import { z } from 'zod';
 import { toPublicPlayer } from '../../core/entities/player.js';
+import { visibleProfileDetails } from '../../core/services/profileVisibility.js';
+import type { IModerationRepository } from '../../core/ports/moderationRepository.js';
 import type { IPlayerRepository } from '../../core/ports/playerRepository.js';
 import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
 import type { ISocialRepository } from '../../core/ports/socialRepository.js';
@@ -26,6 +28,7 @@ export function registerFriendMessagesRoutes(
   players: IPlayerRepository,
   social: ISocialRepository,
   messages: IPrivateMessageRepository,
+  moderation: Pick<IModerationRepository, 'hiddenPlayerIds'>,
 ): void {
   const profileUrl = '/api/friends/:id';
   const messagesUrl = '/api/friends/:id/messages';
@@ -59,11 +62,16 @@ export function registerFriendMessagesRoutes(
 
     const peerId = params.data.id;
     const player = await players.findById(peerId);
-    if (!player) return reply.code(404).send({ error: 'Joueur introuvable.' });
+    // Bloqué dans un sens ou l'autre : le profil est introuvable, comme un compte inexistant.
+    const hidden = await moderation.hiddenPlayerIds(req.user.sub);
+    if (!player || hidden.includes(peerId)) {
+      return reply.code(404).send({ error: 'Joueur introuvable.' });
+    }
     const to = new Date();
     const from = new Date(to.getTime() - PROFILE_ACTIVITY_WINDOW_MS);
     const details = await social.profileDetails(req.user.sub, peerId, from, to);
-    return { player: toPublicPlayer(player), ...details };
+    // Compte privé : hors amis, seulement l'en-tête du profil.
+    return { player: toPublicPlayer(player), ...visibleProfileDetails(player, details) };
   });
 
   app.get(messagesUrl, { preHandler: authenticate }, async (req, reply) => {

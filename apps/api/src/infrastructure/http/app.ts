@@ -24,6 +24,7 @@ import {
 import {
   type Player,
   PRACTICED_SPORTS,
+  ACCOUNT_VISIBILITIES,
   toPlayerProfile,
   toPublicPlayer,
 } from '../../core/entities/player.js';
@@ -35,6 +36,17 @@ import { InMemoryAvatarRepository } from '../repositories/inMemory/inMemoryAvata
 import { InMemoryPrivateMessageRepository } from '../repositories/inMemory/inMemoryPrivateMessageRepo.js';
 import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
 import { registerFriendMessagesRoutes } from './friendMessagesRoutes.js';
+import {
+  REPORT_MESSAGE_MAX_LENGTH,
+  REPORT_REASONS,
+  type IModerationRepository,
+} from '../../core/ports/moderationRepository.js';
+import {
+  CannotModerateSelfError,
+  ModerationService,
+  ReportMessageRequiredError,
+} from '../../core/services/moderationService.js';
+import { InMemoryModerationRepository } from '../repositories/inMemory/inMemoryModerationRepo.js';
 import { registerStravaRoutes, type StravaConnection } from './stravaRoutes.js';
 import type { IAvatarRepository } from '../../core/ports/avatarRepository.js';
 import { AvatarService, InvalidAvatarError } from '../../core/services/avatarService.js';
@@ -98,6 +110,8 @@ export interface AppDependencies {
   /** Photos de profil ; obligatoire avec des dépôts autres qu'en mémoire. */
   avatarRepo?: IAvatarRepository;
   privateMessageRepo?: IPrivateMessageRepository;
+  /** Blocages et signalements ; obligatoire avec des dépôts autres qu'en mémoire. */
+  moderationRepo?: IModerationRepository;
   /** Vérificateur Auth0 pour « Continuer avec Google » ; absent = connexion Google désactivée. */
   googleVerifier?: IGoogleIdentityVerifier | null;
   /** Tentatives d'authentification autorisées par minute et par adresse IP. */
@@ -189,6 +203,11 @@ const summaryQuerySchema = z
   });
 
 /** Sport pratiqué affiché sur le profil ; `null` l'efface. */
+/** Visibilité du compte pour les autres joueurs. */
+const accountVisibilitySchema = z.object({
+  accountVisibility: z.enum(ACCOUNT_VISIBILITIES),
+});
+
 const practicedSportSchema = z.object({
   practicedSport: z.enum(PRACTICED_SPORTS).nullable(),
 });
@@ -303,7 +322,14 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   );
   const socialRepo = defaultSocialRepo(deps, playerRepo, activityRepo);
   const notificationRepo = defaultNotificationRepo(deps, playerRepo, socialRepo);
-  const socialService = new SocialService(socialRepo, playerRepo, notificationRepo);
+  const moderationRepo = defaultModerationRepo(deps, playerRepo, socialRepo);
+  const socialService = new SocialService(
+    socialRepo,
+    playerRepo,
+    notificationRepo,
+    moderationRepo,
+  );
+  const moderationService = new ModerationService(moderationRepo, playerRepo, notificationRepo);
   const notificationService = new NotificationService(notificationRepo);
   const avatarService = new AvatarService(defaultAvatarRepo(deps, playerRepo));
 
@@ -507,6 +533,21 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return toPlayerProfile(player);
   });
 
+  app.put('/api/players/me/visibility', { preHandler: authenticate }, async (req, reply) => {
+    const parsed = accountVisibilitySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Visibilité inconnue : public ou privé.' });
+    }
+    if (!(await playerRepo.findById(req.user.sub))) {
+      return reply.status(401).send({ error: 'Authentification requise' });
+    }
+    const player = await playerRepo.updateAccountVisibility(
+      req.user.sub,
+      parsed.data.accountVisibility,
+    );
+    return toPlayerProfile(player);
+  });
+
   app.put('/api/players/me/practiced-sport', { preHandler: authenticate }, async (req, reply) => {
     const parsed = practicedSportSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -655,7 +696,78 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   const privateMessageRepo = deps.privateMessageRepo ??
     (socialRepo instanceof InMemorySocialRepository ? new InMemoryPrivateMessageRepository(socialRepo) : null);
   if (!privateMessageRepo) throw new Error('privateMessageRepo requis avec un dépôt social persistant');
-  registerFriendMessagesRoutes(app, authenticate, playerRepo, socialRepo, privateMessageRepo);
+  registerFriendMessagesRoutes(
+    app,
+    authenticate,
+    playerRepo,
+    socialRepo,
+    privateMessageRepo,
+    moderationRepo,
+  );
+
+  // Blocages : le joueur bloqué et celui qui bloque deviennent introuvables l'un pour l'autre.
+  const moderatedPlayer = z.object({ id: z.string().uuid() });
+  const moderationError = (reply: FastifyReply, error: unknown) => {
+    if (error instanceof CannotModerateSelfError) {
+      return reply.status(400).send({ error: error.message });
+    }
+    if (error instanceof PlayerNotFoundError) {
+      return reply.status(404).send({ error: 'Joueur introuvable.' });
+    }
+    if (error instanceof ReportMessageRequiredError) {
+      return reply.status(400).send({ error: error.message });
+    }
+    throw error;
+  };
+
+  app.get('/api/players/me/blocked', { preHandler: authenticate }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return { players: await moderationService.listBlocked(req.user.sub) };
+  });
+
+  app.post('/api/players/:id/block', { preHandler: authenticate }, async (req, reply) => {
+    const params = moderatedPlayer.safeParse(req.params);
+    if (!params.success) return reply.status(400).send({ error: 'Identifiant du joueur invalide.' });
+    try {
+      await moderationService.block(req.user.sub, params.data.id);
+      return reply.status(204).send();
+    } catch (error) {
+      return moderationError(reply, error);
+    }
+  });
+
+  app.delete('/api/players/:id/block', { preHandler: authenticate }, async (req, reply) => {
+    const params = moderatedPlayer.safeParse(req.params);
+    if (!params.success) return reply.status(400).send({ error: 'Identifiant du joueur invalide.' });
+    await moderationService.unblock(req.user.sub, params.data.id);
+    return reply.status(204).send();
+  });
+
+  const reportSchema = z.object({
+    reason: z.enum(REPORT_REASONS),
+    message: z.string().max(REPORT_MESSAGE_MAX_LENGTH).optional(),
+  });
+  app.post(
+    '/api/players/:id/reports',
+    { preHandler: authenticate, config: { rateLimit: { max: 10, timeWindow: '1 hour' } } },
+    async (req, reply) => {
+      const params = moderatedPlayer.safeParse(req.params);
+      const body = reportSchema.safeParse(req.body);
+      if (!params.success) return reply.status(400).send({ error: 'Identifiant du joueur invalide.' });
+      if (!body.success) return reply.status(400).send({ error: 'Signalement invalide.' });
+      try {
+        await moderationService.report(
+          req.user.sub,
+          params.data.id,
+          body.data.reason,
+          body.data.message,
+        );
+        return reply.status(201).send({ reported: true });
+      } catch (error) {
+        return moderationError(reply, error);
+      }
+    },
+  );
   registerStravaRoutes(app, authenticate, deps.strava);
 
   // 3 ter. Notifications du joueur connecté (la plus récente en premier)
@@ -1036,6 +1148,18 @@ function defaultSocialRepo(
     return new InMemorySocialRepository(playerRepo, activityRepo);
   }
   throw new Error('socialRepo requis quand les joueurs ou activités ne sont pas en mémoire');
+}
+
+function defaultModerationRepo(
+  deps: AppDependencies,
+  playerRepo: IPlayerRepository,
+  socialRepo: ISocialRepository,
+): IModerationRepository {
+  if (deps.moderationRepo) return deps.moderationRepo;
+  if (playerRepo instanceof InMemoryPlayerRepository && socialRepo instanceof InMemorySocialRepository) {
+    return new InMemoryModerationRepository(playerRepo, socialRepo);
+  }
+  throw new Error('moderationRepo requis quand les joueurs ou le réseau ne sont pas en mémoire');
 }
 
 function defaultAvatarRepo(deps: AppDependencies, playerRepo: IPlayerRepository): IAvatarRepository {

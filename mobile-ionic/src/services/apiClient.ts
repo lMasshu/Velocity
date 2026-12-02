@@ -2,6 +2,7 @@ import type { ActivityRecording } from "../data/activityRecording";
 import { isActivityDetail } from "./activityDetail";
 import type { PracticedSport } from "./practicedSports";
 import type { SportType } from "./activityStats";
+import type { ReportReason } from "./reportReasons";
 import type {
   LiveRaid,
   RaidBatch,
@@ -136,7 +137,12 @@ export interface PlayerProfileDto {
   avatarUrl?: string | null;
   /** Sport pratiqué affiché sur le profil, `null` s'il n'est pas renseigné. */
   practicedSport?: PracticedSport | null;
+  /** Compte public ou privé (public pour un compte créé avant ce réglage). */
+  accountVisibility?: AccountVisibility;
 }
+
+/** Privé : hors amis, les autres joueurs ne voient que l'en-tête du profil. */
+export type AccountVisibility = "public" | "private";
 
 /** Session ouverte par l'inscription ou la connexion. */
 export interface AuthSession {
@@ -209,6 +215,7 @@ export interface PublicPlayerDto {
   avatarUrl?: string | null;
   /** Sport pratiqué, visible de tous ; `null` (ou absent) s'il n'est pas renseigné. */
   practicedSport?: PracticedSport | null;
+  accountVisibility?: AccountVisibility;
 }
 
 /** Joueur trouvé par la recherche : on sait si on le suit déjà. */
@@ -220,9 +227,14 @@ export interface FriendProfileDto {
   player: PublicPlayerDto;
   following: boolean;
   followsMe: boolean;
-  followerCount: number;
-  followingCount: number;
-  activitySummary: FriendActivitySummaryDto | null;
+  /**
+   * Compte privé vu par quelqu'un qui n'est pas son ami : seulement l'en-tête,
+   * sans abonnés, abonnements ni activité.
+   */
+  restricted?: boolean;
+  followerCount?: number;
+  followingCount?: number;
+  activitySummary?: FriendActivitySummaryDto | null;
 }
 
 export interface FriendActivitySummaryDto {
@@ -750,6 +762,18 @@ export class ApiClient {
   /**
    * Met à jour les paramètres du Maître de Guilde.
    */
+  /** Rend le compte public ou privé. */
+  async updateAccountVisibility(
+    accountVisibility: AccountVisibility,
+  ): Promise<PlayerProfileDto> {
+    const res = await this.authorizedFetch("/api/players/me/visibility", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accountVisibility }),
+    });
+    return res.json();
+  }
+
   /** Change le sport pratiqué affiché sur le profil (`null` l'efface). */
   async updatePracticedSport(
     practicedSport: PracticedSport | null,
@@ -1118,6 +1142,50 @@ export class ApiClient {
     await this.authorizedFetch(`/api/friends/${encodeURIComponent(playerId)}`, {
       method: "DELETE",
     });
+  }
+
+  /**
+   * Bloque un joueur : vous ne vous suivez plus et chacun devient introuvable pour l'autre
+   * (profil, recherche, suggestions).
+   */
+  async blockPlayer(playerId: string): Promise<void> {
+    await this.authorizedFetch(
+      `/api/players/${encodeURIComponent(playerId)}/block`,
+      { method: "POST" },
+    );
+  }
+
+  /** Lève un blocage ; aucun suivi n'est rétabli. */
+  async unblockPlayer(playerId: string): Promise<void> {
+    await this.authorizedFetch(
+      `/api/players/${encodeURIComponent(playerId)}/block`,
+      { method: "DELETE" },
+    );
+  }
+
+  /** Joueurs que j'ai bloqués, du plus récent au plus ancien. */
+  async getBlockedPlayers(): Promise<PublicPlayerDto[]> {
+    const res = await this.authorizedFetch("/api/players/me/blocked", {
+      method: "GET",
+    });
+    const data = (await res.json()) as { players?: PublicPlayerDto[] };
+    return data.players ?? [];
+  }
+
+  /** Signale un joueur à l'équipe, avec un motif et des précisions facultatives. */
+  async reportPlayer(
+    playerId: string,
+    reason: ReportReason,
+    message?: string,
+  ): Promise<void> {
+    await this.authorizedFetch(
+      `/api/players/${encodeURIComponent(playerId)}/reports`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(message ? { reason, message } : { reason }),
+      },
+    );
   }
 
   /** Mes notifications (la plus récente en premier) et le total des non lues. */

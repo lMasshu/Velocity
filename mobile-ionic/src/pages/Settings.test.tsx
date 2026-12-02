@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IonReactRouter } from "@ionic/react-router";
 import Settings from "./Settings";
+import { apiClient } from "../services/apiClient";
 import { fakeAuth, withAuth } from "../test/authTestUtils";
 
 const auth = fakeAuth();
@@ -85,6 +86,36 @@ describe("Settings page", () => {
     fireEvent.click(screen.getByRole("button", { name: /Se déconnecter/ }));
 
     expect(session.logout).toHaveBeenCalledOnce();
+  });
+
+  it("propose de rendre le compte public ou privé", async () => {
+    render(<IonReactRouter>{withAuth(<Settings />, auth)}</IonReactRouter>);
+    expect(
+      await screen.findByRole(
+        "radiogroup",
+        { name: "Visibilité du compte" },
+        LAZY_SECTION,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("liste les comptes bloqués", async () => {
+    vi.spyOn(apiClient, "getBlockedPlayers").mockResolvedValue([]);
+    render(<IonReactRouter>{withAuth(<Settings />, auth)}</IonReactRouter>);
+    expect(
+      await screen.findByRole(
+        "heading",
+        { name: "Comptes bloqués" },
+        LAZY_SECTION,
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Voir les comptes bloqués" }),
+    );
+    expect(
+      await screen.findByText("Tu n'as bloqué personne."),
+    ).toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 
   it("propose de choisir son sport pratiqué", async () => {

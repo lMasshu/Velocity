@@ -10,7 +10,7 @@ import type {
 } from '../../../core/ports/socialRepository.js';
 import { isUuid } from './pgErrors.js';
 
-interface PublicPlayerRow {
+export interface PublicPlayerRow {
   id: string;
   username: string;
   level: number;
@@ -19,9 +19,9 @@ interface PublicPlayerRow {
   avatar_updated_at: Date | null;
 }
 
-const PUBLIC_COLUMNS = 'p.id, p.username, p.level, p.experience, p.created_at, p.avatar_updated_at';
+export const PUBLIC_COLUMNS = 'p.id, p.username, p.level, p.experience, p.created_at, p.avatar_updated_at';
 
-function toPublicPlayer(row: PublicPlayerRow): PublicPlayer {
+export function toPublicPlayer(row: PublicPlayerRow): PublicPlayer {
   return {
     id: row.id,
     username: row.username,

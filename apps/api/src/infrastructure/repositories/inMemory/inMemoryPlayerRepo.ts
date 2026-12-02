@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   calculateLevel,
+  type AccountVisibility,
   type CoachGoal,
   type NewPlayer,
   type Player,
@@ -64,6 +65,10 @@ export class InMemoryPlayerRepository implements IPlayerRepository {
 
   async updatePracticedSport(id: string, sport: PracticedSport | null): Promise<Player> {
     return this.update(id, (p) => ({ ...p, practicedSport: sport }));
+  }
+
+  async updateAccountVisibility(id: string, visibility: AccountVisibility): Promise<Player> {
+    return this.update(id, (p) => ({ ...p, accountVisibility: visibility }));
   }
 
   async updateCoachSettings(

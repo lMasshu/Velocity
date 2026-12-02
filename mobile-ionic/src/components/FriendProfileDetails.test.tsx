@@ -37,6 +37,33 @@ function renderProfile(value: FriendProfileDto) {
 }
 
 describe("profil détaillé d’un joueur", () => {
+  it("compte privé hors amis : l’en-tête et le niveau, sans abonnés ni activité", () => {
+    renderProfile({
+      player: {
+        ...profile.player,
+        practicedSport: "trail",
+        accountVisibility: "private",
+      },
+      following: false,
+      followsMe: false,
+      restricted: true,
+    });
+    expect(screen.getByRole("heading", { name: "Léa" })).toBeInTheDocument();
+    expect(screen.getByText("Sport pratiqué : Trail")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Niveau 4" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Compte privé").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Abonnés")).not.toBeInTheDocument();
+    expect(screen.queryByText("Abonnements")).not.toBeInTheDocument();
+    expect(screen.queryByText("Activité récente")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Seuls ses amis voient ses statistiques/),
+    ).toBeInTheDocument();
+    // On peut toujours s'abonner à un compte privé.
+    expect(screen.getByText("Suivre")).toBeInTheDocument();
+  });
+
   it("affiche le sport pratiqué du joueur, s’il l’a renseigné", () => {
     const { unmount } = renderProfile({
       ...profile,

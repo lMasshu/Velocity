@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import type {
+  AccountVisibility,
   CoachGoal,
   NewPlayer,
   Player,
@@ -24,10 +25,11 @@ interface PlayerRow {
   created_at: Date;
   avatar_updated_at: Date | null;
   practiced_sport: PracticedSport | null;
+  account_visibility: AccountVisibility;
 }
 
 const COLUMNS =
-  'id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal, created_at, avatar_updated_at, practiced_sport';
+  'id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal, created_at, avatar_updated_at, practiced_sport, account_visibility';
 
 function toPlayer(row: PlayerRow): Player {
   return {
@@ -43,6 +45,7 @@ function toPlayer(row: PlayerRow): Player {
     createdAt: row.created_at,
     avatarUpdatedAt: row.avatar_updated_at,
     practicedSport: row.practiced_sport,
+    accountVisibility: row.account_visibility,
   };
 }
 
@@ -121,6 +124,14 @@ export class PgPlayerRepository implements IPlayerRepository {
     return this.required(
       `UPDATE players SET practiced_sport = $2 WHERE id = $1 RETURNING ${COLUMNS}`,
       [id, sport],
+      id,
+    );
+  }
+
+  async updateAccountVisibility(id: string, visibility: AccountVisibility): Promise<Player> {
+    return this.required(
+      `UPDATE players SET account_visibility = $2 WHERE id = $1 RETURNING ${COLUMNS}`,
+      [id, visibility],
       id,
     );
   }
