@@ -408,6 +408,9 @@ describe("Defis Page (Quêtes et Raids)", () => {
       name: "Lancer la quête : Défi de distance",
     });
     await waitFor(() => expect(launch).toBeEnabled());
+    expect(
+      screen.getByText("En attente d’une position GPS précise"),
+    ).toBeVisible();
     fireEvent.click(launch);
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Le chrono n’a pas commencé.",

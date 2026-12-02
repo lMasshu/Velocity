@@ -380,19 +380,19 @@ const Defis: React.FC = () => {
     };
   }, [attempt, location.pathname, refresh]);
 
+  const hasLaunchPosition = (limit: number) =>
+    gpsStatus !== "denied" &&
+    position !== null &&
+    position.accuracy !== null &&
+    position.accuracy <= limit &&
+    Date.now() - position.timestamp <= 15_000;
+
   const launch = async (
     option: (typeof questOptions)[number],
   ): Promise<void> => {
     if (busy || sport === "swim") return;
     setError(null);
-    const limit = option.type === "distance" ? 25 : 50;
-    if (
-      gpsStatus === "denied" ||
-      !position ||
-      position.accuracy === null ||
-      position.accuracy > limit ||
-      Date.now() - position.timestamp > 15_000
-    ) {
+    if (!hasLaunchPosition(option.type === "distance" ? 25 : 50)) {
       setError(
         gpsStatus === "denied"
           ? "Autorise la localisation précise dans les réglages pour démarrer."
@@ -825,6 +825,12 @@ const Defis: React.FC = () => {
                                 </span>
                               </p>
                             )}
+                            {option.type === "distance" &&
+                              !hasLaunchPosition(25) && (
+                                <p className="sq-defis-quest-metrics">
+                                  En attente d’une position GPS précise
+                                </p>
+                              )}
                             {!ready &&
                               (route === null || gpsStatus === "denied") && (
                                 <p className="sq-defis-quest-metrics">
