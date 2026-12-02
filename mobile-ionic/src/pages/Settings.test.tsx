@@ -5,6 +5,9 @@ import Settings from "./Settings";
 import { fakeAuth, withAuth } from "../test/authTestUtils";
 
 const auth = fakeAuth();
+// Sections chargées à l'ouverture de la page : sous la charge de toute la suite,
+// le chargement dépasse parfois la seconde d'attente par défaut.
+const LAZY_SECTION = { timeout: 10_000 };
 
 describe("Settings page", () => {
   beforeEach(() => {
@@ -63,7 +66,11 @@ describe("Settings page", () => {
     render(<IonReactRouter>{withAuth(<Settings />, session)}</IonReactRouter>);
 
     // Section chargée à l'ouverture de la page.
-    const account = await screen.findByRole("region", { name: "Profil" });
+    const account = await screen.findByRole(
+      "region",
+      { name: "Profil" },
+      LAZY_SECTION,
+    );
     expect(account).toHaveTextContent("Lucas_Run");
     expect(account).toHaveTextContent("lucas@stridequest.dev");
     const methods = screen.getByRole("list", { name: "Moyens de connexion" });
@@ -83,7 +90,11 @@ describe("Settings page", () => {
   it("propose de choisir son sport pratiqué", async () => {
     render(<IonReactRouter>{withAuth(<Settings />, auth)}</IonReactRouter>);
     expect(
-      await screen.findByRole("heading", { name: "Sport pratiqué" }),
+      await screen.findByRole(
+        "heading",
+        { name: "Sport pratiqué" },
+        LAZY_SECTION,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Mon sport")).toHaveValue("");
   });
