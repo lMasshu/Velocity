@@ -11,6 +11,7 @@ describe("App (connexion obligatoire)", () => {
     localStorage.clear();
     window.history.replaceState({}, "", "/parametres");
     vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue(null);
+    vi.spyOn(apiClient, "getUnreadMessageCount").mockResolvedValue(0);
     vi.spyOn(apiClient, "getCoachSettings").mockResolvedValue({
       coachEnabled: false,
       coachGoal: "casual",
