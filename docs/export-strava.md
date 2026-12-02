@@ -13,3 +13,5 @@ Le téléchargement GPX est disponible pour les courses dont Stride Quest a cons
 Placer `<ActivityExportActions activityId={activity.id} />` dans le futur écran de détail d’une sortie sauvegardée. Le composant gère le téléchargement GPX, l’envoi à la demande et le lien vers l’activité publiée. Sur Android, le GPX s’ouvre dans le menu natif de partage pour être enregistré ou transmis.
 
 Si l’état est « Résultat à vérifier », vérifier le compte Strava : la réponse à l’envoi a pu être perdue après l’acceptation du fichier. Stride Quest ne le renvoie pas automatiquement.
+
+Le dédoublonnage s’applique à une course et à son compte Strava destinataire. Une course déjà envoyée à un compte peut être envoyée à un autre compte après l’avoir explicitement relié.

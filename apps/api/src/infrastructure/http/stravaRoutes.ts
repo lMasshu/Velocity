@@ -41,7 +41,8 @@ export function registerStravaRoutes(
     if (query.success) {
       const { state, scope, code } = query.data;
       try {
-        connected = await integration.complete(state, scope?.split(',').includes('activity:write') ? code : undefined);
+        const canWrite = scope?.split(/[,\s]+/).includes('activity:write');
+        connected = await integration.complete(state, canWrite ? code : undefined);
       } catch {
         req.log.warn('Échec de la liaison Strava');
       }

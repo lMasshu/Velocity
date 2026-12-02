@@ -101,6 +101,29 @@ describe.skipIf(!database)('Strava PostgreSQL', () => {
       await afterRestart.tick();
       expect(await afterRestart.status(queued)).toEqual({ state: 'ready' });
       expect(upstream).toHaveBeenCalledTimes(7);
+
+      const refused = await storeCourse();
+      await afterRestart.request(refused);
+      upstream.mockResolvedValueOnce(Response.json({ message: 'Malformed file' }, { status: 400 }));
+      await afterRestart.tick();
+      expect(await afterRestart.status(refused)).toEqual({ state: 'failed' });
+      expect(await afterRestart.request(refused)).toEqual({ state: 'queued' });
+      upstream.mockResolvedValueOnce(Response.json({ message: 'duplicate of activity 123' }, { status: 400 }));
+      await afterRestart.tick();
+      expect(await afterRestart.request(refused)).toEqual({ state: 'unknown' });
+
+      upstream.mockResolvedValueOnce(Response.json({}));
+      await connection.disconnect(player.id);
+      const readOnlyState = new URL(await connection.authorize(player.id)).searchParams.get('state')!;
+      upstream.mockResolvedValueOnce(Response.json({
+        athlete: { id: athleteId + 1_000_000 },
+        access_token: 'read-only-token',
+        refresh_token: 'read-only-refresh',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        scope: 'read activity:read',
+      }));
+      expect(await connection.complete(readOnlyState, 'read-only-code')).toBe(false);
+      expect(await connection.connection(player.id)).toBeNull();
     } finally {
       vi.unstubAllGlobals();
       await pool.query('DELETE FROM players WHERE id = $1', [player.id]);

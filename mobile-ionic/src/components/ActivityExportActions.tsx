@@ -83,7 +83,7 @@ function ExportButtons({ activityId }: { activityId: string }) {
     };
   }, [activityId, pending]);
 
-  if (!state || state === "ineligible") return null;
+  if (state === "ineligible") return null;
 
   const act = async (action: "download" | "send") => {
     setBusy(action);

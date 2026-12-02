@@ -10,6 +10,7 @@ const credentialsSchema = z.object({
 });
 const authorizationSchema = credentialsSchema.extend({
   athlete: z.object({ id: z.number().int().positive() }),
+  scope: z.string().optional(),
 });
 type Credentials = z.infer<typeof credentialsSchema>;
 
@@ -74,6 +75,9 @@ export class PgStravaConnection implements StravaConnection {
     const authorization = authorizationSchema.parse(
       await this.exchange({ code, grant_type: 'authorization_code' }),
     );
+    if (authorization.scope !== undefined && !authorization.scope.split(/[,\s]+/).includes('activity:write')) {
+      return false;
+    }
     const athleteId = String(authorization.athlete.id);
     const result = await this.pool.query(
       `INSERT INTO strava_connections (player_id, athlete_id, credentials)

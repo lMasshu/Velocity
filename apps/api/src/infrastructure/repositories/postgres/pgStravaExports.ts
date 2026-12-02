@@ -69,8 +69,7 @@ export class PgStravaExports implements StravaExports {
          ORDER BY next_attempt_at LIMIT 1 FOR UPDATE SKIP LOCKED
        )
        UPDATE strava_exports AS target
-       SET state = CASE WHEN target.state = 'queued' THEN 'sending' ELSE target.state END,
-           next_attempt_at = now() + interval '45 seconds'
+       SET next_attempt_at = now() + interval '45 seconds'
        FROM candidate
        WHERE target.activity_id = candidate.activity_id AND target.athlete_id = candidate.athlete_id
        RETURNING target.*, target.next_attempt_at::text AS lease`,
@@ -79,7 +78,8 @@ export class PgStravaExports implements StravaExports {
     if (row) await this.process(row);
   }
 
-  private async process(row: ExportRow): Promise<void> {
+  private async process(claimed: ExportRow): Promise<void> {
+    let row = claimed;
     const activity = await this.activities.findById(row.activity_id);
     if (!activity) return;
     let token: string | null;
@@ -115,6 +115,15 @@ export class PgStravaExports implements StravaExports {
     body.set('data_type', 'gpx');
     body.set('sport_type', 'Run');
     body.set('external_id', `stride-quest-${activity.id}`);
+    // Jusqu'ici, un redémarrage peut reprendre la demande sans risque de doublon.
+    const { rows } = await this.pool.query<ExportRow>(
+      `UPDATE strava_exports SET state = 'sending', next_attempt_at = now() + interval '45 seconds'
+       WHERE activity_id = $1 AND athlete_id = $2 AND next_attempt_at = $3::timestamptz AND state = 'queued'
+       RETURNING *, next_attempt_at::text AS lease`,
+      [row.activity_id, row.athlete_id, row.lease],
+    );
+    if (!rows[0]) return;
+    row = rows[0];
     try {
       const response = await fetch(upstreamUrl, {
         method: 'POST',
@@ -123,6 +132,10 @@ export class PgStravaExports implements StravaExports {
         signal: AbortSignal.timeout(10_000),
       });
       if (response.status === 429) return this.finish(row, 'queued', 60);
+      if (response.status === 400) {
+        const detail = await response.text();
+        return this.finish(row, /duplicate|already exists/i.test(detail) ? 'unknown' : 'failed');
+      }
       if (response.status === 401 || response.status === 403 || response.status === 413) {
         return this.finish(row, 'failed');
       }

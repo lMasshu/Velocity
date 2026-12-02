@@ -6,6 +6,18 @@ import { apiClient } from "../services/apiClient";
 
 afterEach(() => vi.restoreAllMocks());
 
+it("propose immédiatement le GPX pendant le chargement du statut Strava", () => {
+  vi.spyOn(apiClient, "getStravaExport").mockImplementation(
+    () => new Promise(() => {}),
+  );
+  render(
+    <MemoryRouter>
+      <ActivityExportActions activityId="course-1" />
+    </MemoryRouter>,
+  );
+  expect(screen.getByText("Télécharger le GPX")).toBeInTheDocument();
+});
+
 it("propose le GPX et renvoie vers les paramètres sans compte Strava lié", async () => {
   vi.spyOn(apiClient, "getStravaExport").mockResolvedValue({
     state: "not-linked",
