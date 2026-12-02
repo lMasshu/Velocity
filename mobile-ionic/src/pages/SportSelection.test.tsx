@@ -1,8 +1,11 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { IonReactRouter } from "@ionic/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SportSelection from "./SportSelection";
 import { LAST_SPORT_KEY } from "../services/workoutSport";
+import { apiClient, type ActivitySummaryDto } from "../services/apiClient";
+import type { PracticedSport } from "../services/practicedSports";
+import { fakeAuth, TEST_PLAYER, withAuth } from "../test/authTestUtils";
 
 const navigate = vi.fn();
 vi.mock("react-router-dom", async (importOriginal) => ({
@@ -18,6 +21,100 @@ function renderPage() {
   );
 }
 
+function renderAs(
+  practicedSport: PracticedSport | null,
+  history: ActivitySummaryDto["activityType"][],
+) {
+  const summaries = vi
+    .spyOn(apiClient, "getActivitySummaries")
+    .mockResolvedValue(
+      history.map(
+        (activityType, index) =>
+          ({ id: `s${index}`, activityType }) as ActivitySummaryDto,
+      ),
+    );
+  render(
+    withAuth(
+      <IonReactRouter>
+        <SportSelection />
+      </IonReactRouter>,
+      fakeAuth({ player: { ...TEST_PLAYER, practicedSport } }),
+    ),
+  );
+  return summaries;
+}
+
+function sportsOf(group: string): (string | null)[] {
+  return within(screen.getByRole("radiogroup", { name: group }))
+    .getAllByRole("radio")
+    .map((radio) => radio.textContent);
+}
+
+describe("Vos favoris", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("affiche le sport pratiqué puis les deux sports les plus fréquents", async () => {
+    const summaries = renderAs("trail", [
+      "run",
+      "run",
+      "run",
+      "bike",
+      "bike",
+      "walk",
+    ]);
+    expect(await screen.findAllByRole("radiogroup")).toHaveLength(2);
+    await vi.waitFor(() =>
+      expect(sportsOf("Vos favoris")).toEqual(["Trail", "Course", "Vélo"]),
+    );
+    // Les favoris ne sont pas répétés dans « Autres sports ».
+    expect(sportsOf("Autres sports")).toEqual([
+      "VTT",
+      "Marche",
+      "Randonnée",
+      "Ski de fond",
+    ]);
+    const [from, to] = summaries.mock.calls[0] as [Date, Date];
+    expect(to.getTime() - from.getTime()).toBe(365 * 86_400_000);
+  });
+
+  it("triathlon : vélo et course, puis le 3e sport le plus pratiqué", async () => {
+    renderAs("triathlon", ["walk", "walk", "hike"]);
+    await vi.waitFor(() =>
+      expect(sportsOf("Vos favoris")).toEqual(["Vélo", "Course", "Marche"]),
+    );
+  });
+
+  it("sans historique, seul le sport pratiqué apparaît", async () => {
+    renderAs("mtb", []);
+    expect(sportsOf("Vos favoris")).toEqual(["VTT"]);
+    expect(sportsOf("Autres sports")).not.toContain("VTT");
+    expect(sportsOf("Autres sports")).toHaveLength(6);
+  });
+
+  it("choisir un favori le sélectionne pour le lancement", async () => {
+    renderAs("biathlon", []);
+    const favorite = within(
+      screen.getByRole("radiogroup", { name: "Vos favoris" }),
+    ).getByRole("radio", { name: "Ski de fond" });
+    fireEvent.click(favorite);
+    expect(favorite).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Lancer l'activité" }));
+    expect(navigate).toHaveBeenLastCalledWith("/enregistrer", {
+      state: { autoStart: true, sport: "cross-country-ski", view: "stats" },
+    });
+  });
+
+  it("sans sport pratiqué ni historique, pas de favoris", async () => {
+    const summaries = renderAs(null, []);
+    await vi.waitFor(() => expect(summaries).toHaveBeenCalled());
+    expect(
+      screen.queryByRole("radiogroup", { name: "Vos favoris" }),
+    ).not.toBeInTheDocument();
+    // Sans favoris, la liste complète s'appelle simplement « Sports ».
+    expect(sportsOf("Sports")).toHaveLength(7);
+  });
+});
+
 describe("Choix du sport avant une sortie", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -25,7 +122,7 @@ describe("Choix du sport avant une sortie", () => {
   });
   afterEach(() => localStorage.clear());
 
-  it("propose course, trail, vélo, marche et randonnée, sans la natation", () => {
+  it("propose les sports enregistrables, sans la natation", () => {
     renderPage();
     expect(
       screen.getByRole("heading", { name: "Quel sport ?" }),
@@ -34,8 +131,10 @@ describe("Choix du sport avant une sortie", () => {
       "Course",
       "Trail",
       "Vélo",
+      "VTT",
       "Marche",
       "Randonnée",
+      "Ski de fond",
     ]);
     expect(screen.queryByText("Natation")).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Course" })).toHaveAttribute(

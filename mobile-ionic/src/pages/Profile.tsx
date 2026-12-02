@@ -46,6 +46,7 @@ import {
   periodRange,
   practicedSports,
   StatsPeriod,
+  usesSpeed,
 } from "../services/activityStats";
 import { panelId, tabId } from "../components/profileTabIds";
 import { DEMO_BADGES, DEMO_USER_PROFILE, UserActivity } from "../data/demo";
@@ -122,16 +123,20 @@ function formatApiActivityToUserActivity(activity: ActivityDto): UserActivity {
     run: "run",
     trail: "run",
     bike: "cycle",
+    mtb: "cycle",
     hike: "quest",
     swim: "run",
+    "cross-country-ski": "run",
   };
   const titleMap: Record<ActivityDto["activityType"], string> = {
     walk: "Marche active",
     run: "Course d'endurance",
     trail: "Sortie trail",
     bike: "Sortie vélo",
+    mtb: "Sortie VTT",
     hike: "Quête d'exploration",
     swim: "Natation",
+    "cross-country-ski": "Ski de fond",
   };
 
   const distanceKm = Number((activity.distanceMeters / 1000).toFixed(2));
@@ -683,7 +688,7 @@ const Profile: React.FC = () => {
                             </div>
                             <div className="sq-activity-metric">
                               <span className="sq-activity-metric-label">
-                                {activity.sport === "bike"
+                                {usesSpeed(activity.sport)
                                   ? "Vitesse"
                                   : "Allure"}
                               </span>

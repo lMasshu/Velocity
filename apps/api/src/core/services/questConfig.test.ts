@@ -21,6 +21,16 @@ describe('daily quest offers', () => {
       .toMatchObject({ difficulty: 'medium', targetMeters: 30000, rewardXp: 200 });
   });
 
+  it('propose des distances adaptées au VTT et au ski de fond', () => {
+    const distance = (sport: Parameters<typeof dailyQuestOffers>[2], level: number) =>
+      dailyQuestOffers('2026-12-02', level, sport).find(offer => offer.type === 'distance')
+        ?.targetMeters;
+    expect([1, 5, 10].map(level => distance('mtb', level))).toEqual([10000, 18000, 25000]);
+    expect([1, 5, 10].map(level => distance('cross-country-ski', level))).toEqual([
+      5000, 10000, 15000,
+    ]);
+  });
+
   it('keeps swimming at a single 500 m target and 200 XP', () => {
     expect(dailyQuestOffers('2026-12-02', 10, 'swim')).toMatchObject([
       { type: 'swim', targetMeters: 500, rewardXp: 200 },

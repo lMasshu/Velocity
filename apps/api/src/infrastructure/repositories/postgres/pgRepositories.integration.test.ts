@@ -275,7 +275,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     const saved = await activities.createWithExperience(trail, (context) =>
       computeActivityXp(trail, context),
     );
-    expect(saved.activity).toMatchObject({ activityType: 'trail', xpEarned: 105 });
+    expect(saved.activity).toMatchObject({ activityType: 'trail', xpEarned: 165 });
   });
 
   it('calcule l’XP d’après la journée et la semaine lues en base, à l’heure française', async () => {
@@ -307,20 +307,20 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     };
 
     // Lundi 30 novembre 2026 (heure de Paris) : 1 h, puis 30 min le soir.
-    expect((await save('2026-11-30T09:00:00Z', 60)).activity.xpEarned).toBe(60);
-    expect((await save('2026-11-30T17:00:00Z', 30)).activity.xpEarned).toBe(30);
+    expect((await save('2026-11-30T09:00:00Z', 60)).activity.xpEarned).toBe(120);
+    expect((await save('2026-11-30T17:00:00Z', 30)).activity.xpEarned).toBe(60);
     expect(contexts[1]).toMatchObject({ dayAlreadyActive: true, activeDaysThisWeek: 1 });
     // Mardi 0 h 30 à Paris (lundi 23 h 30 UTC) : un autre jour actif.
-    expect((await save('2026-11-30T23:30:00Z', 30)).activity.xpEarned).toBe(30);
+    expect((await save('2026-11-30T23:30:00Z', 30)).activity.xpEarned).toBe(60);
     expect(contexts[2]).toMatchObject({ dayAlreadyActive: false, activeDaysThisWeek: 1 });
     // Mercredi : 3e jour actif, bonus de régularité versé une seule fois.
-    expect((await save('2026-12-02T09:00:00Z', 30)).activity.xpEarned).toBe(130);
-    expect((await save('2026-12-02T17:00:00Z', 30)).activity.xpEarned).toBe(30);
+    expect((await save('2026-12-02T09:00:00Z', 30)).activity.xpEarned).toBe(160);
+    expect((await save('2026-12-02T17:00:00Z', 30)).activity.xpEarned).toBe(60);
     expect(contexts[4]).toMatchObject({ weeklyBonusGranted: true, activeDaysThisWeek: 3 });
 
-    expect(await players.findById(player.id)).toMatchObject({ experience: 280 });
+    expect(await players.findById(player.id)).toMatchObject({ experience: 460 });
     const [latest] = await activities.findByPlayerId(player.id, 1);
-    expect(latest.xpEarned).toBe(30);
+    expect(latest.xpEarned).toBe(60);
     const summaries = await activities.findSummariesBetween(
       player.id,
       new Date('2026-11-29T23:00:00Z'),
@@ -328,7 +328,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       10,
     );
     expect(summaries.map((summary) => summary.xpEarned).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([
-      30, 30, 30, 60, 130,
+      60, 60, 60, 120, 160,
     ]);
   });
 

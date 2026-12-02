@@ -1,4 +1,5 @@
 import type mapboxgl from "mapbox-gl";
+import type { SportType } from "./activityStats";
 import {
   fetchMultiPointRoute,
   RouteResult,
@@ -27,7 +28,7 @@ export interface GeneratedQuest {
     startedAt: number;
     expiresAt: number;
     day?: string;
-    sport?: "run" | "trail" | "walk" | "hike" | "bike" | "swim";
+    sport?: SportType;
   };
   route: RouteResult;
   returnRoute?: RouteResult;

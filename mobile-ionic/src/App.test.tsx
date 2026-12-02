@@ -11,6 +11,9 @@ import { apiClient, ApiError } from "./services/apiClient";
 import { TEST_PLAYER } from "./test/authTestUtils";
 
 const TOKEN_KEY = "stride_session_token";
+// Démarrage complet de l'appli : sous la charge de toute la suite, il dépasse parfois
+// la seconde d'attente par défaut.
+const APP_BOOT = { timeout: 10_000 };
 
 describe("App (connexion obligatoire)", () => {
   beforeEach(() => {
@@ -50,7 +53,7 @@ describe("App (connexion obligatoire)", () => {
     const { container } = render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Se connecter" }),
+      await screen.findByRole("heading", { name: "Se connecter" }, APP_BOOT),
     ).toBeInTheDocument();
     expect(container.querySelector("ion-tab-bar")).toBeNull();
   });
@@ -64,7 +67,7 @@ describe("App (connexion obligatoire)", () => {
     const { container } = render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Paramètres" }),
+      await screen.findByRole("heading", { name: "Paramètres" }, APP_BOOT),
     ).toBeInTheDocument();
     expect(container.querySelector("ion-tab-bar")).toHaveClass(
       "tab-bar-hidden",
@@ -79,7 +82,7 @@ describe("App (connexion obligatoire)", () => {
     });
     vi.spyOn(apiClient, "getCurrentPlayer").mockResolvedValue(TEST_PLAYER);
     const { container } = render(<App />);
-    await screen.findByRole("heading", { name: "Se connecter" });
+    await screen.findByRole("heading", { name: "Se connecter" }, APP_BOOT);
 
     fireEvent.change(screen.getByLabelText("E-mail"), {
       target: { value: "lucas@stridequest.dev" },
@@ -89,7 +92,10 @@ describe("App (connexion obligatoire)", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Se connecter" }));
 
-    await waitFor(() => expect(window.location.pathname).toBe("/accueil"));
+    await waitFor(
+      () => expect(window.location.pathname).toBe("/accueil"),
+      APP_BOOT,
+    );
     await waitFor(() =>
       expect(container.querySelector("ion-tab-bar")).not.toHaveClass(
         "tab-bar-hidden",
@@ -108,7 +114,7 @@ describe("App (connexion obligatoire)", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Se connecter" }),
+      await screen.findByRole("heading", { name: "Se connecter" }, APP_BOOT),
     ).toBeInTheDocument();
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
   });

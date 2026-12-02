@@ -43,6 +43,8 @@ describe("formatStartedAt", () => {
 describe("formatPaceOrSpeed", () => {
   it("allure pour la course, la marche et la randonnée", () => {
     expect(formatPaceOrSpeed("run", 10_000, 3600)).toBe(`6'00"/km`);
+    // VTT en vitesse, comme le vélo.
+    expect(formatPaceOrSpeed("mtb", 15_000, 3600)).toBe("15.0 km/h");
     expect(formatPaceOrSpeed("walk", 5000, 3000)).toBe(`10'00"/km`);
     expect(formatPaceOrSpeed("hike", 3000, 1000)).toBe(`5'33"/km`);
   });

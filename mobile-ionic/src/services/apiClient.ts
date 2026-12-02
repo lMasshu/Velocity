@@ -1,6 +1,7 @@
 import type { ActivityRecording } from "../data/activityRecording";
 import { isActivityDetail } from "./activityDetail";
 import type { PracticedSport } from "./practicedSports";
+import type { SportType } from "./activityStats";
 import type {
   LiveRaid,
   RaidBatch,
@@ -42,7 +43,7 @@ export class ActivityAlreadyImportedError extends ApiError {
 export interface SaveActivityDto {
   clientActivityId?: string;
   /** Type d'activité physique */
-  activityType: "walk" | "run" | "trail" | "bike" | "hike" | "swim";
+  activityType: SportType;
   /** Horodatage ISO de début */
   startedAt: string;
   /** Horodatage ISO de fin */
@@ -158,7 +159,7 @@ export interface ActivityDto {
   syncRejection?: string;
   id: string;
   playerId: string;
-  activityType: "walk" | "run" | "trail" | "bike" | "hike" | "swim";
+  activityType: SportType;
   startedAt: string;
   endedAt: string;
   durationSeconds: number;
@@ -348,7 +349,7 @@ export interface SuggestedPlayerDto extends PublicPlayerDto {
 export interface FriendActivityDto {
   id: string;
   player: PublicPlayerDto;
-  activityType: "walk" | "run" | "trail" | "bike" | "hike" | "swim";
+  activityType: SportType;
   startedAt: string;
   durationSeconds: number;
   distanceMeters: number;

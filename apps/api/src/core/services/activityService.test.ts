@@ -122,7 +122,7 @@ describe('ActivityService', () => {
       startedAt: new Date('2026-11-07T10:00:00Z'),
       endedAt: new Date('2026-11-07T10:30:00Z'),
       durationSeconds: 1800,
-      distanceMeters: 3000, // 30 min actives -> 30 XP
+      distanceMeters: 3000, // 30 min actives -> 60 XP
       elevationGainMeters: 50, // pas de bonus de D+ pour la course sur route
       coordinates: [
         [2.3522, 48.8566],
@@ -132,20 +132,20 @@ describe('ActivityService', () => {
 
     const result = await service.recordActivity(validInput);
 
-    // 980 + 30 = 1010 XP : niveau 2 atteint.
-    expect(result.xpEarned).toBe(30);
+    // 980 + 60 = 1040 XP : niveau 2 atteint.
+    expect(result.xpEarned).toBe(60);
     expect(result.previousLevel).toBe(1);
     expect(result.newLevel).toBe(2);
     expect(result.levelUp).toBe(true);
-    expect(result.totalExperience).toBe(1010);
-    expect(result.activity.xpEarned).toBe(30);
+    expect(result.totalExperience).toBe(1040);
+    expect(result.activity.xpEarned).toBe(60);
 
     // Verify activity persisted
     expect(activityRepo.create).toHaveBeenCalledOnce();
     expect(result.activity.id).toBeDefined();
 
     // Verify player updated
-    expect(playerRepo.addExperience).toHaveBeenCalledWith('player-1', 30);
+    expect(playerRepo.addExperience).toHaveBeenCalledWith('player-1', 60);
 
     // Verify event published for RabbitMQ
     expect(eventPublisher.publish).toHaveBeenCalledOnce();
@@ -153,7 +153,7 @@ describe('ActivityService', () => {
     expect(publishedEvents[0].payload).toMatchObject({
       playerId: 'player-1',
       distanceMeters: 3000,
-      xpEarned: 30,
+      xpEarned: 60,
     });
   });
 

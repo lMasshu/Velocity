@@ -13,6 +13,8 @@ describe("SportPicker", () => {
       "Marche",
       "Randonnée",
       "Vélo",
+      "VTT",
+      "Ski de fond",
       "Natation",
     ]);
     expect(screen.getByRole("radio", { name: "Vélo" })).toHaveAttribute(

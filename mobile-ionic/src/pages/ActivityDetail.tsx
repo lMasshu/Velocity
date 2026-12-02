@@ -13,6 +13,7 @@ import ActivityExportActions from "../components/ActivityExportActions";
 import ActivityTrace from "../components/ActivityTrace";
 import FriendsBackButton from "../components/FriendsBackButton";
 import { apiClient, ApiError } from "../services/apiClient";
+import { usesSpeed } from "../services/activityStats";
 import {
   analyzeRecording,
   type ActivityDetailData,
@@ -84,8 +85,9 @@ function Details({
     : recording?.samples.some((sample) => sample.source === "simulation")
       ? "Simulation GPS"
       : "Téléphone";
-  const paceLabel =
-    activityType === "bike" ? "Vitesse moyenne" : "Allure moyenne";
+  const paceLabel = usesSpeed(activityType)
+    ? "Vitesse moyenne"
+    : "Allure moyenne";
   return (
     <>
       <header className="sq-detail-heading">
@@ -209,7 +211,7 @@ function Details({
                 <th scope="col">Passage</th>
                 <th scope="col">Temps</th>
                 <th scope="col">
-                  {activityType === "bike" ? "Vitesse" : "Allure"}
+                  {usesSpeed(activityType) ? "Vitesse" : "Allure"}
                 </th>
               </tr>
             </thead>

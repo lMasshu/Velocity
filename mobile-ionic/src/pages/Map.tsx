@@ -201,15 +201,18 @@ const MapPage: React.FC = () => {
   const recordedSport = activeQuest
     ? (activeQuest.attempt?.sport ?? "run")
     : sport;
-  // Les raids ne connaissent que course, vélo et natation : le trail compte comme une course.
+  // Les raids ne connaissent que course, vélo et natation : le trail et le ski de fond
+  // comptent comme une course, le VTT comme du vélo.
   const raidSport: RaidSport | null =
-    recordedSport === "trail"
+    recordedSport === "trail" || recordedSport === "cross-country-ski"
       ? "run"
-      : recordedSport === "run" ||
-          recordedSport === "bike" ||
-          recordedSport === "swim"
-        ? recordedSport
-        : null;
+      : recordedSport === "mtb"
+        ? "bike"
+        : recordedSport === "run" ||
+            recordedSport === "bike" ||
+            recordedSport === "swim"
+          ? recordedSport
+          : null;
   const { recordingSessionId, recordingSnapshot, status } = workout.metrics;
   const samples = recordingSnapshot?.recording.samples;
   const segments = recordingSnapshot?.recording.segments;

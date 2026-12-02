@@ -10,13 +10,15 @@ import {
 } from "./workoutSport";
 
 describe("sports enregistrables par le téléphone", () => {
-  it("proposent course, trail, vélo, marche et randonnée, sans la natation", () => {
+  it("proposent course, trail, vélo, VTT, marche, randonnée et ski de fond, sans la natation", () => {
     expect(RECORDABLE_SPORTS.map((sport) => sport.label)).toEqual([
       "Course",
       "Trail",
       "Vélo",
+      "VTT",
       "Marche",
       "Randonnée",
+      "Ski de fond",
     ]);
     expect(isRecordableSport("hike")).toBe(true);
     expect(isRecordableSport("swim")).toBe(false);
@@ -63,8 +65,11 @@ describe("sport mémorisé", () => {
     expect(() => saveLastSport("walk")).not.toThrow();
   });
 
-  it("seul le vélo s'affiche en vitesse", () => {
+  it("vélo, VTT et ski de fond s'affichent en vitesse, les sports à pied en allure", () => {
     expect(usesSpeed("bike")).toBe(true);
+    expect(usesSpeed("mtb")).toBe(true);
+    expect(usesSpeed("cross-country-ski")).toBe(true);
+    expect(usesSpeed("trail")).toBe(false);
     expect(usesSpeed("run")).toBe(false);
     expect(usesSpeed("walk")).toBe(false);
     expect(usesSpeed("hike")).toBe(false);

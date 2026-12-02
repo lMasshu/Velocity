@@ -3,6 +3,7 @@ import { IonIcon } from "@ionic/react";
 import {
   bicycleOutline,
   fitnessOutline,
+  snowOutline,
   trailSignOutline,
   trendingUpOutline,
   walkOutline,
@@ -15,9 +16,11 @@ const SPORT_ICONS: Record<SportType, string> = {
   run: fitnessOutline,
   trail: trendingUpOutline,
   bike: bicycleOutline,
+  mtb: bicycleOutline,
   walk: walkOutline,
   hike: trailSignOutline,
   swim: waterOutline,
+  "cross-country-ski": snowOutline,
 };
 
 export interface SportPickerProps {
@@ -28,6 +31,8 @@ export interface SportPickerProps {
   options?: { id: SportType; label: string }[];
   /** « compact » : boutons en ligne (carte) ; « cards » : grandes cartes avec icône. */
   variant?: "compact" | "cards";
+  /** Nom du groupe lu par les lecteurs d'écran, « Sport » par défaut. */
+  label?: string;
 }
 
 /** Choix du sport avant de démarrer (groupe de boutons radio, flèches au clavier). */
@@ -37,6 +42,7 @@ export default function SportPicker({
   disabled = false,
   options = SPORTS,
   variant = "compact",
+  label = "Sport",
 }: SportPickerProps): React.JSX.Element {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -50,7 +56,7 @@ export default function SportPicker({
     <div
       className={`sq-sport-picker${variant === "cards" ? " sq-sport-picker--cards" : ""}`}
       role="radiogroup"
-      aria-label="Sport"
+      aria-label={label}
     >
       {options.map((sport, index) => {
         const checked = sport.id === value;

@@ -6,14 +6,16 @@ import type { SportType } from "./activityStats";
  * régularité : le serveur fait foi, car lui seul connaît les jours actifs de la semaine.
  */
 
-/** 1 XP par minute active, sans réduction selon la durée. */
-const XP_PER_ACTIVE_MINUTE = 1;
+/** 2 XP par minute active, sans réduction selon la durée. */
+const XP_PER_ACTIVE_MINUTE = 2;
 
 const SPORT_XP_FACTOR: Record<SportType, number> = {
   run: 1,
   trail: 1,
   hike: 1,
   swim: 1,
+  mtb: 1,
+  "cross-country-ski": 1,
   walk: 0.75,
   bike: 0.75,
 };
@@ -23,7 +25,12 @@ const MIN_DISTANCE_METERS = 200;
 
 /** Bonus de dénivelé réservé aux sports de montagne, plafonné. */
 const ELEVATION_XP_MAX = 60;
-const ELEVATION_BONUS_SPORTS: readonly SportType[] = ["trail", "hike"];
+const ELEVATION_BONUS_SPORTS: readonly SportType[] = [
+  "trail",
+  "hike",
+  "mtb",
+  "cross-country-ski",
+];
 
 /** Part de l'XP conservée : 100 % jusqu'au niveau 5, puis baisse lente, jamais sous 30 %. */
 export function levelFactor(level: number): number {
