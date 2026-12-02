@@ -10,6 +10,12 @@ describe("App (connexion obligatoire)", () => {
   beforeEach(() => {
     localStorage.clear();
     window.history.replaceState({}, "", "/parametres");
+    // Aucun appel réseau réel : une API locale démarrée répondrait 401 au faux jeton
+    // et effacerait la session. Les appels non simulés échouent comme hors ligne.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new TypeError("Réseau indisponible (test)")),
+    );
     vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue(null);
     vi.spyOn(apiClient, "getUnreadMessageCount").mockResolvedValue(0);
     vi.spyOn(apiClient, "getCoachSettings").mockResolvedValue({
@@ -24,6 +30,7 @@ describe("App (connexion obligatoire)", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     apiClient.setAuthToken(undefined);
   });
 
