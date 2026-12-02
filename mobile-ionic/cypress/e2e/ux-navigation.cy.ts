@@ -36,6 +36,46 @@ describe("Navigation et contrôle utilisateur", () => {
         win.localStorage.setItem("stride_session_token", "fixture"),
     });
   }
+  it("joue un fondu à chaque changement d’onglet et respecte la réduction des animations", () => {
+    visit("/accueil");
+    let mouvementReduit = false;
+    cy.window().then((win) => {
+      const media = win.matchMedia.bind(win);
+      cy.stub(win, "matchMedia").callsFake((query: string) =>
+        media(
+          query === "(prefers-reduced-motion: reduce)"
+            ? mouvementReduit
+              ? "(min-width: 0px)"
+              : "(max-width: 0px)"
+            : query,
+        ),
+      );
+    });
+    cy.get("ion-router-outlet").then(($conteneur) => {
+      cy.spy($conteneur[0], "animate").as("fondu");
+    });
+    const destinations = [
+      ["parcours", "/parcours"],
+      ["enregistrer", "/enregistrer/sport"],
+      ["defis", "/defis"],
+      ["amis", "/amis"],
+      ["accueil", "/accueil"],
+      ["parcours", "/parcours"],
+    ];
+    destinations.forEach(([onglet, chemin], index) => {
+      cy.get(`ion-tab-button[tab="${onglet}"]`).click();
+      cy.location("pathname").should("eq", chemin);
+      cy.get("@fondu").should("have.callCount", index + 1);
+    });
+    cy.get('ion-tab-button[tab="parcours"]').click();
+    cy.get("@fondu").should("have.callCount", destinations.length);
+    cy.then(() => {
+      mouvementReduit = true;
+    });
+    cy.get('ion-tab-button[tab="accueil"]').click();
+    cy.location("pathname").should("eq", "/accueil");
+    cy.get("@fondu").should("have.callCount", destinations.length);
+  });
   it("centre le titre entre les actions et mémorise le mode choisi dans les paramètres", () => {
     visit("/accueil");
     for (const largeur of [320, 375, 403, 1280]) {

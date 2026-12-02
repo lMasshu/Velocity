@@ -37,6 +37,8 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
 
 ### Recette transversale de l’interface
 
+Sous Chrome, `ux-navigation.cy.ts` vérifie le fondu sur les cinq onglets du bas, y compris au retour sur un onglet déjà visité. Le scénario vérifie aussi que toucher l’onglet actif ou activer la réduction des animations évite de relancer le fondu.
+
 Sous Chrome, `ux-navigation.cy.ts` vérifie le centrage du titre d’accueil à 1 px près et son espacement avec les boutons à 320, 375, 403 et 1280 px. Le même scénario bascule le mode sombre dans les paramètres et vérifie que le choix persiste à la réouverture de l’accueil.
 
 - [ ] **À vérifier sur Android — Gestes et navigation du [plan UX](superpowers/plans/2026-11-28-ux-19-criteres.md).**
