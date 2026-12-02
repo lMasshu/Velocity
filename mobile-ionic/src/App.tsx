@@ -39,6 +39,7 @@ const MapPage = lazy(loadMap);
 const Defis = lazy(loadDefis);
 import Parcours from "./pages/Parcours";
 import ParcoursDetail from "./pages/ParcoursDetail";
+const ActivityDetail = lazy(() => import("./pages/ActivityDetail"));
 import Profile from "./pages/Profile";
 import Notifications from "./pages/Notifications";
 import FriendSearch from "./pages/FriendSearch";
@@ -205,7 +206,9 @@ const AppTabs: React.FC = () => {
     return () => window.cancelIdleCallback(idle);
   }, [pathname, playerId]);
   const hideTabBar =
-    ROUTES_WITHOUT_TAB_BAR.includes(pathname) || pathname.startsWith("/amis/");
+    ROUTES_WITHOUT_TAB_BAR.includes(pathname) ||
+    pathname.startsWith("/amis/") ||
+    pathname.startsWith("/activites/");
 
   const isActive = (path: string) => pathname === path;
   // « Enregistrer » : choix du sport, ou retour à la sortie déjà en cours.
@@ -256,6 +259,20 @@ const AppTabs: React.FC = () => {
           element={<FriendProfile conversation />}
         />
         <Route path="/profil" element={<Profile />} />
+        <Route
+          path="/activites/:activityId"
+          element={
+            <IonPage>
+              <Suspense
+                fallback={
+                  <PageSkeleton insidePage label="Chargement de la sortie" />
+                }
+              >
+                <ActivityDetail />
+              </Suspense>
+            </IonPage>
+          }
+        />
 
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/messages" element={<Messages />} />

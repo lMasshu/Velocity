@@ -13,6 +13,8 @@ import { PgPrivateMessageRepository } from './infrastructure/repositories/postgr
 import { PgDailyQuestRepository } from './infrastructure/repositories/postgres/pgDailyQuestRepo.js';
 import { PgLiveRaids } from './infrastructure/repositories/postgres/pgLiveRaids.js';
 import { PgRaidQueue } from './infrastructure/repositories/postgres/pgRaidQueue.js';
+import { PgStravaConnection } from './infrastructure/repositories/postgres/pgStravaConnection.js';
+import { PgStravaExports } from './infrastructure/repositories/postgres/pgStravaExports.js';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -30,7 +32,8 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo'> & {
+  Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'strava'> & {
+    stravaExports?: PgStravaExports;
     close?: () => Promise<void>;
   }
 > {
@@ -48,7 +51,20 @@ async function storage(): Promise<
   await pool.query('SELECT 1'); // Échoue tôt si la base est injoignable.
   console.log('🗄️  PostgreSQL connecté');
   const activityRepo = new PgActivityRepository(pool);
+  const { STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, STRAVA_CALLBACK_URL, STRAVA_RETURN_URL, STRAVA_TOKEN_KEY } = process.env;
+  const strava = STRAVA_CLIENT_ID && STRAVA_CLIENT_SECRET && STRAVA_CALLBACK_URL &&
+    STRAVA_RETURN_URL && STRAVA_TOKEN_KEY && /^[\da-f]{64}$/i.test(STRAVA_TOKEN_KEY)
+    ? new PgStravaConnection(pool, {
+        clientId: STRAVA_CLIENT_ID,
+        clientSecret: STRAVA_CLIENT_SECRET,
+        callbackUrl: new URL(STRAVA_CALLBACK_URL).href,
+        returnUrl: new URL(STRAVA_RETURN_URL).href,
+        key: Buffer.from(STRAVA_TOKEN_KEY, 'hex'),
+      })
+    : undefined;
   return {
+    strava,
+    stravaExports: strava ? new PgStravaExports(pool, activityRepo, strava) : undefined,
     playerRepo: new PgPlayerRepository(pool),
     activityRepo,
     persistActivity: activityRepo.createWithExperience,
@@ -119,6 +135,21 @@ async function main() {
     ...repos,
   });
   if (close) app.addHook('onClose', close);
+  if (repos.stravaExports) {
+    const exports = repos.stravaExports;
+    let running: Promise<void> | undefined;
+    const timer = setInterval(() => {
+      if (running) return;
+      running = exports.tick()
+        .catch(() => { app.log.error('Échec du traitement des exports Strava'); })
+        .finally(() => { running = undefined; });
+    }, 1000);
+    timer.unref();
+    app.addHook('preClose', async () => {
+      clearInterval(timer);
+      await running;
+    });
+  }
 
   try {
     const address = await app.listen({ port: PORT, host: HOST });

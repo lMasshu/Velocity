@@ -6,7 +6,7 @@ import {
   IonPage,
   useIonViewDidEnter,
 } from "@ionic/react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { chatbubbleEllipsesOutline, playCircle } from "ionicons/icons";
 import TopBar from "../components/TopBar";
 import ActivityTrace from "../components/ActivityTrace";
@@ -279,18 +279,10 @@ const Home: React.FC = () => {
 
           {/* Dernière sortie (Maquette Page 1) */}
           {lastActivity ? (
-            <section
+            <Link
               className="sq-card sq-card-interactive sq-home-last-activity-card"
               aria-label="Dernière sortie"
-              onClick={handleStartWorkout}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  handleStartWorkout();
-                }
-              }}
+              to={`/activites/${encodeURIComponent(lastActivity.id)}?depuis=accueil`}
             >
               <div className="sq-last-activity-header">
                 <span className="sq-last-activity-name">
@@ -349,7 +341,7 @@ const Home: React.FC = () => {
                   </span>
                 </div>
               </div>
-            </section>
+            </Link>
           ) : isLoading ? (
             <section
               className="sq-card sq-home-last-activity-card sq-home-last-activity-skeleton sq-skeleton-region"

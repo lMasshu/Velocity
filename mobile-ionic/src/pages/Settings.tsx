@@ -10,6 +10,7 @@ import {
 } from "@ionic/react";
 import { checkmarkCircle } from "ionicons/icons";
 import { lazy, Suspense } from "react";
+import StravaSettingsSection from "../components/StravaSettingsSection";
 import { useAuth } from "../auth/authContext";
 import { ColorPalette, useThemeMode } from "../hooks/useThemeMode";
 import { useWatchLink } from "../hooks/useWatchLink";
@@ -109,6 +110,7 @@ const Settings: React.FC = () => {
             {/* Configuration du Maître de Guilde (Coach IA) */}
             <CoachSettingsSection />
           </Suspense>
+          <StravaSettingsSection />
 
           <section aria-labelledby="palette-heading">
             <div className="settings-section-heading">

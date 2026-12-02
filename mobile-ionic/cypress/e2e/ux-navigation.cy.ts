@@ -36,6 +36,78 @@ describe("Navigation et contrôle utilisateur", () => {
         win.localStorage.setItem("stride_session_token", "fixture"),
     });
   }
+  it("ouvre la dernière sortie et une autre sortie du profil, puis retrouve le bon écran après rechargement", () => {
+    cy.viewport(375, 812);
+    const velo = {
+      id: "sortie-velo",
+      playerId: "ux-player",
+      activityType: "bike",
+      startedAt: "2026-11-18T08:00:00Z",
+      endedAt: "2026-11-18T08:30:00Z",
+      createdAt: "2026-11-18T08:30:00Z",
+      durationSeconds: 1800,
+      distanceMeters: 10000,
+      elevationGainMeters: 40,
+      coordinates: [
+        [2, 49],
+        [2.1, 49.05],
+      ],
+    };
+    const nage = {
+      ...velo,
+      id: "sortie-piscine",
+      activityType: "swim",
+      startedAt: "2026-11-12T08:00:00Z",
+      endedAt: "2026-11-12T08:30:00Z",
+      distanceMeters: 750,
+      coordinates: [],
+      external: {
+        source: "apple-health",
+        id: "nage",
+        deviceName: "Apple Watch",
+      },
+    };
+    cy.intercept("GET", "**/api/activities/me", { activities: [nage, velo] });
+    cy.intercept("GET", "**/api/activities/me/summary*", {
+      activities: [velo],
+    });
+    cy.intercept("GET", "**/api/activities/sortie-velo", velo);
+    cy.intercept("GET", "**/api/activities/sortie-piscine", nage);
+    cy.intercept("GET", "**/api/activities/*/strava-export", {
+      statusCode: 422,
+      body: { error: "Tracé indisponible" },
+    });
+    visit("/accueil");
+    cy.get('a[aria-label="Dernière sortie"]').click({
+      scrollBehavior: "center",
+    });
+    cy.location("pathname").should("eq", "/activites/sortie-velo");
+    cy.contains("h1", "Vélo").should("be.visible");
+    cy.contains("dd", "20.0 km/h").should("be.visible");
+    cy.get('svg[aria-label="Tracé de la sortie"]').should("exist");
+    cy.reload();
+    cy.get('button[aria-label="Retour à l’accueil"]').click();
+    cy.location("pathname").should("eq", "/accueil");
+    visit("/profil");
+    cy.contains('[role="tab"]', "Activités").click();
+    cy.contains(".sq-profile-activity-card h3", "Natation").click({
+      scrollBehavior: "center",
+    });
+    cy.location("pathname").should("eq", "/activites/sortie-piscine");
+    cy.contains("h1", "Natation").should("be.visible");
+    cy.contains("dd", "750 m").should("be.visible");
+    cy.contains("Aucun tracé GPS disponible").should("exist");
+    cy.get("table").should("not.exist");
+    cy.reload();
+    cy.get('button[aria-label="Retour aux activités du profil"]').click();
+    cy.location("pathname").should("eq", "/profil");
+    cy.contains('[role="tab"]', "Activités").should(
+      "have.attr",
+      "aria-selected",
+      "true",
+    );
+    cy.get(".sq-profile-activity-card").should("have.length", 2);
+  });
   it("joue un fondu à chaque changement d’onglet et respecte la réduction des animations", () => {
     visit("/accueil");
     let mouvementReduit = false;

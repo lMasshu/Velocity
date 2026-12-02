@@ -11,6 +11,30 @@ import {
 import * as outbox from "./workoutOutbox";
 import type { GeneratedQuest } from "./questGenerator";
 
+it("relit le tracé en attente uniquement pour le compte propriétaire", async () => {
+  const id = "trace-privee";
+  await enqueueActivity("proprietaire", id, {
+    activityType: "run",
+    startedAt: "2026-11-17T08:00:00Z",
+    endedAt: "2026-11-17T08:30:00Z",
+    durationSeconds: 1800,
+    distanceMeters: 5000,
+    coordinates: [
+      [2, 49],
+      [2.05, 49],
+    ],
+  });
+  expect(await outbox.getLocalActivity("proprietaire", id)).toMatchObject({
+    pendingSync: true,
+    coordinates: [
+      [2, 49],
+      [2.05, 49],
+    ],
+  });
+  expect(await outbox.getLocalActivity("autre-compte", id)).toBeUndefined();
+  expect((await getLocalActivities("proprietaire"))[0].coordinates).toEqual([]);
+});
+
 it("retrouve le reçu d’un lot accepté sans renvoyer ses relevés", async () => {
   const enqueue = vi.spyOn(apiClient, "enqueueRaidBatch").mockResolvedValue({
     batchId: "worker-job",

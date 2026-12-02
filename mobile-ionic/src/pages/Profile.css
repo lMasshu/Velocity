@@ -305,6 +305,8 @@
 }
 
 .sq-profile-activity-card {
+  text-decoration: none;
+  color: inherit;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -421,6 +423,19 @@
   color: var(--sq-gold-rpg-tint, #f59e0b);
   font-size: 0.78rem;
   font-weight: 600;
+}
+
+.sq-profile-activity-card .sq-activity-detail-link {
+  align-self: flex-start;
+  color: var(--ion-color-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sq-profile-activity-card:hover .sq-activity-detail-link,
+.sq-profile-activity-card:focus-visible .sq-activity-detail-link {
+  text-decoration: underline;
 }
 
 /* ==========================================================================

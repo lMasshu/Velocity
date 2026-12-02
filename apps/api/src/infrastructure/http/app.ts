@@ -5,6 +5,8 @@ import rateLimit from '@fastify/rate-limit';
 import { z } from 'zod';
 import { recordingSchema } from './recordingSchema.js';
 import { AntiCheatService } from '../../core/services/antiCheatService.js';
+import { activityGpx, canExportActivityGpx } from '../../core/services/activityGpx.js';
+import type { StravaExports } from '../../core/ports/stravaExports.js';
 import {
   ActivityRejectedError,
   ActivityService,
@@ -32,6 +34,7 @@ import { InMemoryAvatarRepository } from '../repositories/inMemory/inMemoryAvata
 import { InMemoryPrivateMessageRepository } from '../repositories/inMemory/inMemoryPrivateMessageRepo.js';
 import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
 import { registerFriendMessagesRoutes } from './friendMessagesRoutes.js';
+import { registerStravaRoutes, type StravaConnection } from './stravaRoutes.js';
 import type { IAvatarRepository } from '../../core/ports/avatarRepository.js';
 import { AvatarService, InvalidAvatarError } from '../../core/services/avatarService.js';
 import type { INotificationRepository } from '../../core/ports/notificationRepository.js';
@@ -73,6 +76,8 @@ declare module '@fastify/jwt' {
 }
 
 export interface AppDependencies {
+  strava?: StravaConnection;
+  stravaExports?: StravaExports;
   raidQueue?: Pick<import('../repositories/postgres/pgRaidQueue.js').PgRaidQueue, 'accept' | 'get'>;
   subscribeRaidChanges?: (refresh: () => void) => () => void;
   raidRepo?: import('../../core/ports/raidRepository.js').LiveRaidRepository;
@@ -650,6 +655,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     (socialRepo instanceof InMemorySocialRepository ? new InMemoryPrivateMessageRepository(socialRepo) : null);
   if (!privateMessageRepo) throw new Error('privateMessageRepo requis avec un dépôt social persistant');
   registerFriendMessagesRoutes(app, authenticate, playerRepo, socialRepo, privateMessageRepo);
+  registerStravaRoutes(app, authenticate, deps.strava);
 
   // 3 ter. Notifications du joueur connecté (la plus récente en premier)
   app.get('/api/notifications', { preHandler: authenticate }, async (req, reply) => {
@@ -870,6 +876,46 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       return reply.status(404).send({ error: 'Activity not found' });
     }
     return activity;
+  });
+
+  app.get('/api/activities/:id/gpx', { preHandler: authenticate }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const activity = await activityService.getActivityById(id);
+    if (!activity || activity.playerId !== req.user.sub) {
+      return reply.status(404).send({ error: 'Activity not found' });
+    }
+
+    const gpx = activityGpx(activity);
+    if (gpx === null) {
+      return reply.status(422).send({ error: 'Activity has no exportable GPS track' });
+    }
+
+    return reply
+      .header('Cache-Control', 'private, no-store')
+      .header('Content-Disposition', 'attachment; filename="course.gpx"')
+      .type('application/gpx+xml; charset=utf-8')
+      .send(gpx);
+  });
+
+  app.route({
+    method: ['GET', 'POST'],
+    url: '/api/activities/:id/strava-export',
+    preHandler: authenticate,
+    handler: async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const { id } = req.params as { id: string };
+      const activity = await activityService.getActivityById(id);
+      if (!activity || activity.playerId !== req.user.sub) {
+        return reply.code(404).send({ error: 'Activity not found' });
+      }
+      if (!canExportActivityGpx(activity)) {
+        return reply.code(422).send({ error: 'Activity has no exportable GPS track' });
+      }
+      if (!deps.stravaExports) return reply.code(503).send({ error: 'Strava indisponible.' });
+      return req.method === 'POST'
+        ? deps.stravaExports.request(activity)
+        : deps.stravaExports.status(activity);
+    },
   });
 
   // 5. Maître de Guilde (Coach IA)

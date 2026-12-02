@@ -1,0 +1,74 @@
+.sq-activity-detail {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
+}
+
+.sq-detail-heading h1,
+.sq-detail-section h2,
+.sq-detail-metrics,
+.sq-detail-metrics dd {
+  margin: 0;
+}
+
+.sq-detail-heading h1 {
+  font-size: clamp(1.7rem, 5vw, 2.4rem);
+}
+
+.sq-detail-section {
+  display: grid;
+  gap: 16px;
+  padding: clamp(14px, 4vw, 24px);
+}
+
+.sq-detail-heading p,
+.sq-detail-section p,
+.sq-detail-metrics dt {
+  margin: 0;
+  color: var(--sq-text-muted);
+  font-size: 0.88rem;
+}
+
+.sq-detail-heading p {
+  margin-top: 6px;
+}
+.sq-detail-section h2 {
+  font-size: 1.15rem;
+}
+.sq-detail-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(108px, 100%), 1fr));
+  gap: 18px 12px;
+}
+.sq-detail-metrics dd {
+  margin-top: 4px;
+  font-size: 1.08rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.sq-detail-section table {
+  width: 100%;
+  font-size: 0.87rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.sq-detail-section th,
+.sq-detail-section td {
+  padding: 9px 3px;
+  text-align: end;
+  border-bottom: 1px solid var(--sq-border);
+}
+.sq-detail-section th:first-child {
+  text-align: start;
+}
+.sq-detail-section select {
+  margin-inline-start: 4px;
+  padding: 6px;
+  background: var(--sq-surface-card);
+  color: inherit;
+}

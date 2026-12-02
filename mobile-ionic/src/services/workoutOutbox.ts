@@ -337,6 +337,37 @@ export async function getLocalActivities(
   );
 }
 
+/** Le résumé reste léger pour les listes. Seule la fiche relit le tracé en attente. */
+export async function getLocalActivity(
+  playerId: string,
+  id: string,
+): Promise<ActivityDto | undefined> {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const request = db
+      .transaction("entries")
+      .objectStore("entries")
+      .get(`activity:${playerId}:${id}`);
+    request.onsuccess = () => {
+      const entry: Entry | undefined = request.result;
+      if (entry?.type !== "activity" || entry.playerId !== playerId)
+        return resolve(undefined);
+      const { activity, payload } = entry;
+      resolve(
+        payload
+          ? {
+              ...activity,
+              coordinates: payload.coordinates ?? activity.coordinates,
+              recording: payload.recording,
+              external: payload.external,
+            }
+          : activity,
+      );
+    };
+    request.onerror = () => reject(request.error);
+  });
+}
+
 export async function hasPendingDailyQuest(
   playerId: string,
   day: string,

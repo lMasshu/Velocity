@@ -1,0 +1,48 @@
+.sq-export-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sq-export-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+}
+
+.sq-export-row ion-button {
+  margin: 0;
+}
+
+/* Le téléchargement est une action secondaire : il se lit comme un lien. */
+.sq-export-download {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 8px 0;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ion-color-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.sq-export-download:hover:not(:disabled),
+.sq-export-download:focus-visible {
+  color: var(--ion-color-primary-shade);
+}
+
+.sq-export-download:disabled {
+  color: var(--sq-text-muted);
+  text-decoration: none;
+  cursor: not-allowed;
+}
+
+@media (max-width: 360px) {
+  .sq-export-row {
+    flex-wrap: wrap;
+  }
+}

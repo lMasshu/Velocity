@@ -1,4 +1,5 @@
 import type { ActivityRecording } from "../data/activityRecording";
+import { isActivityDetail } from "./activityDetail";
 import type { PracticedSport } from "./practicedSports";
 import type {
   LiveRaid,
@@ -411,6 +412,24 @@ export interface DailyQuestFix {
   timestamp: number;
 }
 
+export interface StravaConnection {
+  available: boolean;
+  athleteId: string | null;
+}
+
+export interface StravaExportStatus {
+  state:
+    | "not-linked"
+    | "ready"
+    | "queued"
+    | "sending"
+    | "processing"
+    | "published"
+    | "failed"
+    | "unknown";
+  activityId?: string;
+}
+
 export class ApiClient {
   private readonly baseUrl: string;
   private authToken?: string;
@@ -444,6 +463,52 @@ export class ApiClient {
   /** Retire ma photo de profil (retour à l'initiale du pseudo). */
   async deleteAvatar(): Promise<void> {
     await this.authorizedFetch("/api/players/me/avatar", { method: "DELETE" });
+  }
+
+  async getStravaConnection(signal?: AbortSignal): Promise<StravaConnection> {
+    const response = await this.authorizedFetch("/api/strava/connection", {
+      signal,
+    });
+    return response.json();
+  }
+
+  async authorizeStrava(): Promise<string> {
+    const response = await this.authorizedFetch("/api/strava/authorize", {
+      method: "POST",
+    });
+    const data: { url: string } = await response.json();
+    return data.url;
+  }
+
+  async disconnectStrava(): Promise<void> {
+    await this.authorizedFetch("/api/strava/connection", { method: "DELETE" });
+  }
+
+  async downloadActivityGpx(activityId: string): Promise<Blob> {
+    const response = await this.authorizedFetch(
+      `/api/activities/${encodeURIComponent(activityId)}/gpx`,
+      {},
+    );
+    return response.blob();
+  }
+
+  async getStravaExport(
+    activityId: string,
+    signal?: AbortSignal,
+  ): Promise<StravaExportStatus> {
+    const response = await this.authorizedFetch(
+      `/api/activities/${encodeURIComponent(activityId)}/strava-export`,
+      { signal },
+    );
+    return response.json();
+  }
+
+  async sendActivityToStrava(activityId: string): Promise<StravaExportStatus> {
+    const response = await this.authorizedFetch(
+      `/api/activities/${encodeURIComponent(activityId)}/strava-export`,
+      { method: "POST" },
+    );
+    return response.json();
   }
 
   /** Définit (ou efface) le jeton envoyé avec chaque requête authentifiée. */
@@ -638,6 +703,17 @@ export class ApiClient {
     });
     const data = (await res.json()) as { activities?: ActivityDto[] };
     return data.activities || [];
+  }
+
+  async getActivity(id: string, signal: AbortSignal) {
+    const response = await this.authorizedFetch(
+      `/api/activities/${encodeURIComponent(id)}`,
+      { method: "GET", signal },
+    );
+    const data: unknown = await response.json();
+    if (!isActivityDetail(data) || data.id !== id)
+      throw new Error("Données de sortie invalides.");
+    return data;
   }
 
   /**
