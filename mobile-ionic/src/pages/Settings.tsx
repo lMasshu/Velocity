@@ -47,7 +47,14 @@ const PALETTES: PaletteOption[] = [
 ];
 
 const Settings: React.FC = () => {
-  const { palette, setPalette, resolvedTheme, setTheme } = useThemeMode();
+  const {
+    palette,
+    setPalette,
+    resolvedTheme,
+    setTheme,
+    mapTheme,
+    setMapTheme,
+  } = useThemeMode();
   const watch = useWatchLink();
   const { player, logout, refreshPlayer } = useAuth();
 
@@ -96,6 +103,22 @@ const Settings: React.FC = () => {
             >
               Mode sombre
             </IonToggle>
+
+            <label className="settings-map-theme">
+              <span>Thème de la carte</span>
+              <select
+                value={mapTheme}
+                onChange={({ currentTarget: { value } }) =>
+                  setMapTheme(
+                    value === "light" || value === "dark" ? value : "app",
+                  )
+                }
+              >
+                <option value="app">Suivre l’application</option>
+                <option value="light">Clair</option>
+                <option value="dark">Sombre</option>
+              </select>
+            </label>
 
             <div
               className="settings-palette-grid"

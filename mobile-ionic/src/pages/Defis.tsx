@@ -1,4 +1,6 @@
 import React, { useContext, useEffect, useState } from "react";
+import ActivityTrace from "../components/ActivityTrace";
+import QuestTracePreview from "../components/QuestTracePreview";
 import { AuthContext } from "../auth/authContext";
 import {
   hasPendingDailyQuest,
@@ -511,6 +513,12 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
                         ? "Ton chrono continue pendant la pause du suivi."
                         : "Le suivi est disponible sur l’appareil où tu as démarré."}
                   </span>
+                  {resume && (
+                    <ActivityTrace
+                      coordinates={resume.quest.route.coordinates}
+                      label={`Tracé : ${resume.quest.title}`}
+                    />
+                  )}
                   {attempt?.sport === "swim" && (
                     <button
                       type="button"
@@ -722,6 +730,16 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
                                   ? "Réessayer"
                                   : "Lancer la quête"}
                             </button>
+                            {requiresRoute && route && (
+                              <QuestTracePreview
+                                className="sq-defis-route-preview"
+                                coordinates={route.route.coordinates}
+                                distanceKm={route.route.distanceKm}
+                                elevationMeters={Math.round(
+                                  route.route.elevationGain,
+                                )}
+                              />
+                            )}
                           </article>
                         );
                       })

@@ -166,6 +166,10 @@
   white-space: nowrap;
 }
 
+.sq-defis-route-preview {
+  grid-column: 1 / -1;
+}
+
 .sq-defis-daily-art {
   position: relative;
   display: grid;

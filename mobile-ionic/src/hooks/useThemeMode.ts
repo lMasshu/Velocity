@@ -2,10 +2,12 @@ import { useEffect, useState, useCallback, useSyncExternalStore } from "react";
 
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
+export type MapThemePreference = ResolvedTheme | "app";
 export type ColorPalette = "lime-frost" | "violet-bloom" | "scarlet-snow";
 
 const THEME_STORAGE_KEY = "stride_theme_preference";
 const PALETTE_STORAGE_KEY = "stride_color_palette";
+const MAP_THEME_STORAGE_KEY = "stride_map_theme";
 const APPARENCE_MODIFIEE = "stride:apparence-modifiee";
 
 function suivrePreferences(actualiser: () => void) {
@@ -25,6 +27,11 @@ function lireTheme(): ThemePreference {
 function lirePalette(): ColorPalette {
   const saved = localStorage.getItem(PALETTE_STORAGE_KEY);
   return isColorPalette(saved) ? saved : "lime-frost";
+}
+
+function readMapTheme(): MapThemePreference {
+  const saved = localStorage.getItem(MAP_THEME_STORAGE_KEY);
+  return saved === "light" || saved === "dark" ? saved : "app";
 }
 
 function isColorPalette(value: string | null): value is ColorPalette {
@@ -71,6 +78,11 @@ export function useThemeMode() {
     suivrePreferences,
     lirePalette,
     () => "lime-frost",
+  );
+  const mapTheme = useSyncExternalStore(
+    suivrePreferences,
+    readMapTheme,
+    () => "app" as const,
   );
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme);
 
@@ -119,9 +131,17 @@ export function useThemeMode() {
     window.dispatchEvent(new Event(APPARENCE_MODIFIEE));
   }, []);
 
+  const setMapTheme = useCallback((value: MapThemePreference) => {
+    localStorage.setItem(MAP_THEME_STORAGE_KEY, value);
+    window.dispatchEvent(new Event(APPARENCE_MODIFIEE));
+  }, []);
+
   return {
     theme,
     resolvedTheme,
+    mapTheme,
+    resolvedMapTheme: mapTheme === "app" ? resolvedTheme : mapTheme,
+    setMapTheme,
     palette,
     toggleTheme,
     setTheme,

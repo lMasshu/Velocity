@@ -1,9 +1,18 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import ActivityTrace from "./ActivityTrace";
-import { projectTrace, type TracePoint } from "../services/traceProjection";
+import {
+  projectMapTrace,
+  projectTrace,
+  type TracePoint,
+} from "../services/traceProjection";
 
 describe("projectTrace", () => {
+  it("ignore les coordonnées non numériques pour le cadrage cartographique", () => {
+    const invalid = [null, 48.85] as unknown as TracePoint;
+    expect(projectMapTrace([invalid, [2.3, 48.85]])).toBeNull();
+  });
+
   it("place le tracé dans le cadre, nord en haut", () => {
     // Trajet vers le nord-est
     const points = projectTrace([
@@ -66,6 +75,39 @@ describe("projectTrace", () => {
 });
 
 describe("ActivityTrace", () => {
+  it("affiche un fond sans envoyer la géométrie à Mapbox", () => {
+    vi.stubEnv("VITE_MAPBOX_TOKEN", "pk.test");
+    try {
+      const { container, rerender } = render(
+        <ActivityTrace
+          coordinates={[
+            [2.3, 48.85],
+            [2.4, 48.9],
+          ]}
+          label="Sortie"
+        />,
+      );
+      const image = container.querySelector("img");
+      expect(image?.getAttribute("src")).toMatch(/\/static\/[-\d.,]+\/640x256/);
+      expect(image).toHaveAttribute("loading", "lazy");
+      fireEvent.error(image!);
+      expect(container.querySelector("img")).toBeNull();
+      expect(screen.getByRole("img", { name: "Sortie" })).toBeVisible();
+      rerender(
+        <ActivityTrace
+          coordinates={[
+            [2.4, 48.9],
+            [2.4, 49],
+          ]}
+          label="Sortie"
+        />,
+      );
+      expect(container.querySelector("img")).toBeInTheDocument();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("dessine le tracé avec un départ et une arrivée", () => {
     const { container } = render(
       <ActivityTrace
