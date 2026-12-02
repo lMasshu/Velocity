@@ -14,6 +14,7 @@ import { PgDailyQuestRepository } from './infrastructure/repositories/postgres/p
 import { PgLiveRaids } from './infrastructure/repositories/postgres/pgLiveRaids.js';
 import { PgRaidQueue } from './infrastructure/repositories/postgres/pgRaidQueue.js';
 import { PgStravaConnection } from './infrastructure/repositories/postgres/pgStravaConnection.js';
+import { PgStravaExports } from './infrastructure/repositories/postgres/pgStravaExports.js';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -32,6 +33,7 @@ function jwtSecret(): string {
 
 async function storage(): Promise<
   Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'strava'> & {
+    stravaExports?: PgStravaExports;
     close?: () => Promise<void>;
   }
 > {
@@ -62,6 +64,7 @@ async function storage(): Promise<
     : undefined;
   return {
     strava,
+    stravaExports: strava ? new PgStravaExports(pool, activityRepo, strava) : undefined,
     playerRepo: new PgPlayerRepository(pool),
     activityRepo,
     persistActivity: activityRepo.createWithExperience,
@@ -132,6 +135,21 @@ async function main() {
     ...repos,
   });
   if (close) app.addHook('onClose', close);
+  if (repos.stravaExports) {
+    const exports = repos.stravaExports;
+    let running: Promise<void> | undefined;
+    const timer = setInterval(() => {
+      if (running) return;
+      running = exports.tick()
+        .catch(() => { app.log.error('Échec du traitement des exports Strava'); })
+        .finally(() => { running = undefined; });
+    }, 1000);
+    timer.unref();
+    app.addHook('preClose', async () => {
+      clearInterval(timer);
+      await running;
+    });
+  }
 
   try {
     const address = await app.listen({ port: PORT, host: HOST });

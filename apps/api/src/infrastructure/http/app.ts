@@ -5,7 +5,8 @@ import rateLimit from '@fastify/rate-limit';
 import { z } from 'zod';
 import { recordingSchema } from './recordingSchema.js';
 import { AntiCheatService } from '../../core/services/antiCheatService.js';
-import { activityGpx } from '../../core/services/activityGpx.js';
+import { activityGpx, canExportActivityGpx } from '../../core/services/activityGpx.js';
+import type { StravaExports } from '../../core/ports/stravaExports.js';
 import {
   ActivityRejectedError,
   ActivityService,
@@ -74,6 +75,7 @@ declare module '@fastify/jwt' {
 
 export interface AppDependencies {
   strava?: StravaConnection;
+  stravaExports?: StravaExports;
   raidQueue?: Pick<import('../repositories/postgres/pgRaidQueue.js').PgRaidQueue, 'accept' | 'get'>;
   subscribeRaidChanges?: (refresh: () => void) => () => void;
   raidRepo?: import('../../core/ports/raidRepository.js').LiveRaidRepository;
@@ -841,6 +843,27 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       .header('Content-Disposition', 'attachment; filename="course.gpx"')
       .type('application/gpx+xml; charset=utf-8')
       .send(gpx);
+  });
+
+  app.route({
+    method: ['GET', 'POST'],
+    url: '/api/activities/:id/strava-export',
+    preHandler: authenticate,
+    handler: async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const { id } = req.params as { id: string };
+      const activity = await activityService.getActivityById(id);
+      if (!activity || activity.playerId !== req.user.sub) {
+        return reply.code(404).send({ error: 'Activity not found' });
+      }
+      if (!canExportActivityGpx(activity)) {
+        return reply.code(422).send({ error: 'Activity has no exportable GPS track' });
+      }
+      if (!deps.stravaExports) return reply.code(503).send({ error: 'Strava indisponible.' });
+      return req.method === 'POST'
+        ? deps.stravaExports.request(activity)
+        : deps.stravaExports.status(activity);
+    },
   });
 
   // 5. Maître de Guilde (Coach IA)
