@@ -32,9 +32,10 @@ export default function StravaSettingsSection() {
     };
   }, []);
 
-  if (!connection?.available && !error) return null;
+  if (!connection && !error) return null;
 
   const linked = Boolean(connection?.athleteId);
+  const available = connection?.available !== false;
   const oauthFailed =
     new URLSearchParams(window.location.search).get("strava") === "failed";
 
@@ -66,10 +67,14 @@ export default function StravaSettingsSection() {
         <h2 id="strava-settings-heading">Strava</h2>
       </div>
       {linked && <p>Compte Strava connecté.</p>}
-      {connection?.available && (
-        <IonButton disabled={busy} onClick={() => void changeConnection()}>
-          {linked ? "Déconnecter Strava" : "Connecter Strava"}
-        </IonButton>
+      <IonButton
+        disabled={busy || !available}
+        onClick={() => void changeConnection()}
+      >
+        {linked ? "Déconnecter Strava" : "Connecter Strava"}
+      </IonButton>
+      {connection?.available === false && (
+        <p>Strava n’est pas configuré sur ce serveur.</p>
       )}
       {(error || (oauthFailed && !linked)) && (
         <p role="alert">{error ?? "La connexion Strava n’a pas abouti."}</p>

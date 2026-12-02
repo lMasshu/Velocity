@@ -9,6 +9,7 @@ import {
   apiClient,
   type StravaExportStatus,
 } from "../services/apiClient";
+import "./ActivityExportActions.css";
 
 async function saveGpx(blob: Blob): Promise<void> {
   const filename = "course.gpx";
@@ -107,23 +108,27 @@ function ExportButtons({ activityId }: { activityId: string }) {
   };
 
   return (
-    <section aria-label="Export de la course">
-      <IonButton
-        disabled={Boolean(busy) || ineligible}
-        onClick={() => void act("download")}
-      >
-        Télécharger le GPX
-      </IonButton>
-      <IonButton
-        disabled={Boolean(busy) || !canSend}
-        onClick={() => void act("send")}
-      >
-        Envoyer vers Strava
-      </IonButton>
+    <section className="sq-export-actions" aria-label="Export de la course">
+      <div className="sq-export-row">
+        <button
+          type="button"
+          className="sq-export-download"
+          disabled={Boolean(busy) || ineligible}
+          onClick={() => void act("download")}
+        >
+          Télécharger le GPX
+        </button>
+        <IonButton
+          disabled={Boolean(busy) || !canSend}
+          onClick={() => void act("send")}
+        >
+          Envoyer vers Strava
+        </IonButton>
+      </div>
       {ineligible && (
         <p role="status">Cette sortie n’a pas de tracé GPS exportable.</p>
       )}
-      {state === "not-linked" && (
+      {(state === "not-linked" || state === "unavailable") && (
         <Link to="/parametres">Connecter Strava dans les paramètres</Link>
       )}
       {pending && <p role="status">Envoi vers Strava en cours…</p>}

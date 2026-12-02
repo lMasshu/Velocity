@@ -6,7 +6,7 @@ Le téléchargement GPX est disponible pour les courses dont Stride Quest a cons
 
 1. Renseigner les variables `STRAVA_*` du [fichier d’exemple de l’API](../apps/api/.env.example). `STRAVA_TOKEN_KEY` est une clé stable de 32 octets encodée en hexadécimal. En production, utiliser des URL HTTPS et déclarer chez Strava le domaine du callback.
 2. Sur une base existante, appliquer `014_strava_connection.sql`, puis `015_strava_exports.sql`. Le worker d’export tourne dans le service API quand la configuration Strava est complète.
-3. Dans **Paramètres → Strava**, connecter le compte. Sur Android, fermer l’onglet Strava après autorisation pour revenir aux paramètres de l’application.
+3. Dans **Paramètres → Strava**, connecter le compte. La section reste visible même si le serveur n’a pas de configuration Strava : le bouton est alors désactivé et un message l’explique. Sur Android, fermer l’onglet Strava après autorisation pour revenir aux paramètres de l’application.
 
 ## Intégration dans le détail d’une course
 

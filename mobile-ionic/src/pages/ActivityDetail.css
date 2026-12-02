@@ -33,14 +33,3 @@
   gap: 12px;
   margin-top: auto;
 }
-
-.sq-activity-detail-actions section {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.sq-activity-detail-actions ion-button {
-  width: 100%;
-  margin: 0;
-}

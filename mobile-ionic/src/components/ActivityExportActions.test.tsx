@@ -53,11 +53,26 @@ it("garde les deux boutons visibles pour une sortie sans tracé GPS", async () =
 
   expect(await screen.findByText(/tracé GPS exportable/i)).toBeInTheDocument();
   expect(
-    screen.getByText("Télécharger le GPX").closest("ion-button"),
-  ).toHaveProperty("disabled", true);
+    screen.getByText("Télécharger le GPX").closest("button"),
+  ).toBeDisabled();
   expect(
     screen.getByText("Envoyer vers Strava").closest("ion-button"),
   ).toHaveProperty("disabled", true);
+});
+
+it("propose de connecter Strava quand l’envoi est indisponible", async () => {
+  vi.spyOn(apiClient, "getStravaExport").mockRejectedValue(
+    new ApiError("Strava indisponible.", 503),
+  );
+  render(
+    <MemoryRouter>
+      <ActivityExportActions activityId="course-4" />
+    </MemoryRouter>,
+  );
+
+  expect(
+    await screen.findByRole("link", { name: /connecter strava/i }),
+  ).toHaveAttribute("href", "/parametres");
 });
 
 it("envoie la course liée et présente le lien renvoyé", async () => {
