@@ -1,4 +1,10 @@
-import type { CoachGoal, NewPlayer, Player, PracticedSport } from '../entities/player.js';
+import type {
+  AccountVisibility,
+  CoachGoal,
+  NewPlayer,
+  Player,
+  PracticedSport,
+} from '../entities/player.js';
 
 /** Levée par `create` quand l'e-mail ou le pseudo est déjà pris (contrainte d'unicité). */
 export class PlayerConflictError extends Error {
@@ -30,4 +36,6 @@ export interface IPlayerRepository {
   ): Promise<Player>;
   /** Change le sport pratiqué affiché sur le profil (`null` pour l'effacer). */
   updatePracticedSport(id: string, sport: PracticedSport | null): Promise<Player>;
+  /** Rend le compte public ou privé. */
+  updateAccountVisibility(id: string, visibility: AccountVisibility): Promise<Player>;
 }

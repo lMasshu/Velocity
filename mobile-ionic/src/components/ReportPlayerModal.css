@@ -1,0 +1,91 @@
+.report-player-content {
+  --background: var(--sq-bg-base);
+}
+
+.report-player-form {
+  display: grid;
+  gap: 12px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 20px 16px 32px;
+  color: var(--sq-text-main);
+}
+
+.report-player-reasons {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.report-player-reasons legend {
+  margin-bottom: 8px;
+  font-weight: 800;
+}
+
+.report-player-reason {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 14px;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+  cursor: pointer;
+}
+
+.report-player-reason input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--sq-green-athletic-shade);
+}
+
+.report-player-reason:has(input:checked) {
+  background: var(--sq-green-athletic-bg);
+  border-color: var(--sq-green-athletic-shade);
+}
+
+.report-player-message {
+  margin-top: 8px;
+  font-weight: 700;
+}
+
+.report-player-form textarea {
+  width: 100%;
+  padding: 12px;
+  font: inherit;
+  color: var(--sq-text-main);
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+  resize: vertical;
+}
+
+.report-player-count,
+.report-player-note {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--sq-text-muted);
+}
+
+.report-player-count {
+  text-align: right;
+}
+
+.report-player-error {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ion-color-danger, #dc2626);
+}
+
+.report-player-submit {
+  width: 100%;
+  min-height: 48px;
+}
+
+.report-player-submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

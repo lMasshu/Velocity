@@ -11,6 +11,7 @@ import { PgSocialRepository } from './infrastructure/repositories/postgres/pgSoc
 import { PgNotificationRepository } from './infrastructure/repositories/postgres/pgNotificationRepo.js';
 import { PgAvatarRepository } from './infrastructure/repositories/postgres/pgAvatarRepo.js';
 import { PgPrivateMessageRepository } from './infrastructure/repositories/postgres/pgPrivateMessageRepo.js';
+import { PgModerationRepository } from './infrastructure/repositories/postgres/pgModerationRepo.js';
 import { PgDailyQuestRepository } from './infrastructure/repositories/postgres/pgDailyQuestRepo.js';
 import { PgLiveRaids } from './infrastructure/repositories/postgres/pgLiveRaids.js';
 import { PgRaidQueue } from './infrastructure/repositories/postgres/pgRaidQueue.js';
@@ -33,7 +34,7 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'achievementRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'strava'> & {
+  Pick<AppDependencies, 'achievementRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'strava'> & {
     stravaExports?: PgStravaExports;
     close?: () => Promise<void>;
   }
@@ -74,6 +75,7 @@ async function storage(): Promise<
     notificationRepo: new PgNotificationRepository(pool),
     avatarRepo: new PgAvatarRepository(pool),
     privateMessageRepo: new PgPrivateMessageRepository(pool),
+    moderationRepo: new PgModerationRepository(pool),
     questRepo: new PgDailyQuestRepository(pool),
     achievementRepo: new PgAchievementRepository(pool),
     raidRepo: new PgLiveRaids(pool),

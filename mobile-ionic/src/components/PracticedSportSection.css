@@ -1,3 +1,8 @@
+/* Même espacement que les autres sections des Paramètres (compte : 36 px). */
+.practiced-sport-section {
+  margin-bottom: 36px;
+}
+
 .practiced-sport-field {
   display: grid;
   gap: 6px;

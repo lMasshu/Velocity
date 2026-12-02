@@ -19,6 +19,12 @@ import "./Settings.css";
 // Sections chargées à l'ouverture des Paramètres : elles sortent du bundle principal
 // (budget de 500 000 octets, cf. vite.config.ts) ; la page Ionic reste montée.
 const AccountSection = lazy(() => import("../components/AccountSection"));
+const AccountVisibilitySection = lazy(
+  () => import("../components/AccountVisibilitySection"),
+);
+const BlockedPlayersSection = lazy(
+  () => import("../components/BlockedPlayersSection"),
+);
 const PracticedSportSection = lazy(
   () => import("../components/PracticedSportSection"),
 );
@@ -106,6 +112,16 @@ const Settings: React.FC = () => {
               player={player}
               onChanged={refreshPlayer}
             />
+
+            {/* Compte public ou privé : ce que les autres joueurs voient du profil */}
+            <AccountVisibilitySection
+              key={`visibilite-${player?.id ?? "anonyme"}`}
+              player={player}
+              onChanged={refreshPlayer}
+            />
+
+            {/* Comptes bloqués : la liste et le bouton « Débloquer » */}
+            <BlockedPlayersSection key={`bloques-${player?.id ?? "anonyme"}`} />
 
             {/* Configuration du Maître de Guilde (Coach IA) */}
             <CoachSettingsSection />
