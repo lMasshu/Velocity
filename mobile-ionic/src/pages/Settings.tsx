@@ -12,6 +12,7 @@ import { checkmarkCircle } from "ionicons/icons";
 import AccountSection from "../components/AccountSection";
 import CoachSettingsSection from "../components/CoachSettingsSection";
 import WatchLinkSection from "../components/WatchLinkSection";
+import StravaSettingsSection from "../components/StravaSettingsSection";
 import { useAuth } from "../auth/authContext";
 import { ColorPalette, useThemeMode } from "../hooks/useThemeMode";
 import { useWatchLink } from "../hooks/useWatchLink";
@@ -78,6 +79,7 @@ const Settings: React.FC = () => {
 
           {/* Configuration du Maître de Guilde (Coach IA) */}
           <CoachSettingsSection />
+          <StravaSettingsSection />
 
           <section aria-labelledby="palette-heading">
             <div className="settings-section-heading">

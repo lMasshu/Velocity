@@ -12,6 +12,10 @@ describe("App (connexion obligatoire)", () => {
     window.history.replaceState({}, "", "/parametres");
     vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue(null);
     vi.spyOn(apiClient, "getUnreadMessageCount").mockResolvedValue(0);
+    vi.spyOn(apiClient, "getStravaConnection").mockResolvedValue({
+      available: false,
+      athleteId: null,
+    });
     vi.spyOn(apiClient, "getCoachSettings").mockResolvedValue({
       coachEnabled: false,
       coachGoal: "casual",
