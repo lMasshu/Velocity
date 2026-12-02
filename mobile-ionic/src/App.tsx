@@ -244,7 +244,7 @@ const AppTabs: React.FC = () => {
                   <PageSkeleton insidePage label="Chargement des défis" />
                 }
               >
-                <Defis playerLevel={player?.level} />
+                <Defis />
               </Suspense>
             </IonPage>
           }

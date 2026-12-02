@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { apiClient, ApiError } from "./services/apiClient";
@@ -17,6 +23,7 @@ describe("App (connexion obligatoire)", () => {
       vi.fn().mockRejectedValue(new TypeError("Réseau indisponible (test)")),
     );
     vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue(null);
+    vi.spyOn(apiClient, "listRaids").mockResolvedValue([]);
     vi.spyOn(apiClient, "getUnreadMessageCount").mockResolvedValue(0);
     vi.spyOn(apiClient, "getCoachSettings").mockResolvedValue({
       coachEnabled: false,
@@ -29,6 +36,7 @@ describe("App (connexion obligatoire)", () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     apiClient.setAuthToken(undefined);

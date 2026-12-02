@@ -30,6 +30,7 @@ export interface GeneratedQuest {
     sport?: "run" | "trail" | "walk" | "hike" | "bike" | "swim";
   };
   route: RouteResult;
+  returnRoute?: RouteResult;
   createdAt: number;
 }
 
@@ -40,6 +41,7 @@ export interface QuestGeneratorOptions {
   preferredType?: QuestType | "any";
   poiTarget?: Awaited<ReturnType<typeof findNearbyPoiTarget>>;
   targetDistanceKm?: number; // Distance cible (ex: 1.5, 3, 5, 10)
+  dailyReward?: { difficulty: QuestDifficulty; rewardXp: number };
   profile?: TransportProfile;
   mapboxToken?: string;
   mapInstance?: mapboxgl.Map | null;
@@ -927,8 +929,12 @@ export async function generateRandomQuest(
       title: "Défi de distance",
       description: `Parcourez ${targetDistanceKm} km en choisissant votre chemin.`,
       type: "distance",
-      difficulty: getDifficultyFromDistance(targetDistanceKm),
-      xpReward: computeQuestXp(targetDistanceKm, 0, "distance"),
+      difficulty:
+        options.dailyReward?.difficulty ??
+        getDifficultyFromDistance(targetDistanceKm),
+      xpReward:
+        options.dailyReward?.rewardXp ??
+        computeQuestXp(targetDistanceKm, 0, "distance"),
       origin: userLocation,
       destination: userLocation,
       waypoints: [],
@@ -1129,12 +1135,12 @@ export async function generateRandomQuest(
     }
   }
 
-  const difficulty = getDifficultyFromDistance(route.distanceKm);
-  const xpReward = computeQuestXp(
-    route.distanceKm,
-    route.elevationGain,
-    questType,
-  );
+  const difficulty =
+    options.dailyReward?.difficulty ??
+    getDifficultyFromDistance(route.distanceKm);
+  const xpReward =
+    options.dailyReward?.rewardXp ??
+    computeQuestXp(route.distanceKm, route.elevationGain, questType);
   const lore = createQuestLore(
     questType,
     targetPoiName,

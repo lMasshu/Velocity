@@ -88,6 +88,8 @@ Sous Chrome, `ux-navigation.cy.ts` vérifie le centrage du titre d’accueil à 
 
 ### 3. Accomplir une quête
 
+- **Difficulté et XP quotidiennes.** La configuration côté API définit la rotation, les badges et le barème 175/200/225 XP. Vérifier en recette le cumul quête + sortie, le réessai sans double crédit, la reprise après coupure réseau et la confirmation de la natation. Pour Découverte, vérifier l’aller obligatoire, le retour facultatif et la carte indisponible sans itinéraire.
+
 - [ ] **À vérifier — Recetter une quête avec le GPS réel et corriger les écarts.**
   - **Existant** : `questGenerator.ts` génère le parcours ; `QuestRunHud.tsx` et `useQuestRun.ts` suivent la progression.
   - **Validation attendue** : générer et démarrer une quête, atteindre les points requis et constater le résultat final sur téléphone avec la simulation désactivée. Vérifier qu'un passage hors rayon, l'abandon et l'expiration ne valident pas la quête.

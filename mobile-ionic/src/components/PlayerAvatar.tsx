@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiClient } from "../services/apiClient";
 import "./PlayerAvatar.css";
 
@@ -20,7 +20,36 @@ const PlayerAvatar: React.FC<PlayerAvatarProps> = ({
   className = "",
 }) => {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const showPhoto = Boolean(avatarUrl) && failedUrl !== avatarUrl;
+  const [download, setDownload] = useState<{ url: string; src: string }>();
+  const url = avatarUrl ? apiClient.resolveUrl(avatarUrl) : null;
+  const needsDownload =
+    window.location.protocol === "https:" &&
+    Boolean(url?.startsWith("http://"));
+  const src = needsDownload
+    ? download?.url === url
+      ? download?.src
+      : undefined
+    : url;
+  const showPhoto = Boolean(src) && failedUrl !== src;
+
+  useEffect(() => {
+    if (!needsDownload || !url) return;
+    const controller = new AbortController();
+    let objectUrl: string | undefined;
+    void fetch(url, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const image = await response.blob();
+        if (controller.signal.aborted) return;
+        objectUrl = URL.createObjectURL(image);
+        setDownload({ url, src: objectUrl });
+      })
+      .catch(() => undefined);
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [needsDownload, url]);
 
   return (
     <span
@@ -31,11 +60,11 @@ const PlayerAvatar: React.FC<PlayerAvatarProps> = ({
       {showPhoto ? (
         <img
           className="sq-player-avatar-img"
-          src={apiClient.resolveUrl(avatarUrl!)}
+          src={src!}
           alt=""
           loading="lazy"
           decoding="async"
-          onError={() => setFailedUrl(avatarUrl!)}
+          onError={() => setFailedUrl(src!)}
         />
       ) : (
         username.charAt(0).toUpperCase() || "?"

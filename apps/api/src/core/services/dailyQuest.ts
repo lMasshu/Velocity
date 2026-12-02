@@ -4,7 +4,7 @@ import type { Activity, ActivityType } from '../entities/activity.js';
 export type QuestPoint = [number, number];
 export type QuestGoal =
   | { type: 'distance'; meters: number }
-  | { type: 'swim'; meters: 500 }
+  | { type: 'swim'; meters: number }
   | { type: 'loop' | 'poi'; checkpoints: QuestPoint[] };
 
 export interface QuestFix {
@@ -21,6 +21,10 @@ export interface DailyQuest {
   startedAt: number;
   expiresAt: number;
   status: 'active' | 'completed' | 'abandoned';
+  difficulty?: 'easy' | 'medium' | 'hard';
+  difficultyLabel?: string;
+  rewardXp?: number;
+  xpEarned?: number;
 }
 
 export interface DailyQuestRepository {
@@ -58,6 +62,16 @@ export function hasSeparatedLoopCheckpoints(checkpoints: QuestPoint[]): boolean 
   const finish = checkpoints.at(-1);
   return finish !== undefined &&
     checkpoints.slice(0, -1).some((point) => metersBetween(point, finish) > 100);
+}
+
+export function routedQuestMinimumDistance(origin: QuestPoint, checkpoints: QuestPoint[]): number {
+  let distance = 0;
+  let previous = origin;
+  for (const checkpoint of checkpoints) {
+    distance += metersBetween(previous, checkpoint);
+    previous = checkpoint;
+  }
+  return distance;
 }
 
 export function verifiesQuest(quest: DailyQuest, fixes: QuestFix[], now: number): boolean {
@@ -98,18 +112,21 @@ export function verifiesQuest(quest: DailyQuest, fixes: QuestFix[], now: number)
 }
 
 export async function confirmImportedSwim(repo: DailyQuestRepository, activity: Activity, now: number): Promise<void> {
-  if (activity.activityType !== 'swim' || !activity.external || activity.distanceMeters < 500) return;
+  if (activity.activityType !== 'swim' || !activity.external) return;
   const startedAt = activity.startedAt.getTime();
   const endedAt = activity.endedAt.getTime();
   if (endedAt > now) return;
   const quest = await repo.findSwimAttempt(activity.playerId, questDay(startedAt), startedAt, endedAt);
-  if (quest) await repo.finish(activity.playerId, quest, 'completed', now);
+  if (quest?.goal.type === 'swim' && activity.distanceMeters >= quest.goal.meters) {
+    await repo.finish(activity.playerId, quest, 'completed', now);
+  }
 }
 
 export class MemoryDailyQuestRepository implements DailyQuestRepository {
   private readonly quests = new Map<string, DailyQuest>();
   private readonly history = new Map<string, DailyQuest>();
 
+  constructor(private readonly credit?: (playerId: string, xp: number) => Promise<unknown>) {}
   async get(playerId: string, day: string, id?: string): Promise<DailyQuest | null> {
     const current = this.quests.get(`${playerId}:${day}`);
     return (id && current?.id !== id ? this.history.get(`${playerId}:${day}:${id}`) : current) ?? null;
@@ -140,7 +157,17 @@ export class MemoryDailyQuestRepository implements DailyQuestRepository {
     const original = current?.id === quest.id ? current : this.history.get(`${key}:${quest.id}`);
     if (current?.status === 'completed' || original?.status !== 'active' ||
         (status === 'abandoned' && current?.id !== quest.id)) return false;
-    this.quests.set(key, { ...original, status });
+    const xpEarned = status === 'completed' ? original.rewardXp : undefined;
+    this.quests.set(key, { ...original, status, ...(xpEarned === undefined ? {} : { xpEarned }) });
+    if (xpEarned !== undefined && this.credit) {
+      try {
+        await this.credit(playerId, xpEarned);
+      } catch (error) {
+        if (current) this.quests.set(key, current);
+        else this.quests.delete(key);
+        throw error;
+      }
+    }
     return true;
   }
 }
