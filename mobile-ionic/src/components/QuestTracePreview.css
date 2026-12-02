@@ -34,3 +34,13 @@
   padding: 2px 8px;
   border-radius: var(--sq-radius-full, 999px);
 }
+
+.sq-trace-canvas-wrap--route {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.sq-trace-canvas-wrap--route .sq-trace-elevation-chip {
+  position: static;
+}
