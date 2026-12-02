@@ -159,3 +159,20 @@
     transition: none;
   }
 }
+.settings-map-theme {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.settings-map-theme select {
+  min-height: 44px;
+  padding: 0 10px;
+  color: var(--sq-text);
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md);
+}

@@ -11,6 +11,20 @@ describe("useThemeMode hook", () => {
     document.documentElement.classList.remove("ion-palette-dark");
   });
 
+  it("mémorise le thème de la carte indépendamment de celui de l’application", () => {
+    const { result, unmount } = renderHook(() => useThemeMode());
+    act(() => result.current.setTheme("dark"));
+    expect(result.current.resolvedMapTheme).toBe("dark");
+    act(() => result.current.setMapTheme("light"));
+    expect(result.current.resolvedTheme).toBe("dark");
+    unmount();
+
+    const restored = renderHook(() => useThemeMode()).result;
+    expect(restored.current.resolvedMapTheme).toBe("light");
+    act(() => restored.current.setMapTheme("app"));
+    expect(restored.current.resolvedMapTheme).toBe("dark");
+  });
+
   it("uses Lime Frost when no valid palette preference exists", () => {
     localStorage.setItem("stride_color_palette", "unknown-palette");
 

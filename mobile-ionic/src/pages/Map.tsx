@@ -147,8 +147,8 @@ const MapPage: React.FC = () => {
   const currentCoordsRef = useRef<[number, number][]>([]);
 
   // Synchronisation dynamique avec le thème Lime Frost (Clair / Sombre)
-  const { resolvedTheme } = useThemeMode();
-  const isDark = resolvedTheme === "dark";
+  const { resolvedMapTheme } = useThemeMode();
+  const isDark = resolvedMapTheme === "dark";
   const [activeTheme, setActiveTheme] = useState<MapTheme>(() =>
     isDark ? "dark" : "outdoors",
   );

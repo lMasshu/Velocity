@@ -1,18 +1,34 @@
-.sq-activity-trace {
-  display: block;
+.sq-activity-preview {
+  position: relative;
   width: 100%;
-  height: 96px;
-  margin-top: 10px;
+  min-width: 0;
+  aspect-ratio: 640 / 256;
   background: var(--sq-surface-card-subtle, rgba(148, 163, 184, 0.08));
   border-radius: var(--sq-radius-md, 12px);
+  overflow: hidden;
 }
 
+.sq-activity-preview-map,
+.sq-activity-trace {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.sq-activity-trace-outline,
 .sq-activity-trace-line {
   fill: none;
   stroke: var(--sq-green-athletic, #65a30d);
   stroke-width: 3;
+  vector-effect: non-scaling-stroke;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.sq-activity-trace-outline {
+  stroke: var(--sq-surface-card, #ffffff);
+  stroke-width: 6;
 }
 
 /* Départ : point plein ; arrivée : point cerclé */
