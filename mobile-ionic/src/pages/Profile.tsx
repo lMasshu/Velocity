@@ -24,7 +24,6 @@ import {
   phonePortraitOutline,
   refreshOutline,
   ribbonOutline,
-  shieldOutline,
   sparklesOutline,
   statsChartOutline,
   timeOutline,
@@ -34,7 +33,7 @@ import {
 } from "ionicons/icons";
 import { useAuth } from "../auth/authContext";
 import TopBar from "../components/TopBar";
-import RpgBadgeCard from "../components/RpgBadgeCard";
+import AchievementsPanel from "../components/AchievementsPanel";
 import ErrorBoundary from "../components/ErrorBoundary";
 import { historyOutline } from "../components/customIcons";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
@@ -49,7 +48,7 @@ import {
   usesSpeed,
 } from "../services/activityStats";
 import { panelId, tabId } from "../components/profileTabIds";
-import { DEMO_BADGES, DEMO_USER_PROFILE, UserActivity } from "../data/demo";
+import { DEMO_USER_PROFILE, UserActivity } from "../data/demo";
 import {
   ActivityDto,
   ActivitySummaryDto,
@@ -73,23 +72,6 @@ const PROFILE_TABS: ProfileTab<ProfileTabId>[] = [
 ];
 
 const TABS_PREFIX = "profile";
-
-function getBadgeIcon(iconName: string): string {
-  switch (iconName) {
-    case "ribbon-outline":
-      return ribbonOutline;
-    case "flame-outline":
-      return flameOutline;
-    case "compass-outline":
-      return compassOutline;
-    case "shield-outline":
-      return shieldOutline;
-    case "trophy-outline":
-      return trophyOutline;
-    default:
-      return ribbonOutline;
-  }
-}
 
 function getActivityIcon(type: UserActivity["type"]): string {
   switch (type) {
@@ -352,8 +334,6 @@ const Profile: React.FC = () => {
   const displayName = accountPlayer?.username ?? DEMO_USER_PROFILE.username;
   const practicedSport = practicedSportLabel(accountPlayer?.practicedSport);
 
-  const unlockedBadgesCount = DEMO_BADGES.filter((b) => b.unlocked).length;
-
   return (
     <IonPage>
       <TopBar title="Profil" />
@@ -497,42 +477,24 @@ const Profile: React.FC = () => {
 
             {activeTab === "achievements" && (
               <div {...panelProps("achievements")}>
-                {/* Étagère de trophées & accomplissements */}
-                <section
-                  className="sq-profile-section"
-                  aria-label="Accomplissements et trophées"
-                >
-                  <div className="sq-profile-section-header">
-                    <div>
-                      <h2 className="sq-section-title">
-                        Accomplissements & Trophées
-                      </h2>
-                      <p className="sq-profile-section-sub">
-                        Badges débloqués et jalons de progression RPG
-                      </p>
-                    </div>
-                    <span className="sq-badge sq-badge-gold">
-                      <IonIcon icon={trophyOutline} />
-                      <span>
-                        {unlockedBadgesCount} / {DEMO_BADGES.length}
-                      </span>
-                    </span>
-                  </div>
-
-                  <div className="sq-profile-badges-grid">
-                    {DEMO_BADGES.map((badge) => (
-                      <RpgBadgeCard
-                        key={badge.id}
-                        name={badge.name}
-                        description={badge.description}
-                        icon={getBadgeIcon(badge.icon)}
-                        unlocked={badge.unlocked}
-                        unlockedAt={badge.unlockedAt}
-                        category={badge.category}
-                      />
-                    ))}
-                  </div>
-                </section>
+                <AchievementsPanel
+                  key={playerId}
+                  account={playerId}
+                  refresh={dataVersion}
+                  onReward={() => {
+                    const session = apiClient.authSessionVersion;
+                    void apiClient.getCurrentPlayer().then(
+                      (updated) => {
+                        if (
+                          session === apiClient.authSessionVersion &&
+                          updated.id === playerId
+                        )
+                          setApiPlayer(updated);
+                      },
+                      () => undefined,
+                    );
+                  }}
+                />
               </div>
             )}
 

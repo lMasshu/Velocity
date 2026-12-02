@@ -1,0 +1,188 @@
+.sq-trophy-group {
+  margin-top: 1.5rem;
+}
+
+.sq-trophy-group h3 {
+  margin: 0 0 0.85rem;
+  font-size: 1.05rem;
+}
+
+.sq-trophy-sport + .sq-trophy-sport {
+  margin-top: 1.15rem;
+}
+
+.sq-trophy-sport > h4 {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  color: var(--sq-text-muted);
+}
+
+.sq-profile-badges-grid .sq-badge-card {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.65rem;
+  padding: 1rem;
+  text-align: center;
+  background: var(--sq-surface-card);
+  border-color: var(--sq-border);
+  box-shadow: none;
+  opacity: 1;
+  filter: none;
+}
+
+.sq-profile-badges-grid .sq-badge-card.unlocked {
+  background:
+    radial-gradient(
+      ellipse at 50% 0,
+      color-mix(in srgb, var(--sq-trophy-title, transparent) 19%, transparent),
+      transparent 65%
+    ),
+    var(--sq-surface-card);
+}
+
+.sq-profile-badges-grid .sq-badge-card.locked .sq-badge-card-title {
+  color: var(--sq-text-muted);
+}
+
+.sq-profile-badges-grid .sq-badge-card.locked progress {
+  --sq-trophy-fill: var(--sq-text-muted);
+}
+
+.sq-profile-badges-grid .sq-badge-card-header {
+  justify-content: center;
+}
+
+.sq-profile-badges-grid .locked .sq-badge-card-header .sq-badge-muted {
+  display: none;
+}
+
+.sq-profile-badges-grid .sq-badge-card-icon-wrapper {
+  width: 3.75rem;
+  height: 3.75rem;
+}
+
+.sq-profile-badges-grid .unlocked .sq-badge-card-icon-wrapper {
+  color: var(--sq-text-main);
+  background: color-mix(
+    in srgb,
+    var(--sq-trophy-title) 14%,
+    var(--sq-surface-card)
+  );
+  border: 2px solid
+    color-mix(in srgb, var(--sq-trophy-title) 55%, var(--sq-text-muted));
+}
+
+.sq-profile-badges-grid .unlocked .sq-badge-card-icon {
+  color: currentColor;
+  font-size: 1.9rem;
+}
+
+.sq-trophy-progress {
+  font-size: 0.875rem;
+  margin: 0.5rem 0 0;
+}
+
+.sq-trophy-progress > summary {
+  cursor: pointer;
+}
+
+.sq-trophy-progress-caption {
+  font-variant-numeric: tabular-nums;
+}
+
+.sq-trophy-progress progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 0.7rem;
+  margin-top: 0.35rem;
+  border: 0;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--sq-text-main) 15%, transparent);
+  --sq-trophy-fill: var(--sq-trophy-title-light, var(--sq-text-main));
+}
+
+[data-theme="dark"] .sq-trophy-progress progress {
+  --sq-trophy-fill: var(--sq-trophy-title, #fdfefe);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sq-trophy-progress progress {
+    --sq-trophy-fill: var(--sq-trophy-title, #fdfefe);
+  }
+}
+
+.sq-trophy-progress progress::-webkit-progress-bar {
+  border-radius: inherit;
+  background: transparent;
+}
+
+.sq-trophy-progress progress::-webkit-progress-value {
+  border-radius: 1rem;
+  background: var(--sq-trophy-fill);
+}
+
+.sq-trophy-progress progress::-moz-progress-bar {
+  border-radius: 1rem;
+  background: var(--sq-trophy-fill);
+}
+
+.sq-trophy-date {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.75rem;
+}
+
+.sq-trophy-action {
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  color: inherit;
+  background: transparent;
+}
+
+.sq-trophy-action:disabled {
+  opacity: 0.6;
+}
+
+.sq-trophy-action:not(:disabled):hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+/* La palette des quêtes peut fournir ces variables ; seul Commune est confirmé. */
+.sq-trophy-common {
+  --sq-trophy-title: var(--sq-rarity-common, #fdfefe);
+  --sq-trophy-title-light: #344154;
+}
+.sq-trophy-uncommon {
+  --sq-trophy-title: var(--sq-rarity-uncommon, #49ff91);
+  --sq-trophy-title-light: #087238;
+}
+.sq-trophy-rare {
+  --sq-trophy-title: var(--sq-rarity-rare, #52c5ff);
+  --sq-trophy-title-light: #005dc3;
+}
+.sq-trophy-epic {
+  --sq-trophy-title: var(--sq-rarity-epic, #da78ff);
+  --sq-trophy-title-light: #8d16ba;
+}
+.sq-trophy-legendary {
+  --sq-trophy-title: var(--sq-rarity-legendary, #ffcb36);
+  --sq-trophy-title-light: #895000;
+}
+
+.sq-profile-badges-grid .sq-badge-card-title {
+  color: var(--sq-trophy-title-light, var(--sq-text-main));
+}
+
+[data-theme="dark"] .sq-profile-badges-grid .sq-badge-card-title {
+  color: var(--sq-trophy-title, #fdfefe);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sq-profile-badges-grid .sq-badge-card-title {
+    color: var(--sq-trophy-title, #fdfefe);
+  }
+}

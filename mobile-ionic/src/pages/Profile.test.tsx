@@ -39,6 +39,10 @@ describe("Profile Page (Adventurer Card)", () => {
   let getFriends: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    vi.spyOn(apiClient, "getAchievements").mockResolvedValue({
+      achievements: [],
+      longestRunMeters: 0,
+    });
     importWatchWorkouts.mockReset();
     importWatchWorkouts.mockResolvedValue({
       state: "skipped",
@@ -319,13 +323,146 @@ describe("Profile Page (Adventurer Card)", () => {
     expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
   });
 
-  it("renders badge shelf with unlocked and locked trophies", () => {
+  it("range les trophées par état, sport, puis rareté", async () => {
+    const makeTrophy = (
+      name: string,
+      sport: string,
+      rarity: string,
+      status: "locked" | "claimed",
+    ) => ({
+      id: name,
+      name,
+      sport,
+      rarity,
+      status,
+      description: name,
+      progress: status === "locked" ? 3 : 10,
+      target: 10,
+      xpReward: 100,
+      familyId: null,
+    });
+    vi.mocked(apiClient.getAchievements).mockResolvedValue({
+      longestRunMeters: 0,
+      achievements: [
+        makeTrophy("Vélo obtenu", "bike", "common", "claimed"),
+        makeTrophy("Course rare", "run", "rare", "claimed"),
+        makeTrophy("Course verrouillée", "run", "common", "locked"),
+        makeTrophy("Course commune", "run", "common", "claimed"),
+      ],
+    });
     renderProfile();
     openTab(/Accomplissements/);
-    expect(screen.getByText(/Pionnier 10K/i)).toBeInTheDocument();
-    expect(screen.getByText(/Pourfendeur de Boss/i)).toBeInTheDocument();
-    expect(screen.getByText("Arpenteur Sylvestre")).toBeInTheDocument();
-    expect(screen.getByText(/Conquérant des Cimes/i)).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Course commune" });
+    expect(
+      screen.getAllByRole("heading").map((heading) => heading.textContent),
+    ).toEqual(
+      expect.arrayContaining(["Trophées débloqués", "Trophées verrouillés"]),
+    );
+    const cards = screen
+      .getAllByRole("heading")
+      .filter((heading) =>
+        [
+          "Course commune",
+          "Course rare",
+          "Vélo obtenu",
+          "Course verrouillée",
+        ].includes(heading.textContent ?? ""),
+      );
+    expect(cards.map((card) => card.textContent)).toEqual([
+      "Course rare",
+      "Course commune",
+      "Vélo obtenu",
+      "Course verrouillée",
+    ]);
+    expect(
+      screen.getByRole("progressbar", {
+        name: "Progression de Course verrouillée",
+      }),
+    ).toHaveAttribute("value", "3");
+  });
+
+  it("affiche le groupe Natation et la progression en mètres", async () => {
+    vi.mocked(apiClient.getAchievements).mockResolvedValue({
+      longestRunMeters: 0,
+      achievements: [
+        {
+          id: "swim-400m",
+          name: "Premières longueurs",
+          sport: "swim",
+          rarity: "common",
+          status: "locked",
+          description: "Nager 400 m en une séance.",
+          unit: "meters",
+          progress: 120,
+          target: 400,
+          xpReward: 100,
+          familyId: "swim-distance",
+        },
+      ],
+    });
+    renderProfile();
+    openTab(/Accomplissements/);
+    expect(
+      await screen.findByRole("heading", { name: "Natation" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/120 m \/ 400 m/)).toBeInTheDocument();
+  });
+
+  it("regroupe les paliers et permet de récupérer un bonus", async () => {
+    const achievements = [
+      {
+        id: "first-run-5k",
+        name: "5 km",
+        rarity: "common",
+        target: 5000,
+        xpReward: 100,
+      },
+      {
+        id: "first-run-10k",
+        name: "10 km",
+        rarity: "uncommon",
+        target: 10000,
+        xpReward: 150,
+      },
+    ].map((item) => ({
+      ...item,
+      familyId: "run-distance",
+      description: "Distance en une course",
+      status: "claimable" as const,
+      progress: item.target,
+    }));
+    vi.mocked(apiClient.getAchievements).mockResolvedValue({
+      achievements,
+      longestRunMeters: 12000,
+    });
+    const claim = vi
+      .spyOn(apiClient, "claimAchievement")
+      .mockImplementation(async (id) => {
+        vi.mocked(apiClient.getAchievements).mockResolvedValue({
+          achievements: achievements.map((item) =>
+            item.id === id ? { ...item, status: "claimed" } : item,
+          ),
+          longestRunMeters: 12000,
+        });
+      });
+    renderProfile();
+    openTab(/Accomplissements/);
+    expect(
+      await screen.findByRole("heading", {
+        name: "Cap sur la distance",
+      }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Récupérer \+150 XP/ }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: /Récupérer \+150 XP/ }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText("Récompense récupérée")).not.toBeInTheDocument();
+    expect(claim).toHaveBeenCalledWith("first-run-10k");
+    expect(
+      screen.getByText("Bonus des paliers précédents"),
+    ).toBeInTheDocument();
   });
 
   it("loads and displays real activities from the API when available", async () => {
