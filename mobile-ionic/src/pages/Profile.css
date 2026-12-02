@@ -423,6 +423,19 @@
   font-weight: 600;
 }
 
+.sq-profile-activity-card .sq-activity-detail-link {
+  align-self: flex-start;
+  color: var(--ion-color-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sq-profile-activity-card .sq-activity-detail-link:hover,
+.sq-profile-activity-card .sq-activity-detail-link:focus-visible {
+  text-decoration: underline;
+}
+
 /* ==========================================================================
    Section Authentification Auth0 (Profile.tsx)
    ========================================================================== */

@@ -1,4 +1,4 @@
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   cacheRemoteActivities,
@@ -688,6 +688,14 @@ const Profile: React.FC = () => {
                             </span>
                           </div>
                         )}
+
+                        <Link
+                          className="sq-activity-detail-link"
+                          to={`/activites/${encodeURIComponent(activity.id)}`}
+                          aria-label={`Ouvrir le détail de la sortie « ${activity.title} » du ${activity.date}`}
+                        >
+                          Voir le détail
+                        </Link>
                       </article>
                     ))}
                   </div>

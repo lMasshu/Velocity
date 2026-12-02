@@ -81,6 +81,17 @@ describe("Profile Page (Adventurer Card)", () => {
     );
   });
 
+  it("ouvre le détail d’une sortie depuis l’historique", async () => {
+    getActivities.mockResolvedValue([REAL_RUN]);
+    renderProfile();
+    openTab(/Activités/);
+
+    const link = await screen.findByRole("link", {
+      name: /détail de la sortie « Course d'endurance »/i,
+    });
+    expect(link).toHaveAttribute("href", "/activites/real-act-1");
+  });
+
   it("importe les séances de la montre du joueur connecté avant de relire l'historique", async () => {
     const calls: string[] = [];
     importWatchWorkouts.mockImplementation(async () => {
