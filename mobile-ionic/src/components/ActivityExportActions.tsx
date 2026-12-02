@@ -83,7 +83,8 @@ function ExportButtons({ activityId }: { activityId: string }) {
     };
   }, [activityId, pending]);
 
-  if (state === "ineligible") return null;
+  const ineligible = state === "ineligible";
+  const canSend = state === "ready" || state === "failed";
 
   const act = async (action: "download" | "send") => {
     setBusy(action);
@@ -107,13 +108,20 @@ function ExportButtons({ activityId }: { activityId: string }) {
 
   return (
     <section aria-label="Export de la course">
-      <IonButton disabled={Boolean(busy)} onClick={() => void act("download")}>
+      <IonButton
+        disabled={Boolean(busy) || ineligible}
+        onClick={() => void act("download")}
+      >
         Télécharger le GPX
       </IonButton>
-      {(state === "ready" || state === "failed") && (
-        <IonButton disabled={Boolean(busy)} onClick={() => void act("send")}>
-          Envoyer vers Strava
-        </IonButton>
+      <IonButton
+        disabled={Boolean(busy) || !canSend}
+        onClick={() => void act("send")}
+      >
+        Envoyer vers Strava
+      </IonButton>
+      {ineligible && (
+        <p role="status">Cette sortie n’a pas de tracé GPS exportable.</p>
       )}
       {state === "not-linked" && (
         <Link to="/parametres">Connecter Strava dans les paramètres</Link>

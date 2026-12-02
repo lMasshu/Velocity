@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import ActivityExportActions from "./ActivityExportActions";
-import { apiClient } from "../services/apiClient";
+import { ApiError, apiClient } from "../services/apiClient";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -39,6 +39,25 @@ it("propose le GPX et renvoie vers les paramètres sans compte Strava lié", asy
     "Impossible de télécharger le GPX",
   );
   expect(download).toHaveBeenCalledWith("course-1");
+});
+
+it("garde les deux boutons visibles pour une sortie sans tracé GPS", async () => {
+  vi.spyOn(apiClient, "getStravaExport").mockRejectedValue(
+    new ApiError("Activity has no exportable GPS track", 422),
+  );
+  render(
+    <MemoryRouter>
+      <ActivityExportActions activityId="course-3" />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText(/tracé GPS exportable/i)).toBeInTheDocument();
+  expect(
+    screen.getByText("Télécharger le GPX").closest("ion-button"),
+  ).toHaveProperty("disabled", true);
+  expect(
+    screen.getByText("Envoyer vers Strava").closest("ion-button"),
+  ).toHaveProperty("disabled", true);
 });
 
 it("envoie la course liée et présente le lien renvoyé", async () => {
