@@ -17,7 +17,11 @@ function mercatorY(latitude: number) {
 
 export function projectMapTrace(coordinates: TracePoint[]) {
   const valid = coordinates.filter(
-    ([lng, lat]) => Math.abs(lng) <= 180 && Math.abs(lat) <= 85.05112878,
+    ([lng, lat]) =>
+      Number.isFinite(lng) &&
+      Number.isFinite(lat) &&
+      Math.abs(lng) <= 180 &&
+      Math.abs(lat) <= 85.05112878,
   );
   if (valid.length < 2) return null;
 

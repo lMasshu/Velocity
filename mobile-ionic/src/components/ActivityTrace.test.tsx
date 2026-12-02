@@ -1,9 +1,18 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import ActivityTrace from "./ActivityTrace";
-import { projectTrace, type TracePoint } from "../services/traceProjection";
+import {
+  projectMapTrace,
+  projectTrace,
+  type TracePoint,
+} from "../services/traceProjection";
 
 describe("projectTrace", () => {
+  it("ignore les coordonnées non numériques pour le cadrage cartographique", () => {
+    const invalid = [null, 48.85] as unknown as TracePoint;
+    expect(projectMapTrace([invalid, [2.3, 48.85]])).toBeNull();
+  });
+
   it("place le tracé dans le cadre, nord en haut", () => {
     // Trajet vers le nord-est
     const points = projectTrace([

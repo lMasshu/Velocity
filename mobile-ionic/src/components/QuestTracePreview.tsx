@@ -22,7 +22,9 @@ const QuestTracePreview: React.FC<QuestTracePreviewProps> = ({
       className={`sq-trace-preview ${className}`}
       data-testid="quest-trace-svg"
     >
-      <div className="sq-trace-canvas-wrap">
+      <div
+        className={`sq-trace-canvas-wrap${coordinates ? " sq-trace-canvas-wrap--route" : ""}`}
+      >
         {coordinates ? (
           <ActivityTrace
             coordinates={coordinates}

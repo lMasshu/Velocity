@@ -617,7 +617,6 @@ const MapPage: React.FC = () => {
       center: initialCenter,
       zoom: 15,
       fadeDuration: 0,
-      attributionControl: false,
     });
 
     mapInstance.current = map;
