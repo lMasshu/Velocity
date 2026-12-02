@@ -17,6 +17,7 @@ import {
   backgroundLocationToPosition,
   useGeolocationTracker,
 } from "./useGeolocationTracker";
+import { useActiveWorkout } from "./useActiveWorkout";
 
 vi.mock("@capacitor/core", () => ({
   Capacitor: {
@@ -760,6 +761,54 @@ describe("suivi en arrière-plan pendant une sortie", () => {
 
     unmount();
     expect(BackgroundGeolocation.stop).toHaveBeenCalled();
+  });
+
+  it("journalise un point natif en avance de 220 ms et reprend au premier plan sans doublon", async () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    visibility.mockReturnValue("visible");
+    const { result } = renderHook(() => useActiveWorkout());
+    await waitFor(() => expect(Geolocation.watchPosition).toHaveBeenCalled());
+    act(() => result.current.startWorkout());
+    await waitFor(() => expect(BackgroundGeolocation.start).toHaveBeenCalled());
+    const foregroundCallback = vi
+      .mocked(Geolocation.watchPosition)
+      .mock.calls.at(-1)![1];
+    const foreground = (time: number) =>
+      foregroundCallback(
+        backgroundLocationToPosition(location({ time }), Date.now()),
+      );
+
+    vi.mocked(Date.now).mockReturnValue(1800000001000);
+    act(() => foreground(1800000001000));
+
+    visibility.mockReturnValue("hidden");
+    vi.mocked(Date.now).mockReturnValue(1800000002000);
+    act(() => backgroundCallback?.(location({ time: 1800000002220 })));
+    expect(
+      result.current.metrics.recordingSnapshot?.recording.samples.map(
+        (sample) => sample.timestampMs,
+      ),
+    ).toEqual([1800000001000, 1800000002000]);
+
+    vi.mocked(Date.now).mockReturnValue(1800000002100);
+    act(() => {
+      backgroundCallback?.(location({ time: 1800000002220 }));
+      backgroundCallback?.(location({ time: 1800000002210 }));
+      backgroundCallback?.(location({ time: 1800000002299.5 }));
+      backgroundCallback?.(location({ time: 1800000003000 }));
+    });
+
+    visibility.mockReturnValue("visible");
+    vi.mocked(Date.now).mockReturnValue(1800000002300);
+    act(() => {
+      foreground(1800000002220);
+      foreground(1800000002100);
+    });
+    expect(
+      result.current.metrics.recordingSnapshot?.recording.samples.map(
+        (sample) => sample.timestampMs,
+      ),
+    ).toEqual([1800000001000, 1800000002000, 1800000002100]);
   });
 
   it("dans le navigateur, garde le suivi classique même pendant une sortie", async () => {

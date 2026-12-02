@@ -38,6 +38,8 @@ export const BACKGROUND_TRACKING_NOTIFICATION = {
     "Ta position est enregistrée pendant ta sortie, même écran éteint.",
 };
 
+const MAX_BACKGROUND_CLOCK_LEAD_MS = 500;
+
 /** Position du suivi en arrière-plan, convertie au format du plugin Geolocation. */
 export function backgroundLocationToPosition(
   location: BackgroundLocation,
@@ -100,6 +102,7 @@ export function useGeolocationTracker(
     speed: number | null;
   } | null>(null);
   const lastTimestampRef = useRef(0);
+  const lastBackgroundTimestampRef = useRef(0);
   const speedEpochRef = useRef(0);
   const resetSpeedHistory = useCallback((): void => {
     lastFixRef.current = null;
@@ -112,6 +115,7 @@ export function useGeolocationTracker(
       setError(null);
       lastFixRef.current = null;
       lastTimestampRef.current = 0;
+      lastBackgroundTimestampRef.current = 0;
       return;
     }
 
@@ -119,7 +123,10 @@ export function useGeolocationTracker(
     let watchId: string | null = null;
     let backgroundStarted = false;
 
-    const handleValidPosition = (nextPosition: Position) => {
+    const handleValidPosition = (
+      nextPosition: Position,
+      backgroundReceivedAtMs?: number,
+    ) => {
       const coords = nextPosition.coords;
       if (
         !coords ||
@@ -147,14 +154,30 @@ export function useGeolocationTracker(
           ? coords.altitude
           : null;
 
-      const timestamp = nextPosition.timestamp;
+      const sourceTimestamp = nextPosition.timestamp;
       if (
-        !Number.isSafeInteger(timestamp) ||
-        timestamp <= 0 ||
-        timestamp > Date.now() ||
-        timestamp <= lastTimestampRef.current
+        !Number.isSafeInteger(sourceTimestamp) ||
+        sourceTimestamp <= 0 ||
+        sourceTimestamp === lastBackgroundTimestampRef.current
       )
         return;
+
+      let timestamp = sourceTimestamp;
+      if (backgroundReceivedAtMs !== undefined) {
+        // Garder l'ordre natif même si un point est ramené à l'heure de réception.
+        if (
+          sourceTimestamp < lastBackgroundTimestampRef.current ||
+          sourceTimestamp - backgroundReceivedAtMs >
+            MAX_BACKGROUND_CLOCK_LEAD_MS
+        )
+          return;
+        timestamp = Math.min(sourceTimestamp, backgroundReceivedAtMs);
+      }
+
+      if (timestamp > Date.now() || timestamp <= lastTimestampRef.current)
+        return;
+      if (backgroundReceivedAtMs !== undefined)
+        lastBackgroundTimestampRef.current = sourceTimestamp;
       lastTimestampRef.current = timestamp;
 
       // Calcul ou fiabilisation de la vitesse (fallback dérivé si coords.speed est null sur mobile)
@@ -295,8 +318,10 @@ export function useGeolocationTracker(
                 }
                 return;
               }
+              const receivedAtMs = Date.now();
               handleValidPosition(
-                backgroundLocationToPosition(location, Date.now()),
+                backgroundLocationToPosition(location, receivedAtMs),
+                receivedAtMs,
               );
             },
           )
