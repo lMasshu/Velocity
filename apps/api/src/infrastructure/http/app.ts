@@ -5,6 +5,7 @@ import rateLimit from '@fastify/rate-limit';
 import { z } from 'zod';
 import { recordingSchema } from './recordingSchema.js';
 import { AntiCheatService } from '../../core/services/antiCheatService.js';
+import { activityGpx } from '../../core/services/activityGpx.js';
 import {
   ActivityRejectedError,
   ActivityService,
@@ -818,6 +819,25 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       return reply.status(404).send({ error: 'Activity not found' });
     }
     return activity;
+  });
+
+  app.get('/api/activities/:id/gpx', { preHandler: authenticate }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const activity = await activityService.getActivityById(id);
+    if (!activity || activity.playerId !== req.user.sub) {
+      return reply.status(404).send({ error: 'Activity not found' });
+    }
+
+    const gpx = activityGpx(activity);
+    if (gpx === null) {
+      return reply.status(422).send({ error: 'Activity has no exportable GPS track' });
+    }
+
+    return reply
+      .header('Cache-Control', 'private, no-store')
+      .header('Content-Disposition', 'attachment; filename="course.gpx"')
+      .type('application/gpx+xml; charset=utf-8')
+      .send(gpx);
   });
 
   // 5. Maître de Guilde (Coach IA)

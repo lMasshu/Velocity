@@ -32,6 +32,70 @@ const corruptions: [string, (input: CreateActivityInput) => void][] = [
 ];
 
 describe('recording HTTP round-trip', () => {
+  it('downloads the owner’s GPS course as a private GPX attachment', async () => {
+    const { app, headers } = await appWithPlayer();
+    try {
+      const input = recordedActivity();
+      input.recording!.samples[0].altitudeMeters = 0;
+      input.recording!.samples[1].altitudeMeters = null;
+      const created = await app.inject({
+        method: 'POST',
+        url: '/api/activities',
+        headers,
+        payload: input,
+      });
+      expect(created.statusCode).toBe(201);
+      const url = `/api/activities/${created.json().activityId}/gpx`;
+      const response = await app.inject({ url, headers });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['content-type']).toContain('application/gpx+xml');
+      expect(response.headers['content-disposition']).toBe('attachment; filename="course.gpx"');
+      expect(response.body.match(/<trkseg>/g)).toHaveLength(1);
+      expect(response.body.match(/<ele>/g)).toHaveLength(1);
+      expect(response.body).toContain('<ele>0</ele><time>1970-01-01T00:01:41.000Z</time>');
+      expect(response.body).not.toContain('1970-01-01T00:01:47.000Z');
+      expect((await app.inject({ url })).statusCode).toBe(401);
+      const otherToken = app.jwt.sign({ sub: 'other-player' });
+      expect(
+        (await app.inject({ url, headers: { authorization: `Bearer ${otherToken}` } })).statusCode,
+      ).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each(['legacy', 'simulation', 'paused'] as const)(
+    'handles a %s course when exporting GPX',
+    async (kind) => {
+      const { app, headers } = await appWithPlayer();
+      try {
+        const input = recordedActivity();
+        const recording = input.recording!;
+        if (kind === 'legacy') {
+          delete input.recording;
+        } else if (kind === 'simulation') {
+          for (const sample of recording.samples) sample.source = 'simulation';
+        } else {
+          recording.samples[3].horizontalAccuracyMeters = 5;
+          recording.samples[3].latitude = 49.00001;
+          recording.segments[1].sampleIndices.push(3);
+          input.coordinates.push([2, 49.00001]);
+        }
+
+        const created = await app.inject({ method: 'POST', url: '/api/activities', headers, payload: input });
+        expect(created.statusCode).toBe(201);
+        const response = await app.inject({ url: `/api/activities/${created.json().activityId}/gpx`, headers });
+        expect(response.statusCode).toBe(kind === 'paused' ? 200 : 422);
+        if (kind === 'paused') {
+          expect(response.body.match(/<trkseg>/g)).toHaveLength(2);
+          expect(response.body).toContain('</trkseg>\n<trkseg><trkpt lat="49"');
+        }
+      } finally {
+        await app.close();
+      }
+    },
+  );
+
   it('accepts the documented mobile wire fixture', async () => {
     const { app, headers } = await appWithPlayer();
     try {
