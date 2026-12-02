@@ -26,6 +26,8 @@ const sportTargets = {
   hike: trailTargets,
   trail: trailTargets,
   bike: [12000, 20000, 30000],
+  mtb: [10000, 18000, 25000],
+  'cross-country-ski': [5000, 10000, 15000],
 } as const;
 const swimOffer = { type: 'swim', targetMeters: 500, rewardXp: 200 } as const;
 // Checkpoints give a straight-line lower bound, not the routed distance.

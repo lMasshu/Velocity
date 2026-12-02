@@ -1,4 +1,4 @@
-import { formatActiveDuration, SportType } from "./activityStats";
+import { formatActiveDuration, SportType, usesSpeed } from "./activityStats";
 
 const SPORT_LABELS: Record<SportType, string> = {
   run: "Course à pied",
@@ -7,6 +7,8 @@ const SPORT_LABELS: Record<SportType, string> = {
   hike: "Randonnée",
   swim: "Natation",
   bike: "Vélo",
+  mtb: "VTT",
+  "cross-country-ski": "Ski de fond",
 };
 
 /** « Course à pied », « Vélo »… ; « Sortie » pour un type inconnu. */
@@ -73,7 +75,7 @@ export function formatPaceOrSpeed(
 ): string {
   if (distanceMeters <= 0 || durationSeconds <= 0) return "–";
   const km = distanceMeters / 1000;
-  if (type === "bike") {
+  if (usesSpeed(type)) {
     return `${(km / (durationSeconds / 3600)).toFixed(1)} km/h`;
   }
   const secondsPerKm = Math.round(durationSeconds / km);

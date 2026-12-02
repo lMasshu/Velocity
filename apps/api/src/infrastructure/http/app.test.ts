@@ -224,15 +224,15 @@ describe('Fastify REST API', () => {
 
     expect(response.statusCode).toBe(201);
     const body = response.json();
-    expect(body.xpEarned).toBe(30); // 30 min actives × 1 XP ; pas de bonus de D+ sur route
-    expect(body.totalExperience).toBe(30);
+    expect(body.xpEarned).toBe(60); // 30 min actives × 2 XP ; pas de bonus de D+ sur route
+    expect(body.totalExperience).toBe(60);
     expect(body.previousLevel).toBe(1);
     expect(body.newLevel).toBe(1);
 
     const listRes = await app.inject({ method: 'GET', url: '/api/activities/me', headers });
     expect(listRes.json().activities).toHaveLength(1);
     expect(listRes.json().activities[0].distanceMeters).toBe(5000);
-    expect(listRes.json().activities[0].xpEarned).toBe(30);
+    expect(listRes.json().activities[0].xpEarned).toBe(60);
   });
 
   it('enregistre le sport pratiqué, visible sur le profil public, et refuse un sport inconnu', async () => {
@@ -288,8 +288,8 @@ describe('Fastify REST API', () => {
       },
     });
     expect(response.statusCode).toBe(201);
-    // 60 min × 1 XP + 45 XP de dénivelé.
-    expect(response.json().xpEarned).toBe(105);
+    // 60 min × 2 XP + 45 XP de dénivelé.
+    expect(response.json().xpEarned).toBe(165);
   });
 
   it('crédite chaque minute sans réduction et verse le bonus de régularité au 3e jour actif', async () => {
@@ -312,14 +312,14 @@ describe('Fastify REST API', () => {
     const xp = async (startedAt: string, minutes: number) =>
       (await run(startedAt, minutes)).json().xpEarned;
 
-    expect(await xp('2026-11-30T09:00:00.000Z', 60)).toBe(60); // lundi matin
-    expect(await xp('2026-11-30T17:00:00.000Z', 30)).toBe(30); // lundi soir : sans réduction
-    expect(await xp('2026-12-01T09:00:00.000Z', 30)).toBe(30); // mardi
-    expect(await xp('2026-12-02T09:00:00.000Z', 30)).toBe(130); // mercredi : +100 de régularité
-    expect(await xp('2026-12-03T09:00:00.000Z', 30)).toBe(30); // bonus déjà versé cette semaine
+    expect(await xp('2026-11-30T09:00:00.000Z', 60)).toBe(120); // lundi matin
+    expect(await xp('2026-11-30T17:00:00.000Z', 30)).toBe(60); // lundi soir : sans réduction
+    expect(await xp('2026-12-01T09:00:00.000Z', 30)).toBe(60); // mardi
+    expect(await xp('2026-12-02T09:00:00.000Z', 30)).toBe(160); // mercredi : +100 de régularité
+    expect(await xp('2026-12-03T09:00:00.000Z', 30)).toBe(60); // bonus déjà versé cette semaine
 
     const player = await app.inject({ method: 'GET', url: '/api/players/me', headers });
-    expect(player.json().experience).toBe(280);
+    expect(player.json().experience).toBe(460);
   });
 
   it('rejoue deux envois concurrents du même enregistrement sans dupliquer la course ni son XP', async () => {
@@ -334,7 +334,7 @@ describe('Fastify REST API', () => {
     const results = await Promise.all([send(), send()]);
     expect(results.map((response) => response.statusCode)).toEqual([201, 201]);
     expect(results.map((response) => response.json().activityId)).toEqual([payload.clientActivityId, payload.clientActivityId]);
-    expect(results.map((response) => response.json().xpEarned).sort((a, b) => a - b)).toEqual([0, 30]);
+    expect(results.map((response) => response.json().xpEarned).sort((a, b) => a - b)).toEqual([0, 60]);
     const list = await app.inject({ method: 'GET', url: '/api/activities/me', headers });
     expect(list.json().activities).toHaveLength(1);
   });
@@ -365,8 +365,8 @@ describe('Fastify REST API', () => {
       expect(failed.json()).toEqual({ error: 'Impossible d’enregistrer la course pour le moment.' });
       const retry = await send();
       expect(retry.statusCode).toBe(201);
-      expect(retry.json()).toMatchObject({ xpEarned: 30, totalExperience: 30 });
-      expect((await send()).json()).toMatchObject({ xpEarned: 0, totalExperience: 30 });
+      expect(retry.json()).toMatchObject({ xpEarned: 60, totalExperience: 60 });
+      expect((await send()).json()).toMatchObject({ xpEarned: 0, totalExperience: 60 });
       const list = await retryApp.inject({ method: 'GET', url: '/api/activities/me', headers });
       expect(list.json().activities).toHaveLength(1);
     } finally {
@@ -529,15 +529,15 @@ describe('Fastify REST API', () => {
 
       const first = await app.inject({ method: 'POST', url: '/api/activities', headers, payload: watchRun });
       expect(first.statusCode).toBe(201);
-      // 61 min actives × 1 XP.
-      expect(first.json().xpEarned).toBe(61);
+      // 61 min actives × 2 XP.
+      expect(first.json().xpEarned).toBe(122);
 
       const second = await app.inject({ method: 'POST', url: '/api/activities', headers, payload: watchRun });
       expect(second.statusCode).toBe(409);
       expect(second.json().activityId).toBe(first.json().activityId);
 
       const player = await app.inject({ method: 'GET', url: '/api/players/me', headers });
-      expect(player.json().experience).toBe(61);
+      expect(player.json().experience).toBe(122);
 
       const list = await app.inject({ method: 'GET', url: '/api/activities/me', headers });
       const activities = list.json().activities;

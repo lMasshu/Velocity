@@ -15,8 +15,10 @@ export const RECORDABLE_SPORTS: { id: SportType; label: string }[] = [
   { id: "run", label: "Course" },
   { id: "trail", label: "Trail" },
   { id: "bike", label: "Vélo" },
+  { id: "mtb", label: "VTT" },
   { id: "walk", label: "Marche" },
   { id: "hike", label: "Randonnée" },
+  { id: "cross-country-ski", label: "Ski de fond" },
 ];
 
 export function isRecordableSport(value: unknown): value is SportType {
@@ -53,7 +55,5 @@ export function paceToSpeedKmh(pace: string): string {
   return (60 / minutes).toFixed(1).replace(".", ",");
 }
 
-/** Le vélo s'affiche en vitesse (km/h), les autres sports en allure (min/km). */
-export function usesSpeed(sport: SportType): boolean {
-  return sport === "bike";
-}
+/** Vélo, VTT et ski de fond s'affichent en vitesse (km/h), les autres sports en allure (min/km). */
+export { usesSpeed } from "./activityStats";

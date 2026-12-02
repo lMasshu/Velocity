@@ -103,7 +103,8 @@ const Defis: React.FC = () => {
   const watchLinked = useWatchLink().status?.state === "linked";
   const sport =
     selectedSport === "swim" && !watchLinked ? "run" : selectedSport;
-  const profile = sport === "bike" ? "bicycle" : undefined;
+  // Itinéraires cyclables pour le vélo et le VTT.
+  const profile = sport === "bike" || sport === "mtb" ? "bicycle" : undefined;
   // Ionic garde les pages montées : le flux de raids s'arrête en quittant l'onglet.
   const pageActive = location.pathname === "/defis";
   const [dailyOffers, setDailyOffers] = useState<{

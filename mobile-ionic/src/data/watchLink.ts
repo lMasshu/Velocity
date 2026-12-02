@@ -1,5 +1,6 @@
 /** Sports Stride Quest sait convertir en activité (aligné sur `activities.activity_type`). */
-export type WatchActivityType = "walk" | "run" | "bike" | "hike" | "swim";
+export type WatchActivityType =
+  "walk" | "run" | "bike" | "hike" | "swim" | "cross-country-ski";
 
 /**
  * État de la liaison entre l'appli et le magasin santé du téléphone

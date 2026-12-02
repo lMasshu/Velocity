@@ -83,6 +83,24 @@ describe('AntiCheatService', () => {
     expect(result.reason).toMatch(/speed|vitesse/i);
   });
 
+  it('adapte le plafond de vitesse moyenne au VTT et aux skis', () => {
+    // Sorties de 10 min : 10 km = 60 km/h.
+    const at60 = (activityType: CreateActivityInput['activityType'], km: number) =>
+      service.validateActivity({
+        playerId: 'player-1',
+        activityType,
+        startedAt: new Date('2026-12-02T10:00:00Z'),
+        endedAt: new Date('2026-12-02T10:10:00Z'),
+        durationSeconds: 600,
+        distanceMeters: km * 1000,
+        coordinates: [],
+      }).isValid;
+    expect(at60('mtb', 10)).toBe(true);
+    expect(at60('cross-country-ski', 9.9)).toBe(true); // 59,4 km/h
+    expect(at60('cross-country-ski', 11)).toBe(false); // 66 km/h
+    expect(at60('run', 10)).toBe(false);
+  });
+
   it('rejects GPS teleportation (massive distance between two points in short time)', () => {
     // Paris to Lyon in 10 seconds
     const teleportation: CreateActivityInput = {

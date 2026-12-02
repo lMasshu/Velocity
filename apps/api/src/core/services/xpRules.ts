@@ -11,7 +11,7 @@ import type { ActivityType } from '../entities/activity.js';
  * XP par minute active, avant le coefficient du sport. Chaque minute vaut autant,
  * quelle que soit la durée de la sortie ou le nombre de sorties dans la journée.
  */
-export const XP_PER_ACTIVE_MINUTE = 1;
+export const XP_PER_ACTIVE_MINUTE = 2;
 
 /** Rapproche les sports à durée égale : la marche et le vélo demandent moins d'effort par minute. */
 export const SPORT_XP_FACTOR: Record<ActivityType, number> = {
@@ -19,6 +19,8 @@ export const SPORT_XP_FACTOR: Record<ActivityType, number> = {
   trail: 1,
   hike: 1,
   swim: 1,
+  mtb: 1,
+  'cross-country-ski': 1,
   walk: 0.75,
   bike: 0.75,
 };
@@ -36,7 +38,12 @@ export const MIN_DISTANCE_METERS = 200;
  */
 export const ELEVATION_XP_PER_10M = 1;
 export const ELEVATION_XP_MAX = 60;
-export const ELEVATION_BONUS_SPORTS: readonly ActivityType[] = ['trail', 'hike'];
+export const ELEVATION_BONUS_SPORTS: readonly ActivityType[] = [
+  'trail',
+  'hike',
+  'mtb',
+  'cross-country-ski',
+];
 
 /** Bonus de régularité : versé une fois par semaine, au 3e jour actif. */
 export const WEEKLY_BONUS_XP = 100;

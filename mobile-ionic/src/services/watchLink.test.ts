@@ -191,6 +191,7 @@ describe("mapWorkoutType", () => {
     expect(mapWorkoutType("hiking")).toBe("hike");
     expect(mapWorkoutType("cycling")).toBe("bike");
     expect(mapWorkoutType("swimming")).toBe("swim");
+    expect(mapWorkoutType("crossCountrySkiing")).toBe("cross-country-ski");
     expect(mapWorkoutType("swimmingPool")).toBe("swim");
     expect(mapWorkoutType("swimmingOpenWater")).toBe("swim");
   });

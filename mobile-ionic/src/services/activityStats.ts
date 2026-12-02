@@ -2,7 +2,15 @@
 export type StatsPeriod = "week" | "month" | "year";
 
 /** Sports enregistrables (même valeurs que `activityType` côté API). */
-export type SportType = "walk" | "run" | "trail" | "bike" | "hike" | "swim";
+export type SportType =
+  | "walk"
+  | "run"
+  | "trail"
+  | "bike"
+  | "mtb"
+  | "hike"
+  | "swim"
+  | "cross-country-ski";
 
 /** Ordre d'affichage et libellés des onglets de sport. */
 export const SPORTS: { id: SportType; label: string }[] = [
@@ -11,8 +19,17 @@ export const SPORTS: { id: SportType; label: string }[] = [
   { id: "walk", label: "Marche" },
   { id: "hike", label: "Randonnée" },
   { id: "bike", label: "Vélo" },
+  { id: "mtb", label: "VTT" },
+  { id: "cross-country-ski", label: "Ski de fond" },
   { id: "swim", label: "Natation" },
 ];
+
+/** Sports affichés en vitesse (km/h) ; les autres le sont en allure (min/km). */
+const SPEED_SPORTS: readonly string[] = ["bike", "mtb", "cross-country-ski"];
+
+export function usesSpeed(sport: string): boolean {
+  return SPEED_SPORTS.includes(sport);
+}
 
 /** Ce dont le calcul a besoin : un résumé d'activité (pas de tracé). */
 export interface StatsActivity {

@@ -1,5 +1,34 @@
 import type { ActivityRecording } from './activityRecording.js';
-export type ActivityType = 'walk' | 'run' | 'trail' | 'bike' | 'hike' | 'swim';
+/**
+ * Sports d'une sortie. Même liste que la contrainte `activities_activity_type_check`
+ * (init.sql, migrations 009, 015 et 016, à garder identiques).
+ */
+export const ACTIVITY_TYPES = [
+  'walk',
+  'run',
+  'trail',
+  'bike',
+  'mtb',
+  'hike',
+  'swim',
+  'cross-country-ski',
+] as const;
+export type ActivityType = (typeof ACTIVITY_TYPES)[number];
+
+/**
+ * Vitesse moyenne maximale plausible par sport (anti-triche). Le VTT suit le vélo ;
+ * le ski de fond va plus vite qu'un coureur en descente.
+ */
+export const MAX_SPEED_KMH: Record<ActivityType, number> = {
+  walk: 35,
+  run: 35,
+  trail: 35,
+  hike: 35,
+  swim: 35,
+  bike: 90,
+  mtb: 90,
+  'cross-country-ski': 60,
+};
 
 export interface GeoPoint {
   longitude: number;

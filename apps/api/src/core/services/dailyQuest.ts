@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Activity, ActivityType } from '../entities/activity.js';
+import { MAX_SPEED_KMH, type Activity, type ActivityType } from '../entities/activity.js';
 
 export type QuestPoint = [number, number];
 export type QuestGoal =
@@ -100,7 +100,9 @@ export function verifiesQuest(quest: DailyQuest, fixes: QuestFix[], now: number)
     }
     const delta = metersBetween(previous.coords, fix.coords);
     const seconds = (fix.timestamp - previous.timestamp) / 1000;
-    if (delta / seconds > (quest.sport === 'bike' ? 25 : 12)) {
+    // Saut entre deux relevés : au moins 12 m/s (43 km/h), davantage pour les sports rapides.
+    const maxMetersPerSecond = Math.max(12, MAX_SPEED_KMH[quest.sport ?? 'run'] / 3.6);
+    if (delta / seconds > maxMetersPerSecond) {
       previous = undefined;
     } else if (delta >= Math.max(2, fix.accuracy * 0.4)) {
       distance += delta;

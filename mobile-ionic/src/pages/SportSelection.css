@@ -24,6 +24,16 @@
   color: var(--sq-text-muted);
 }
 
+/* Groupes « Vos favoris » et « Autres sports ». */
+.sq-sport-selection-group h2 {
+  margin: 0 0 10px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sq-text-muted);
+}
+
 /* Bouton fixé en bas, au-dessus de la barre d'onglets, centré comme les cartes
    (le centrage vient du pied de page : .sq-button-primary impose inline-flex). */
 .sq-sport-selection-footer {

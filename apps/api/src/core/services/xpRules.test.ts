@@ -69,38 +69,46 @@ describe('creditedMinutes : une sortie sans déplacement ne rapporte pas', () =>
 describe('computeActivityXp', () => {
   it('débutant : 30 min de course (3 km, 20 m de D+) au niveau 1', () => {
     expect(computeActivityXp(outing('run', 30, 3, 20), FIRST_OUTING)).toEqual({
-      xpEarned: 30,
+      xpEarned: 60,
       creditedMinutes: 30,
       weeklyBonus: false,
     });
   });
 
-  it('1 XP par minute active, sans réduction selon la durée', () => {
-    expect(computeActivityXp(outing('run', 60, 10), FIRST_OUTING).xpEarned).toBe(60);
-    expect(computeActivityXp(outing('run', 180, 30), FIRST_OUTING).xpEarned).toBe(180);
+  it('2 XP par minute active, sans réduction selon la durée', () => {
+    expect(computeActivityXp(outing('run', 60, 10), FIRST_OUTING).xpEarned).toBe(120);
+    expect(computeActivityXp(outing('run', 180, 30), FIRST_OUTING).xpEarned).toBe(360);
     // Une 2e sortie dans la journée vaut autant que la 1re.
-    expect(computeActivityXp(outing('run', 30, 5), FIRST_OUTING).xpEarned).toBe(30);
+    expect(computeActivityXp(outing('run', 30, 5), FIRST_OUTING).xpEarned).toBe(60);
   });
 
   it('à durée égale, la marche et le vélo rapportent un peu moins que la course', () => {
-    expect(computeActivityXp(outing('walk', 60, 4), FIRST_OUTING).xpEarned).toBe(45);
-    expect(computeActivityXp(outing('bike', 60, 25), FIRST_OUTING).xpEarned).toBe(45);
+    expect(computeActivityXp(outing('walk', 60, 4), FIRST_OUTING).xpEarned).toBe(90);
+    expect(computeActivityXp(outing('bike', 60, 25), FIRST_OUTING).xpEarned).toBe(90);
   });
 
   it('ultra-trail de 8 h (80 km, 4 000 m de D+) : bonus plafonné, puis réduit par le niveau', () => {
     const ultra = outing('trail', 480, 80, 4000);
-    // 480 min + 60 de bonus de D+ plafonné.
-    expect(computeActivityXp(ultra, FIRST_OUTING).xpEarned).toBe(540);
-    expect(computeActivityXp(ultra, { ...FIRST_OUTING, playerLevel: 5 }).xpEarned).toBe(540);
-    expect(computeActivityXp(ultra, { ...FIRST_OUTING, playerLevel: 10 }).xpEarned).toBe(360);
+    // 480 min × 2 XP + 60 de bonus de D+ plafonné.
+    expect(computeActivityXp(ultra, FIRST_OUTING).xpEarned).toBe(1020);
+    expect(computeActivityXp(ultra, { ...FIRST_OUTING, playerLevel: 5 }).xpEarned).toBe(1020);
+    expect(computeActivityXp(ultra, { ...FIRST_OUTING, playerLevel: 10 }).xpEarned).toBe(680);
   });
 
   it('le bonus de dénivelé est réservé au trail et à la randonnée, plafonné à 60', () => {
     // Une heure, 10 km et 500 m de D+.
-    expect(computeActivityXp(outing('run', 60, 10, 500), FIRST_OUTING).xpEarned).toBe(60);
-    expect(computeActivityXp(outing('trail', 60, 10, 500), FIRST_OUTING).xpEarned).toBe(110);
-    expect(computeActivityXp(outing('trail', 60, 10, 1500), FIRST_OUTING).xpEarned).toBe(120);
-    expect(computeActivityXp(outing('bike', 60, 25, 800), FIRST_OUTING).xpEarned).toBe(45);
+    expect(computeActivityXp(outing('run', 60, 10, 500), FIRST_OUTING).xpEarned).toBe(120);
+    expect(computeActivityXp(outing('trail', 60, 10, 500), FIRST_OUTING).xpEarned).toBe(170);
+    expect(computeActivityXp(outing('trail', 60, 10, 1500), FIRST_OUTING).xpEarned).toBe(180);
+    expect(computeActivityXp(outing('bike', 60, 25, 800), FIRST_OUTING).xpEarned).toBe(90);
+  });
+
+  it('VTT et ski de fond ont le bonus de dénivelé', () => {
+    // Une heure et 500 m de D+.
+    expect(computeActivityXp(outing('mtb', 60, 20, 500), FIRST_OUTING).xpEarned).toBe(170);
+    expect(
+      computeActivityXp(outing('cross-country-ski', 60, 12, 500), FIRST_OUTING).xpEarned,
+    ).toBe(170);
   });
 
   it('aucune XP pour 1 h sans bouger, même avec du dénivelé fantôme', () => {
@@ -119,19 +127,19 @@ describe('computeActivityXp', () => {
   });
 
   it('un marcheur très lent garde toutes ses minutes', () => {
-    // 1 km en une heure : 60 min × 0,75.
-    expect(computeActivityXp(outing('walk', 60, 1), FIRST_OUTING).xpEarned).toBe(45);
+    // 1 km en une heure : 60 min × 2 XP × 0,75.
+    expect(computeActivityXp(outing('walk', 60, 1), FIRST_OUTING).xpEarned).toBe(90);
   });
 
   it('une vraie montée raide garde tout son dénivelé', () => {
-    // Randonnée de 2 h : 3 km et 900 m de D+ → 120 min + 60 de bonus.
-    expect(computeActivityXp(outing('hike', 120, 3, 900), FIRST_OUTING).xpEarned).toBe(180);
+    // Randonnée de 2 h : 3 km et 900 m de D+ → 120 min × 2 XP + 60 de bonus.
+    expect(computeActivityXp(outing('hike', 120, 3, 900), FIRST_OUTING).xpEarned).toBe(300);
   });
 
   it('bonus de régularité au 3e jour actif de la semaine, une seule fois', () => {
     const third = { ...FIRST_OUTING, activeDaysThisWeek: 2 };
     expect(computeActivityXp(outing('run', 30, 3), third)).toMatchObject({
-      xpEarned: 130,
+      xpEarned: 160,
       weeklyBonus: true,
     });
     expect(

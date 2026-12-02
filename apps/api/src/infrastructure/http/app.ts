@@ -4,6 +4,7 @@ import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
 import { z } from 'zod';
 import { recordingSchema } from './recordingSchema.js';
+import { ACTIVITY_TYPES } from '../../core/entities/activity.js';
 import { AntiCheatService } from '../../core/services/antiCheatService.js';
 import { activityGpx, canExportActivityGpx } from '../../core/services/activityGpx.js';
 import type { StravaExports } from '../../core/ports/stravaExports.js';
@@ -112,7 +113,7 @@ export const SESSION_TTL = '7d';
 
 const createActivitySchema = z.object({
   clientActivityId: z.string().uuid().optional(),
-  activityType: z.enum(['walk', 'run', 'trail', 'bike', 'hike', 'swim']),
+  activityType: z.enum(ACTIVITY_TYPES),
   startedAt: z.string().datetime(),
   endedAt: z.string().datetime(),
   durationSeconds: z.number().nonnegative(),
@@ -770,7 +771,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   const startQuest = z.object({
     goal: questGoal, seconds: z.number().int().min(300).max(14_400),
     origin: questPoint.optional(),
-    sport: z.enum(['run', 'trail', 'walk', 'hike', 'bike', 'swim']).optional(),
+    sport: z.enum(ACTIVITY_TYPES).optional(),
   }).refine(({ goal, sport }) => (goal.type === 'swim') === (sport === 'swim'));
   const finishQuest = z.discriminatedUnion('status', [
     z.object({ id: z.string().uuid(), status: z.literal('abandoned') }),
@@ -780,7 +781,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   ]);
 
   const questOfferQuery = z.object({
-    sport: z.enum(['run', 'trail', 'walk', 'hike', 'bike', 'swim']).default('run'),
+    sport: z.enum(ACTIVITY_TYPES).default('run'),
   });
   app.get('/api/quests/offers', { preHandler: authenticate }, async (req, reply) => {
     const parsed = questOfferQuery.safeParse(req.query);

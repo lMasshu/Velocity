@@ -22,6 +22,7 @@ import {
   formatActiveDuration,
   periodRange,
   PeriodTotals,
+  usesSpeed,
 } from "../services/activityStats";
 import {
   formatPaceOrSpeed,
@@ -335,7 +336,7 @@ const Home: React.FC = () => {
                     )}
                   </span>
                   <span className="sq-last-stat-lbl">
-                    {lastActivity.activityType === "bike"
+                    {usesSpeed(lastActivity.activityType)
                       ? "Vitesse moy."
                       : "Allure moy."}
                   </span>

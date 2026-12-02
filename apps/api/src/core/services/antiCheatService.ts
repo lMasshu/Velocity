@@ -1,4 +1,4 @@
-import type { CreateActivityInput } from '../entities/activity.js';
+import { MAX_SPEED_KMH, type CreateActivityInput } from '../entities/activity.js';
 
 /**
  * Résultat du contrôle de validité d'une activité sportive.
@@ -15,14 +15,10 @@ export interface ValidationResult {
  * 
  * Vérifie que la télémétrie soumise par le client mobile correspond à un effort humain plausible :
  * 1. Cohérence temporelle (début, fin, durée positive).
- * 2. Vélocité maximale autorisée (35 km/h pour la course/marche, 90 km/h pour le vélo).
+ * 2. Vitesse moyenne maximale par sport (MAX_SPEED_KMH : 35 km/h à pied, 90 km/h à vélo
+ *    et en VTT, 60 km/h en ski de fond).
  */
 export class AntiCheatService {
-  /** Plafond de vitesse moyenne pour la marche et la course à pied (35 km/h) */
-  private static readonly MAX_SPEED_PEDESTRIAN_KMH = 35;
-  /** Plafond de vitesse moyenne pour le cyclisme (90 km/h) */
-  private static readonly MAX_SPEED_BIKE_KMH = 90;
-
   /**
    * Analyse et valide les métriques d'une activité sportive soumise.
    * 
@@ -50,10 +46,7 @@ export class AntiCheatService {
       const speedMs = input.distanceMeters / input.durationSeconds;
       const speedKmh = speedMs * 3.6;
 
-      const maxAllowedKmh =
-        input.activityType === 'bike'
-          ? AntiCheatService.MAX_SPEED_BIKE_KMH
-          : AntiCheatService.MAX_SPEED_PEDESTRIAN_KMH;
+      const maxAllowedKmh = MAX_SPEED_KMH[input.activityType];
 
       if (speedKmh > maxAllowedKmh) {
         return {

@@ -50,6 +50,7 @@ const WORKOUT_TYPE_TO_ACTIVITY: Partial<
   swimming: "swim",
   swimmingPool: "swim",
   swimmingOpenWater: "swim",
+  crossCountrySkiing: "cross-country-ski",
 };
 
 /** Convertit un type de séance natif en type d'activité Stride Quest, `null` si non géré. */

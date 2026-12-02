@@ -4,7 +4,7 @@
 ALTER TABLE activities
     DROP CONSTRAINT IF EXISTS activities_activity_type_check,
     ADD CONSTRAINT activities_activity_type_check
-        CHECK (activity_type IN ('walk', 'run', 'trail', 'bike', 'hike', 'swim'));
+        CHECK (activity_type IN ('walk', 'run', 'trail', 'bike', 'mtb', 'hike', 'swim', 'cross-country-ski'));
 
 -- Sport pratiqué déclaré par le joueur dans les Paramètres, affiché sur son profil
 -- et sur son profil public ; NULL tant qu'il n'est pas renseigné.
