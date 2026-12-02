@@ -19,6 +19,7 @@ import {
   fitnessOutline,
   flameOutline,
   mailOutline,
+  medalOutline,
   peopleOutline,
   phonePortraitOutline,
   refreshOutline,
@@ -59,6 +60,7 @@ import {
   formatPaceOrSpeed,
   sportLabel,
 } from "../services/friendActivityFormat";
+import { practicedSportLabel } from "../services/practicedSports";
 import "./Profile.css";
 
 type ProfileTabId = "stats" | "activities" | "achievements";
@@ -118,6 +120,7 @@ function formatApiActivityToUserActivity(activity: ActivityDto): UserActivity {
   const typeMap: Record<ActivityDto["activityType"], UserActivity["type"]> = {
     walk: "walk",
     run: "run",
+    trail: "run",
     bike: "cycle",
     hike: "quest",
     swim: "run",
@@ -125,6 +128,7 @@ function formatApiActivityToUserActivity(activity: ActivityDto): UserActivity {
   const titleMap: Record<ActivityDto["activityType"], string> = {
     walk: "Marche active",
     run: "Course d'endurance",
+    trail: "Sortie trail",
     bike: "Sortie vélo",
     hike: "Quête d'exploration",
     swim: "Natation",
@@ -136,8 +140,8 @@ function formatApiActivityToUserActivity(activity: ActivityDto): UserActivity {
     Math.round(activity.durationSeconds / 60),
   );
   const elevationMeters = Math.round(activity.elevationGainMeters || 0);
-  const xpEarned =
-    Math.floor(activity.distanceMeters / 10) + Math.floor(elevationMeters * 2);
+  // XP fixée par le serveur à l'enregistrement (barème au temps actif).
+  const xpEarned = activity.xpEarned ?? 0;
 
   const dateObj = new Date(activity.startedAt);
   const dateStr = isNaN(dateObj.getTime())
@@ -341,6 +345,7 @@ const Profile: React.FC = () => {
   }));
 
   const displayName = accountPlayer?.username ?? DEMO_USER_PROFILE.username;
+  const practicedSport = practicedSportLabel(accountPlayer?.practicedSport);
 
   const unlockedBadgesCount = DEMO_BADGES.filter((b) => b.unlocked).length;
 
@@ -380,6 +385,21 @@ const Profile: React.FC = () => {
                       <IonIcon icon={sparklesOutline} />
                       <span>{profile.title}</span>
                     </span>
+                    {practicedSport ? (
+                      <span className="sq-badge sq-profile-sport-badge">
+                        <IonIcon icon={medalOutline} />
+                        <span>Sport pratiqué : {practicedSport}</span>
+                      </span>
+                    ) : (
+                      <IonButton
+                        routerLink="/parametres"
+                        fill="clear"
+                        size="small"
+                        className="sq-profile-sport-add"
+                      >
+                        Indiquer mon sport pratiqué
+                      </IonButton>
+                    )}
                   </div>
 
                   <h1 className="sq-profile-username">{displayName}</h1>

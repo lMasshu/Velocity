@@ -10,9 +10,10 @@ import {
 } from "./workoutSport";
 
 describe("sports enregistrables par le téléphone", () => {
-  it("proposent course, vélo, marche et randonnée, sans la natation", () => {
+  it("proposent course, trail, vélo, marche et randonnée, sans la natation", () => {
     expect(RECORDABLE_SPORTS.map((sport) => sport.label)).toEqual([
       "Course",
+      "Trail",
       "Vélo",
       "Marche",
       "Randonnée",

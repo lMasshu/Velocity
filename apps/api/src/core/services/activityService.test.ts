@@ -15,7 +15,7 @@ describe('ActivityService', () => {
     passwordHash: 'scrypt$hash',
     auth0Sub: null,
     level: 1,
-    experience: 800,
+    experience: 980,
     coachEnabled: false,
     coachGoal: 'casual',
     createdAt: new Date('2026-01-01'),
@@ -57,6 +57,10 @@ describe('ActivityService', () => {
         player = { ...player, experience, level: calculateLevel(experience).level };
         return player;
       }),
+      updatePracticedSport: vi.fn(async (_id, practicedSport) => {
+        player = { ...player, practicedSport };
+        return player;
+      }),
       updateCoachSettings: vi.fn(async (_id, settings) => {
         player = {
           ...player,
@@ -76,10 +80,19 @@ describe('ActivityService', () => {
     const antiCheat = new AntiCheatService();
     const service = new ActivityService(
       activityRepo, playerRepo, eventPublisher, antiCheat,
-      async (activity, xpEarned) => ({
-        activity: await activityRepo.create(activity),
-        player: await playerRepo.addExperience(activity.playerId, xpEarned),
-      }),
+      async (activity, award) => {
+        // Première sortie de la journée et de la semaine.
+        const xp = award({
+          playerLevel: player.level,
+          activeDaysThisWeek: 0,
+          dayAlreadyActive: false,
+          weeklyBonusGranted: false,
+        });
+        return {
+          activity: await activityRepo.create({ ...activity, xpEarned: xp.xpEarned }),
+          player: await playerRepo.addExperience(activity.playerId, xp.xpEarned),
+        };
+      },
     );
 
     return { service, activityRepo, playerRepo, eventPublisher, publishedEvents };
@@ -109,8 +122,8 @@ describe('ActivityService', () => {
       startedAt: new Date('2026-11-07T10:00:00Z'),
       endedAt: new Date('2026-11-07T10:30:00Z'),
       durationSeconds: 1800,
-      distanceMeters: 3000, // 3000m -> 300 XP
-      elevationGainMeters: 50, // 50m D+ -> 100 XP (total 400 XP)
+      distanceMeters: 3000, // 30 min actives -> 30 XP
+      elevationGainMeters: 50, // pas de bonus de D+ pour la course sur route
       coordinates: [
         [2.3522, 48.8566],
         [2.3530, 48.8575],
@@ -119,19 +132,20 @@ describe('ActivityService', () => {
 
     const result = await service.recordActivity(validInput);
 
-    // Initial exp: 800 + 400 = 1200 XP -> Level 2 reached!
-    expect(result.xpEarned).toBe(400);
+    // 980 + 30 = 1010 XP : niveau 2 atteint.
+    expect(result.xpEarned).toBe(30);
     expect(result.previousLevel).toBe(1);
     expect(result.newLevel).toBe(2);
     expect(result.levelUp).toBe(true);
-    expect(result.totalExperience).toBe(1200);
+    expect(result.totalExperience).toBe(1010);
+    expect(result.activity.xpEarned).toBe(30);
 
     // Verify activity persisted
     expect(activityRepo.create).toHaveBeenCalledOnce();
     expect(result.activity.id).toBeDefined();
 
     // Verify player updated
-    expect(playerRepo.addExperience).toHaveBeenCalledWith('player-1', 400);
+    expect(playerRepo.addExperience).toHaveBeenCalledWith('player-1', 30);
 
     // Verify event published for RabbitMQ
     expect(eventPublisher.publish).toHaveBeenCalledOnce();
@@ -139,7 +153,7 @@ describe('ActivityService', () => {
     expect(publishedEvents[0].payload).toMatchObject({
       playerId: 'player-1',
       distanceMeters: 3000,
-      xpEarned: 400,
+      xpEarned: 30,
     });
   });
 

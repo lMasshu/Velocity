@@ -16,7 +16,7 @@ import {
   useWorkoutInProgress,
 } from "../hooks/useWorkoutInProgress";
 import { useAuth } from "../auth/authContext";
-import { DEMO_ACTIVE_RAID } from "../data/demo";
+import type { LiveRaid } from "../data/liveRaid";
 import { ActivityDto, apiClient } from "../services/apiClient";
 import {
   formatActiveDuration,
@@ -29,13 +29,13 @@ import {
   sportLabel,
 } from "../services/friendActivityFormat";
 import {
-  activityXp,
   greetingName,
   latestActivity,
   weekTotals,
 } from "../services/homeOverview";
 import {
   getLocalActivities,
+  RAID_RECEIPT,
   WORKOUT_OUTBOX_CHANGED,
 } from "../services/workoutOutbox";
 import { levelProgress } from "../services/playerLevel";
@@ -52,6 +52,7 @@ const Home: React.FC = () => {
   const navigate = useNavigate();
   const { player } = useAuth();
   const playerId = player?.id;
+  const [raid, setRaid] = useState<LiveRaid | null | "error">();
   const [isCoachOpen, setIsCoachOpen] = useState(false);
   const [overview, setOverview] = useState<HomeOverview>({
     status: "loading",
@@ -76,6 +77,15 @@ const Home: React.FC = () => {
   const loadOverview = useCallback(async () => {
     if (!playerId) return;
     const request = ++requestRef.current;
+    void apiClient.listRaids("active", false).then(
+      (raids) => {
+        if (request === requestRef.current)
+          setRaid(raids.find((item) => item.status === "active") ?? null);
+      },
+      () => {
+        if (request === requestRef.current) setRaid("error");
+      },
+    );
     // Sans réponse du serveur, le niveau reste celui du compte connecté.
     void apiClient.getCurrentPlayer().then(
       (account) => {
@@ -114,7 +124,11 @@ const Home: React.FC = () => {
     void loadOverview();
     const reload = (): void => void loadOverview();
     window.addEventListener(WORKOUT_OUTBOX_CHANGED, reload);
-    return () => window.removeEventListener(WORKOUT_OUTBOX_CHANGED, reload);
+    window.addEventListener(RAID_RECEIPT, reload);
+    return () => {
+      window.removeEventListener(WORKOUT_OUTBOX_CHANGED, reload);
+      window.removeEventListener(RAID_RECEIPT, reload);
+    };
   }, [loadOverview]);
 
   // Retour sur l'accueil après une sortie : chiffres à jour.
@@ -274,16 +288,18 @@ const Home: React.FC = () => {
                 <span className="sq-last-activity-name">
                   Dernière sortie • {sportLabel(lastActivity.activityType)}
                 </span>
-                <span className="sq-last-activity-pts">
-                  {lastActivity.pendingSync
-                    ? "En attente d'envoi"
-                    : `+${formatMetricNumber(
-                        activityXp(
-                          lastActivity.distanceMeters,
-                          lastActivity.elevationGainMeters,
-                        ),
-                      )} pts`}
-                </span>
+                {lastActivity.pendingSync ? (
+                  <span className="sq-last-activity-pts">
+                    En attente d'envoi
+                  </span>
+                ) : (
+                  // XP fixée par le serveur à l'enregistrement de la sortie.
+                  lastActivity.xpEarned !== undefined && (
+                    <span className="sq-last-activity-pts">
+                      +{formatMetricNumber(lastActivity.xpEarned)} pts
+                    </span>
+                  )
+                )}
               </div>
               <span className="sq-last-activity-date">
                 {formatStartedAt(lastActivity.startedAt, new Date())}
@@ -353,21 +369,50 @@ const Home: React.FC = () => {
             )
           )}
 
-          {/* Boss en cours (Maquette Page 1) */}
           <section
             className="sq-card sq-home-boss-preview"
             aria-label="Raid en cours"
           >
-            <div className="sq-home-boss-header">
-              <span className="sq-home-boss-title">
-                Boss en cours • {DEMO_ACTIVE_RAID.name}
+            {raid && raid !== "error" ? (
+              <>
+                <div className="sq-home-boss-header">
+                  <span className="sq-home-boss-title">
+                    Boss en cours • {raid.name}
+                  </span>
+                  <span className="sq-home-boss-percent sq-tabular">
+                    {Math.round(
+                      (100 * raid.currentHealth) / Math.max(1, raid.maxHealth),
+                    )}{" "}
+                    %
+                  </span>
+                </div>
+                <div className="sq-home-boss-bar">
+                  <div
+                    className="sq-home-boss-fill"
+                    style={{
+                      width: `${(100 * raid.currentHealth) / Math.max(1, raid.maxHealth)}%`,
+                    }}
+                  />
+                </div>
+                <span className="sq-home-boss-sub">
+                  {raid.currentHealth} / {raid.maxHealth} PV
+                </span>
+                <IonButton
+                  fill="clear"
+                  onClick={() => navigate(`/defis#raid-${raid.id}`)}
+                >
+                  Voir le raid
+                </IonButton>
+              </>
+            ) : (
+              <span className="sq-home-boss-sub">
+                {raid === null
+                  ? "Aucun raid actif"
+                  : raid === "error"
+                    ? "Raid indisponible"
+                    : "Chargement du raid…"}
               </span>
-              <span className="sq-home-boss-percent sq-tabular">58 %</span>
-            </div>
-            <div className="sq-home-boss-bar">
-              <div className="sq-home-boss-fill" style={{ width: "58%" }} />
-            </div>
-            <span className="sq-home-boss-sub">Points de vie restants</span>
+            )}
           </section>
         </main>
       </IonContent>

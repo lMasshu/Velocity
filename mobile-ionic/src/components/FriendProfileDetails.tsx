@@ -4,6 +4,7 @@ import type { FriendProfileDto } from "../services/apiClient";
 import { formatDuration } from "../services/friendActivityFormat";
 import { formatMetricNumber } from "../services/formatMetricNumber";
 import { levelProgress, XP_PER_LEVEL } from "../services/playerLevel";
+import { practicedSportLabel } from "../services/practicedSports";
 import PlayerAvatar from "./PlayerAvatar";
 import "./FriendProfileDetails.css";
 
@@ -52,6 +53,11 @@ export default function FriendProfileDetails({
             <p>
               Membre depuis {membershipDate.format(new Date(player.createdAt))}
             </p>
+            {practicedSportLabel(player.practicedSport) && (
+              <p className="friend-profile-sport">
+                Sport pratiqué : {practicedSportLabel(player.practicedSport)}
+              </p>
+            )}
           </div>
         </header>
         <dl className="friend-profile-metrics friend-profile-network">

@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { calculateLevel, type CoachGoal, type NewPlayer, type Player } from '../../../core/entities/player.js';
+import {
+  calculateLevel,
+  type CoachGoal,
+  type NewPlayer,
+  type Player,
+  type PracticedSport,
+} from '../../../core/entities/player.js';
 import {
   type IPlayerRepository,
   PlayerConflictError,
@@ -54,6 +60,10 @@ export class InMemoryPlayerRepository implements IPlayerRepository {
       const experience = p.experience + xpDelta;
       return { ...p, experience, level: calculateLevel(experience).level };
     });
+  }
+
+  async updatePracticedSport(id: string, sport: PracticedSport | null): Promise<Player> {
+    return this.update(id, (p) => ({ ...p, practicedSport: sport }));
   }
 
   async updateCoachSettings(

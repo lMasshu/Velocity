@@ -37,6 +37,8 @@ Inventaire établi par lecture de `develop` au commit `30d766c`. **À vérifier*
 
 ### Recette transversale de l’interface
 
+Sous Chrome, `ux-navigation.cy.ts` vérifie le fondu sur les cinq onglets du bas, y compris au retour sur un onglet déjà visité. Le scénario vérifie aussi que toucher l’onglet actif ou activer la réduction des animations évite de relancer le fondu.
+
 Sous Chrome, `ux-navigation.cy.ts` vérifie le centrage du titre d’accueil à 1 px près et son espacement avec les boutons à 320, 375, 403 et 1280 px. Le même scénario bascule le mode sombre dans les paramètres et vérifie que le choix persiste à la réouverture de l’accueil.
 
 - [ ] **À vérifier sur Android — Gestes et navigation du [plan UX](superpowers/plans/2026-11-28-ux-19-criteres.md).**
@@ -85,6 +87,8 @@ Sous Chrome, `ux-navigation.cy.ts` vérifie le centrage du titre d’accueil à 
     - **Fait par : @à_confirmer** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
 
 ### 3. Accomplir une quête
+
+- **Difficulté et XP quotidiennes.** La configuration côté API définit la rotation, les badges et le barème 175/200/225 XP. Vérifier en recette le cumul quête + sortie, le réessai sans double crédit, la reprise après coupure réseau et la confirmation de la natation. Pour Découverte, vérifier l’aller obligatoire, le retour facultatif et la carte indisponible sans itinéraire.
 
 - [ ] **À vérifier — Recetter une quête avec le GPS réel et corriger les écarts.**
   - **Existant** : `questGenerator.ts` génère le parcours ; `QuestRunHud.tsx` et `useQuestRun.ts` suivent la progression.

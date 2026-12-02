@@ -9,14 +9,29 @@ import {
   IonToolbar,
 } from "@ionic/react";
 import { checkmarkCircle } from "ionicons/icons";
-import AccountSection from "../components/AccountSection";
-import CoachSettingsSection from "../components/CoachSettingsSection";
-import WatchLinkSection from "../components/WatchLinkSection";
+import { lazy, Suspense } from "react";
 import StravaSettingsSection from "../components/StravaSettingsSection";
 import { useAuth } from "../auth/authContext";
 import { ColorPalette, useThemeMode } from "../hooks/useThemeMode";
 import { useWatchLink } from "../hooks/useWatchLink";
 import "./Settings.css";
+
+// Sections chargées à l'ouverture des Paramètres : elles sortent du bundle principal
+// (budget de 500 000 octets, cf. vite.config.ts) ; la page Ionic reste montée.
+const AccountSection = lazy(() => import("../components/AccountSection"));
+const PracticedSportSection = lazy(
+  () => import("../components/PracticedSportSection"),
+);
+const CoachSettingsSection = lazy(
+  () => import("../components/CoachSettingsSection"),
+);
+const WatchLinkSection = lazy(() => import("../components/WatchLinkSection"));
+
+const sectionFallback = (
+  <p className="settings-section-loading" role="status">
+    Chargement des paramètres…
+  </p>
+);
 
 interface PaletteOption {
   id: ColorPalette;
@@ -77,15 +92,24 @@ const Settings: React.FC = () => {
             <p>Adaptez Stride Quest à votre style d’aventure.</p>
           </header>
 
-          {/* La déconnexion efface la session : l'appli affiche alors la page de connexion. */}
-          <AccountSection
-            player={player}
-            onLogout={logout}
-            onAvatarChanged={refreshPlayer}
-          />
+          <Suspense fallback={sectionFallback}>
+            {/* La déconnexion efface la session : l'appli affiche alors la page de connexion. */}
+            <AccountSection
+              player={player}
+              onLogout={logout}
+              onAvatarChanged={refreshPlayer}
+            />
 
-          {/* Configuration du Maître de Guilde (Coach IA) */}
-          <CoachSettingsSection />
+            {/* Sport pratiqué : affiché sur le profil, visible des autres joueurs */}
+            <PracticedSportSection
+              key={player?.id ?? "anonyme"}
+              player={player}
+              onChanged={refreshPlayer}
+            />
+
+            {/* Configuration du Maître de Guilde (Coach IA) */}
+            <CoachSettingsSection />
+          </Suspense>
           <StravaSettingsSection />
 
           <section aria-labelledby="palette-heading">
@@ -160,13 +184,15 @@ const Settings: React.FC = () => {
             </div>
           </section>
 
-          <WatchLinkSection
-            status={watch.status}
-            isBusy={watch.isBusy}
-            error={watch.error}
-            onLink={() => void watch.link()}
-            onOpenSettings={() => void watch.openSettings()}
-          />
+          <Suspense fallback={sectionFallback}>
+            <WatchLinkSection
+              status={watch.status}
+              isBusy={watch.isBusy}
+              error={watch.error}
+              onLink={() => void watch.link()}
+              onOpenSettings={() => void watch.openSettings()}
+            />
+          </Suspense>
         </main>
       </IonContent>
     </>

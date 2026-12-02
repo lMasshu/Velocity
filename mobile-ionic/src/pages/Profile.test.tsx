@@ -125,6 +125,24 @@ describe("Profile Page (Adventurer Card)", () => {
     expect(screen.getByRole("tablist")).toBeInTheDocument();
   });
 
+  it("affiche le sport pratiqué, ou un lien pour l'indiquer dans les Paramètres", async () => {
+    const account = { ...TEST_PLAYER, practicedSport: "triathlon" as const };
+    getPlayer.mockResolvedValue(account);
+    const { unmount } = renderProfile(fakeAuth({ player: account }));
+    expect(
+      await screen.findByText("Sport pratiqué : Triathlon"),
+    ).toBeInTheDocument();
+    unmount();
+
+    getPlayer.mockResolvedValue({ ...TEST_PLAYER, practicedSport: null });
+    renderProfile(
+      fakeAuth({ player: { ...TEST_PLAYER, practicedSport: null } }),
+    );
+    expect(
+      await screen.findByText("Indiquer mon sport pratiqué"),
+    ).toBeInTheDocument();
+  });
+
   it("affiche le nom, l'e-mail, le niveau et l'XP du compte connecté", async () => {
     const account = {
       ...TEST_PLAYER,

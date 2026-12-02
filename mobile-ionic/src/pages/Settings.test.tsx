@@ -53,7 +53,7 @@ describe("Settings page", () => {
     );
   });
 
-  it("présente le compte connecté et le déconnecte au clic", () => {
+  it("présente le compte connecté et le déconnecte au clic", async () => {
     const session = fakeAuth({
       player: {
         ...auth.player!,
@@ -62,7 +62,8 @@ describe("Settings page", () => {
     });
     render(<IonReactRouter>{withAuth(<Settings />, session)}</IonReactRouter>);
 
-    const account = screen.getByRole("region", { name: "Profil" });
+    // Section chargée à l'ouverture de la page.
+    const account = await screen.findByRole("region", { name: "Profil" });
     expect(account).toHaveTextContent("Lucas_Run");
     expect(account).toHaveTextContent("lucas@stridequest.dev");
     const methods = screen.getByRole("list", { name: "Moyens de connexion" });
@@ -77,5 +78,13 @@ describe("Settings page", () => {
     fireEvent.click(screen.getByRole("button", { name: /Se déconnecter/ }));
 
     expect(session.logout).toHaveBeenCalledOnce();
+  });
+
+  it("propose de choisir son sport pratiqué", async () => {
+    render(<IonReactRouter>{withAuth(<Settings />, auth)}</IonReactRouter>);
+    expect(
+      await screen.findByRole("heading", { name: "Sport pratiqué" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Mon sport")).toHaveValue("");
   });
 });

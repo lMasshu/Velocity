@@ -1,4 +1,5 @@
 import { haversineMeters } from "./geo";
+import { fetchMultiPointRoute } from "./mapboxDirections";
 import {
   findNearbyPoiTarget,
   generateRandomQuest,
@@ -17,6 +18,7 @@ export async function findDailyQuestRoute(
   targetDistanceKm: number,
   mapboxToken?: string,
   profile?: Parameters<typeof generateRandomQuest>[0]["profile"],
+  dailyReward?: Parameters<typeof generateRandomQuest>[0]["dailyReward"],
 ): Promise<GeneratedQuest | null> {
   const tolerance = questDistanceToleranceKm(targetDistanceKm);
   let best: GeneratedQuest | null = null;
@@ -42,6 +44,7 @@ export async function findDailyQuestRoute(
         mapboxToken,
         profile,
         poiTarget,
+        dailyReward,
       });
       if (
         quest.route.source === "offline-line" ||
@@ -53,8 +56,18 @@ export async function findDailyQuestRoute(
         if (
           quest.route.distanceKm <= targetDistanceKm + tolerance &&
           haversineMeters(end, quest.destination) <= 50
-        )
-          return quest;
+        ) {
+          const returnRoute = await fetchMultiPointRoute(
+            [quest.destination, origin],
+            {
+              accessToken: mapboxToken,
+              costing: profile,
+            },
+          ).catch(() => undefined);
+          return returnRoute && returnRoute.source !== "offline-line"
+            ? { ...quest, returnRoute }
+            : quest;
+        }
         continue;
       }
 

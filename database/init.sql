@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS players (
     experience INTEGER NOT NULL DEFAULT 0 CHECK (experience >= 0),
     coach_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     coach_goal VARCHAR(30) NOT NULL DEFAULT 'casual' CHECK (coach_goal IN ('casual', 'active', 'marathon', 'half-marathon', '10k', '5k')),
+    -- Sport pratiqué affiché sur le profil (visible des autres joueurs), NULL si non renseigné
+    practiced_sport VARCHAR(30) CHECK (practiced_sport IN ('run', 'trail', 'ultra-trail', 'bike', 'mtb', 'walk', 'nordic-walking', 'hike', 'swim', 'triathlon', 'duathlon', 'biathlon', 'cross-country-ski', 'orienteering')),
     -- Photo de profil (image déjà réduite à 256×256 par l'appli), NULL si aucune
     avatar_image BYTEA,
     avatar_mime VARCHAR(20),
@@ -61,7 +63,7 @@ CREATE INDEX IF NOT EXISTS raids_status_idx ON raids (status);
 CREATE TABLE IF NOT EXISTS activities (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
-    activity_type VARCHAR(20) NOT NULL CHECK (activity_type IN ('walk', 'run', 'bike', 'hike', 'swim')),
+    activity_type VARCHAR(20) NOT NULL CHECK (activity_type IN ('walk', 'run', 'trail', 'bike', 'hike', 'swim')),
     started_at TIMESTAMPTZ NOT NULL,
     ended_at TIMESTAMPTZ,
     distance_meters INTEGER NOT NULL DEFAULT 0 CHECK (distance_meters >= 0),
@@ -74,6 +76,11 @@ CREATE TABLE IF NOT EXISTS activities (
     external_id VARCHAR(200),
     -- Montre d'origine si connue (ex. « Garmin Forerunner 255 »), affichée dans l'historique
     external_device VARCHAR(100),
+    -- XP créditée par la sortie (barème au temps actif) et minutes qui l'ont produite
+    xp_earned INTEGER NOT NULL DEFAULT 0 CHECK (xp_earned >= 0),
+    xp_minutes NUMERIC(8, 2) NOT NULL DEFAULT 0 CHECK (xp_minutes >= 0),
+    -- Sortie qui a déclenché le bonus de régularité de sa semaine
+    xp_weekly_bonus BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CHECK (ended_at IS NULL OR ended_at >= started_at),
     CHECK ((external_source IS NULL) = (external_id IS NULL))

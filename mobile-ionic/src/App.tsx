@@ -25,7 +25,7 @@ import {
 } from "ionicons/icons";
 import { Auth0Provider } from "@auth0/auth0-react";
 import Home from "./pages/Home";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { apiClient, DAILY_QUEST_COMPLETED_EVENT } from "./services/apiClient";
 import {
   recoverQuestProofs,
@@ -88,6 +88,16 @@ const ROUTES_WITHOUT_TAB_BAR = ["/notifications", "/parametres", "/messages"];
 
 const AppTabs: React.FC = () => {
   const { pathname } = useLocation();
+  const conteneurPages = useRef<HTMLIonRouterOutletElement>(null);
+
+  function animerChangementOnglet() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    conteneurPages.current?.animate([{ opacity: 0.35 }, { opacity: 1 }], {
+      duration: 180,
+      easing: "ease-out",
+    });
+  }
+
   // Nouvelles notifications (ex. « X a commencé à te suivre ») : pastille de la cloche.
   useNotificationPolling();
   const { player } = useAuth();
@@ -207,8 +217,8 @@ const AppTabs: React.FC = () => {
     pathname === "/enregistrer" || pathname === NEW_WORKOUT_PATH;
 
   return (
-    <IonTabs>
-      <IonRouterOutlet>
+    <IonTabs onIonTabsWillChange={animerChangementOnglet}>
+      <IonRouterOutlet ref={conteneurPages}>
         <Route path="/" element={<Navigate to="/accueil" replace />} />
         <Route path="/accueil" element={<Home />} />
         <Route path="/parcours" element={<Parcours />} />
@@ -237,7 +247,7 @@ const AppTabs: React.FC = () => {
                   <PageSkeleton insidePage label="Chargement des défis" />
                 }
               >
-                <Defis playerLevel={player?.level} />
+                <Defis />
               </Suspense>
             </IonPage>
           }

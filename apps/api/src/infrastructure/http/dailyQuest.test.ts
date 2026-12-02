@@ -12,6 +12,42 @@ describe('quota de quête quotidienne', () => {
   beforeAll(async () => { app = await buildTestApp(); });
   afterAll(async () => { await app.close(); });
 
+  it('credits a successful new quest once on concurrent confirmation', async () => {
+    const { headers } = await registerPlayer(app);
+    const started = await app.inject({ method: 'POST', url, headers, payload: { ...payload, origin: [2, 48.99] } });
+    const { quest } = started.json<{ quest: DailyQuest }>();
+    const finish = () => app.inject({ method: 'PUT', url, headers, payload: {
+      id: quest.id, status: 'completed', fixes: [{ coords: [2, 49], accuracy: 5, timestamp: quest.startedAt + 1 }],
+    } });
+    const results = await Promise.all([finish(), finish()]);
+    const rewards = results.map(result => result.json().quest.xpEarned);
+    expect([175, 200, 225]).toContain(rewards[0]);
+    expect(rewards[1]).toBe(rewards[0]);
+    const profile = await app.inject({ method: 'GET', url: '/api/players/me', headers });
+    expect(profile.json().experience).toBe(rewards[0]);
+  });
+
+  it('refuses a routed reward when the checkpoints are too close to the departure', async () => {
+    const { headers } = await registerPlayer(app);
+    const started = await app.inject({ method: 'POST', url, headers, payload: { ...payload, origin: [2, 49] } });
+    expect(started.statusCode).toBe(422);
+  });
+
+  it('exposes sport-adjusted offers with exactly one of each daily difficulty', async () => {
+    const { headers } = await registerPlayer(app);
+    const load = (sport: string) => app.inject({ method: 'GET', url: `/api/quests/offers?sport=${sport}`, headers });
+    const bike = await load('bike');
+    expect(bike.statusCode).toBe(200);
+    const offers = bike.json().offers;
+    expect(offers.map((offer: { difficulty: string }) => offer.difficulty).sort()).toEqual(['easy', 'hard', 'medium']);
+    expect(offers.map((offer: { rewardXp: number }) => offer.rewardXp).sort()).toEqual([175, 200, 225]);
+    expect(offers.every((offer: { targetMeters: number }) => offer.targetMeters >= 9600)).toBe(true);
+    const run = await load('run');
+    expect(run.json().offers.map((offer: { difficulty: string }) => offer.difficulty))
+      .toEqual(offers.map((offer: { difficulty: string }) => offer.difficulty));
+    expect((await load('unknown')).statusCode).toBe(400);
+  });
+
   it('partage le quota entre sports et refuse de valider la natation par GPS', async () => {
     const { headers } = await registerPlayer(app);
     const swim = { goal: { type: 'swim', meters: 500 }, seconds: 3600, sport: 'swim' };

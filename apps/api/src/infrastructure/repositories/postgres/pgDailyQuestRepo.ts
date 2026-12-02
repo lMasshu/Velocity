@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { PgPlayerRepository } from './pgPlayerRepo.js';
 import type { DailyQuest, DailyQuestRepository } from '../../../core/services/dailyQuest.js';
 
 export class PgDailyQuestRepository implements DailyQuestRepository {
@@ -46,16 +47,37 @@ export class PgDailyQuestRepository implements DailyQuestRepository {
   }
 
   async finish(playerId: string, quest: DailyQuest, status: 'completed' | 'abandoned', _now: number): Promise<boolean> {
-    const result = await this.pool.query(
-      `UPDATE daily_quests SET attempt = jsonb_set(
-         CASE WHEN attempt->>'id' = $3 THEN attempt ELSE attempt_history -> $3 END,
-         '{status}', to_jsonb($4::text))
-       WHERE player_id = $1 AND quest_day = $2
-         AND ((attempt->>'id' = $3 AND attempt->>'status' = 'active')
-           OR ($4 = 'completed' AND attempt->>'status' <> 'completed'
-               AND (attempt_history -> $3)->>'status' = 'active'))`,
-      [playerId, quest.day, quest.id, status],
-    );
-    return result.rowCount === 1;
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM players WHERE id = $1 FOR UPDATE', [playerId]);
+      const current = await client.query<{ attempt: DailyQuest }>(
+        `SELECT CASE WHEN attempt->>'id' = $3 THEN attempt ELSE attempt_history -> $3 END AS attempt
+         FROM daily_quests WHERE player_id = $1 AND quest_day = $2 FOR UPDATE`,
+        [playerId, quest.day, quest.id],
+      );
+      const xp = status === 'completed' ? current.rows[0]?.attempt?.rewardXp : undefined;
+      const result = await client.query(
+        `UPDATE daily_quests SET attempt = jsonb_set(
+           CASE WHEN attempt->>'id' = $3 THEN attempt ELSE attempt_history -> $3 END,
+           '{status}', to_jsonb($4::text)) ||
+           CASE WHEN $5::integer IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('xpEarned', $5::integer) END
+         WHERE player_id = $1 AND quest_day = $2
+           AND ((attempt->>'id' = $3 AND attempt->>'status' = 'active')
+             OR ($4 = 'completed' AND attempt->>'status' <> 'completed'
+                 AND (attempt_history -> $3)->>'status' = 'active'))`,
+        [playerId, quest.day, quest.id, status, xp ?? null],
+      );
+      if (result.rowCount === 1 && xp !== undefined) {
+        await new PgPlayerRepository(client).addExperience(playerId, xp);
+      }
+      await client.query('COMMIT');
+      return result.rowCount === 1;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 }

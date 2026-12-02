@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DuplicateActivityError } from '../../../core/ports/activityRepository.js';
 import { PlayerConflictError } from '../../../core/ports/playerRepository.js';
 import { PgActivityRepository } from './pgActivityRepo.js';
@@ -11,6 +11,18 @@ import { PgPrivateMessageRepository } from './pgPrivateMessageRepo.js';
 import { PgAvatarRepository } from './pgAvatarRepo.js';
 import { PgDailyQuestRepository } from './pgDailyQuestRepo.js';
 import { newDailyQuest } from '../../../core/services/dailyQuest.js';
+import {
+  computeActivityXp,
+  type ActivityXp,
+  type XpContext,
+} from '../../../core/services/xpRules.js';
+
+/** Barème fixe pour les tests qui ne portent que sur la transaction. */
+const fixedXp = (xpEarned: number) => (): ActivityXp => ({
+  xpEarned,
+  creditedMinutes: 30,
+  weeklyBonus: false,
+});
 
 /**
  * Tests sur une vraie base PostGIS (schéma database/init.sql).
@@ -217,17 +229,107 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     };
 
     await pool.query('UPDATE players SET experience = $2 WHERE id = $1', [player.id, 2_147_483_647]);
-    await expect(activities.createWithExperience(activity, 500)).rejects.toMatchObject({ code: '22003' });
+    await expect(activities.createWithExperience(activity, fixedXp(500))).rejects.toMatchObject({
+      code: '22003',
+    });
     expect(await activities.findById(activity.id)).toBeNull();
 
     await pool.query('UPDATE players SET experience = 0 WHERE id = $1', [player.id]);
     const attempts = await Promise.allSettled([
-      activities.createWithExperience(activity, 500),
-      activities.createWithExperience(activity, 500),
+      activities.createWithExperience(activity, fixedXp(500)),
+      activities.createWithExperience(activity, fixedXp(500)),
     ]);
     expect(attempts.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
     expect(await players.findById(player.id)).toMatchObject({ experience: 500 });
     expect(await activities.findByPlayerId(player.id)).toHaveLength(1);
+  });
+
+  it('enregistre le sport pratiqué et une sortie de trail', async () => {
+    const player = await players.create({
+      email: email('sport'),
+      username: `sport_${tag}`,
+      passwordHash: 'x',
+      auth0Sub: null,
+    });
+    expect(player.practicedSport).toBeNull();
+    expect(await players.updatePracticedSport(player.id, 'ultra-trail')).toMatchObject({
+      practicedSport: 'ultra-trail',
+    });
+    expect((await players.findById(player.id))?.practicedSport).toBe('ultra-trail');
+    await expect(
+      pool.query("UPDATE players SET practiced_sport = 'curling' WHERE id = $1", [player.id]),
+    ).rejects.toMatchObject({ code: '23514' });
+
+    const trail = {
+      id: randomUUID(),
+      playerId: player.id,
+      activityType: 'trail' as const,
+      startedAt: new Date('2026-11-26T08:00:00Z'),
+      endedAt: new Date('2026-11-26T09:00:00Z'),
+      durationSeconds: 3600,
+      distanceMeters: 9000,
+      elevationGainMeters: 450,
+      coordinates: [],
+      createdAt: new Date(),
+    };
+    const saved = await activities.createWithExperience(trail, (context) =>
+      computeActivityXp(trail, context),
+    );
+    expect(saved.activity).toMatchObject({ activityType: 'trail', xpEarned: 105 });
+  });
+
+  it('calcule l’XP d’après la journée et la semaine lues en base, à l’heure française', async () => {
+    const player = await players.create({
+      email: email('xp_day'),
+      username: `xp_day_${tag}`,
+      passwordHash: 'x',
+      auth0Sub: null,
+    });
+    const contexts: XpContext[] = [];
+    const save = (startedAt: string, minutes: number) => {
+      const start = new Date(startedAt);
+      const activity = {
+        id: randomUUID(),
+        playerId: player.id,
+        activityType: 'run' as const,
+        startedAt: start,
+        endedAt: new Date(start.getTime() + minutes * 60_000),
+        durationSeconds: minutes * 60,
+        distanceMeters: minutes * 166,
+        elevationGainMeters: 0,
+        coordinates: [],
+        createdAt: new Date(),
+      };
+      return activities.createWithExperience(activity, (context) => {
+        contexts.push(context);
+        return computeActivityXp(activity, context);
+      });
+    };
+
+    // Lundi 30 novembre 2026 (heure de Paris) : 1 h, puis 30 min le soir.
+    expect((await save('2026-11-30T09:00:00Z', 60)).activity.xpEarned).toBe(60);
+    expect((await save('2026-11-30T17:00:00Z', 30)).activity.xpEarned).toBe(30);
+    expect(contexts[1]).toMatchObject({ dayAlreadyActive: true, activeDaysThisWeek: 1 });
+    // Mardi 0 h 30 à Paris (lundi 23 h 30 UTC) : un autre jour actif.
+    expect((await save('2026-11-30T23:30:00Z', 30)).activity.xpEarned).toBe(30);
+    expect(contexts[2]).toMatchObject({ dayAlreadyActive: false, activeDaysThisWeek: 1 });
+    // Mercredi : 3e jour actif, bonus de régularité versé une seule fois.
+    expect((await save('2026-12-02T09:00:00Z', 30)).activity.xpEarned).toBe(130);
+    expect((await save('2026-12-02T17:00:00Z', 30)).activity.xpEarned).toBe(30);
+    expect(contexts[4]).toMatchObject({ weeklyBonusGranted: true, activeDaysThisWeek: 3 });
+
+    expect(await players.findById(player.id)).toMatchObject({ experience: 280 });
+    const [latest] = await activities.findByPlayerId(player.id, 1);
+    expect(latest.xpEarned).toBe(30);
+    const summaries = await activities.findSummariesBetween(
+      player.id,
+      new Date('2026-11-29T23:00:00Z'),
+      new Date('2026-12-06T23:00:00Z'),
+      10,
+    );
+    expect(summaries.map((summary) => summary.xpEarned).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([
+      30, 30, 30, 60, 130,
+    ]);
   });
 
   it('confirme une ancienne tentative remplacée sans modifier un autre jour', async () => {
@@ -237,7 +339,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     const repo = new PgDailyQuestRepository(pool);
     const now = Date.parse('2026-11-26T12:00:00Z');
     const goal = { type: 'distance', meters: 3000 } as const;
-    const old = newDailyQuest({ type: 'swim', meters: 500 }, 300, now, 'swim');
+    const old = { ...newDailyQuest({ type: 'swim', meters: 500 }, 300, now, 'swim'), rewardXp: 200 };
     const replacement = newDailyQuest(goal, 300, old.expiresAt + 1);
     const next = newDailyQuest(goal, 300, now + 86_400_000);
     expect(await repo.start(player.id, old)).toBe(true);
@@ -247,13 +349,23 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     expect(await repo.findSwimAttempt(player.id, old.day, now, now + 100_000)).toBeNull();
     expect(await repo.findSwimAttempt(player.id, old.day, now + 1000, old.expiresAt + 1)).toBeNull();
     expect(await repo.findSwimAttempt(player.id, old.day, now + 1000, old.expiresAt)).toEqual(old);
+    const credit = vi.spyOn(PgPlayerRepository.prototype, 'addExperience')
+      .mockRejectedValueOnce(new Error('Crédit indisponible'));
+    try {
+      await expect(repo.finish(player.id, old, 'completed', next.startedAt))
+        .rejects.toThrow('Crédit indisponible');
+    } finally {
+      credit.mockRestore();
+    }
+    expect(await repo.get(player.id, old.day, old.id)).toEqual(old);
     const completions = await Promise.all([
       repo.finish(player.id, old, 'completed', next.startedAt),
       repo.finish(player.id, old, 'completed', next.startedAt),
     ]);
     expect(completions.sort()).toEqual([false, true]);
     expect(await repo.findSwimAttempt(player.id, old.day, now + 1000, old.expiresAt)).toBeNull();
-    expect(await repo.get(player.id, old.day)).toMatchObject({ id: old.id, status: 'completed' });
+    expect(await repo.get(player.id, old.day)).toMatchObject({ id: old.id, status: 'completed', xpEarned: 200 });
+    expect((await players.findById(player.id))?.experience).toBe(200);
     expect(await repo.get(player.id, next.day)).toEqual(next);
   });
 

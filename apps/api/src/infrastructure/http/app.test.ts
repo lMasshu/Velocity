@@ -224,14 +224,102 @@ describe('Fastify REST API', () => {
 
     expect(response.statusCode).toBe(201);
     const body = response.json();
-    expect(body.xpEarned).toBe(580); // 500 XP distance + 80 XP dénivelé
-    expect(body.totalExperience).toBe(580);
+    expect(body.xpEarned).toBe(30); // 30 min actives × 1 XP ; pas de bonus de D+ sur route
+    expect(body.totalExperience).toBe(30);
     expect(body.previousLevel).toBe(1);
     expect(body.newLevel).toBe(1);
 
     const listRes = await app.inject({ method: 'GET', url: '/api/activities/me', headers });
     expect(listRes.json().activities).toHaveLength(1);
     expect(listRes.json().activities[0].distanceMeters).toBe(5000);
+    expect(listRes.json().activities[0].xpEarned).toBe(30);
+  });
+
+  it('enregistre le sport pratiqué, visible sur le profil public, et refuse un sport inconnu', async () => {
+    const moi = await registerPlayer(app);
+    const autre = await registerPlayer(app);
+    const set = (practicedSport: unknown) =>
+      app.inject({
+        method: 'PUT',
+        url: '/api/players/me/practiced-sport',
+        headers: moi.headers,
+        payload: { practicedSport },
+      });
+
+    const me = await app.inject({ method: 'GET', url: '/api/players/me', headers: moi.headers });
+    expect(me.json().practicedSport).toBeNull();
+
+    const updated = await set('triathlon');
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json().practicedSport).toBe('triathlon');
+
+    const seen = await app.inject({
+      method: 'GET',
+      url: `/api/players/${me.json().id}`,
+      headers: autre.headers,
+    });
+    expect(seen.json()).toMatchObject({ practicedSport: 'triathlon' });
+    expect(seen.json()).not.toHaveProperty('email');
+
+    expect((await set('curling')).statusCode).toBe(400);
+    expect((await set(null)).json().practicedSport).toBeNull();
+    const anonymous = await app.inject({
+      method: 'PUT',
+      url: '/api/players/me/practiced-sport',
+      payload: { practicedSport: 'trail' },
+    });
+    expect(anonymous.statusCode).toBe(401);
+  });
+
+  it('enregistre une sortie de trail avec son bonus de dénivelé', async () => {
+    const { headers } = await registerPlayer(app);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/activities',
+      headers,
+      payload: {
+        activityType: 'trail',
+        startedAt: '2026-11-07T10:00:00.000Z',
+        endedAt: '2026-11-07T11:00:00.000Z',
+        durationSeconds: 3600,
+        distanceMeters: 9000,
+        elevationGainMeters: 450,
+        coordinates: [],
+      },
+    });
+    expect(response.statusCode).toBe(201);
+    // 60 min × 1 XP + 45 XP de dénivelé.
+    expect(response.json().xpEarned).toBe(105);
+  });
+
+  it('crédite chaque minute sans réduction et verse le bonus de régularité au 3e jour actif', async () => {
+    const { headers } = await registerPlayer(app);
+    // Semaine du lundi 30 novembre 2026 ; course à 10 km/h, sans dénivelé.
+    const run = (startedAt: string, minutes: number) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/activities',
+        headers,
+        payload: {
+          activityType: 'run',
+          startedAt,
+          endedAt: new Date(Date.parse(startedAt) + minutes * 60_000).toISOString(),
+          durationSeconds: minutes * 60,
+          distanceMeters: minutes * 166,
+          coordinates: [],
+        },
+      });
+    const xp = async (startedAt: string, minutes: number) =>
+      (await run(startedAt, minutes)).json().xpEarned;
+
+    expect(await xp('2026-11-30T09:00:00.000Z', 60)).toBe(60); // lundi matin
+    expect(await xp('2026-11-30T17:00:00.000Z', 30)).toBe(30); // lundi soir : sans réduction
+    expect(await xp('2026-12-01T09:00:00.000Z', 30)).toBe(30); // mardi
+    expect(await xp('2026-12-02T09:00:00.000Z', 30)).toBe(130); // mercredi : +100 de régularité
+    expect(await xp('2026-12-03T09:00:00.000Z', 30)).toBe(30); // bonus déjà versé cette semaine
+
+    const player = await app.inject({ method: 'GET', url: '/api/players/me', headers });
+    expect(player.json().experience).toBe(280);
   });
 
   it('rejoue deux envois concurrents du même enregistrement sans dupliquer la course ni son XP', async () => {
@@ -246,7 +334,7 @@ describe('Fastify REST API', () => {
     const results = await Promise.all([send(), send()]);
     expect(results.map((response) => response.statusCode)).toEqual([201, 201]);
     expect(results.map((response) => response.json().activityId)).toEqual([payload.clientActivityId, payload.clientActivityId]);
-    expect(results.map((response) => response.json().xpEarned).sort((a, b) => a - b)).toEqual([0, 500]);
+    expect(results.map((response) => response.json().xpEarned).sort((a, b) => a - b)).toEqual([0, 30]);
     const list = await app.inject({ method: 'GET', url: '/api/activities/me', headers });
     expect(list.json().activities).toHaveLength(1);
   });
@@ -277,8 +365,8 @@ describe('Fastify REST API', () => {
       expect(failed.json()).toEqual({ error: 'Impossible d’enregistrer la course pour le moment.' });
       const retry = await send();
       expect(retry.statusCode).toBe(201);
-      expect(retry.json()).toMatchObject({ xpEarned: 500, totalExperience: 500 });
-      expect((await send()).json()).toMatchObject({ xpEarned: 0, totalExperience: 500 });
+      expect(retry.json()).toMatchObject({ xpEarned: 30, totalExperience: 30 });
+      expect((await send()).json()).toMatchObject({ xpEarned: 0, totalExperience: 30 });
       const list = await retryApp.inject({ method: 'GET', url: '/api/activities/me', headers });
       expect(list.json().activities).toHaveLength(1);
     } finally {
@@ -441,14 +529,15 @@ describe('Fastify REST API', () => {
 
       const first = await app.inject({ method: 'POST', url: '/api/activities', headers, payload: watchRun });
       expect(first.statusCode).toBe(201);
-      expect(first.json().xpEarned).toBe(1035);
+      // 61 min actives × 1 XP.
+      expect(first.json().xpEarned).toBe(61);
 
       const second = await app.inject({ method: 'POST', url: '/api/activities', headers, payload: watchRun });
       expect(second.statusCode).toBe(409);
       expect(second.json().activityId).toBe(first.json().activityId);
 
       const player = await app.inject({ method: 'GET', url: '/api/players/me', headers });
-      expect(player.json().experience).toBe(1035);
+      expect(player.json().experience).toBe(61);
 
       const list = await app.inject({ method: 'GET', url: '/api/activities/me', headers });
       const activities = list.json().activities;

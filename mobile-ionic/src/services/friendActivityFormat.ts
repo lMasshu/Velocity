@@ -2,6 +2,7 @@ import { formatActiveDuration, SportType } from "./activityStats";
 
 const SPORT_LABELS: Record<SportType, string> = {
   run: "Course à pied",
+  trail: "Trail",
   walk: "Marche",
   hike: "Randonnée",
   swim: "Natation",

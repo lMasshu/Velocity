@@ -5,6 +5,7 @@ import type {
   TrackSegment,
 } from "../data/activityRecording";
 import { haversineMeters, type LngLat } from "./geo";
+import { SPORTS } from "./activityStats";
 
 type Sample = Pick<
   RecordedSample,
@@ -88,9 +89,7 @@ export function isActivityDetail(value: unknown): value is ActivityDetailData {
     object(value) &&
     typeof value.id === "string" &&
     typeof value.playerId === "string" &&
-    ["run", "walk", "bike", "hike", "swim"].some(
-      (sport) => sport === value.activityType,
-    ) &&
+    SPORTS.some(({ id }) => id === value.activityType) &&
     date(value.startedAt) &&
     date(value.endedAt) &&
     positiveOrZero(value.distanceMeters) &&

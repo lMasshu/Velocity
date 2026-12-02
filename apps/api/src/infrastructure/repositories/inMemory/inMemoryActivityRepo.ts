@@ -6,28 +6,69 @@ import type {
 import type { Player } from '../../../core/entities/player.js';
 import {
   DuplicateActivityError,
+  type AwardActivityXp,
   type IActivityRepository,
 } from '../../../core/ports/activityRepository.js';
+import type { IPlayerRepository } from '../../../core/ports/playerRepository.js';
+import {
+  ACTIVE_DAY_MIN_MINUTES,
+  levelForExperience,
+  xpDay,
+  xpWeek,
+  type ActivityXp,
+  type XpContext,
+} from '../../../core/services/xpRules.js';
 
 export class InMemoryActivityRepository implements IActivityRepository {
   private readonly activities = new Map<string, Activity>();
+  /** Détail du barème par sortie (minutes créditées, bonus), comme les colonnes xp_* en base. */
+  private readonly xpDetails = new Map<string, ActivityXp>();
   private pendingWrite: Promise<void> = Promise.resolve();
 
   create(activity: Activity): Promise<Activity> {
-    return this.persist(activity, (saved) => saved);
+    return this.persist(activity, (stored) => structuredClone(stored));
   }
 
+  /** Calcule l'XP d'après les sorties déjà enregistrées, puis la crédite avec la sortie. */
   createWithExperience(
     activity: Activity,
-    creditExperience: () => Promise<Player>,
+    award: AwardActivityXp,
+    players: Pick<IPlayerRepository, 'findById' | 'addExperience'>,
   ): Promise<{ activity: Activity; player: Player }> {
-    return this.persist(activity, async (saved) => ({
-      activity: saved,
-      player: await creditExperience(),
-    }));
+    return this.persist(activity, async (stored) => {
+      const player = await players.findById(activity.playerId);
+      if (!player) throw new Error('Joueur introuvable.');
+      const xp = award(this.xpContext(activity, player.experience));
+      const updated = await players.addExperience(activity.playerId, xp.xpEarned);
+      stored.xpEarned = xp.xpEarned;
+      this.xpDetails.set(activity.id, xp);
+      return { activity: structuredClone(stored), player: updated };
+    });
   }
 
-  private persist<T>(activity: Activity, prepare: (saved: Activity) => T | Promise<T>): Promise<T> {
+  /** Même lecture que PgActivityRepository.xpContext, sur les sorties en mémoire. */
+  private xpContext(activity: Activity, experience: number): XpContext {
+    const day = xpDay(activity.startedAt);
+    const week = xpWeek(activity.startedAt);
+    let weeklyBonusGranted = false;
+    const activeDays = new Set<string>();
+    for (const other of this.activities.values()) {
+      if (other.playerId !== activity.playerId || xpWeek(other.startedAt) !== week) continue;
+      const xp = this.xpDetails.get(other.id);
+      const minutes = xp?.creditedMinutes ?? 0;
+      const otherDay = xpDay(other.startedAt);
+      if (minutes >= ACTIVE_DAY_MIN_MINUTES) activeDays.add(otherDay);
+      if (xp?.weeklyBonus) weeklyBonusGranted = true;
+    }
+    return {
+      playerLevel: levelForExperience(experience),
+      activeDaysThisWeek: activeDays.size,
+      dayAlreadyActive: activeDays.has(day),
+      weeklyBonusGranted,
+    };
+  }
+
+  private persist<T>(activity: Activity, prepare: (stored: Activity) => T | Promise<T>): Promise<T> {
     // Garde les contrôles de doublon et le crédit dans le même ordre pour les envois concurrents.
     const write = this.pendingWrite.then(() => this.persistNext(activity, prepare));
     this.pendingWrite = write.then(() => undefined, () => undefined);
@@ -36,15 +77,16 @@ export class InMemoryActivityRepository implements IActivityRepository {
 
   private async persistNext<T>(
     activity: Activity,
-    prepare: (saved: Activity) => T | Promise<T>,
+    prepare: (stored: Activity) => T | Promise<T>,
   ): Promise<T> {
     if (activity.external) {
       const existing = await this.findByExternalRef(activity.playerId, activity.external);
       if (existing) throw new DuplicateActivityError(existing.id);
     }
     if (this.activities.has(activity.id)) throw new Error('Identifiant de course indisponible.');
+    // `prepare` peut compléter la sortie (XP) avant qu'elle soit enregistrée.
     const stored = structuredClone(activity);
-    const result = await prepare(structuredClone(stored));
+    const result = await prepare(stored);
     this.activities.set(activity.id, stored);
     return result;
   }

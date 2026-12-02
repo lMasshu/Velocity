@@ -32,6 +32,8 @@ import {
   usesSpeed,
 } from "../services/workoutSport";
 import { sportLabel } from "../services/friendActivityFormat";
+import { estimateOutingXp } from "../services/xpRules";
+import { levelProgress } from "../services/playerLevel";
 import { setWorkoutInProgress } from "../hooks/useWorkoutInProgress";
 import type { WorkoutLaunchState } from "./SportSelection";
 import {
@@ -175,7 +177,8 @@ const MapPage: React.FC = () => {
   const [showAdminPanel, setShowAdminPanel] = useState(false);
   const { showToast } = useToasts();
   const savingRef = useRef(false);
-  const playerId = useContext(AuthContext)?.player?.id;
+  const accountPlayer = useContext(AuthContext)?.player;
+  const playerId = accountPlayer?.id;
   const [sport, setSport] = useState<SportType>(readLastSport);
   const changeSport = useCallback((next: SportType) => {
     setSport(next);
@@ -198,12 +201,15 @@ const MapPage: React.FC = () => {
   const recordedSport = activeQuest
     ? (activeQuest.attempt?.sport ?? "run")
     : sport;
+  // Les raids ne connaissent que course, vélo et natation : le trail compte comme une course.
   const raidSport: RaidSport | null =
-    recordedSport === "run" ||
-    recordedSport === "bike" ||
-    recordedSport === "swim"
-      ? recordedSport
-      : null;
+    recordedSport === "trail"
+      ? "run"
+      : recordedSport === "run" ||
+          recordedSport === "bike" ||
+          recordedSport === "swim"
+        ? recordedSport
+        : null;
   const { recordingSessionId, recordingSnapshot, status } = workout.metrics;
   const samples = recordingSnapshot?.recording.samples;
   const segments = recordingSnapshot?.recording.segments;
@@ -333,6 +339,17 @@ const MapPage: React.FC = () => {
   }, []);
 
   const speedDisplay = usesSpeed(recordedSport);
+  // Estimation (barème au temps actif) ; le serveur fixe l'XP définitive à l'enregistrement.
+  const estimatedXp =
+    status === "idle"
+      ? 0
+      : estimateOutingXp({
+          activityType: recordedSport,
+          durationSeconds: workout.metrics.elapsedSeconds,
+          distanceMeters: workout.metrics.distanceMeters,
+          elevationGainMeters: workout.metrics.elevationGainMeters,
+          playerLevel: levelProgress(accountPlayer?.experience ?? 0).level,
+        });
   /** « Annuler » dans la fenêtre de fin reprend la course si elle tournait avant « Terminer ». */
   const resumeOnCancelRef = useRef(false);
   /** Heure du clic sur « Terminer » : c'est la fin réelle de la sortie, même si on enregistre après. */
@@ -1099,12 +1116,9 @@ const MapPage: React.FC = () => {
                 </div>
                 <div className="sq-card sq-workout-stat-card">
                   <span className="sq-workout-stat-val sq-tabular">
-                    +
-                    {workout.metrics.status !== "idle"
-                      ? workout.metrics.xpEarned
-                      : 0}
+                    +{estimatedXp}
                   </span>
-                  <span className="sq-workout-stat-lbl">Points gagnés</span>
+                  <span className="sq-workout-stat-lbl">Points estimés</span>
                 </div>
               </div>
 
@@ -1353,7 +1367,7 @@ const MapPage: React.FC = () => {
             setWorkoutFinishedModal(false);
           }}
           header="Terminer la sortie ?"
-          subHeader={`${formatMetricNumber(workout.metrics.distanceKm, { maximumFractionDigits: 2 })} km parcourus • +${formatMetricNumber(workout.metrics.xpEarned)} XP`}
+          subHeader={`${formatMetricNumber(workout.metrics.distanceKm, { maximumFractionDigits: 2 })} km parcourus • ≈ +${formatMetricNumber(estimatedXp)} XP`}
           message={`Temps total : ${formatDuration(workout.metrics.elapsedSeconds)} • ${
             speedDisplay
               ? `Vitesse : ${paceToSpeedKmh(workout.metrics.paceMinPerKm)} km/h`

@@ -4,6 +4,7 @@ import {
   bicycleOutline,
   fitnessOutline,
   trailSignOutline,
+  trendingUpOutline,
   walkOutline,
   waterOutline,
 } from "ionicons/icons";
@@ -12,6 +13,7 @@ import "./SportPicker.css";
 
 const SPORT_ICONS: Record<SportType, string> = {
   run: fitnessOutline,
+  trail: trendingUpOutline,
   bike: bicycleOutline,
   walk: walkOutline,
   hike: trailSignOutline,

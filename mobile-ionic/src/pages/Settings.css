@@ -183,3 +183,10 @@
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-md);
 }
+
+/* Le temps de charger une section à l'ouverture de la page. */
+.settings-section-loading {
+  min-height: 96px;
+  margin: 0;
+  color: var(--sq-text-muted);
+}

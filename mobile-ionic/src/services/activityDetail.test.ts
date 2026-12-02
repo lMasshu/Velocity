@@ -41,6 +41,7 @@ it("refuse les coordonnées et les index de relevés invalides reçus de l’API
     coordinates: [],
   };
   expect(isActivityDetail(activity)).toBe(true);
+  expect(isActivityDetail({ ...activity, activityType: "trail" })).toBe(true);
   expect(isActivityDetail({ ...activity, coordinates: [[2, 100]] })).toBe(
     false,
   );

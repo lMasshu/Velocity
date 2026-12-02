@@ -37,6 +37,17 @@ function renderProfile(value: FriendProfileDto) {
 }
 
 describe("profil détaillé d’un joueur", () => {
+  it("affiche le sport pratiqué du joueur, s’il l’a renseigné", () => {
+    const { unmount } = renderProfile({
+      ...profile,
+      player: { ...profile.player, practicedSport: "biathlon" },
+    });
+    expect(screen.getByText("Sport pratiqué : Biathlon")).toBeInTheDocument();
+    unmount();
+    renderProfile(profile);
+    expect(screen.queryByText(/Sport pratiqué/)).not.toBeInTheDocument();
+  });
+
   it("affiche l’ancienneté, le réseau, l’expérience et le bilan autorisé", () => {
     renderProfile(profile);
     expect(screen.getByRole("heading", { name: "Léa" })).toBeVisible();
