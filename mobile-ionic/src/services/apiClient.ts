@@ -17,6 +17,34 @@ export interface ExternalActivityRef {
   deviceName?: string;
 }
 
+export interface AchievementDto {
+  id: string;
+  name: string;
+  description: string;
+  progress: number;
+  target: number;
+  familyId: string | null;
+  rarity: string | null;
+  sport?: string | null;
+  unit?:
+    | "count"
+    | "meters"
+    | "elevation"
+    | "seconds"
+    | "days"
+    | "weeks"
+    | "sports"
+    | "activities";
+  obtainedAt?: string | null;
+  xpReward: number;
+  status: "locked" | "claimable" | "claimed";
+}
+
+export interface AchievementCollection {
+  achievements: AchievementDto[];
+  longestRunMeters: number;
+}
+
 /** Erreur HTTP renvoyée par l'API (le statut permet de distinguer rejet et panne). */
 export class ApiError extends Error {
   constructor(
@@ -623,6 +651,23 @@ export class ApiClient {
       method: "GET",
     });
     return res.json();
+  }
+
+  async getAchievements(signal?: AbortSignal): Promise<AchievementCollection> {
+    const response = await this.authorizedFetch(
+      "/api/players/me/achievements",
+      { signal },
+    );
+    return response.json();
+  }
+
+  async claimAchievement(id: string): Promise<void> {
+    await this.authorizedFetch(
+      `/api/players/me/achievements/${encodeURIComponent(id)}/claim`,
+      {
+        method: "POST",
+      },
+    );
   }
 
   async getDailyQuestOffers(

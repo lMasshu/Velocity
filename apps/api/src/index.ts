@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { PgAchievementRepository } from './infrastructure/repositories/postgres/pgAchievementRepo.js';
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { buildApp, type AppDependencies } from './infrastructure/http/app.js';
@@ -32,7 +33,7 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'strava'> & {
+  Pick<AppDependencies, 'achievementRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'strava'> & {
     stravaExports?: PgStravaExports;
     close?: () => Promise<void>;
   }
@@ -74,6 +75,7 @@ async function storage(): Promise<
     avatarRepo: new PgAvatarRepository(pool),
     privateMessageRepo: new PgPrivateMessageRepository(pool),
     questRepo: new PgDailyQuestRepository(pool),
+    achievementRepo: new PgAchievementRepository(pool),
     raidRepo: new PgLiveRaids(pool),
     ...(process.env.RAID_WORKER_ENABLED === 'true' ? {
       raidQueue: new PgRaidQueue(pool),

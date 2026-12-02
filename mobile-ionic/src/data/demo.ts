@@ -12,16 +12,6 @@ export interface Athlete {
   role?: string;
 }
 
-export interface RpgBadge {
-  id: string;
-  name: string;
-  description: string;
-  icon: string;
-  unlocked: boolean;
-  unlockedAt?: string;
-  category?: "distance" | "raid" | "exploration" | "streak";
-}
-
 export interface RaidBoss {
   id: string;
   name: string;
@@ -140,52 +130,6 @@ export const DEMO_ATHLETES: Athlete[] = [
     status: "au_repos",
     statusLabel: "Au repos",
     role: "Novice",
-  },
-];
-
-export const DEMO_BADGES: RpgBadge[] = [
-  {
-    id: "b1",
-    name: "Pionnier 10K",
-    description: "Parcourir 10km en une sortie",
-    icon: "ribbon-outline",
-    unlocked: true,
-    unlockedAt: "12 Oct 2026",
-    category: "distance",
-  },
-  {
-    id: "b2",
-    name: "Pourfendeur de Boss",
-    description: "Infliger plus de 5 000 dégâts lors d'un raid régional",
-    icon: "flame-outline",
-    unlocked: true,
-    unlockedAt: "28 Oct 2026",
-    category: "raid",
-  },
-  {
-    id: "b3",
-    name: "Arpenteur Sylvestre",
-    description: "Valider 5 POI en milieu boisé",
-    icon: "compass-outline",
-    unlocked: true,
-    unlockedAt: "02 Nov 2026",
-    category: "exploration",
-  },
-  {
-    id: "b4",
-    name: "Conquérant des Cimes",
-    description: "Cumuler 1 000m de dénivelé positif",
-    icon: "shield-outline",
-    unlocked: false,
-    category: "distance",
-  },
-  {
-    id: "b5",
-    name: "Marathonien Mythique",
-    description: "Valider 42,2 km sur une semaine",
-    icon: "trophy-outline",
-    unlocked: false,
-    category: "streak",
   },
 ];
 

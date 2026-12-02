@@ -19,6 +19,8 @@
 
 ## Pièges à préserver
 
+- **Trophées :** utiliser le [skill Création de trophées](.opencode/skills/creation-trophees/SKILL.md) pour ajouter un trophée, modifier un seuil ou créer des paliers. Lire les accomplissements depuis les données confirmées. La migration `017_achievement_claims.sql` permet de créditer l’XP et d’insérer le reçu du palier dans la même transaction, une seule fois par compte et par palier.
+
 - **Détail des sorties.** L’accueil et l’historique ouvrent `/activites/:activityId`. Charger la sortie du propriétaire par identifiant, ou son enregistrement IndexedDB si elle attend l’envoi. Calculer les passages à partir des segments horodatés pour exclure les pauses et les coupures GPS.
 - **Paramètres Strava.** Garder le titre, le bouton et l’emplacement du statut visibles dès le chargement pour que la réponse du serveur ne déplace pas la palette.
 - **Départ d’une sortie :** hors sortie ou quête en cours, l’onglet Enregistrer et le raccourci de l’accueil ouvrent `/enregistrer/sport`. Le lancement ouvre les statistiques et consomme la demande de démarrage une seule fois.

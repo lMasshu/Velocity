@@ -174,3 +174,10 @@ Lors de la validation d'une activité par l'API REST, un événement est automat
 # Contrat du raid GPS en direct
 
 En mode worker, `POST /api/raids/batches/async` accepte le lot GPS authentifié et renvoie `202` avec `batchId` et `status`. `GET /api/raids/batches/:batchId` est limité au propriétaire et donne le reçu une fois confirmé. Un lot renvoyé avec le même contenu garde le même identifiant ; un conflit de contenu renvoie `409`. `GET /api/raids/events` signale l’invalidation d’un état ; les lectures HTTP donnent les PV et la version confirmés. RabbitMQ reçoit uniquement l’identifiant du lot. La route historique `/api/raids/batches` reste compatible avec l’ancien APK.
+
+# Accomplissements du joueur
+
+- `GET /api/players/me/achievements` (session requise) renvoie `{ achievements, longestRunMeters }`. Chaque objectif inclut sa progression, son seuil, son bonus et son état (`locked`, `claimable`, `claimed`). Les paliers de course portent une famille et une rareté.
+- `POST /api/players/me/achievements/:id/claim` (session requise, sans corps) renvoie `{ achievementId, claimedAt, xpAwarded, newlyClaimed }`. Au réessai, le même reçu est renvoyé avec `newlyClaimed: false`, sans nouveau crédit. Un trophée inconnu donne `404` ; un trophée verrouillé donne `409` (`ACHIEVEMENT_LOCKED`).
+- Les distances et durées utilisent les valeurs enregistrées côté serveur. Les jours et mois de pratique sont comptés en UTC, et les semaines commencent le lundi en UTC ; les séries et la diversité mensuelle retiennent le meilleur résultat historique. Le semi-marathon est un palier propre à 21 100 m : les anciens reçus du 20 km restent valides.
+- **Matinal du bitume** et **Marche digestive** utilisent l’heure de fin en `Europe/Paris` (heure d’été comprise). Le premier exige une course terminée avant 7 h ; le second une marche de 20 à 40 minutes actives terminée entre 18 h inclus et 22 h exclu. Les activités historiques avec une heure de fin comptent.
