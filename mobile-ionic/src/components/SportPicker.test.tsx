@@ -3,12 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 import SportPicker from "./SportPicker";
 
 describe("SportPicker", () => {
-  it("propose les cinq sports et signale celui qui est choisi", () => {
+  it("propose tous les sports et signale celui qui est choisi", () => {
     render(<SportPicker value="bike" onChange={vi.fn()} />);
     const group = screen.getByRole("radiogroup", { name: "Sport" });
     expect(group).toBeInTheDocument();
     expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual([
       "Course",
+      "Trail",
       "Marche",
       "Randonnée",
       "Vélo",

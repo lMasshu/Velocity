@@ -29,7 +29,6 @@ export interface ActiveWorkoutMetrics {
   paceMinPerKm: string;
   paceState: LivePaceState;
   elevationGainMeters: number;
-  xpEarned: number;
   trackCoordinates: [number, number][];
   trackSegments: [number, number][][];
   recordingSnapshot: RecordingSnapshot | null;
@@ -313,7 +312,6 @@ export function useActiveWorkout(
       paceMinPerKm: pace.paceMinPerKm,
       paceState: pace.state,
       elevationGainMeters: session.elevationGainMeters,
-      xpEarned: Math.round(distanceKm * 100 + session.elevationGainMeters * 2),
       trackCoordinates,
       trackSegments,
       recordingSnapshot,

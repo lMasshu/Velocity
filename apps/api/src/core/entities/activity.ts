@@ -1,5 +1,5 @@
 import type { ActivityRecording } from './activityRecording.js';
-export type ActivityType = 'walk' | 'run' | 'bike' | 'hike' | 'swim';
+export type ActivityType = 'walk' | 'run' | 'trail' | 'bike' | 'hike' | 'swim';
 
 export interface GeoPoint {
   longitude: number;
@@ -33,6 +33,8 @@ export interface Activity {
   recording?: ActivityRecording;
   /** Présent si l'activité a été importée depuis une montre. */
   external?: ExternalActivityRef;
+  /** XP créditée au joueur pour cette sortie (fixée à l'enregistrement). */
+  xpEarned?: number;
   createdAt: Date;
 }
 

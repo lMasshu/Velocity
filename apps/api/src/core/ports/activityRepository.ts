@@ -4,11 +4,22 @@ import type {
   ExternalActivityRef,
 } from '../entities/activity.js';
 import type { Player } from '../entities/player.js';
+import type { ActivityXp, XpContext } from '../services/xpRules.js';
 
-/** Persiste la course et le crédit d'XP comme une seule opération. */
+/**
+ * Calcule l'XP d'une sortie d'après l'état du joueur lu au moment de l'enregistrer
+ * (niveau, jours actifs et bonus de régularité de la semaine).
+ */
+export type AwardActivityXp = (context: XpContext) => ActivityXp;
+
+/**
+ * Persiste la course et le crédit d'XP comme une seule opération.
+ * Le contexte d'XP est lu dans la même transaction, joueur verrouillé, pour que deux
+ * envois simultanés ne déclenchent pas tous deux le bonus de régularité.
+ */
 export type PersistActivity = (
   activity: Activity,
-  xpEarned: number,
+  award: AwardActivityXp,
 ) => Promise<{ activity: Activity; player: Player }>;
 
 /**

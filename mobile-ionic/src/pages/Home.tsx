@@ -29,7 +29,6 @@ import {
   sportLabel,
 } from "../services/friendActivityFormat";
 import {
-  activityXp,
   greetingName,
   latestActivity,
   weekTotals,
@@ -282,16 +281,18 @@ const Home: React.FC = () => {
                 <span className="sq-last-activity-name">
                   Dernière sortie • {sportLabel(lastActivity.activityType)}
                 </span>
-                <span className="sq-last-activity-pts">
-                  {lastActivity.pendingSync
-                    ? "En attente d'envoi"
-                    : `+${formatMetricNumber(
-                        activityXp(
-                          lastActivity.distanceMeters,
-                          lastActivity.elevationGainMeters,
-                        ),
-                      )} pts`}
-                </span>
+                {lastActivity.pendingSync ? (
+                  <span className="sq-last-activity-pts">
+                    En attente d'envoi
+                  </span>
+                ) : (
+                  // XP fixée par le serveur à l'enregistrement de la sortie.
+                  lastActivity.xpEarned !== undefined && (
+                    <span className="sq-last-activity-pts">
+                      +{formatMetricNumber(lastActivity.xpEarned)} pts
+                    </span>
+                  )
+                )}
               </div>
               <span className="sq-last-activity-date">
                 {formatStartedAt(lastActivity.startedAt, new Date())}

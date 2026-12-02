@@ -241,6 +241,8 @@ it("should switch to Statistiques screen and show workout metrics", () => {
   expect(screen.getByText("Course à pied")).toBeInTheDocument();
   expect(screen.getByText("Rythme réel")).toBeInTheDocument();
   expect(screen.getByText("Distance")).toBeInTheDocument();
+  // XP affichée comme une estimation : le serveur fixe la valeur définitive.
+  expect(screen.getByText("Points estimés")).toBeInTheDocument();
   expect(screen.getByText("Démarrer la course")).toBeInTheDocument();
 });
 

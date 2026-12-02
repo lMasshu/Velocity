@@ -2,11 +2,12 @@
 export type StatsPeriod = "week" | "month" | "year";
 
 /** Sports enregistrables (même valeurs que `activityType` côté API). */
-export type SportType = "walk" | "run" | "bike" | "hike" | "swim";
+export type SportType = "walk" | "run" | "trail" | "bike" | "hike" | "swim";
 
 /** Ordre d'affichage et libellés des onglets de sport. */
 export const SPORTS: { id: SportType; label: string }[] = [
   { id: "run", label: "Course" },
+  { id: "trail", label: "Trail" },
   { id: "walk", label: "Marche" },
   { id: "hike", label: "Randonnée" },
   { id: "bike", label: "Vélo" },

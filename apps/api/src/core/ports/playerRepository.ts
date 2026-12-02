@@ -1,4 +1,4 @@
-import type { CoachGoal, NewPlayer, Player } from '../entities/player.js';
+import type { CoachGoal, NewPlayer, Player, PracticedSport } from '../entities/player.js';
 
 /** Levée par `create` quand l'e-mail ou le pseudo est déjà pris (contrainte d'unicité). */
 export class PlayerConflictError extends Error {
@@ -28,4 +28,6 @@ export interface IPlayerRepository {
     id: string,
     settings: { coachEnabled?: boolean; coachGoal?: CoachGoal },
   ): Promise<Player>;
+  /** Change le sport pratiqué affiché sur le profil (`null` pour l'effacer). */
+  updatePracticedSport(id: string, sport: PracticedSport | null): Promise<Player>;
 }

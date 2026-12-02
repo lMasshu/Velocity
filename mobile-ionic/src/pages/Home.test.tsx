@@ -139,7 +139,13 @@ describe("Accueil", () => {
         id: "ancienne",
         startedAt: new Date(2026, 10, 28).toISOString(),
       }),
-      activity({ id: "velo", activityType: "bike", durationSeconds: 900 }),
+      // XP fixée par le serveur : 15 min de vélo × 2 × 0,75.
+      activity({
+        id: "velo",
+        activityType: "bike",
+        durationSeconds: 900,
+        xpEarned: 23,
+      }),
     ]);
     renderHome();
 
@@ -147,7 +153,7 @@ describe("Accueil", () => {
     expect(
       within(last).getByText("Dernière sortie • Vélo"),
     ).toBeInTheDocument();
-    expect(within(last).getByText("+540 pts")).toBeInTheDocument();
+    expect(within(last).getByText("+23 pts")).toBeInTheDocument();
     expect(within(last).getByText("Aujourd'hui · 08:00")).toBeInTheDocument();
     expect(
       within(last).getByRole("img", { name: /Tracé de la dernière sortie/ }),
