@@ -1,4 +1,6 @@
 import fastify, { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { achievementProgress, achievements, achievementViews } from '../../core/services/achievements.js';
+import type { AchievementRepository } from '../../core/ports/achievementRepository.js';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
@@ -77,6 +79,7 @@ declare module '@fastify/jwt' {
 }
 
 export interface AppDependencies {
+  achievementRepo?: AchievementRepository;
   strava?: StravaConnection;
   stravaExports?: StravaExports;
   raidQueue?: Pick<import('../repositories/postgres/pgRaidQueue.js').PgRaidQueue, 'accept' | 'get'>;
@@ -517,6 +520,34 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     }
     const player = await playerRepo.updatePracticedSport(req.user.sub, parsed.data.practicedSport);
     return toPlayerProfile(player);
+  });
+
+  app.get('/api/players/me/achievements', { preHandler: authenticate }, async (req, reply) => {
+    const repo = deps.achievementRepo;
+    if (!repo) return reply.code(503).send({ error: 'Accomplissements indisponibles.' });
+    const playerId = req.user.sub;
+    const [claims, facts] = await Promise.all([repo.listClaims(playerId), repo.readFacts(playerId)]);
+    return { achievements: achievementViews(facts, claims), longestRunMeters: facts.longestRunMeters };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/players/me/achievements/:id/claim', {
+    preHandler: authenticate,
+  }, async (req, reply) => {
+    const definition = achievements.find(({ id }) => id === req.params.id);
+    if (!definition && req.params.id !== 'first-run-20k') {
+      return reply.code(404).send({ error: 'Trophée introuvable.' });
+    }
+    const repo = deps.achievementRepo;
+    if (!repo) return reply.code(503).send({ error: 'Accomplissements indisponibles.' });
+    const playerId = req.user.sub;
+    const existing = (await repo.listClaims(playerId)).get(req.params.id);
+    if (existing) return { ...existing, newlyClaimed: false };
+    if (!definition) return reply.code(404).send({ error: 'Trophée introuvable.' });
+    const facts = await repo.readFacts(playerId);
+    if (achievementProgress(definition, facts) < definition.target) {
+      return reply.code(409).send({ code: 'ACHIEVEMENT_LOCKED', error: 'Trophée verrouillé.' });
+    }
+    return repo.claim(playerId, definition.id, definition.xpReward);
   });
 
   app.get('/api/players/:id', async (req, reply) => {

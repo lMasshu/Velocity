@@ -13,6 +13,7 @@ export interface RpgBadgeCardProps {
   category?: string;
   onClick?: () => void;
   className?: string;
+  children?: React.ReactNode;
 }
 
 const RpgBadgeCard: React.FC<RpgBadgeCardProps> = ({
@@ -23,6 +24,7 @@ const RpgBadgeCard: React.FC<RpgBadgeCardProps> = ({
   unlockedAt,
   onClick,
   className = "",
+  children,
 }) => {
   return (
     <div
@@ -67,6 +69,7 @@ const RpgBadgeCard: React.FC<RpgBadgeCardProps> = ({
           )}
         </div>
         <p className="sq-badge-card-desc">{description}</p>
+        {children}
       </div>
     </div>
   );
