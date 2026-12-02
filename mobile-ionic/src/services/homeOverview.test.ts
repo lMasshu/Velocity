@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ActivityDto } from "./apiClient";
 import { periodRange } from "./activityStats";
-import {
-  activityXp,
-  greetingName,
-  latestActivity,
-  weekTotals,
-} from "./homeOverview";
+import { greetingName, latestActivity, weekTotals } from "./homeOverview";
 
 function activity(overrides: Partial<ActivityDto> = {}): ActivityDto {
   return {
@@ -38,15 +33,6 @@ describe("greetingName", () => {
 
   it("rend le pseudo tel quel s'il n'a pas de mot exploitable", () => {
     expect(greetingName("___")).toBe("___");
-  });
-});
-
-describe("activityXp", () => {
-  it("applique le barème du serveur", () => {
-    expect(activityXp(5000, 20)).toBe(540);
-    expect(activityXp(1234, 0)).toBe(123);
-    expect(activityXp(0, 20_000)).toBe(20_000);
-    expect(activityXp(-50, -3)).toBe(0);
   });
 });
 

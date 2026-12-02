@@ -1,5 +1,10 @@
 import type { Pool } from 'pg';
-import type { CoachGoal, NewPlayer, Player } from '../../../core/entities/player.js';
+import type {
+  CoachGoal,
+  NewPlayer,
+  Player,
+  PracticedSport,
+} from '../../../core/entities/player.js';
 import {
   type IPlayerRepository,
   PlayerConflictError,
@@ -18,10 +23,11 @@ interface PlayerRow {
   coach_goal: string;
   created_at: Date;
   avatar_updated_at: Date | null;
+  practiced_sport: PracticedSport | null;
 }
 
 const COLUMNS =
-  'id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal, created_at, avatar_updated_at';
+  'id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal, created_at, avatar_updated_at, practiced_sport';
 
 function toPlayer(row: PlayerRow): Player {
   return {
@@ -36,6 +42,7 @@ function toPlayer(row: PlayerRow): Player {
     coachGoal: row.coach_goal as CoachGoal,
     createdAt: row.created_at,
     avatarUpdatedAt: row.avatar_updated_at,
+    practicedSport: row.practiced_sport,
   };
 }
 
@@ -106,6 +113,14 @@ export class PgPlayerRepository implements IPlayerRepository {
         WHERE id = $1
         RETURNING ${COLUMNS}`,
       [id, Math.trunc(xpDelta)],
+      id,
+    );
+  }
+
+  async updatePracticedSport(id: string, sport: PracticedSport | null): Promise<Player> {
+    return this.required(
+      `UPDATE players SET practiced_sport = $2 WHERE id = $1 RETURNING ${COLUMNS}`,
+      [id, sport],
       id,
     );
   }

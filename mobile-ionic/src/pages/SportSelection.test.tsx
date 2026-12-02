@@ -25,13 +25,14 @@ describe("Choix du sport avant une sortie", () => {
   });
   afterEach(() => localStorage.clear());
 
-  it("propose course, vélo, marche et randonnée, sans la natation", () => {
+  it("propose course, trail, vélo, marche et randonnée, sans la natation", () => {
     renderPage();
     expect(
       screen.getByRole("heading", { name: "Quel sport ?" }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual([
       "Course",
+      "Trail",
       "Vélo",
       "Marche",
       "Randonnée",

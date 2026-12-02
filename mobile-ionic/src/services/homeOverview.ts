@@ -14,17 +14,6 @@ export function greetingName(username: string): string {
   return first.charAt(0).toLocaleUpperCase("fr-FR") + first.slice(1);
 }
 
-/** XP créditée par le serveur : 1 XP par 10 m et 2 XP par mètre de D+ (plafonné à 10 000 m). */
-export function activityXp(
-  distanceMeters: number,
-  elevationGainMeters: number,
-): number {
-  const elevation = Math.min(Math.max(elevationGainMeters || 0, 0), 10_000);
-  return (
-    Math.floor(Math.max(0, distanceMeters) / 10) + Math.floor(elevation * 2)
-  );
-}
-
 /** Sortie qui compte : envoyée au serveur ou en attente d'envoi, mais pas refusée. */
 function counts(activity: ActivityDto): boolean {
   return !activity.syncRejection;

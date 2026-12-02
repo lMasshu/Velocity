@@ -13,6 +13,7 @@ export function isSportType(value: unknown): value is SportType {
  */
 export const RECORDABLE_SPORTS: { id: SportType; label: string }[] = [
   { id: "run", label: "Course" },
+  { id: "trail", label: "Trail" },
   { id: "bike", label: "Vélo" },
   { id: "walk", label: "Marche" },
   { id: "hike", label: "Randonnée" },

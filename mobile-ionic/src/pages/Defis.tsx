@@ -73,6 +73,7 @@ const questOptions = [
 
 const sportDistances = {
   walk: [1.5, 3, 5],
+  trail: [3, 5, 8],
   hike: [3, 5, 8],
   bike: [12, 20, 30],
 } as const;
@@ -379,7 +380,11 @@ const Defis: React.FC<{ playerLevel?: number }> = ({ playerLevel = 1 }) => {
         14_400,
         Math.ceil(
           timeLimit *
-            (questSport === "hike" ? 1.3 : questSport === "walk" ? 1.15 : 1),
+            (questSport === "hike" || questSport === "trail"
+              ? 1.3
+              : questSport === "walk"
+                ? 1.15
+                : 1),
         ),
       ),
       questSport,

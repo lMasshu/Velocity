@@ -1,4 +1,5 @@
 import type { ActivityRecording } from "../data/activityRecording";
+import type { PracticedSport } from "./practicedSports";
 import type {
   LiveRaid,
   RaidBatch,
@@ -40,7 +41,7 @@ export class ActivityAlreadyImportedError extends ApiError {
 export interface SaveActivityDto {
   clientActivityId?: string;
   /** Type d'activité physique */
-  activityType: "walk" | "run" | "bike" | "hike" | "swim";
+  activityType: "walk" | "run" | "trail" | "bike" | "hike" | "swim";
   /** Horodatage ISO de début */
   startedAt: string;
   /** Horodatage ISO de fin */
@@ -131,6 +132,8 @@ export interface PlayerProfileDto {
   googleLinked: boolean;
   /** Chemin de la photo de profil (à passer à `apiClient.resolveUrl`), `null` sans photo. */
   avatarUrl?: string | null;
+  /** Sport pratiqué affiché sur le profil, `null` s'il n'est pas renseigné. */
+  practicedSport?: PracticedSport | null;
 }
 
 /** Session ouverte par l'inscription ou la connexion. */
@@ -154,7 +157,7 @@ export interface ActivityDto {
   syncRejection?: string;
   id: string;
   playerId: string;
-  activityType: "walk" | "run" | "bike" | "hike" | "swim";
+  activityType: "walk" | "run" | "trail" | "bike" | "hike" | "swim";
   startedAt: string;
   endedAt: string;
   durationSeconds: number;
@@ -163,6 +166,8 @@ export interface ActivityDto {
   coordinates: [longitude: number, latitude: number][];
   recording?: ActivityRecording;
   external?: ExternalActivityRef;
+  /** XP créditée par le serveur ; absente tant que la sortie n'est pas envoyée. */
+  xpEarned?: number;
   createdAt: string;
 }
 
@@ -200,6 +205,8 @@ export interface PublicPlayerDto {
   createdAt: string;
   /** Chemin de la photo de profil, `null` (ou absent) sans photo. */
   avatarUrl?: string | null;
+  /** Sport pratiqué, visible de tous ; `null` (ou absent) s'il n'est pas renseigné. */
+  practicedSport?: PracticedSport | null;
 }
 
 /** Joueur trouvé par la recherche : on sait si on le suit déjà. */
@@ -340,7 +347,7 @@ export interface SuggestedPlayerDto extends PublicPlayerDto {
 export interface FriendActivityDto {
   id: string;
   player: PublicPlayerDto;
-  activityType: "walk" | "run" | "bike" | "hike" | "swim";
+  activityType: "walk" | "run" | "trail" | "bike" | "hike" | "swim";
   startedAt: string;
   durationSeconds: number;
   distanceMeters: number;
@@ -637,6 +644,18 @@ export class ApiClient {
   /**
    * Met à jour les paramètres du Maître de Guilde.
    */
+  /** Change le sport pratiqué affiché sur le profil (`null` l'efface). */
+  async updatePracticedSport(
+    practicedSport: PracticedSport | null,
+  ): Promise<PlayerProfileDto> {
+    const res = await this.authorizedFetch("/api/players/me/practiced-sport", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ practicedSport }),
+    });
+    return res.json();
+  }
+
   async updateCoachSettings(
     settings: Partial<CoachSettingsDto>,
   ): Promise<CoachSettingsDto> {

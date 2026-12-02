@@ -6,6 +6,28 @@ export type CoachGoal =
   | 'half-marathon'
   | 'marathon';
 
+/**
+ * Sport pratiqué que le joueur affiche sur son profil. Liste plus large que les sports
+ * enregistrables : triathlon, biathlon… décrivent le joueur sans être enregistrés.
+ */
+export const PRACTICED_SPORTS = [
+  'run',
+  'trail',
+  'ultra-trail',
+  'bike',
+  'mtb',
+  'walk',
+  'nordic-walking',
+  'hike',
+  'swim',
+  'triathlon',
+  'duathlon',
+  'biathlon',
+  'cross-country-ski',
+  'orienteering',
+] as const;
+export type PracticedSport = (typeof PRACTICED_SPORTS)[number];
+
 /** Joueur = compte utilisateur. Contient des données sensibles : ne jamais le renvoyer tel quel. */
 export interface Player {
   id: string;
@@ -23,12 +45,21 @@ export interface Player {
   createdAt: Date;
   /** Date du dernier changement de photo de profil ; absent ou `null` sans photo. */
   avatarUpdatedAt?: Date | null;
+  /** Sport pratiqué affiché sur le profil ; absent ou `null` si non renseigné. */
+  practicedSport?: PracticedSport | null;
 }
 
 /** Données nécessaires à la création d'un compte (l'identifiant est généré par le dépôt). */
 export type NewPlayer = Omit<
   Player,
-  'id' | 'level' | 'experience' | 'createdAt' | 'coachEnabled' | 'coachGoal' | 'avatarUpdatedAt'
+  | 'id'
+  | 'level'
+  | 'experience'
+  | 'createdAt'
+  | 'coachEnabled'
+  | 'coachGoal'
+  | 'avatarUpdatedAt'
+  | 'practicedSport'
 > & {
   coachEnabled?: boolean;
   coachGoal?: CoachGoal;
@@ -49,6 +80,7 @@ export interface PlayerProfile {
   googleLinked: boolean;
   /** Chemin de la photo de profil (voir {@link avatarPath}), `null` sans photo. */
   avatarUrl: string | null;
+  practicedSport: PracticedSport | null;
 }
 
 /** Vue publique (consultée par d'autres joueurs) : sans e-mail ni secrets. */
@@ -60,6 +92,8 @@ export interface PublicPlayer {
   createdAt: Date;
   /** Chemin de la photo de profil (voir {@link avatarPath}) ; absent ou `null` sans photo. */
   avatarUrl?: string | null;
+  /** Sport pratiqué, visible des autres joueurs ; `null` si non renseigné. */
+  practicedSport?: PracticedSport | null;
 }
 
 /**
@@ -84,6 +118,7 @@ export function toPlayerProfile(player: Player): PlayerProfile {
     hasPassword: player.passwordHash !== null,
     googleLinked: player.auth0Sub !== null,
     avatarUrl: avatarPath(player.id, player.avatarUpdatedAt),
+    practicedSport: player.practicedSport ?? null,
   };
 }
 
@@ -95,6 +130,7 @@ export function toPublicPlayer(player: Player): PublicPlayer {
     experience: player.experience,
     createdAt: player.createdAt,
     avatarUrl: avatarPath(player.id, player.avatarUpdatedAt),
+    practicedSport: player.practicedSport ?? null,
   };
 }
 

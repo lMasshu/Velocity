@@ -20,6 +20,7 @@ import {
 } from '../../core/services/authService.js';
 import {
   type Player,
+  PRACTICED_SPORTS,
   toPlayerProfile,
   toPublicPlayer,
 } from '../../core/entities/player.js';
@@ -105,7 +106,7 @@ export const SESSION_TTL = '7d';
 
 const createActivitySchema = z.object({
   clientActivityId: z.string().uuid().optional(),
-  activityType: z.enum(['walk', 'run', 'bike', 'hike', 'swim']),
+  activityType: z.enum(['walk', 'run', 'trail', 'bike', 'hike', 'swim']),
   startedAt: z.string().datetime(),
   endedAt: z.string().datetime(),
   durationSeconds: z.number().nonnegative(),
@@ -179,6 +180,11 @@ const summaryQuerySchema = z
   .refine((q) => Date.parse(q.to) - Date.parse(q.from) <= MAX_SUMMARY_SPAN_MS, {
     message: 'Période trop longue (un an maximum)',
   });
+
+/** Sport pratiqué affiché sur le profil ; `null` l'efface. */
+const practicedSportSchema = z.object({
+  practicedSport: z.enum(PRACTICED_SPORTS).nullable(),
+});
 
 const coachSettingsSchema = z.object({
   coachEnabled: z.boolean().optional(),
@@ -264,8 +270,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   const playerRepo = deps.playerRepo ?? new InMemoryPlayerRepository();
   const persistActivity = deps.persistActivity ??
     (activityRepo instanceof InMemoryActivityRepository
-      ? ((activity, xpEarned) => activityRepo.createWithExperience(
-        activity, () => playerRepo.addExperience(activity.playerId, xpEarned),
+      ? ((activity, award) => activityRepo.createWithExperience(
+        activity, award, playerRepo,
       )) satisfies PersistActivity
       : undefined);
   if (!persistActivity) throw new Error('La persistance atomique des activités est obligatoire.');
@@ -491,6 +497,18 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       // Compte supprimé alors que la session était encore valide.
       return reply.status(401).send({ error: 'Authentification requise' });
     }
+    return toPlayerProfile(player);
+  });
+
+  app.put('/api/players/me/practiced-sport', { preHandler: authenticate }, async (req, reply) => {
+    const parsed = practicedSportSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Sport pratiqué inconnu.' });
+    }
+    if (!(await playerRepo.findById(req.user.sub))) {
+      return reply.status(401).send({ error: 'Authentification requise' });
+    }
+    const player = await playerRepo.updatePracticedSport(req.user.sub, parsed.data.practicedSport);
     return toPlayerProfile(player);
   });
 
@@ -742,7 +760,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   ]);
   const startQuest = z.object({
     goal: questGoal, seconds: z.number().int().min(300).max(14_400),
-    sport: z.enum(['run', 'walk', 'hike', 'bike', 'swim']).optional(),
+    sport: z.enum(['run', 'trail', 'walk', 'hike', 'bike', 'swim']).optional(),
   }).refine(({ goal, sport }) =>
     (goal.type === 'swim') === (sport === 'swim') &&
     (goal.type !== 'distance' || goal.meters <= 8000 || sport === 'bike'));

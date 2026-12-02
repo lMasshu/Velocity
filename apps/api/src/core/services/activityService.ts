@@ -16,6 +16,7 @@ import {
 import type { IPlayerRepository } from '../ports/playerRepository.js';
 import type { IEventPublisher } from '../ports/eventPublisher.js';
 import type { AntiCheatService } from './antiCheatService.js';
+import { computeActivityXp } from './xpRules.js';
 
 /**
  * Résultat du traitement d'une activité sportive terminée.
@@ -43,8 +44,8 @@ export class ActivityRejectedError extends Error {}
  * Service orchestrant l'enregistrement des courses et la progression RPG.
  *
  * 1. Filtre la sortie via l'AntiCheatService.
- * 2. Calcule le gain d'XP (100 XP/km + 2 XP/m D+).
- * 3. Persiste l'activité et crédite l'XP ensemble.
+ * 2. Persiste l'activité et crédite l'XP ensemble ; l'XP suit le temps actif
+ *    et l'état du joueur lu dans la même transaction (barème : xpRules.ts).
  * 4. Diffuse un événement 'activity.completed' après la persistance.
  */
 export class ActivityService {
@@ -94,13 +95,6 @@ export class ActivityService {
       throw new Error(`Player ${input.playerId} not found`);
     }
 
-    // 3. Calcul de l'XP
-    // 100 XP par km (10m = 1 XP) + 2 XP par mètre de D+
-    const distanceXp = Math.floor(input.distanceMeters / 10);
-    const clampedElevation = Math.min(Math.max(input.elevationGainMeters || 0, 0), 10000);
-    const elevationXp = Math.floor(clampedElevation * 2);
-    const xpEarned = distanceXp + elevationXp;
-
     const activity: Activity = {
       id: input.clientActivityId ?? randomUUID(),
       playerId: input.playerId,
@@ -116,9 +110,12 @@ export class ActivityService {
       createdAt: new Date(),
     };
 
+    // 3. XP au temps actif, calculée pendant l'enregistrement (barème : xpRules.ts).
     let persisted: Awaited<ReturnType<PersistActivity>>;
     try {
-      persisted = await this.persistActivity(activity, xpEarned);
+      persisted = await this.persistActivity(activity, (context) =>
+        computeActivityXp(activity, context),
+      );
     } catch (error) {
       if (input.clientActivityId) {
         const existing = await this.activityRepo.findById(input.clientActivityId);
@@ -129,6 +126,7 @@ export class ActivityService {
     }
 
     const { activity: savedActivity, player: updatedPlayer } = persisted;
+    const xpEarned = savedActivity.xpEarned ?? 0;
     const previousLevel = player.level;
     const newLevel = updatedPlayer.level;
     const levelUp = newLevel > previousLevel;

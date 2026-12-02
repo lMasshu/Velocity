@@ -106,3 +106,9 @@
   height: 9px;
   accent-color: var(--sq-color-primary);
 }
+
+.friend-profile-sport {
+  margin-top: 4px;
+  font-weight: 700;
+  color: var(--sq-text-main);
+}

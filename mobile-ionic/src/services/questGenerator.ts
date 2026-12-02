@@ -27,7 +27,7 @@ export interface GeneratedQuest {
     startedAt: number;
     expiresAt: number;
     day?: string;
-    sport?: "run" | "walk" | "hike" | "bike" | "swim";
+    sport?: "run" | "trail" | "walk" | "hike" | "bike" | "swim";
   };
   route: RouteResult;
   createdAt: number;
