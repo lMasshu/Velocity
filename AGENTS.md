@@ -19,6 +19,8 @@
 
 ## Pièges à préserver
 
+- **Détail des sorties.** L’accueil et l’historique ouvrent `/activites/:activityId`. Charger la sortie du propriétaire par identifiant, ou son enregistrement IndexedDB si elle attend l’envoi. Calculer les passages à partir des segments horodatés pour exclure les pauses et les coupures GPS.
+- **Paramètres Strava.** Garder le titre, le bouton et l’emplacement du statut visibles dès le chargement pour que la réponse du serveur ne déplace pas la palette.
 - **Départ d’une sortie :** hors sortie ou quête en cours, l’onglet Enregistrer et le raccourci de l’accueil ouvrent `/enregistrer/sport`. Le lancement ouvre les statistiques et consomme la demande de démarrage une seule fois.
 - **Messagerie :** vérifier le suivi réciproque à chaque requête, conserver les messages si le suivi est retiré et ne marquer comme lus que les messages reçus par le joueur connecté. Appliquer `012_private_messages.sql` puis `013_private_message_reads.sql` sur une base existante. Recetter avec deux comptes et des sessions isolées sur l’API cible, y compris après relance. Garder le contexte de retour dans l’URL et les conteneurs Ionic montés pendant le chargement du profil et de la conversation.
 

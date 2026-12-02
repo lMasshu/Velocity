@@ -2,6 +2,13 @@
   --background: var(--sq-bg-base);
 }
 
+.settings-strava-status {
+  margin: 8px 0 16px;
+  line-height: 1.4;
+  min-block-size: 2lh;
+  color: var(--sq-text-muted);
+}
+
 .settings-container {
   width: min(100%, 720px);
   margin: 0 auto;

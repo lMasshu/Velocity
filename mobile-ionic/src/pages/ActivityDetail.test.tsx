@@ -1,44 +1,97 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ActivityDetail from "./ActivityDetail";
-import { apiClient } from "../services/apiClient";
+import { apiClient, ApiError, type ActivityDto } from "../services/apiClient";
+import * as outbox from "../services/workoutOutbox";
+import { TEST_PLAYER, withAuth } from "../test/authTestUtils";
 
-afterEach(() => vi.restoreAllMocks());
+const ride: ActivityDto = {
+  id: "velo-42",
+  playerId: TEST_PLAYER.id,
+  activityType: "bike",
+  startedAt: "2026-11-17T08:00:00Z",
+  endedAt: "2026-11-17T08:30:00Z",
+  createdAt: "2026-11-17T08:30:00Z",
+  durationSeconds: 1800,
+  distanceMeters: 10000,
+  elevationGainMeters: 40,
+  coordinates: [
+    [2, 49],
+    [2.1, 49.1],
+  ],
+};
 
-function renderPage(activityId = "course-9") {
+function renderPage() {
   return render(
-    <MemoryRouter initialEntries={[`/activites/${activityId}`]}>
-      <Routes>
-        <Route path="/activites/:activityId" element={<ActivityDetail />} />
-      </Routes>
-    </MemoryRouter>,
+    withAuth(
+      <MemoryRouter initialEntries={["/activites/velo-42?depuis=accueil"]}>
+        <Routes>
+          <Route path="/activites/:activityId" element={<ActivityDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    ),
   );
 }
+beforeEach(() => {
+  vi.spyOn(outbox, "getLocalActivity").mockResolvedValue(undefined);
+  vi.spyOn(apiClient, "getActivity").mockResolvedValue(ride);
+  vi.spyOn(apiClient, "getStravaExport").mockResolvedValue({ state: "ready" });
+});
+afterEach(() => vi.restoreAllMocks());
 
-it("annonce les détails à venir et laisse les actions d’export en bas", async () => {
-  vi.spyOn(apiClient, "getStravaExport").mockResolvedValue({
-    state: "not-linked",
-  });
+it("charge le bon identifiant et affiche les mesures, le tracé et les exports de la sortie", async () => {
   renderPage();
-
   expect(
-    screen.getByRole("heading", { name: "Détail de la sortie" }),
+    await screen.findByRole("heading", { name: "Vélo" }),
   ).toBeInTheDocument();
-  expect(screen.getByText(/TODO/)).toBeInTheDocument();
-  expect(await screen.findByText("Télécharger le GPX")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /paramètres/i })).toHaveAttribute(
-    "href",
-    "/parametres",
+  expect(apiClient.getActivity).toHaveBeenCalledWith(
+    ride.id,
+    expect.any(AbortSignal),
+  );
+  expect(screen.getByText("10 km")).toBeInTheDocument();
+  expect(screen.getByText("20.0 km/h")).toBeInTheDocument();
+  expect(
+    screen.getByRole("img", { name: "Tracé de la sortie" }),
+  ).toBeInTheDocument();
+  expect(await screen.findByText("Envoyer vers Strava")).toBeInTheDocument();
+  expect(apiClient.getStravaExport).toHaveBeenCalledWith(
+    ride.id,
+    expect.any(AbortSignal),
   );
 });
 
-it("transmet l’identifiant de la sortie aux actions d’export", async () => {
-  const status = vi
-    .spyOn(apiClient, "getStravaExport")
-    .mockResolvedValue({ state: "ready" });
-  renderPage("course-42");
+it("ouvre le tracé local en attente sans contacter les services distants", async () => {
+  vi.mocked(outbox.getLocalActivity).mockResolvedValue({
+    ...ride,
+    pendingSync: true,
+  });
+  renderPage();
+  expect(
+    await screen.findByText("En attente de synchronisation"),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("img", { name: "Tracé de la sortie" }),
+  ).toBeInTheDocument();
+  expect(apiClient.getActivity).not.toHaveBeenCalled();
+  expect(apiClient.getStravaExport).not.toHaveBeenCalled();
+});
 
-  expect(await screen.findByText("Envoyer vers Strava")).toBeInTheDocument();
-  expect(status).toHaveBeenCalledWith("course-42", expect.anything());
+it("ne présente pas un ancien résumé après un refus du serveur", async () => {
+  vi.mocked(outbox.getLocalActivity).mockResolvedValue(ride);
+  vi.mocked(apiClient.getActivity).mockRejectedValue(
+    new ApiError("absente", 404),
+  );
+  renderPage();
+  expect(await screen.findByText("Sortie introuvable")).toBeInTheDocument();
+  expect(screen.queryByText("10 km")).not.toBeInTheDocument();
+});
+
+it("permet de recharger une fiche après une coupure réseau", async () => {
+  vi.mocked(apiClient.getActivity).mockRejectedValueOnce(
+    new TypeError("hors ligne"),
+  );
+  renderPage();
+  fireEvent.click(await screen.findByText("Réessayer"));
+  expect(await screen.findByText("10 km")).toBeInTheDocument();
 });

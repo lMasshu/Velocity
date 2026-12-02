@@ -5,6 +5,18 @@ import { apiClient } from "../services/apiClient";
 
 afterEach(() => vi.restoreAllMocks());
 
+it("affiche la section et garde la connexion désactivée pendant la vérification", () => {
+  vi.spyOn(apiClient, "getStravaConnection").mockReturnValue(
+    new Promise(() => {}),
+  );
+  render(<StravaSettingsSection />);
+  expect(screen.getByRole("region", { name: "Strava" })).toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+  expect(screen.getByText("Connecter Strava")).toHaveProperty("disabled", true);
+});
+
 it("garde la section visible quand le serveur n’est pas configuré", async () => {
   vi.spyOn(apiClient, "getStravaConnection").mockResolvedValue({
     available: false,
@@ -13,7 +25,9 @@ it("garde la section visible quand le serveur n’est pas configuré", async () 
   render(<StravaSettingsSection />);
 
   expect(await screen.findByText("Connecter Strava")).toBeInTheDocument();
-  expect(screen.getByText(/pas configuré sur ce serveur/i)).toBeInTheDocument();
+  expect(
+    await screen.findByText(/pas configuré sur ce serveur/i),
+  ).toBeInTheDocument();
 });
 
 it("affiche le compte lié et permet de le déconnecter", async () => {

@@ -1,4 +1,5 @@
 import type { ActivityRecording } from "../data/activityRecording";
+import { isActivityDetail } from "./activityDetail";
 import type {
   LiveRaid,
   RaidBatch,
@@ -666,6 +667,17 @@ export class ApiClient {
     });
     const data = (await res.json()) as { activities?: ActivityDto[] };
     return data.activities || [];
+  }
+
+  async getActivity(id: string, signal: AbortSignal) {
+    const response = await this.authorizedFetch(
+      `/api/activities/${encodeURIComponent(id)}`,
+      { method: "GET", signal },
+    );
+    const data: unknown = await response.json();
+    if (!isActivityDetail(data) || data.id !== id)
+      throw new Error("Données de sortie invalides.");
+    return data;
   }
 
   /**

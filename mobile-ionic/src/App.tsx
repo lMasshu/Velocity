@@ -39,7 +39,7 @@ const MapPage = lazy(loadMap);
 const Defis = lazy(loadDefis);
 import Parcours from "./pages/Parcours";
 import ParcoursDetail from "./pages/ParcoursDetail";
-import ActivityDetail from "./pages/ActivityDetail";
+const ActivityDetail = lazy(() => import("./pages/ActivityDetail"));
 import Profile from "./pages/Profile";
 import Notifications from "./pages/Notifications";
 import FriendSearch from "./pages/FriendSearch";
@@ -249,7 +249,20 @@ const AppTabs: React.FC = () => {
           element={<FriendProfile conversation />}
         />
         <Route path="/profil" element={<Profile />} />
-        <Route path="/activites/:activityId" element={<ActivityDetail />} />
+        <Route
+          path="/activites/:activityId"
+          element={
+            <IonPage>
+              <Suspense
+                fallback={
+                  <PageSkeleton insidePage label="Chargement de la sortie" />
+                }
+              >
+                <ActivityDetail />
+              </Suspense>
+            </IonPage>
+          }
+        />
 
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/messages" element={<Messages />} />

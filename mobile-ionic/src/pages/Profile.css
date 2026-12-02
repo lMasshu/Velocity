@@ -305,6 +305,8 @@
 }
 
 .sq-profile-activity-card {
+  text-decoration: none;
+  color: inherit;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -431,8 +433,8 @@
   text-decoration: none;
 }
 
-.sq-profile-activity-card .sq-activity-detail-link:hover,
-.sq-profile-activity-card .sq-activity-detail-link:focus-visible {
+.sq-profile-activity-card:hover .sq-activity-detail-link,
+.sq-profile-activity-card:focus-visible .sq-activity-detail-link {
   text-decoration: underline;
 }
 

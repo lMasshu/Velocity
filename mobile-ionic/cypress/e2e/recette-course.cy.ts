@@ -340,6 +340,21 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
       ).should("be.visible");
       cy.contains("En attente de synchronisation").should("not.exist");
 
+      cy.get(".sq-profile-activity-card h3").click({
+        scrollBehavior: "center",
+      });
+      cy.contains("h1", "Course à pied").should("be.visible");
+      cy.get('svg[aria-label="Tracé de la sortie"]').should("exist");
+      cy.contains("h2", "Passages par kilomètre").should("exist");
+      cy.contains("dt", "Altitude maximale")
+        .next("dd")
+        .should("have.text", "30 m");
+      cy.contains("dt", "Temps en pause")
+        .next("dd")
+        .should("not.have.text", "0 min 00 s");
+      cy.get('button[aria-label="Retour aux activités du profil"]').click();
+      cy.location("pathname").should("eq", "/profil");
+
       cy.reload();
       cy.contains("[role=tab]", /Activités/, { timeout: 20_000 }).click();
       cy.get(".sq-profile-activity-card").should("have.length", 1);
@@ -373,6 +388,15 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
       ).should("be.visible");
 
       // Retour du réseau : le prochain démarrage de l'appli renvoie la course.
+      cy.get(".sq-profile-activity-card h3").click({
+        scrollBehavior: "center",
+      });
+      cy.contains("main [role=status]", "En attente de synchronisation").should(
+        "be.visible",
+      );
+      cy.get('svg[aria-label="Tracé de la sortie"]').should("exist");
+      cy.get('button[aria-label="Retour aux activités du profil"]').click();
+      cy.location("pathname").should("eq", "/profil");
       cy.intercept("POST", "**/api/activities", (req) => req.continue()).as(
         "envoiRetabli",
       );

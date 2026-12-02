@@ -143,7 +143,8 @@ describe("Accueil", () => {
     ]);
     renderHome();
 
-    const last = await screen.findByRole("button", { name: "Dernière sortie" });
+    const last = await screen.findByRole("link", { name: "Dernière sortie" });
+    expect(last).toHaveAttribute("href", "/activites/velo?depuis=accueil");
     expect(
       within(last).getByText("Dernière sortie • Vélo"),
     ).toBeInTheDocument();
@@ -161,7 +162,7 @@ describe("Accueil", () => {
   it("signale une dernière sortie pas encore envoyée", async () => {
     getLocal.mockResolvedValue([activity({ pendingSync: true })]);
     renderHome();
-    const last = await screen.findByRole("button", { name: "Dernière sortie" });
+    const last = await screen.findByRole("link", { name: "Dernière sortie" });
     expect(within(last).getByText("En attente d'envoi")).toBeInTheDocument();
     expect(within(last).getByText(`6'00"/km`)).toBeInTheDocument();
     expect(within(last).getByText("Allure moy.")).toBeInTheDocument();

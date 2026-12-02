@@ -1,4 +1,4 @@
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   cacheRemoteActivities,
@@ -55,6 +55,10 @@ import {
   PlayerProfileDto,
 } from "../services/apiClient";
 import { importWatchWorkouts } from "../services/watchSync";
+import {
+  formatPaceOrSpeed,
+  sportLabel,
+} from "../services/friendActivityFormat";
 import "./Profile.css";
 
 type ProfileTabId = "stats" | "activities" | "achievements";
@@ -99,34 +103,7 @@ function getActivityIcon(type: UserActivity["type"]): string {
   }
 }
 
-function getActivityTypeLabel(type: UserActivity["type"]): string {
-  switch (type) {
-    case "quest":
-      return "Quête GPS";
-    case "run":
-      return "Course à pied";
-    case "walk":
-      return "Marche active";
-    case "cycle":
-      return "Sortie vélo";
-    default:
-      return "Activité";
-  }
-}
-
 import { formatMetricNumber } from "../services/formatMetricNumber";
-
-function formatPace(distanceKm: number, durationMinutes: number): string {
-  if (distanceKm <= 0) return "-";
-  const paceMinutesDecimal = durationMinutes / distanceKm;
-  let paceMinutes = Math.floor(paceMinutesDecimal);
-  let paceSeconds = Math.round((paceMinutesDecimal - paceMinutes) * 60);
-  if (paceSeconds >= 60) {
-    paceMinutes += 1;
-    paceSeconds = 0;
-  }
-  return `${paceMinutes}'${paceSeconds < 10 ? "0" : ""}${paceSeconds}"/km`;
-}
 
 function getAdventurerTitle(level: number): string {
   if (level >= 15) return "Légende des Cimes";
@@ -214,11 +191,16 @@ const Profile: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ProfileTabId>("stats");
   // Arrivée depuis l'enregistrement d'une sortie : on ouvre directement l'historique.
   const location = useLocation();
+  const navigate = useNavigate();
   useEffect(() => {
     const requested = (location.state as { profileTab?: unknown } | null)
       ?.profileTab;
-    if (requested === "activities") setActiveTab("activities");
-  }, [location.key, location.state]);
+    if (
+      requested === "activities" ||
+      new URLSearchParams(location.search).get("onglet") === "activites"
+    )
+      setActiveTab("activities");
+  }, [location.key, location.search, location.state]);
   const [statsPeriod, setStatsPeriod] = useState<StatsPeriod>("week");
   const [periodActivities, setPeriodActivities] = useState<
     ActivitySummaryDto[]
@@ -347,6 +329,12 @@ const Profile: React.FC = () => {
 
   const activitiesToDisplay = newestFirst(realActivities).map((activity) => ({
     ...formatApiActivityToUserActivity(activity),
+    sport: activity.activityType,
+    paceOrSpeed: formatPaceOrSpeed(
+      activity.activityType,
+      activity.distanceMeters,
+      activity.durationSeconds,
+    ),
     pendingSync: activity.pendingSync,
     syncRejection: activity.syncRejection,
     coordinates: activity.coordinates,
@@ -452,7 +440,17 @@ const Profile: React.FC = () => {
             <ProfileTabs
               tabs={PROFILE_TABS}
               activeTab={activeTab}
-              onChange={setActiveTab}
+              onChange={(tab) => {
+                setActiveTab(tab);
+                if (location.pathname === "/profil") {
+                  navigate(
+                    tab === "activities"
+                      ? "/profil?onglet=activites"
+                      : "/profil",
+                    { replace: true },
+                  );
+                }
+              }}
               idPrefix={TABS_PREFIX}
               label="Sections du profil"
             />
@@ -576,125 +574,125 @@ const Profile: React.FC = () => {
                   )}
                   <div className="sq-profile-activities-list">
                     {activitiesToDisplay.map((activity) => (
-                      <article
-                        key={activity.id}
-                        className="sq-card sq-profile-activity-card"
-                      >
-                        <div className="sq-activity-card-header">
-                          <div className="sq-activity-type-icon">
-                            <IonIcon icon={getActivityIcon(activity.type)} />
-                          </div>
-                          <div className="sq-activity-identity">
-                            <div className="sq-activity-title-row">
-                              <h3 className="sq-activity-title">
-                                {activity.title}
-                              </h3>
-                              {activity.syncRejection ? (
-                                <span className="sq-activity-source">
-                                  Synchronisation refusée
-                                </span>
-                              ) : activity.pendingSync ? (
-                                <span className="sq-activity-source">
-                                  En attente de synchronisation
-                                </span>
-                              ) : (
-                                <span className="sq-activity-xp sq-tabular">
-                                  +{formatMetricNumber(activity.xpEarned)} XP
-                                </span>
-                              )}
-                            </div>
-                            <div className="sq-activity-sub">
-                              <span>{getActivityTypeLabel(activity.type)}</span>
-                              <span>•</span>
-                              <span className="sq-activity-date">
-                                <IonIcon icon={timeOutline} />
-                                <span>{activity.date}</span>
-                              </span>
-                              {activity.source && (
-                                <>
-                                  <span aria-hidden="true">•</span>
-                                  <span
-                                    className="sq-activity-source"
-                                    aria-label={`Enregistrée via ${activity.source}`}
-                                  >
-                                    <IonIcon
-                                      icon={
-                                        activity.fromWatch
-                                          ? watchOutline
-                                          : phonePortraitOutline
-                                      }
-                                      aria-hidden="true"
-                                    />
-                                    <span>{activity.source}</span>
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Tracé réel (absent pour une séance de montre ou une course pas encore synchronisée) */}
-                        <ActivityTrace
-                          coordinates={activity.coordinates ?? []}
-                          label={`Tracé de la sortie « ${activity.title} » du ${activity.date}`}
-                        />
-
-                        {activity.syncRejection && (
-                          <p className="sq-activity-source">
-                            {activity.syncRejection}
-                          </p>
-                        )}
-                        <div className="sq-activity-metrics-row">
-                          <div className="sq-activity-metric">
-                            <span className="sq-activity-metric-label">
-                              Distance
-                            </span>
-                            <span className="sq-activity-metric-value sq-tabular">
-                              {formatMetricNumber(activity.distanceKm)} km
-                            </span>
-                          </div>
-                          <div className="sq-activity-metric">
-                            <span className="sq-activity-metric-label">
-                              Durée
-                            </span>
-                            <span className="sq-activity-metric-value sq-tabular">
-                              {activity.durationMinutes} min
-                            </span>
-                          </div>
-                          <div className="sq-activity-metric">
-                            <span className="sq-activity-metric-label">
-                              Allure
-                            </span>
-                            <span className="sq-activity-metric-value sq-tabular">
-                              {formatPace(
-                                activity.distanceKm,
-                                activity.durationMinutes,
-                              )}
-                            </span>
-                          </div>
-                          <div className="sq-activity-metric">
-                            <span className="sq-activity-metric-label">D+</span>
-                            <span className="sq-activity-metric-value sq-tabular">
-                              +{activity.elevationMeters} m
-                            </span>
-                          </div>
-                        </div>
-
-                        {activity.badgeUnlocked && (
-                          <div className="sq-activity-badge-pill">
-                            <IonIcon icon={ribbonOutline} />
-                            <span>
-                              Badge débloqué : {activity.badgeUnlocked}
-                            </span>
-                          </div>
-                        )}
-
+                      <article key={activity.id}>
                         <Link
-                          className="sq-activity-detail-link"
+                          className="sq-card sq-profile-activity-card"
                           to={`/activites/${encodeURIComponent(activity.id)}`}
                           aria-label={`Ouvrir le détail de la sortie « ${activity.title} » du ${activity.date}`}
                         >
-                          Voir le détail
+                          <div className="sq-activity-card-header">
+                            <div className="sq-activity-type-icon">
+                              <IonIcon icon={getActivityIcon(activity.type)} />
+                            </div>
+                            <div className="sq-activity-identity">
+                              <div className="sq-activity-title-row">
+                                <h3 className="sq-activity-title">
+                                  {activity.title}
+                                </h3>
+                                {activity.syncRejection ? (
+                                  <span className="sq-activity-source">
+                                    Synchronisation refusée
+                                  </span>
+                                ) : activity.pendingSync ? (
+                                  <span className="sq-activity-source">
+                                    En attente de synchronisation
+                                  </span>
+                                ) : (
+                                  <span className="sq-activity-xp sq-tabular">
+                                    +{formatMetricNumber(activity.xpEarned)} XP
+                                  </span>
+                                )}
+                              </div>
+                              <div className="sq-activity-sub">
+                                <span>{sportLabel(activity.sport)}</span>
+                                <span>•</span>
+                                <span className="sq-activity-date">
+                                  <IonIcon icon={timeOutline} />
+                                  <span>{activity.date}</span>
+                                </span>
+                                {activity.source && (
+                                  <>
+                                    <span aria-hidden="true">•</span>
+                                    <span
+                                      className="sq-activity-source"
+                                      aria-label={`Enregistrée via ${activity.source}`}
+                                    >
+                                      <IonIcon
+                                        icon={
+                                          activity.fromWatch
+                                            ? watchOutline
+                                            : phonePortraitOutline
+                                        }
+                                        aria-hidden="true"
+                                      />
+                                      <span>{activity.source}</span>
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Tracé réel (absent pour une séance de montre ou une course pas encore synchronisée) */}
+                          <ActivityTrace
+                            coordinates={activity.coordinates ?? []}
+                            label={`Tracé de la sortie « ${activity.title} » du ${activity.date}`}
+                          />
+
+                          {activity.syncRejection && (
+                            <p className="sq-activity-source">
+                              {activity.syncRejection}
+                            </p>
+                          )}
+                          <div className="sq-activity-metrics-row">
+                            <div className="sq-activity-metric">
+                              <span className="sq-activity-metric-label">
+                                Distance
+                              </span>
+                              <span className="sq-activity-metric-value sq-tabular">
+                                {formatMetricNumber(activity.distanceKm)} km
+                              </span>
+                            </div>
+                            <div className="sq-activity-metric">
+                              <span className="sq-activity-metric-label">
+                                Durée
+                              </span>
+                              <span className="sq-activity-metric-value sq-tabular">
+                                {activity.durationMinutes} min
+                              </span>
+                            </div>
+                            <div className="sq-activity-metric">
+                              <span className="sq-activity-metric-label">
+                                {activity.sport === "bike"
+                                  ? "Vitesse"
+                                  : "Allure"}
+                              </span>
+                              <span className="sq-activity-metric-value sq-tabular">
+                                {activity.paceOrSpeed}
+                              </span>
+                            </div>
+                            <div className="sq-activity-metric">
+                              <span className="sq-activity-metric-label">
+                                D+
+                              </span>
+                              <span className="sq-activity-metric-value sq-tabular">
+                                +{activity.elevationMeters} m
+                              </span>
+                            </div>
+                          </div>
+
+                          {activity.badgeUnlocked && (
+                            <div className="sq-activity-badge-pill">
+                              <IonIcon icon={ribbonOutline} />
+                              <span>
+                                Badge débloqué : {activity.badgeUnlocked}
+                              </span>
+                            </div>
+                          )}
+
+                          <span className="sq-activity-detail-link">
+                            Voir le détail
+                          </span>
                         </Link>
                       </article>
                     ))}

@@ -10,7 +10,7 @@ Le téléchargement GPX est disponible pour les courses dont Stride Quest a cons
 
 ## Intégration dans le détail d’une course
 
-L’écran `/activites/:activityId` existe déjà : il place `<ActivityExportActions activityId={activity.id} />` en bas de la page. Le contenu de détail (tracé, statistiques, découpage) reste à intégrer, un TODO le signale. L’historique du profil ouvre cet écran par le lien « Voir le détail ».
+Depuis « Dernière sortie » sur l’accueil ou une carte de l’historique du profil, ouvrir la fiche pour consulter le parcours, les statistiques et les passages par kilomètre lorsque les relevés GPS le permettent. Les actions GPX et Strava figurent sous les détails de la sortie synchronisée.
 
 Le composant gère le téléchargement GPX, l’envoi à la demande et le lien vers l’activité publiée. Les deux boutons restent visibles ; une sortie sans tracé GPS exportable les affiche désactivés avec une explication. Sur Android, le GPX s’ouvre dans le menu natif de partage pour être enregistré ou transmis.
 

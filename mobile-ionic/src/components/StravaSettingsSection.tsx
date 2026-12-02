@@ -14,7 +14,10 @@ export default function StravaSettingsSection() {
     const refresh = () => {
       void apiClient.getStravaConnection(controller.signal).then(
         (value) => {
-          if (!controller.signal.aborted) setConnection(value);
+          if (!controller.signal.aborted) {
+            setConnection(value);
+            setError(undefined);
+          }
         },
         () => {
           if (!controller.signal.aborted)
@@ -32,12 +35,21 @@ export default function StravaSettingsSection() {
     };
   }, []);
 
-  if (!connection && !error) return null;
-
+  const loading = !connection && !error;
   const linked = Boolean(connection?.athleteId);
   const available = connection?.available !== false;
   const oauthFailed =
     new URLSearchParams(window.location.search).get("strava") === "failed";
+  const failure =
+    error ??
+    (!loading && oauthFailed && !linked
+      ? "La connexion Strava n’a pas abouti."
+      : undefined);
+  let notice = "Aucun compte Strava connecté.";
+  if (loading) notice = "Vérification de la connexion…";
+  else if (failure) notice = failure;
+  else if (!available) notice = "Strava n’est pas configuré sur ce serveur.";
+  else if (linked) notice = "Compte Strava connecté.";
 
   const changeConnection = async () => {
     setBusy(true);
@@ -62,23 +74,19 @@ export default function StravaSettingsSection() {
   };
 
   return (
-    <section aria-labelledby="strava-settings-heading">
+    <section aria-labelledby="strava-settings-heading" aria-busy={loading}>
       <div className="settings-section-heading">
         <h2 id="strava-settings-heading">Strava</h2>
       </div>
-      {linked && <p>Compte Strava connecté.</p>}
       <IonButton
-        disabled={busy || !available}
+        disabled={loading || busy || !available}
         onClick={() => void changeConnection()}
       >
         {linked ? "Déconnecter Strava" : "Connecter Strava"}
       </IonButton>
-      {connection?.available === false && (
-        <p>Strava n’est pas configuré sur ce serveur.</p>
-      )}
-      {(error || (oauthFailed && !linked)) && (
-        <p role="alert">{error ?? "La connexion Strava n’a pas abouti."}</p>
-      )}
+      <p className="settings-strava-status" role={failure ? "alert" : "status"}>
+        {notice}
+      </p>
     </section>
   );
 }
