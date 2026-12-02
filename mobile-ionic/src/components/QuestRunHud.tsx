@@ -168,6 +168,7 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
   >("idle");
   const needsConfirmation =
     Boolean(quest.attempt) && state.status === "success";
+  const [earnedXp, setEarnedXp] = useState<number>();
   const successConfirmed =
     state.status === "success" &&
     (!needsConfirmation || confirmation === "confirmed");
@@ -196,8 +197,12 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
 
   useEffect(() => {
     const confirm = (event: Event): void => {
-      if ((event as CustomEvent<{ id: string }>).detail?.id === quest.id)
+      const detail = (event as CustomEvent<{ id: string; xpEarned?: number }>)
+        .detail;
+      if (detail?.id === quest.id) {
+        setEarnedXp(detail.xpEarned);
         setConfirmation("confirmed");
+      }
     };
     window.addEventListener(DAILY_QUEST_COMPLETED_EVENT, confirm);
     const reject = (event: Event): void => {
@@ -428,7 +433,9 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
         header={state.status === "success" ? "Quête réussie !" : "Temps écoulé"}
         message={
           state.status === "success"
-            ? `Bravo, vous avez terminé « ${quest.title} » à temps.`
+            ? earnedXp === undefined
+              ? `Bravo, vous avez terminé « ${quest.title} » à temps.`
+              : `Bravo, vous avez terminé « ${quest.title} » à temps. +${earnedXp} XP.`
             : `« ${quest.title} » n’a pas été validée. Tu peux retenter depuis Défis.`
         }
         buttons={[{ text: "OK", role: "confirm" }]}

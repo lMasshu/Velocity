@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { findDailyQuestRoute } from "./dailyQuestRoutes";
 import * as generator from "./questGenerator";
 import type { GeneratedQuest } from "./questGenerator";
+import * as directions from "./mapboxDirections";
 
 const origin: [number, number] = [2, 48];
 const first: [number, number] = [2, 48.004];
@@ -61,6 +62,9 @@ describe("parcours des quêtes du jour", () => {
   });
 
   it("écarte un lieu trop loin par la route et essaie une autre destination", async () => {
+    vi.spyOn(directions, "fetchMultiPointRoute").mockRejectedValue(
+      new Error("Retour indisponible"),
+    );
     const search = vi
       .spyOn(generator, "findNearbyPoiTarget")
       .mockResolvedValueOnce({ coordinates: first, name: "Premier parc" })
@@ -79,5 +83,25 @@ describe("parcours des quêtes du jour", () => {
       undefined,
       expect.arrayContaining([first]),
     );
+  });
+
+  it("joint un itinéraire retour sans changer la destination de réussite", async () => {
+    vi.spyOn(generator, "findNearbyPoiTarget").mockResolvedValue({
+      coordinates: first,
+      name: "Parc",
+    });
+    const outbound = route("poi", 1.5);
+    const inbound = {
+      ...outbound.route,
+      coordinates: [first, origin],
+      distanceKm: 1.7,
+    };
+    vi.spyOn(generator, "generateRandomQuest").mockResolvedValue(outbound);
+    vi.spyOn(directions, "fetchMultiPointRoute").mockResolvedValue(inbound);
+    expect(await findDailyQuestRoute("poi", origin, 1.5)).toMatchObject({
+      destination: first,
+      route: outbound.route,
+      returnRoute: inbound,
+    });
   });
 });

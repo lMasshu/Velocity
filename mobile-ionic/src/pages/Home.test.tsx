@@ -49,6 +49,7 @@ describe("Accueil", () => {
   let getPlayer: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    vi.spyOn(apiClient, "listRaids").mockResolvedValue([]);
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     getPlayer = vi
@@ -198,10 +199,32 @@ describe("Accueil", () => {
     expect(await within(week).findByText("5 km")).toBeInTheDocument();
   });
 
-  it("garde l'aperçu du raid", async () => {
+  it("affiche les vrais PV du raid sans charger les zones", async () => {
+    vi.mocked(apiClient.listRaids).mockResolvedValue([
+      {
+        id: "boss-1",
+        name: "Dragon",
+        maxHealth: 100,
+        currentHealth: 35,
+        personalDamage: 0,
+        status: "active",
+        expiresAt: null,
+        zone: null,
+      },
+    ]);
     renderHome();
-    expect(screen.getByText(/Boss en cours/i)).toBeInTheDocument();
-    expect(screen.getByText(/58 %/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Boss en cours.*Dragon/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText("35 / 100 PV")).toBeInTheDocument();
+    expect(screen.getByText("35 %")).toBeInTheDocument();
+    expect(apiClient.listRaids).toHaveBeenCalledWith("active", false);
+    const [boss] = await apiClient.listRaids("active", false);
+    vi.mocked(apiClient.listRaids).mockResolvedValue([
+      { ...boss, currentHealth: 20 },
+    ]);
+    fireEvent(window, new Event(workoutOutbox.RAID_RECEIPT));
+    expect(await screen.findByText("20 / 100 PV")).toBeInTheDocument();
     await screen.findByText(/Aucune sortie pour l'instant/);
   });
 });

@@ -133,6 +133,15 @@ it("choisit une quête dans Défis et ouvre seulement son suivi dans Enregistrer
       type === "poi" ? new Promise(() => undefined) : Promise.resolve(null),
   );
   vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue(null);
+  vi.spyOn(apiClient, "getDailyQuestOffers").mockResolvedValue([
+    {
+      type: "distance",
+      difficulty: "medium",
+      label: "Intermédiaire",
+      targetMeters: 3000,
+      rewardXp: 200,
+    },
+  ]);
   const start = vi.spyOn(apiClient, "startDailyQuest").mockResolvedValue({
     id: "daily-id",
     day: "2026-11-26",
@@ -169,6 +178,7 @@ it("choisit une quête dans Défis et ouvre seulement son suivi dans Enregistrer
       { type: "distance", meters: 3000 },
       3240,
       "run",
+      [2, 49],
     ),
   );
   expect(await screen.findByText("Distance restante")).toBeInTheDocument();

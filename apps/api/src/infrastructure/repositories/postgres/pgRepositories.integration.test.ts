@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DuplicateActivityError } from '../../../core/ports/activityRepository.js';
 import { PlayerConflictError } from '../../../core/ports/playerRepository.js';
 import { PgActivityRepository } from './pgActivityRepo.js';
@@ -339,7 +339,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     const repo = new PgDailyQuestRepository(pool);
     const now = Date.parse('2026-11-26T12:00:00Z');
     const goal = { type: 'distance', meters: 3000 } as const;
-    const old = newDailyQuest({ type: 'swim', meters: 500 }, 300, now, 'swim');
+    const old = { ...newDailyQuest({ type: 'swim', meters: 500 }, 300, now, 'swim'), rewardXp: 200 };
     const replacement = newDailyQuest(goal, 300, old.expiresAt + 1);
     const next = newDailyQuest(goal, 300, now + 86_400_000);
     expect(await repo.start(player.id, old)).toBe(true);
@@ -349,13 +349,23 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     expect(await repo.findSwimAttempt(player.id, old.day, now, now + 100_000)).toBeNull();
     expect(await repo.findSwimAttempt(player.id, old.day, now + 1000, old.expiresAt + 1)).toBeNull();
     expect(await repo.findSwimAttempt(player.id, old.day, now + 1000, old.expiresAt)).toEqual(old);
+    const credit = vi.spyOn(PgPlayerRepository.prototype, 'addExperience')
+      .mockRejectedValueOnce(new Error('Crédit indisponible'));
+    try {
+      await expect(repo.finish(player.id, old, 'completed', next.startedAt))
+        .rejects.toThrow('Crédit indisponible');
+    } finally {
+      credit.mockRestore();
+    }
+    expect(await repo.get(player.id, old.day, old.id)).toEqual(old);
     const completions = await Promise.all([
       repo.finish(player.id, old, 'completed', next.startedAt),
       repo.finish(player.id, old, 'completed', next.startedAt),
     ]);
     expect(completions.sort()).toEqual([false, true]);
     expect(await repo.findSwimAttempt(player.id, old.day, now + 1000, old.expiresAt)).toBeNull();
-    expect(await repo.get(player.id, old.day)).toMatchObject({ id: old.id, status: 'completed' });
+    expect(await repo.get(player.id, old.day)).toMatchObject({ id: old.id, status: 'completed', xpEarned: 200 });
+    expect((await players.findById(player.id))?.experience).toBe(200);
     expect(await repo.get(player.id, next.day)).toEqual(next);
   });
 

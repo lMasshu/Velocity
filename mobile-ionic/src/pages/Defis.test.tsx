@@ -5,7 +5,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { Link, MemoryRouter } from "react-router-dom";
 import Defis from "./Defis";
 import { apiClient } from "../services/apiClient";
@@ -16,6 +16,36 @@ import * as outbox from "../services/workoutOutbox";
 import { withAuth } from "../test/authTestUtils";
 
 afterEach(() => vi.restoreAllMocks());
+beforeEach(() => {
+  vi.spyOn(apiClient, "getDailyQuestOffers").mockImplementation(
+    async (sport) =>
+      sport === "swim"
+        ? [{ type: "swim", targetMeters: 500, rewardXp: 200 }]
+        : [
+            {
+              type: "loop",
+              targetMeters: 1800,
+              difficulty: "hard",
+              label: "Soutenu",
+              rewardXp: 225,
+            },
+            {
+              type: "poi",
+              targetMeters: 1200,
+              difficulty: "easy",
+              label: "Accessible",
+              rewardXp: 175,
+            },
+            {
+              type: "distance",
+              targetMeters: sport === "bike" ? 12000 : 3000,
+              difficulty: "medium",
+              label: "Intermédiaire",
+              rewardXp: 200,
+            },
+          ],
+  );
+});
 
 describe("Defis Page (Quêtes et Raids)", () => {
   it("adapte le défi au vélo et réserve la natation à une montre liée", async () => {
@@ -43,7 +73,7 @@ describe("Defis Page (Quêtes et Raids)", () => {
         target: { value: "bike" },
       },
     );
-    expect(screen.getByText(/12 km à parcourir/)).toBeInTheDocument();
+    expect(await screen.findByText(/12 km à parcourir/)).toBeInTheDocument();
     watch.mockReturnValue({
       ...watch.mock.results[0].value,
       status: {
@@ -64,7 +94,9 @@ describe("Defis Page (Quêtes et Raids)", () => {
         target: { value: "swim" },
       },
     );
-    expect(screen.getByText("Défi de natation · 500 m")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Défi de natation · 500 m · 200 XP"),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Boucle" }),
     ).not.toBeInTheDocument();
@@ -89,7 +121,7 @@ describe("Defis Page (Quêtes et Raids)", () => {
     );
     render(
       <MemoryRouter initialEntries={["/defis"]}>
-        {withAuth(<Defis playerLevel={10} />)}
+        {withAuth(<Defis />)}
       </MemoryRouter>,
     );
     expect(screen.getAllByText("Défis").length).toBeGreaterThan(0);
@@ -133,12 +165,22 @@ describe("Defis Page (Quêtes et Raids)", () => {
 
   it("adapte la distance au niveau et signale une quête encore disponible", async () => {
     vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue(null);
+    vi.mocked(apiClient.getDailyQuestOffers).mockResolvedValue([
+      {
+        type: "distance",
+        difficulty: "hard",
+        label: "Soutenu",
+        targetMeters: 8000,
+        rewardXp: 225,
+      },
+    ]);
     render(
       <MemoryRouter initialEntries={["/defis"]}>
-        <Defis playerLevel={10} />
+        <Defis />
       </MemoryRouter>,
     );
-    expect(screen.getByText("Soutenu · 8 km à parcourir")).toBeInTheDocument();
+    expect(await screen.findByText(/8 km à parcourir/)).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Soutenu" })).toBeInTheDocument();
     expect(
       await screen.findByRole("img", { name: "Quête du jour à réaliser" }),
     ).toBeInTheDocument();
@@ -292,7 +334,7 @@ describe("Defis Page (Quêtes et Raids)", () => {
     ).toBeInTheDocument();
   });
 
-  it("masque Découverte quand la recherche ne trouve aucun lieu proche", async () => {
+  it("garde Découverte indisponible quand la recherche ne trouve aucun lieu proche", async () => {
     vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue(null);
     vi.spyOn(geolocation, "useGeolocationTracker").mockReturnValue({
       position: {
@@ -322,17 +364,17 @@ describe("Defis Page (Quêtes et Raids)", () => {
         <Link to="/defis">Revenir aux défis</Link>
       </MemoryRouter>,
     );
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("heading", { name: "Découverte" }),
-      ).not.toBeInTheDocument(),
-    );
+    expect(
+      await screen.findByRole("heading", { name: /Découverte/ }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(findPoi).toHaveBeenCalled());
     expect(screen.getByRole("heading", { name: "Boucle" })).toBeInTheDocument();
     const initialLookups = findPoi.mock.calls.length;
     await act(async () => fireEvent.click(screen.getByText("Aller aux amis")));
     await act(async () =>
       fireEvent.click(screen.getByText("Revenir aux défis")),
     );
+    expect(apiClient.getDailyQuestOffers).toHaveBeenCalledTimes(2);
     expect(findPoi).toHaveBeenCalledTimes(initialLookups);
     expect(
       screen.getByRole("heading", { name: "Défi de distance" }),
