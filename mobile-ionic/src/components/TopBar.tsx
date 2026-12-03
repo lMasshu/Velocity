@@ -18,18 +18,27 @@ import "./TopBar.css";
 interface TopBarProps {
   title?: string;
   unreadCount?: number;
+  /** Classe ajoutée à l'en-tête, pour le style propre à une page. */
+  className?: string;
+  /** Contenu propre à la page sous la barre de navigation (barre de recherche…). */
+  children?: React.ReactNode;
 }
 
 const TopBar: React.FC<TopBarProps> = ({
   title = "Stride Quest",
   unreadCount,
+  className,
+  children,
 }) => {
   const player = useContext(AuthContext)?.player;
   const { unreadCount: serverUnread } = useNotificationReadState();
   unreadCount ??= serverUnread;
 
   return (
-    <IonHeader className="top-bar" translucent>
+    <IonHeader
+      className={className ? `top-bar ${className}` : "top-bar"}
+      translucent
+    >
       <IonToolbar className="top-bar-navigation">
         <IonButtons slot="start">
           <MessagesButton />
@@ -76,6 +85,7 @@ const TopBar: React.FC<TopBarProps> = ({
           </IonButton>
         </IonButtons>
       </IonToolbar>
+      {children}
     </IonHeader>
   );
 };

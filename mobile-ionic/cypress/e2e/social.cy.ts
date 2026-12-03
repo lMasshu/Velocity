@@ -229,7 +229,7 @@ describe("Découverte et conversation entre amis", () => {
       suggestionsUnavailable = false;
     });
     cy.contains("button", "Réessayer").click();
-    cy.contains("Aucune suggestion disponible").should("be.visible");
+    cy.contains("Pas de nouvelle suggestion").should("be.visible");
     cy.then(() => {
       suggestionsAvailable = true;
     });
@@ -398,5 +398,113 @@ describe("Découverte et conversation entre amis", () => {
     visit("/amis");
     cy.get("ion-searchbar").find("input").type(peer.username);
     openProfile("Résultats de recherche");
+  });
+
+  it("envoie avec Entrée, va à la ligne avec Maj+Entrée et garde le champ actif", () => {
+    const history = [
+      {
+        id: "premier",
+        text: "Sortie au parc ?",
+        senderId: peer.id,
+        createdAt: "2026-11-30T10:00:00.000Z",
+      },
+    ];
+    preparerConversation();
+    cy.intercept("GET", `${peerApi}/messages`, (req) =>
+      req.reply({ messages: history, nextCursor: null }),
+    );
+    cy.intercept("POST", `${peerApi}/messages`, (req) => {
+      const message = {
+        id: `envoi-${history.length}`,
+        text: req.body.text,
+        senderId: "ux-player",
+        createdAt: "2026-11-30T10:01:00.000Z",
+      };
+      history.push(message);
+      req.reply(201, { message });
+    }).as("envoi");
+
+    visit(`${peerPath}/messages`);
+    cy.contains("Sortie au parc ?").should("be.visible");
+    cy.get("textarea").should("have.attr", "enterkeyhint", "send");
+    cy.get("textarea").type("Départ 9 h{shift}{enter}");
+    cy.get("textarea").type("au kiosque");
+    cy.get("textarea").should("have.value", "Départ 9 h\nau kiosque");
+    cy.get("@envoi.all").should("have.length", 0);
+
+    cy.get("textarea").type("{enter}");
+    cy.wait("@envoi")
+      .its("request.body.text")
+      .should("eq", "Départ 9 h\nau kiosque");
+    cy.get("textarea").should("have.value", "").and("have.focus");
+    cy.contains(".friend-chat-bubble", "au kiosque").should("be.visible");
+    cy.get("@envoi.all").should("have.length", 1);
+  });
+
+  it("présente les suggestions en cartes et suit un joueur depuis sa carte", () => {
+    let following = false;
+    const longName = "Jean-Eudes-Alexandre-De-La-Tour-D-Auvergne";
+    const others = [
+      {
+        ...peer,
+        id: "b7f1f0c2-7d5e-4a4f-9a51-2f0c4f9c1a01",
+        username: longName,
+        reason: "mutual-friends",
+        mutualCount: 3,
+        viaUsername: "Lea_Trail",
+      },
+      {
+        ...peer,
+        id: "c3a9e1d4-2b6f-4c8e-8f7a-5d1e3b2c4a02",
+        username: "Hugo_Bike",
+        level: 12,
+        reason: "main-zone",
+        activityCount: 4,
+      },
+    ];
+    cy.intercept("GET", "**/api/friends", (req) =>
+      req.reply({ friends: following ? [peer] : [] }),
+    );
+    cy.intercept("GET", "**/api/friends/suggestions", (req) =>
+      req.reply({
+        hasGpsActivity: true,
+        suggestions: following
+          ? others
+          : [{ ...peer, reason: "follows-you" }, ...others],
+      }),
+    );
+    cy.intercept("PUT", peerApi, (req) => {
+      following = true;
+      req.reply(204);
+    }).as("suivi");
+
+    visit("/amis");
+    cy.get('[aria-label="Suggestions"] [role="listitem"]').should(
+      "have.length",
+      3,
+    );
+    cy.contains('[role="listitem"]', "Suivi par Lea_Trail et 2 autres")
+      .find(".friend-suggestion-name")
+      .should(($name) => {
+        const name = $name[0];
+        expect(name.scrollWidth).to.be.greaterThan(name.clientWidth);
+        expect(getComputedStyle(name).textOverflow).to.equal("ellipsis");
+      });
+    cy.document().should((doc) => {
+      expect(doc.documentElement.scrollWidth).to.equal(320);
+    });
+
+    cy.contains('[aria-label="Suggestions"] [role="listitem"]', "Te suit")
+      .contains("ion-button", "Suivre")
+      .click();
+    cy.wait("@suivi");
+    cy.get('[aria-label="Suggestions"] [role="listitem"]').should(
+      "have.length",
+      2,
+    );
+    cy.get('[aria-label="Suggestions"]').should("not.contain", peer.username);
+    cy.get('[aria-label="Mes amis"]')
+      .find(`a[href="${peerPath}"]`)
+      .should("be.visible");
   });
 });
