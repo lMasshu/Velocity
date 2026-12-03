@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -165,6 +166,56 @@ describe("conversation individuelle", () => {
     expect(fireEvent.keyDown(input, { key: "Enter", keyCode: 229 })).toBe(true);
     expect(send).not.toHaveBeenCalled();
     expect(input).toHaveValue("Première ligne");
+  });
+
+  it("ignore la répétition d’Entrée quand la touche reste enfoncée", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+    });
+    const send = vi
+      .spyOn(apiClient, "sendPrivateMessage")
+      .mockResolvedValue(undefined);
+    render(<FriendConversation myId="moi" peer={peer} />);
+    const input = await screen.findByRole("textbox", { name: "Ton message" });
+    fireEvent.change(input, { target: { value: first.text } });
+
+    // Répétition automatique de la touche : ni envoi, ni saut de ligne.
+    expect(fireEvent.keyDown(input, { key: "Enter", repeat: true })).toBe(
+      false,
+    );
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("n’envoie pas une seconde fois quand Entrée suit de près la confirmation", async () => {
+    const load = vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+    });
+    let confirmSend: () => void = () => undefined;
+    const send = vi.spyOn(apiClient, "sendPrivateMessage").mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          confirmSend = resolve;
+        }),
+    );
+    render(<FriendConversation myId="moi" peer={peer} />);
+    const input = await screen.findByRole("textbox", { name: "Ton message" });
+    fireEvent.change(input, { target: { value: first.text } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    // La réponse arrive, puis une Entrée avant que React n'affiche le champ vidé.
+    await act(async () => {
+      confirmSend();
+      await Promise.resolve();
+      // Fenêtre atteinte : la réussite a relancé la lecture, mais le champ n'est pas encore vidé.
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(input).toHaveValue(first.text);
+      fireEvent.keyDown(input, { key: "Enter" });
+    });
+
+    expect(send).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(input).toHaveValue(""));
   });
 
   it("masque la conversation si l’autorisation a été retirée", async () => {
