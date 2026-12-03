@@ -56,6 +56,12 @@ export interface Player {
   practicedSport?: PracticedSport | null;
   /** Visibilité du compte ; public si absente. */
   accountVisibility?: AccountVisibility;
+  /** État de modération du compte ; 'active' par défaut. */
+  accountStatus?: 'active' | 'suspended' | 'banned';
+  /** Fin de suspension temporaire ; `null` hors suspension temporaire. */
+  suspendedUntil?: Date | null;
+  /** Note interne / motif de la dernière action de modération. */
+  moderationNote?: string | null;
 }
 
 /** Données nécessaires à la création d'un compte (l'identifiant est généré par le dépôt). */
@@ -70,6 +76,9 @@ export type NewPlayer = Omit<
   | 'avatarUpdatedAt'
   | 'practicedSport'
   | 'accountVisibility'
+  | 'accountStatus'
+  | 'suspendedUntil'
+  | 'moderationNote'
 > & {
   coachEnabled?: boolean;
   coachGoal?: CoachGoal;
@@ -154,4 +163,36 @@ export function calculateLevel(totalExperience: number): { level: number; nextLe
   const level = Math.floor(totalExperience / 1000) + 1;
   const nextLevelExperience = level * 1000;
   return { level, nextLevelExperience };
+}
+
+export interface AccountRestriction {
+  code: 'ACCOUNT_SUSPENDED' | 'ACCOUNT_BANNED';
+  error: string;
+  suspendedUntil?: string | null;
+}
+
+/** Retourne le blocage actif d'un compte (banni ou suspendu non expiré), ou `null` s'il peut accéder à l'API. */
+export function activeAccountRestriction(
+  player: Pick<Player, 'accountStatus' | 'suspendedUntil'>,
+  now: Date = new Date(),
+): AccountRestriction | null {
+  if (player.accountStatus === 'banned') {
+    return {
+      code: 'ACCOUNT_BANNED',
+      error: 'Ce compte a été banni définitivement par la modération.',
+    };
+  }
+  if (player.accountStatus === 'suspended') {
+    if (!player.suspendedUntil || player.suspendedUntil.getTime() > now.getTime()) {
+      const untilIso = player.suspendedUntil ? player.suspendedUntil.toISOString() : null;
+      return {
+        code: 'ACCOUNT_SUSPENDED',
+        error: untilIso
+          ? `Ce compte est temporairement suspendu jusqu'au ${untilIso}.`
+          : 'Ce compte est temporairement suspendu par la modération.',
+        suspendedUntil: untilIso,
+      };
+    }
+  }
+  return null;
 }
