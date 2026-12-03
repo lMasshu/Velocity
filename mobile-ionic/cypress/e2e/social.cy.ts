@@ -399,4 +399,45 @@ describe("Découverte et conversation entre amis", () => {
     cy.get("ion-searchbar").find("input").type(peer.username);
     openProfile("Résultats de recherche");
   });
+
+  it("envoie avec Entrée, va à la ligne avec Maj+Entrée et garde le champ actif", () => {
+    const history = [
+      {
+        id: "premier",
+        text: "Sortie au parc ?",
+        senderId: peer.id,
+        createdAt: "2026-11-30T10:00:00.000Z",
+      },
+    ];
+    preparerConversation();
+    cy.intercept("GET", `${peerApi}/messages`, (req) =>
+      req.reply({ messages: history, nextCursor: null }),
+    );
+    cy.intercept("POST", `${peerApi}/messages`, (req) => {
+      const message = {
+        id: `envoi-${history.length}`,
+        text: req.body.text,
+        senderId: "ux-player",
+        createdAt: "2026-11-30T10:01:00.000Z",
+      };
+      history.push(message);
+      req.reply(201, { message });
+    }).as("envoi");
+
+    visit(`${peerPath}/messages`);
+    cy.contains("Sortie au parc ?").should("be.visible");
+    cy.get("textarea").should("have.attr", "enterkeyhint", "send");
+    cy.get("textarea").type("Départ 9 h{shift}{enter}");
+    cy.get("textarea").type("au kiosque");
+    cy.get("textarea").should("have.value", "Départ 9 h\nau kiosque");
+    cy.get("@envoi.all").should("have.length", 0);
+
+    cy.get("textarea").type("{enter}");
+    cy.wait("@envoi")
+      .its("request.body.text")
+      .should("eq", "Départ 9 h\nau kiosque");
+    cy.get("textarea").should("have.value", "").and("have.focus");
+    cy.contains(".friend-chat-bubble", "au kiosque").should("be.visible");
+    cy.get("@envoi.all").should("have.length", 1);
+  });
 });
