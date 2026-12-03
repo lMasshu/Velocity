@@ -207,12 +207,16 @@ export default function FriendConversation({
     // Safari signale la fin de composition par le code 229 au lieu de isComposing.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     event.preventDefault();
+    // Touche maintenue : seul le premier appui envoie, et les répétitions n'ajoutent pas de ligne.
+    if (event.repeat) return;
     void send();
   }
 
   async function send(): Promise<void> {
     const text = draft.trim();
-    if (!text || denied || sendRequest.current) return;
+    // `sending` couvre l'instant entre la réponse et l'affichage du champ vidé : ce rendu voit
+    // encore l'ancien texte alors que `sendRequest` est déjà libéré.
+    if (!text || denied || sending || sendRequest.current) return;
 
     const submission = failed ?? { clientMessageId: crypto.randomUUID(), text };
     const controller = new AbortController();
