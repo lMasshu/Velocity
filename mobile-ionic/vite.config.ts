@@ -48,6 +48,8 @@ export default defineConfig({
             { name: "ionic", test: /node_modules\/@ionic/ },
             { name: "react-dom", test: /node_modules\/react-dom/ },
             { name: "ionicons", test: /node_modules\/ionicons/ },
+            // Auth0 (SDK SPA inclus) pèse plus de la moitié du chunk principal legacy.
+            { name: "auth0", test: /node_modules\/@auth0/ },
           ],
         },
       },

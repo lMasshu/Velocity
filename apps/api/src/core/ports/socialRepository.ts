@@ -15,6 +15,15 @@ export interface NearbyPlayer {
   activityCount: number;
 }
 
+/** Joueur suivi par certains de mes amis réciproques. */
+export interface MutualFriendPlayer {
+  player: PublicPlayer;
+  /** Nombre de mes amis réciproques qui le suivent. */
+  mutualCount: number;
+  /** Pseudo de l'un d'eux (le premier par ordre alphabétique), pour l'affichage. */
+  viaUsername: string;
+}
+
 /** Distance cumulée d'un joueur sur une période. */
 export interface PlayerDistance {
   player: PublicPlayer;
@@ -75,4 +84,17 @@ export interface ISocialRepository {
     excludeIds: string[],
     limit: number,
   ): Promise<NearbyPlayer[]>;
+  /**
+   * Joueurs qui suivent `playerId` sans être suivis en retour, hors `excludeIds`,
+   * le suivi le plus récent en premier.
+   */
+  followersNotFollowedBack(playerId: string, excludeIds: string[], limit: number): Promise<PublicPlayer[]>;
+  /**
+   * Joueurs suivis par mes amis réciproques (je les suis et ils me suivent), que je ne suis pas,
+   * hors `excludeIds`, les plus suivis par eux en premier.
+   * Révèle des liens de suivi individuels (« Suivi par Léa ») : les intermédiaires sont limités
+   * à mes amis réciproques et les comptes privés sont exclus, car leurs abonnés sont réservés
+   * à leurs amis.
+   */
+  followedByMutualFriends(playerId: string, excludeIds: string[], limit: number): Promise<MutualFriendPlayer[]>;
 }

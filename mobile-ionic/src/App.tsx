@@ -376,7 +376,9 @@ export const AuthGate: React.FC = () => {
 
   return (
     <ToastHost>
-      <IonReactRouter>
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
         <MessageUnreadProvider key={player?.id}>
           <MessageArrivalNotice />
           <AppTabs />

@@ -15,7 +15,9 @@ vi.mock("react-router-dom", async (importOriginal) => ({
 
 function renderPage() {
   return render(
-    <IonReactRouter>
+    <IonReactRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <SportSelection />
     </IonReactRouter>,
   );
@@ -35,7 +37,9 @@ function renderAs(
     );
   render(
     withAuth(
-      <IonReactRouter>
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
         <SportSelection />
       </IonReactRouter>,
       fakeAuth({ player: { ...TEST_PLAYER, practicedSport } }),

@@ -1,5 +1,5 @@
 import fastify, { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { achievementProgress, achievements, achievementViews } from '../../core/services/achievements.js';
+import { achievementProgress, achievements, achievementViews, readFeaturedAchievements, selectFeaturedAchievements } from '../../core/services/achievements.js';
 import type { AchievementRepository } from '../../core/ports/achievementRepository.js';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
@@ -27,6 +27,7 @@ import {
   type Player,
   PRACTICED_SPORTS,
   ACCOUNT_VISIBILITIES,
+  COACH_GOAL_MAX_LENGTH,
   toPlayerProfile,
   toPublicPlayer,
 } from '../../core/entities/player.js';
@@ -60,7 +61,7 @@ import {
 } from '../../core/services/notificationService.js';
 import { InMemoryEventPublisher } from '../events/inMemoryEventPublisher.js';
 import { InMemoryCoachRepository } from '../repositories/inMemory/inMemoryCoachRepo.js';
-import { CoachService } from '../../core/services/coachService.js';
+import { CoachService, InvalidCoachGoalError } from '../../core/services/coachService.js';
 import {
   OllamaClient,
   OllamaUnavailableError,
@@ -82,6 +83,7 @@ import type { IEventPublisher } from '../../core/ports/eventPublisher.js';
 import type { ICoachRepository } from '../../core/ports/coachRepository.js';
 import { confirmImportedSwim, hasSeparatedLoopCheckpoints, MemoryDailyQuestRepository, newDailyQuest, questDay, routedQuestMinimumDistance, verifiesQuest, type DailyQuestRepository } from '../../core/services/dailyQuest.js';
 import { dailyQuestOffers, minimumCheckpointRatio } from '../../core/services/questConfig.js';
+import type { PlayerSuggestion } from '../../core/services/playerSuggestions.js';
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
@@ -217,17 +219,16 @@ const practicedSportSchema = z.object({
 
 const coachSettingsSchema = z.object({
   coachEnabled: z.boolean().optional(),
-  coachGoal: z
-    .enum(['casual', 'active', '5k', '10k', 'half-marathon', 'marathon'])
+  coachGoalText: z
+    .string()
+    .max(COACH_GOAL_MAX_LENGTH, `Objectif trop long (${COACH_GOAL_MAX_LENGTH} caractères maximum)`)
+    .nullable()
     .optional(),
-});
-
-const coachMessageSchema = z.object({
-  message: z
-    .string({ error: 'Le message est obligatoire' })
-    .trim()
-    .min(1, 'Le message ne peut pas être vide')
-    .max(2000, 'Message trop long (2000 caractères maximum)'),
+  coachRaceDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date de course invalide')
+    .nullable()
+    .optional(),
 });
 
 const playerSearchSchema = z.object({
@@ -271,6 +272,27 @@ const feedQuerySchema = z.object({
     .optional()
     .default(FEED_DEFAULT_LIMIT),
 });
+
+/**
+ * Suggestion d'ami renvoyée au client : le joueur à plat et les seuls détails de sa raison.
+ * Liste blanche : un champ ajouté plus tard au cœur n'est pas exposé par accident.
+ */
+function suggestionResponse(suggestion: PlayerSuggestion) {
+  switch (suggestion.reason) {
+    case 'follows-you':
+      return { ...suggestion.player, reason: suggestion.reason };
+    case 'main-zone':
+    case 'last-zone':
+      return { ...suggestion.player, reason: suggestion.reason, activityCount: suggestion.activityCount };
+    case 'mutual-friends':
+      return {
+        ...suggestion.player,
+        reason: suggestion.reason,
+        mutualCount: suggestion.mutualCount,
+        viaUsername: suggestion.viaUsername,
+      };
+  }
+}
 
 function firstIssue(error: z.ZodError): string {
   return error.issues[0]?.message ?? 'Données invalides';
@@ -571,6 +593,36 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return { achievements: achievementViews(facts, claims), longestRunMeters: facts.longestRunMeters };
   });
 
+  const featuredUrl = '/api/players/me/featured-achievements';
+  const featuredSchema = z.strictObject({
+    achievementIds: z.array(z.string().max(80)).max(3)
+      .refine((ids) => new Set(ids).size === ids.length),
+  });
+  const knownFeaturedIds = new Set(achievements.map((item) => item.familyId ?? item.id));
+  app.get(featuredUrl, { preHandler: authenticate }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const repo = deps.achievementRepo;
+    return { featuredAchievements: repo ? await readFeaturedAchievements(repo, req.user.sub) : [] };
+  });
+  app.put(featuredUrl, { preHandler: authenticate }, async (req, reply) => {
+    const parsed = featuredSchema.safeParse(req.body);
+    if (!parsed.success || parsed.data.achievementIds.some((id) => !knownFeaturedIds.has(id))) {
+      return reply.code(400).send({ error: 'Sélection de trophées invalide.' });
+    }
+    const repo = deps.achievementRepo;
+    if (!repo) return reply.code(503).send({ error: 'Accomplissements indisponibles.' });
+    const playerId = req.user.sub;
+    if (!(await playerRepo.findById(playerId))) return reply.code(401).send({ error: 'Authentification requise' });
+    const { achievementIds } = parsed.data;
+    const [facts, claims] = await Promise.all([repo.readFacts(playerId), repo.listClaims(playerId)]);
+    const featuredAchievements = selectFeaturedAchievements(achievementIds, achievementViews(facts, claims));
+    if (featuredAchievements.length !== achievementIds.length) {
+      return reply.code(409).send({ error: 'Trophée verrouillé.' });
+    }
+    await repo.saveFeaturedIds(playerId, achievementIds);
+    return { achievementIds, featuredAchievements };
+  });
+
   app.post<{ Params: { id: string } }>('/api/players/me/achievements/:id/claim', {
     preHandler: authenticate,
   }, async (req, reply) => {
@@ -692,13 +744,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   });
 
   app.get('/api/friends/suggestions', { preHandler: authenticate }, async (req) => {
-    const suggestions = await socialService.suggestions(req.user.sub);
+    const { suggestions, hasGpsActivity } = await socialService.suggestions(req.user.sub);
     return {
-      suggestions: suggestions.map(({ player, activityCount, reason }) => ({
-        ...player,
-        activityCount,
-        reason,
-      })),
+      hasGpsActivity,
+      suggestions: suggestions.map(suggestionResponse),
     };
   });
 
@@ -734,6 +783,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     socialRepo,
     privateMessageRepo,
     moderationRepo,
+    deps.achievementRepo,
   );
 
   // Blocages : le joueur bloqué et celui qui bloque deviennent introuvables l'un pour l'autre.
@@ -1072,8 +1122,14 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     if (!parsed.success) {
       return reply.status(400).send({ error: firstIssue(parsed.error) });
     }
-    const settings = await coachService.updateSettings(req.user.sub, parsed.data);
-    return settings;
+    try {
+      return await coachService.updateSettings(req.user.sub, parsed.data);
+    } catch (err) {
+      if (err instanceof InvalidCoachGoalError) {
+        return reply.status(400).send({ error: err.message });
+      }
+      throw err;
+    }
   });
 
   app.get('/api/coach/weekly-report', { preHandler: authenticate }, async (req, reply) => {
@@ -1088,80 +1144,6 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       return reply.status(500).send({ error: message });
     }
   });
-
-  app.get('/api/coach/messages', { preHandler: authenticate }, async (req) => {
-    const messages = await coachService.getRecentMessages(req.user.sub);
-    return { messages };
-  });
-
-  app.post(
-    '/api/coach/messages',
-    { preHandler: authenticate, config: authRateLimit },
-    async (req, reply) => {
-      const parsed = coachMessageSchema.safeParse(req.body);
-      if (!parsed.success) {
-        return reply.status(400).send({ error: firstIssue(parsed.error) });
-      }
-
-      try {
-        const message = await coachService.handleChatMessage(
-          req.user.sub,
-          parsed.data.message,
-        );
-        return reply.status(201).send({ message });
-      } catch (err: unknown) {
-        if (err instanceof OllamaUnavailableError) {
-          return reply.status(503).send({ error: err.message, serviceUnavailable: true });
-        }
-        const text =
-          err instanceof Error ? err.message : 'Erreur du serveur de conversation';
-        return reply.status(500).send({ error: text });
-      }
-    },
-  );
-
-  app.post(
-    '/api/coach/messages/stream',
-    { preHandler: authenticate, config: authRateLimit },
-    async (req, reply) => {
-      const parsed = coachMessageSchema.safeParse(req.body);
-      if (!parsed.success) {
-        return reply.status(400).send({ error: firstIssue(parsed.error) });
-      }
-
-      // Réponse écrite en brut : on recopie l'origine déjà validée par @fastify/cors.
-      const allowedOrigin = reply.getHeader('access-control-allow-origin');
-      if (allowedOrigin) reply.raw.setHeader('Access-Control-Allow-Origin', allowedOrigin);
-      reply.raw.setHeader('Vary', 'Origin');
-      reply.raw.setHeader('Access-Control-Allow-Headers', '*');
-      reply.raw.setHeader('Content-Type', 'text/event-stream');
-      reply.raw.setHeader('Cache-Control', 'no-cache, no-transform');
-      reply.raw.setHeader('Connection', 'keep-alive');
-      reply.raw.flushHeaders?.();
-
-      try {
-        const finalMessage = await coachService.handleChatMessageStream(
-          req.user.sub,
-          parsed.data.message,
-          (delta) => {
-            reply.raw.write(`data: ${JSON.stringify({ type: 'chunk', delta })}\n\n`);
-          },
-        );
-
-        reply.raw.write(
-          `data: ${JSON.stringify({ type: 'done', message: finalMessage })}\n\n`,
-        );
-        reply.raw.end();
-      } catch (err: unknown) {
-        const message =
-          err instanceof Error ? err.message : 'Erreur de génération du message';
-        reply.raw.write(
-          `data: ${JSON.stringify({ type: 'error', error: message })}\n\n`,
-        );
-        reply.raw.end();
-      }
-    },
-  );
 
   return app;
 }

@@ -1,10 +1,11 @@
-export type CoachGoal =
-  | 'casual'
-  | 'active'
-  | '5k'
-  | '10k'
-  | 'half-marathon'
-  | 'marathon';
+/** Objectif sportif libre suivi par le Maître de Guilde (« Courir un marathon »…). */
+export const COACH_GOAL_MAX_LENGTH = 200;
+
+/** Objectif du Maître de Guilde : texte libre et date de course facultative (AAAA-MM-JJ). */
+export interface CoachGoal {
+  text: string | null;
+  raceDate: string | null;
+}
 
 /**
  * Sport pratiqué que le joueur affiche sur son profil. Liste plus large que les sports
@@ -83,7 +84,6 @@ export interface PlayerProfile {
   level: number;
   experience: number;
   coachEnabled: boolean;
-  coachGoal: CoachGoal;
   createdAt: Date;
   /** Moyens de connexion disponibles, pour l'écran Paramètres. */
   hasPassword: boolean;
@@ -126,7 +126,6 @@ export function toPlayerProfile(player: Player): PlayerProfile {
     level: player.level,
     experience: player.experience,
     coachEnabled: player.coachEnabled ?? false,
-    coachGoal: player.coachGoal ?? 'casual',
     createdAt: player.createdAt,
     hasPassword: player.passwordHash !== null,
     googleLinked: player.auth0Sub !== null,

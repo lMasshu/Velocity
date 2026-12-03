@@ -1,0 +1,134 @@
+/* Objectif libre du Maître de Guilde (Paramètres et bilan hebdomadaire) */
+.coach-goal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.coach-goal-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+}
+
+.coach-goal-label span {
+  font-weight: 400;
+  color: var(--sq-text-muted);
+}
+
+.coach-goal-input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 0.92rem;
+  color: var(--sq-text-main);
+  background: var(--sq-surface-card-subtle);
+  border: 1.5px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+  padding: 10px 12px;
+  margin-top: -6px;
+}
+
+textarea.coach-goal-input {
+  resize: vertical;
+  min-height: 64px;
+}
+
+.coach-goal-input:focus-visible {
+  outline: none;
+  border-color: var(--sq-color-primary);
+  box-shadow: 0 0 0 1px var(--sq-color-primary);
+}
+
+.coach-goal-date {
+  max-width: 220px;
+  min-height: 44px;
+}
+
+.coach-goal-count {
+  align-self: flex-end;
+  margin-top: -8px;
+  font-size: 0.75rem;
+  color: var(--sq-text-muted);
+}
+
+.coach-goal-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.coach-goal-chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--sq-text-main);
+  background: var(--sq-surface-card-subtle);
+  border: 1.5px solid var(--sq-border);
+  border-radius: var(--sq-radius-full, 9999px);
+  cursor: pointer;
+}
+
+.coach-goal-chip:hover:not(:disabled),
+.coach-goal-chip[aria-pressed="true"] {
+  border-color: var(--sq-color-primary);
+  background: color-mix(
+    in srgb,
+    var(--sq-color-primary) 12%,
+    var(--sq-surface-card)
+  );
+}
+
+.coach-goal-error {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ion-color-danger, #ef4444);
+}
+
+.coach-goal-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.coach-goal-cancel {
+  min-height: 44px;
+  padding: 10px 18px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--sq-text-main);
+  background: none;
+  border: 1.5px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+  cursor: pointer;
+}
+
+.coach-goal-save {
+  min-height: 44px;
+  padding: 10px 18px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--sq-primary-fg, #000000);
+  background: var(--sq-color-primary);
+  border: none;
+  border-radius: var(--sq-radius-md, 12px);
+  cursor: pointer;
+}
+
+.coach-goal-save:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+[data-theme="dark"] .coach-goal-input,
+[data-theme="dark"] .coach-goal-chip,
+.ion-palette-dark .coach-goal-input,
+.ion-palette-dark .coach-goal-chip {
+  background: var(--sq-surface-card-subtle, #1e293b);
+  border-color: var(--sq-border, #1e293b);
+  color: var(--sq-text-main, #f8fafc);
+}

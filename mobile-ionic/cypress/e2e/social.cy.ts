@@ -21,6 +21,25 @@ function profilePayload(following: boolean, followsMe: boolean) {
   };
 }
 
+const showcase = {
+  trophies: [
+    {
+      id: "trail-climb-500",
+      name: "Chèvre des montagnes",
+      description: "Gravir 500 m de D+ en une sortie trail.",
+      rarity: "rare",
+      sport: "trail",
+    },
+  ],
+  collectionSize: 42,
+  exploits: {
+    longestDistance: { sport: "trail", value: 21400 },
+    biggestClimb: { sport: "trail", value: 860 },
+    bestWeeklyStreak: 5,
+    questsCompleted: 12,
+  },
+};
+
 function visit(path: string) {
   cy.visit(path, {
     onBeforeLoad: (win) =>
@@ -88,6 +107,7 @@ describe("Découverte et conversation entre amis", () => {
     cy.intercept("GET", "**/api/players?*", { players: [] });
     cy.intercept("GET", "**/api/messages/unread-count", { unreadCount: 0 });
     cy.intercept("PUT", `${peerApi}/messages/read-state`, { statusCode: 204 });
+    cy.intercept("GET", `${peerApi}/achievements`, showcase);
   });
 
   it("revient à l’accueil depuis la boîte ouverte sur le profil personnel", () => {
@@ -229,7 +249,7 @@ describe("Découverte et conversation entre amis", () => {
       suggestionsUnavailable = false;
     });
     cy.contains("button", "Réessayer").click();
-    cy.contains("Aucune suggestion disponible").should("be.visible");
+    cy.contains("Pas de nouvelle suggestion").should("be.visible");
     cy.then(() => {
       suggestionsAvailable = true;
     });
@@ -384,6 +404,15 @@ describe("Découverte et conversation entre amis", () => {
       cy.contains("dt", "Abonnés").parent().should("contain.text", "4");
       cy.contains("h2", "Niveau 3").should("be.visible");
       cy.contains("7,4 km").should("be.visible");
+      cy.contains(".friend-trophy", "Chèvre des montagnes")
+        .scrollIntoView()
+        .should("be.visible")
+        .and("contain.text", "Rare · Trail");
+      // Espace insécable entre la valeur et l'unité.
+      cy.contains(".friend-exploits div", "Plus longue sortie").should(
+        "contain.text",
+        "21,4\u00a0km",
+      );
     };
 
     visit("/amis");
@@ -398,5 +427,177 @@ describe("Découverte et conversation entre amis", () => {
     visit("/amis");
     cy.get("ion-searchbar").find("input").type(peer.username);
     openProfile("Résultats de recherche");
+  });
+
+  it("adapte la palette et le mode sombre des Amis et du profil public sans rechargement", () => {
+    cy.intercept("GET", "**/api/friends", { friends: [peer] });
+    cy.intercept("GET", "**/api/friends/suggestions", { suggestions: [] });
+    cy.intercept("GET", peerApi, profilePayload(true, true));
+    const pageActive = ".ion-page:not(.ion-page-hidden)";
+    const iconeDeSection = () =>
+      cy.get(`${pageActive} .friends-section-icon`).first();
+    const ouvrirProfil = () => {
+      cy.get('[aria-label="Mes amis"]').find(`a[href="${peerPath}"]`).click();
+      cy.contains("h1", peer.username).should("be.visible");
+    };
+    const verifierProfil = (anneau: string, accent: string) => {
+      cy.get(`${pageActive} .friend-profile-avatar-ring`).should(
+        "have.css",
+        "border-top-color",
+        anneau,
+      );
+      cy.get(`${pageActive} .friend-profile-pill ion-icon`).should(
+        "have.css",
+        "color",
+        accent,
+      );
+    };
+    const ouvrirParametres = () => {
+      boutonRetour("Retour aux amis").click();
+      cy.get(
+        `${pageActive} ion-button.top-bar-action-btn[aria-label="Paramètres"]`,
+      ).click();
+      cy.location("pathname").should("eq", "/parametres");
+    };
+
+    cy.visit("/amis", {
+      onBeforeLoad: (win) => {
+        win.localStorage.setItem("stride_session_token", "fixture");
+        win.localStorage.setItem("stride_theme_preference", "light");
+        win.localStorage.setItem("stride_color_palette", "lime-frost");
+      },
+    });
+    iconeDeSection().should("have.css", "color", "rgb(77, 124, 15)");
+    ouvrirProfil();
+    verifierProfil("rgb(175, 243, 62)", "rgb(77, 124, 15)");
+
+    ouvrirParametres();
+    cy.contains('[role="radio"]', "Violet Bloom").click();
+    cy.get("html").should("have.attr", "data-palette", "violet-bloom");
+    cy.go("back");
+    cy.location("pathname").should("eq", "/amis");
+    // L'onglet Amis est resté monté pendant le passage par les paramètres.
+    iconeDeSection().should("have.css", "color", "rgb(87, 36, 214)");
+    ouvrirProfil();
+    verifierProfil("rgb(112, 51, 255)", "rgb(87, 36, 214)");
+
+    ouvrirParametres();
+    // À 320 px, l'en-tête fixe masquerait l'interrupteur amené en haut de l'écran.
+    cy.contains("ion-toggle", "Mode sombre").click({
+      scrollBehavior: "center",
+    });
+    cy.get("html").should("have.attr", "data-theme", "dark");
+    cy.go("back");
+    iconeDeSection().should("have.css", "color", "rgb(169, 138, 255)");
+    ouvrirProfil();
+    verifierProfil("rgb(140, 92, 255)", "rgb(169, 138, 255)");
+  });
+
+  it("envoie avec Entrée, va à la ligne avec Maj+Entrée et garde le champ actif", () => {
+    const history = [
+      {
+        id: "premier",
+        text: "Sortie au parc ?",
+        senderId: peer.id,
+        createdAt: "2026-11-30T10:00:00.000Z",
+      },
+    ];
+    preparerConversation();
+    cy.intercept("GET", `${peerApi}/messages`, (req) =>
+      req.reply({ messages: history, nextCursor: null }),
+    );
+    cy.intercept("POST", `${peerApi}/messages`, (req) => {
+      const message = {
+        id: `envoi-${history.length}`,
+        text: req.body.text,
+        senderId: "ux-player",
+        createdAt: "2026-11-30T10:01:00.000Z",
+      };
+      history.push(message);
+      req.reply(201, { message });
+    }).as("envoi");
+
+    visit(`${peerPath}/messages`);
+    cy.contains("Sortie au parc ?").should("be.visible");
+    cy.get("textarea").should("have.attr", "enterkeyhint", "send");
+    cy.get("textarea").type("Départ 9 h{shift}{enter}");
+    cy.get("textarea").type("au kiosque");
+    cy.get("textarea").should("have.value", "Départ 9 h\nau kiosque");
+    cy.get("@envoi.all").should("have.length", 0);
+
+    cy.get("textarea").type("{enter}");
+    cy.wait("@envoi")
+      .its("request.body.text")
+      .should("eq", "Départ 9 h\nau kiosque");
+    cy.get("textarea").should("have.value", "").and("have.focus");
+    cy.contains(".friend-chat-bubble", "au kiosque").should("be.visible");
+    cy.get("@envoi.all").should("have.length", 1);
+  });
+
+  it("présente les suggestions en cartes et suit un joueur depuis sa carte", () => {
+    let following = false;
+    const longName = "Jean-Eudes-Alexandre-De-La-Tour-D-Auvergne";
+    const others = [
+      {
+        ...peer,
+        id: "b7f1f0c2-7d5e-4a4f-9a51-2f0c4f9c1a01",
+        username: longName,
+        reason: "mutual-friends",
+        mutualCount: 3,
+        viaUsername: "Lea_Trail",
+      },
+      {
+        ...peer,
+        id: "c3a9e1d4-2b6f-4c8e-8f7a-5d1e3b2c4a02",
+        username: "Hugo_Bike",
+        level: 12,
+        reason: "main-zone",
+        activityCount: 4,
+      },
+    ];
+    cy.intercept("GET", "**/api/friends", (req) =>
+      req.reply({ friends: following ? [peer] : [] }),
+    );
+    cy.intercept("GET", "**/api/friends/suggestions", (req) =>
+      req.reply({
+        hasGpsActivity: true,
+        suggestions: following
+          ? others
+          : [{ ...peer, reason: "follows-you" }, ...others],
+      }),
+    );
+    cy.intercept("PUT", peerApi, (req) => {
+      following = true;
+      req.reply(204);
+    }).as("suivi");
+
+    visit("/amis");
+    cy.get('[aria-label="Suggestions"] [role="listitem"]').should(
+      "have.length",
+      3,
+    );
+    cy.contains('[role="listitem"]', "Suivi par Lea_Trail et 2 autres")
+      .find(".friend-suggestion-name")
+      .should(($name) => {
+        const name = $name[0];
+        expect(name.scrollWidth).to.be.greaterThan(name.clientWidth);
+        expect(getComputedStyle(name).textOverflow).to.equal("ellipsis");
+      });
+    cy.document().should((doc) => {
+      expect(doc.documentElement.scrollWidth).to.equal(320);
+    });
+
+    cy.contains('[aria-label="Suggestions"] [role="listitem"]', "Te suit")
+      .contains("ion-button", "Suivre")
+      .click();
+    cy.wait("@suivi");
+    cy.get('[aria-label="Suggestions"] [role="listitem"]').should(
+      "have.length",
+      2,
+    );
+    cy.get('[aria-label="Suggestions"]').should("not.contain", peer.username);
+    cy.get('[aria-label="Mes amis"]')
+      .find(`a[href="${peerPath}"]`)
+      .should("be.visible");
   });
 });

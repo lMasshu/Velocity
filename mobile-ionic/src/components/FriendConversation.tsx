@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type KeyboardEvent,
 } from "react";
 import { IonIcon } from "@ionic/react";
 import {
@@ -194,10 +195,28 @@ export default function FriendConversation({
     );
   }
 
-  async function send(event: FormEvent<HTMLFormElement>): Promise<void> {
+  function submitForm(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    void send();
+  }
+
+  /** Entrée envoie ; Maj+Entrée va à la ligne. */
+  function sendOnEnter(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    // Pendant une saisie composée (accent, clavier asiatique), Entrée valide le caractère.
+    // Safari signale la fin de composition par le code 229 au lieu de isComposing.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    // Touche maintenue : seul le premier appui envoie, et les répétitions n'ajoutent pas de ligne.
+    if (event.repeat) return;
+    void send();
+  }
+
+  async function send(): Promise<void> {
     const text = draft.trim();
-    if (!text || denied || sendRequest.current) return;
+    // `sending` couvre l'instant entre la réponse et l'affichage du champ vidé : ce rendu voit
+    // encore l'ancien texte alors que `sendRequest` est déjà libéré.
+    if (!text || denied || sending || sendRequest.current) return;
 
     const submission = failed ?? { clientMessageId: crypto.randomUUID(), text };
     const controller = new AbortController();
@@ -360,10 +379,7 @@ export default function FriendConversation({
         </button>
       )}
       {page && !denied && (
-        <form
-          className="friend-chat-compose"
-          onSubmit={(event) => void send(event)}
-        >
+        <form className="friend-chat-compose" onSubmit={submitForm}>
           {sendError && (
             <p className="friend-chat-error" role="alert">
               {sendError}
@@ -377,9 +393,12 @@ export default function FriendConversation({
               id="friend-chat-draft"
               maxLength={MAX_TEXT_LENGTH}
               rows={1}
-              disabled={sending}
+              enterKeyHint="send"
+              // Lecture seule plutôt que désactivé : le champ garde le focus et le clavier reste ouvert.
+              readOnly={sending}
               value={draft}
               placeholder="Écrire un message…"
+              onKeyDown={sendOnEnter}
               onChange={(event) => {
                 setDraft(event.target.value);
                 setFailed(null);

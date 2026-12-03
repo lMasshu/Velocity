@@ -34,7 +34,8 @@ describe("App (connexion obligatoire)", () => {
     });
     vi.spyOn(apiClient, "getCoachSettings").mockResolvedValue({
       coachEnabled: false,
-      coachGoal: "casual",
+      coachGoalText: null,
+      coachRaceDate: null,
     });
     vi.spyOn(apiClient, "getNotifications").mockResolvedValue({
       notifications: [],

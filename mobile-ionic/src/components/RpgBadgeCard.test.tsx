@@ -8,7 +8,6 @@ describe("RpgBadgeCard Component", () => {
       <RpgBadgeCard
         name="Pionnier 10K"
         description="Parcourir 10km en une sortie"
-        icon="ribbon-outline"
         unlocked={true}
         unlockedAt="12 Oct 2026"
       />,

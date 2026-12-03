@@ -59,7 +59,10 @@ describe("Defis Page (Quêtes et Raids)", () => {
       openSettings: vi.fn(),
     });
     const view = (
-      <MemoryRouter initialEntries={["/defis"]}>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/defis"]}
+      >
         <Defis />
       </MemoryRouter>
     );
@@ -83,7 +86,10 @@ describe("Defis Page (Quêtes et Raids)", () => {
       },
     });
     rerender(
-      <MemoryRouter initialEntries={["/defis"]}>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/defis"]}
+      >
         <Defis />
       </MemoryRouter>,
     );
@@ -120,7 +126,10 @@ describe("Defis Page (Quêtes et Raids)", () => {
           ],
     );
     render(
-      <MemoryRouter initialEntries={["/defis"]}>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/defis"]}
+      >
         {withAuth(<Defis />)}
       </MemoryRouter>,
     );
@@ -143,7 +152,10 @@ describe("Defis Page (Quêtes et Raids)", () => {
 
   it("renders the daily quest entry points without raid data", () => {
     render(
-      <MemoryRouter initialEntries={["/defis"]}>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/defis"]}
+      >
         <Defis />
       </MemoryRouter>,
     );
@@ -175,7 +187,10 @@ describe("Defis Page (Quêtes et Raids)", () => {
       },
     ]);
     render(
-      <MemoryRouter initialEntries={["/defis"]}>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/defis"]}
+      >
         <Defis />
       </MemoryRouter>,
     );
@@ -195,7 +210,10 @@ describe("Defis Page (Quêtes et Raids)", () => {
       status: "completed",
     });
     render(
-      <MemoryRouter initialEntries={["/defis"]}>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/defis"]}
+      >
         <Defis />
       </MemoryRouter>,
     );
@@ -219,7 +237,10 @@ describe("Defis Page (Quêtes et Raids)", () => {
       status: "active",
     });
     render(
-      <MemoryRouter initialEntries={["/defis"]}>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/defis"]}
+      >
         <Defis />
       </MemoryRouter>,
     );
@@ -249,7 +270,10 @@ describe("Defis Page (Quêtes et Raids)", () => {
         .mockResolvedValue(null);
       await act(async () => {
         render(
-          <MemoryRouter initialEntries={["/defis"]}>
+          <MemoryRouter
+            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+            initialEntries={["/defis"]}
+          >
             <Defis />
           </MemoryRouter>,
         );
@@ -287,7 +311,10 @@ describe("Defis Page (Quêtes et Raids)", () => {
       .spyOn(apiClient, "getDailyQuest")
       .mockResolvedValue(null);
     render(
-      <MemoryRouter initialEntries={["/defis"]}>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/defis"]}
+      >
         {withAuth(<Defis />)}
       </MemoryRouter>,
     );
@@ -314,7 +341,10 @@ describe("Defis Page (Quêtes et Raids)", () => {
       .mockResolvedValue(null);
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     render(
-      <MemoryRouter initialEntries={["/defis"]}>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/defis"]}
+      >
         <Defis />
       </MemoryRouter>,
     );
@@ -358,7 +388,10 @@ describe("Defis Page (Quêtes et Raids)", () => {
       new Error("Routage indisponible"),
     );
     render(
-      <MemoryRouter initialEntries={["/defis"]}>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/defis"]}
+      >
         <Defis />
         <Link to="/amis">Aller aux amis</Link>
         <Link to="/defis">Revenir aux défis</Link>
@@ -400,7 +433,10 @@ describe("Defis Page (Quêtes et Raids)", () => {
       retry: vi.fn(),
     });
     render(
-      <MemoryRouter initialEntries={["/defis"]}>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/defis"]}
+      >
         <Defis />
       </MemoryRouter>,
     );

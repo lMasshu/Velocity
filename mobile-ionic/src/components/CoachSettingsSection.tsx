@@ -1,73 +1,19 @@
 import React, { useEffect, useState } from "react";
 import { IonIcon, IonToggle } from "@ionic/react";
 import {
-  chatbubbleEllipsesOutline,
   checkmarkCircle,
-  compassOutline,
-  flagOutline,
+  documentTextOutline,
   lockClosedOutline,
-  sparklesOutline,
-  trophyOutline,
 } from "ionicons/icons";
-import { apiClient, CoachGoal, CoachSettingsDto } from "../services/apiClient";
+import { apiClient, CoachSettingsDto } from "../services/apiClient";
+import CoachGoalForm from "./CoachGoalForm";
 import "./CoachSettingsSection.css";
-
-interface GoalOption {
-  id: CoachGoal;
-  title: string;
-  description: string;
-  icon: string;
-}
-
-const GOAL_OPTIONS: GoalOption[] = [
-  {
-    id: "casual",
-    title: "Détente & Exploration libre",
-    description:
-      "Marche, sorties plaisir et bien-être sans contrainte de chrono.",
-    icon: compassOutline,
-  },
-  {
-    id: "active",
-    title: "Aventurier Actif",
-    description:
-      "2 à 3 sorties régulières par semaine pour entretenir forme et souffle.",
-    icon: sparklesOutline,
-  },
-  {
-    id: "5k",
-    title: "Objectif 5 km",
-    description:
-      "Valider ses premiers 5 km d'un trait avec aisance respiratoire.",
-    icon: flagOutline,
-  },
-  {
-    id: "10k",
-    title: "Objectif 10 km",
-    description:
-      "Structurer son entraînement (endurance fondamentale et variations d'allure).",
-    icon: flagOutline,
-  },
-  {
-    id: "half-marathon",
-    title: "Objectif Semi-marathon (21,1 km)",
-    description:
-      "Montée en volume, gestion du ravitaillement et sorties longues.",
-    icon: trophyOutline,
-  },
-  {
-    id: "marathon",
-    title: "Objectif Marathon (42,195 km)",
-    description:
-      "Préparation rigoureuse sur plusieurs mois, gestion de l'allure et affûtage.",
-    icon: trophyOutline,
-  },
-];
 
 const CoachSettingsSection: React.FC = () => {
   const [settings, setSettings] = useState<CoachSettingsDto>({
     coachEnabled: false,
-    coachGoal: "casual",
+    coachGoalText: null,
+    coachRaceDate: null,
   });
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -123,25 +69,6 @@ const CoachSettingsSection: React.FC = () => {
     }
   };
 
-  const handleSelectGoal = async (goal: CoachGoal) => {
-    if (goal === settings.coachGoal || isSaving) return;
-    setIsSaving(true);
-    setError(null);
-    try {
-      const updated = await apiClient.updateCoachSettings({ coachGoal: goal });
-      setSettings(updated);
-      showFeedback("Objectif de progression mis à jour");
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Erreur de mise à jour de l'objectif",
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
   const showFeedback = (msg: string) => {
     setFeedback(msg);
     setTimeout(() => {
@@ -157,8 +84,8 @@ const CoachSettingsSection: React.FC = () => {
           <span className="coach-badge-tag">Optionnel</span>
         </div>
         <p>
-          Un mentor bienveillant qui analyse vos sorties réelles pour vous
-          guider et répondre à vos questions sans surcharger votre quotidien.
+          Un mentor bienveillant qui analyse vos sorties réelles chaque semaine
+          et vous conseille selon votre objectif.
         </p>
       </div>
 
@@ -173,14 +100,14 @@ const CoachSettingsSection: React.FC = () => {
         <div className="coach-toggle-row">
           <div className="coach-toggle-info">
             <div className="coach-toggle-icon-wrap" aria-hidden="true">
-              <IonIcon icon={chatbubbleEllipsesOutline} />
+              <IonIcon icon={documentTextOutline} />
             </div>
             <div>
               <strong className="coach-toggle-title">
                 Activer le Maître de Guilde
               </strong>
               <p className="coach-toggle-sub">
-                Bilan de progression hebdomadaire et salon de discussion.
+                Bilan de progression hebdomadaire selon votre objectif.
               </p>
             </div>
           </div>
@@ -206,51 +133,19 @@ const CoachSettingsSection: React.FC = () => {
         </button>
         {settings.coachEnabled && goalsOpen && (
           <div id="coach-goals" className="coach-goals-container">
-            <h3 className="coach-goals-title">
-              Votre style d'aventure & objectif
-            </h3>
+            <h3 className="coach-goals-title">Votre objectif</h3>
             <p className="coach-goals-sub">
-              Le Maître adapte ses bilans et ses conseils selon votre cible
-              actuelle.
+              Le bilan de la semaine vous donne des conseils concrets pour
+              l'atteindre, à partir de vos sorties.
             </p>
-
-            <div
-              className="coach-goals-grid"
-              role="radiogroup"
-              aria-label="Objectif sportif"
-            >
-              {GOAL_OPTIONS.map((opt) => {
-                const isSelected = settings.coachGoal === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    disabled={isSaving}
-                    className={`coach-goal-card ${isSelected ? "is-selected" : ""}`}
-                    onClick={() => handleSelectGoal(opt.id)}
-                  >
-                    <div className="coach-goal-header">
-                      <IonIcon
-                        icon={opt.icon}
-                        className="coach-goal-icon"
-                        aria-hidden="true"
-                      />
-                      <span className="coach-goal-name">{opt.title}</span>
-                      {isSelected && (
-                        <IonIcon
-                          icon={checkmarkCircle}
-                          className="coach-goal-check"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </div>
-                    <p className="coach-goal-desc">{opt.description}</p>
-                  </button>
-                );
-              })}
-            </div>
+            <CoachGoalForm
+              goalText={settings.coachGoalText}
+              raceDate={settings.coachRaceDate}
+              onSaved={(updated) => {
+                setSettings(updated);
+                showFeedback("Objectif enregistré");
+              }}
+            />
           </div>
         )}
 
@@ -263,10 +158,9 @@ const CoachSettingsSection: React.FC = () => {
           />
           <p>
             <strong>Sobriété & respect de votre vie privée :</strong> les bilans
-            sont calculés à la demande (lazy evaluation) et l'historique de
-            discussion est strictement plafonné aux 30 derniers messages pour ne
-            pas encombrer vos données. Le traitement est effectué en local par
-            le modèle Ollama.
+            sont calculés à la demande à partir de vos sorties enregistrées, un
+            seul par semaine. Le traitement est effectué en local par le modèle
+            Ollama.
           </p>
         </div>
 

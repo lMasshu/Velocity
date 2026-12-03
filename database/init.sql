@@ -4,6 +4,7 @@ CREATE EXTENSION IF NOT EXISTS citext;
 
 -- 1. Table des joueurs (= comptes utilisateurs)
 CREATE TABLE IF NOT EXISTS players (
+    featured_achievement_ids TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(featured_achievement_ids) <= 3),
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     username VARCHAR(40) NOT NULL UNIQUE,
     -- Identifiant de connexion, unique sans tenir compte de la casse
@@ -15,7 +16,8 @@ CREATE TABLE IF NOT EXISTS players (
     level INTEGER NOT NULL DEFAULT 1 CHECK (level > 0),
     experience INTEGER NOT NULL DEFAULT 0 CHECK (experience >= 0),
     coach_enabled BOOLEAN NOT NULL DEFAULT FALSE,
-    coach_goal VARCHAR(30) NOT NULL DEFAULT 'casual' CHECK (coach_goal IN ('casual', 'active', 'marathon', 'half-marathon', '10k', '5k')),
+    coach_goal_text VARCHAR(200),
+    coach_race_date DATE,
     -- Sport pratiqué affiché sur le profil (visible des autres joueurs), NULL si non renseigné
     practiced_sport VARCHAR(30) CHECK (practiced_sport IN ('run', 'trail', 'ultra-trail', 'bike', 'mtb', 'walk', 'nordic-walking', 'hike', 'swim', 'triathlon', 'duathlon', 'biathlon', 'cross-country-ski', 'orienteering')),
     -- Visibilité du compte : privé = hors amis, profil limité à l'en-tête
@@ -126,6 +128,9 @@ CREATE TABLE IF NOT EXISTS coach_weekly_reports (
     year INT NOT NULL CHECK (year >= 2026),
     week_number INT NOT NULL CHECK (week_number >= 1 AND week_number <= 53),
     summary JSONB NOT NULL DEFAULT '{}'::jsonb,
+    -- Objectif au moment du bilan, et conseils calculés par le serveur (actions, alertes)
+    goal JSONB NOT NULL DEFAULT '{}'::jsonb,
+    advice JSONB NOT NULL DEFAULT '{}'::jsonb,
     report_text TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (player_id, year, week_number)
@@ -133,18 +138,6 @@ CREATE TABLE IF NOT EXISTS coach_weekly_reports (
 
 CREATE INDEX IF NOT EXISTS coach_weekly_reports_player_idx
     ON coach_weekly_reports (player_id, year DESC, week_number DESC);
-
--- 6. Historique de conversation avec le Maître de Guilde
-CREATE TABLE IF NOT EXISTS coach_messages (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
-    role VARCHAR(10) NOT NULL CHECK (role IN ('user', 'assistant')),
-    content TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX IF NOT EXISTS coach_messages_player_idx
-    ON coach_messages (player_id, created_at DESC);
 
 -- 7. Liste d'amis : un joueur en suit un autre (relation à sens unique, comme « Suivre »)
 CREATE TABLE IF NOT EXISTS follows (

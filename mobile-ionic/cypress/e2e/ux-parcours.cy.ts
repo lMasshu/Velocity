@@ -8,7 +8,6 @@ describe("Carte vers fiche de parcours", () => {
         return { ready: Promise.resolve(), finished: new Promise(() => {}) };
       } });
     } });
-    cy.intercept("GET", "**/api/coach/messages", { messages: [] });
     cy.contains("a.sq-parcours-card", "Le long des quais").click();
     cy.contains("ion-tab-button", "Accueil").click();
     cy.location("pathname").should("eq", "/accueil");

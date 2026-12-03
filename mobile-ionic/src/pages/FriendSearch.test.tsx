@@ -73,7 +73,9 @@ function openActivitiesTab() {
 function renderPage() {
   window.history.replaceState(null, "", "/amis");
   return render(
-    <IonReactRouter>
+    <IonReactRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <FriendSearch />
     </IonReactRouter>,
   );
@@ -126,7 +128,7 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       );
     suggestions = vi
       .spyOn(apiClient, "getFriendSuggestions")
-      .mockResolvedValue([]);
+      .mockResolvedValue({ suggestions: [], hasGpsActivity: false });
     feed = vi.spyOn(apiClient, "getFriendsActivities").mockResolvedValue([]);
     leaderboard = vi
       .spyOn(apiClient, "getFriendsLeaderboard")
@@ -145,6 +147,25 @@ describe("FriendSearch : amis, communauté et recherche", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  describe("en-tête", () => {
+    it("reprend la barre commune des onglets, avec la recherche en dessous", async () => {
+      renderPage();
+
+      expect(
+        await screen.findByText("Amis", { selector: "ion-title" }),
+      ).toBeInTheDocument();
+      for (const label of [
+        "Messages",
+        "Paramètres",
+        "Notifications",
+        "Mon Profil",
+      ]) {
+        expect(screen.getByLabelText(label)).toBeInTheDocument();
+      }
+      expect(screen.getByTestId("friends-searchbar")).toBeInTheDocument();
+    });
   });
 
   describe("recherche", () => {
@@ -270,6 +291,55 @@ describe("FriendSearch : amis, communauté et recherche", () => {
         "Impossible de suivre test.",
       );
       expect(screen.getByText("Mes amis • 0")).toBeInTheDocument();
+    });
+  });
+
+  describe("spécialité", () => {
+    it("remplace l'XP par le sport pratiqué, et garde l'XP à défaut", async () => {
+      registered = [
+        { ...HUGO, practicedSport: "mtb", accountVisibility: "private" },
+        TEST,
+      ];
+      renderPage();
+
+      const members = await screen.findByRole("list", { name: "Membres" });
+      const hugo = await within(members).findByRole("listitem", {
+        name: "Hugo_Bike",
+      });
+      expect(hugo).toHaveTextContent("Sport pratiqué : VTT, niveau 7");
+      expect(hugo).not.toHaveTextContent("XP");
+      // Le lien garde son nom ; la spécialité et le compte privé sont lus en
+      // description (l'espace avant la virgule vient de la frontière du span masqué).
+      expect(
+        within(hugo).getByRole("link", { name: "Voir le profil de Hugo_Bike" }),
+      ).toHaveAccessibleDescription(
+        /^Sport pratiqué : VTT\s?, niveau 7\s?, compte privé$/,
+      );
+
+      const test = within(members).getByRole("listitem", { name: "test" });
+      expect(test).toHaveTextContent("Niveau 8 · 7 000 XP");
+      expect(
+        within(test).getByRole("link", { name: "Voir le profil de test" }),
+      ).toHaveAccessibleDescription(/^Niveau\s8 · 7\s000\sXP$/);
+    });
+
+    it("affiche le sport du joueur suggéré sous son pseudo", async () => {
+      suggestions.mockResolvedValue({
+        suggestions: [
+          { ...LEA, practicedSport: "trail", reason: "follows-you" },
+          { ...NINA, reason: "follows-you" },
+        ],
+        hasGpsActivity: true,
+      });
+      renderPage();
+
+      const list = await screen.findByRole("list", { name: "Suggestions" });
+      expect(
+        within(list).getByRole("listitem", { name: "Lea_Trail" }),
+      ).toHaveTextContent("Sport pratiqué : Trail");
+      expect(
+        within(list).getByRole("listitem", { name: "Nina" }),
+      ).not.toHaveTextContent("Sport pratiqué");
     });
   });
 
@@ -517,7 +587,10 @@ describe("FriendSearch : amis, communauté et recherche", () => {
         { ...LUCAS, reason: "main-zone", activityCount: 3 },
         { ...HUGO, reason: "last-zone", activityCount: 1 },
       ];
-      suggestions.mockResolvedValue(suggested);
+      suggestions.mockResolvedValue({
+        suggestions: suggested,
+        hasGpsActivity: true,
+      });
       renderPage();
 
       const list = await screen.findByRole("list", { name: "Suggestions" });
@@ -530,6 +603,80 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       expect(
         within(list).getByText("Près de ta dernière sortie · 1 sortie"),
       ).toBeInTheDocument();
+      expect(screen.queryByText(/voir aussi les coureurs/)).toBeNull();
+    });
+
+    it("explique pourquoi : il me suit, ou mes amis le suivent", async () => {
+      suggestions.mockResolvedValue({
+        suggestions: [
+          { ...LUCAS, reason: "follows-you" },
+          {
+            ...HUGO,
+            reason: "mutual-friends",
+            mutualCount: 3,
+            viaUsername: "Lea_Trail",
+          },
+          {
+            ...TEST,
+            reason: "mutual-friends",
+            mutualCount: 1,
+            viaUsername: "Nina",
+          },
+        ],
+        hasGpsActivity: false,
+      });
+      renderPage();
+
+      const list = await screen.findByRole("list", { name: "Suggestions" });
+      const card = (name: string) =>
+        within(list).getByRole("listitem", { name });
+      expect(card("Lucas_Run")).toHaveTextContent("Te suit");
+      expect(card("Hugo_Bike")).toHaveTextContent(
+        "Suivi par Lea_Trail et 2 autres",
+      );
+      expect(card("test")).toHaveTextContent("Suivi par Nina");
+      expect(card("test")).toHaveTextContent("Niv. 8");
+      // Sans sortie GPS, les suggestions de proximité manquent : on le dit.
+      expect(
+        screen.getByText(/voir aussi les coureurs près de chez toi/),
+      ).toBeInTheDocument();
+    });
+
+    it("suivre depuis une carte garde les suggestions affichées pendant le rechargement", async () => {
+      suggestions.mockResolvedValueOnce({
+        suggestions: [{ ...LUCAS, reason: "follows-you" }],
+        hasGpsActivity: true,
+      });
+      let refreshed: (value: {
+        suggestions: [];
+        hasGpsActivity: true;
+      }) => void = () => undefined;
+      suggestions.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            refreshed = resolve;
+          }),
+      );
+      renderPage();
+
+      const list = await screen.findByRole("list", { name: "Suggestions" });
+      fireEvent.click(await followButton(list, "Lucas_Run", "Suivre"));
+
+      await waitFor(() => expect(follow).toHaveBeenCalledWith("p-lucas"));
+      await waitFor(() => expect(suggestions).toHaveBeenCalledTimes(2));
+      expect(screen.getByRole("list", { name: "Suggestions" })).toBeVisible();
+      expect(screen.queryByText("Chargement des suggestions…")).toBeNull();
+
+      refreshed({ suggestions: [], hasGpsActivity: true });
+      expect(
+        await screen.findByText("Pas de nouvelle suggestion"),
+      ).toBeInTheDocument();
+      expect(
+        within(screen.getByRole("region", { name: "Mes amis" })).getByRole(
+          "link",
+          { name: "Voir le profil de Lucas_Run" },
+        ),
+      ).toBeInTheDocument();
     });
 
     it("sans sortie GPS : invite à enregistrer une sortie", async () => {
@@ -537,13 +684,32 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       expect(
         await screen.findByText(/Enregistre une sortie GPS/),
       ).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "Enregistrer une sortie" }),
+      ).toHaveAttribute("href", "/enregistrer/sport");
+    });
+
+    it("personne à proposer malgré mes sorties : place le curseur dans la recherche", async () => {
+      suggestions.mockResolvedValue({ suggestions: [], hasGpsActivity: true });
+      renderPage();
+      const searchbar = screen.getByTestId("friends-searchbar");
+      const setFocus = vi.fn().mockResolvedValue(undefined);
+      Object.assign(searchbar, { setFocus });
+
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Chercher un pseudo" }),
+      );
+
+      expect(setFocus).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(/Enregistre une sortie GPS/)).toBeNull();
     });
 
     it("signale une erreur réseau sur les suggestions et permet de réessayer", async () => {
       suggestions.mockRejectedValueOnce(new Error("réseau indisponible"));
-      suggestions.mockResolvedValue([
-        { ...LUCAS, reason: "main-zone", activityCount: 2 },
-      ]);
+      suggestions.mockResolvedValue({
+        suggestions: [{ ...LUCAS, reason: "main-zone", activityCount: 2 }],
+        hasGpsActivity: true,
+      });
       renderPage();
 
       expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -555,6 +721,38 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       expect(
         await screen.findByRole("list", { name: "Suggestions" }),
       ).toHaveTextContent("Lucas_Run");
+    });
+
+    it("ne repropose pas un joueur suivi quand le rechargement des suggestions échoue", async () => {
+      suggestions.mockResolvedValueOnce({
+        suggestions: [
+          { ...LUCAS, reason: "follows-you" },
+          { ...HUGO, reason: "main-zone", activityCount: 2 },
+        ],
+        hasGpsActivity: true,
+      });
+      suggestions.mockRejectedValueOnce(new Error("réseau indisponible"));
+      // Le nouvel essai reste en cours : l'ancienne liste s'affiche en attendant.
+      suggestions.mockImplementationOnce(() => new Promise(() => undefined));
+      renderPage();
+
+      const list = await screen.findByRole("list", { name: "Suggestions" });
+      fireEvent.click(await followButton(list, "Lucas_Run", "Suivre"));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Impossible de charger les suggestions.",
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+
+      // Lucas est déjà suivi : sa carte ne doit pas revenir, son bouton le désabonnerait.
+      await waitFor(() => {
+        const retried = screen.getByRole("list", { name: "Suggestions" });
+        expect(
+          within(retried).getByRole("listitem", { name: "Hugo_Bike" }),
+        ).toBeInTheDocument();
+        expect(
+          within(retried).queryByRole("listitem", { name: "Lucas_Run" }),
+        ).toBeNull();
+      });
     });
   });
 });

@@ -1,9 +1,15 @@
 import type { Pool } from 'pg';
-import { avatarPath, type PublicPlayer } from '../../../core/entities/player.js';
+import {
+  avatarPath,
+  type AccountVisibility,
+  type PracticedSport,
+  type PublicPlayer,
+} from '../../../core/entities/player.js';
 import type {
   ActivityStart,
   FriendActivity,
   ISocialRepository,
+  MutualFriendPlayer,
   NearbyPlayer,
   PlayerDistance,
   SocialProfileDetails,
@@ -17,9 +23,13 @@ export interface PublicPlayerRow {
   experience: number;
   created_at: Date;
   avatar_updated_at: Date | null;
+  practiced_sport: PracticedSport | null;
+  account_visibility: AccountVisibility;
 }
 
-export const PUBLIC_COLUMNS = 'p.id, p.username, p.level, p.experience, p.created_at, p.avatar_updated_at';
+/** Champs publics d'un joueur, communs à toutes les listes (le sport pratiqué est visible de tous). */
+export const PUBLIC_COLUMNS =
+  'p.id, p.username, p.level, p.experience, p.created_at, p.avatar_updated_at, p.practiced_sport, p.account_visibility';
 
 export function toPublicPlayer(row: PublicPlayerRow): PublicPlayer {
   return {
@@ -29,6 +39,8 @@ export function toPublicPlayer(row: PublicPlayerRow): PublicPlayer {
     experience: row.experience,
     createdAt: row.created_at,
     avatarUrl: avatarPath(row.id, row.avatar_updated_at),
+    practicedSport: row.practiced_sport,
+    accountVisibility: row.account_visibility,
   };
 }
 
@@ -239,6 +251,64 @@ export class PgSocialRepository implements ISocialRepository {
     return rows.map((row) => ({
       player: toPublicPlayer(row),
       activityCount: Number(row.activity_count),
+    }));
+  }
+
+  async followersNotFollowedBack(playerId: string, excludeIds: string[], limit: number): Promise<PublicPlayer[]> {
+    if (!isUuid(playerId)) return [];
+    // f : « il me suit » (index follows_followed_id_idx) ; back : « je le suis » (clé primaire).
+    const { rows } = await this.pool.query<PublicPlayerRow>(
+      `SELECT ${PUBLIC_COLUMNS}
+         FROM follows f
+         JOIN players p ON p.id = f.follower_id
+        WHERE f.followed_id = $1
+          AND NOT EXISTS (
+                SELECT 1 FROM follows back
+                 WHERE back.follower_id = $1 AND back.followed_id = f.follower_id)
+          AND NOT (f.follower_id = ANY($2::uuid[]))
+        ORDER BY f.created_at DESC, lower(p.username)
+        LIMIT $3`,
+      [playerId, excludeIds.filter(isUuid), limit],
+    );
+    return rows.map(toPublicPlayer);
+  }
+
+  async followedByMutualFriends(
+    playerId: string,
+    excludeIds: string[],
+    limit: number,
+  ): Promise<MutualFriendPlayer[]> {
+    if (!isUuid(playerId)) return [];
+    const { rows } = await this.pool.query<PublicPlayerRow & { mutual_count: string; via_username: string }>(
+      `WITH mutual AS (
+         SELECT mine.followed_id AS friend_id
+           FROM follows mine
+           JOIN follows back
+             ON back.follower_id = mine.followed_id AND back.followed_id = mine.follower_id
+          WHERE mine.follower_id = $1
+       )
+       SELECT ${PUBLIC_COLUMNS},
+              COUNT(*) AS mutual_count,
+              (array_agg(friend.username ORDER BY lower(friend.username)))[1] AS via_username
+         FROM mutual m
+         JOIN follows theirs ON theirs.follower_id = m.friend_id
+         JOIN players friend ON friend.id = m.friend_id
+         JOIN players p ON p.id = theirs.followed_id
+        WHERE theirs.followed_id <> $1
+          AND p.account_visibility <> 'private'
+          AND NOT EXISTS (
+                SELECT 1 FROM follows already
+                 WHERE already.follower_id = $1 AND already.followed_id = theirs.followed_id)
+          AND NOT (theirs.followed_id = ANY($2::uuid[]))
+        GROUP BY p.id
+        ORDER BY COUNT(*) DESC, lower(p.username)
+        LIMIT $3`,
+      [playerId, excludeIds.filter(isUuid), limit],
+    );
+    return rows.map((row) => ({
+      player: toPublicPlayer(row),
+      mutualCount: Number(row.mutual_count),
+      viaUsername: row.via_username,
     }));
   }
 }

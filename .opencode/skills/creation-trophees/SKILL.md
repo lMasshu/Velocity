@@ -13,7 +13,8 @@ Le serveur décide quels objectifs sont atteints et crédite l’XP. Le profil a
 |---|---|
 | Ajouter une condition déjà mesurée, modifier la rareté ou regrouper des paliers | `apps/api/src/core/services/achievements.ts` : `achievements`, `sportTrophy`, `achievementProgress` |
 | Mesurer un nouveau fait serveur | `AchievementFacts` et `PgAchievementRepository.readFacts` dans `apps/api/src/infrastructure/repositories/postgres/pgAchievementRepo.ts` |
-| Ajouter une unité, un groupe ou une présentation | `mobile-ionic/src/services/apiClient.ts` (`AchievementDto`) et `mobile-ionic/src/components/AchievementsPanel.tsx` / `.css` |
+| Ajouter une unité, un groupe ou une présentation | `mobile-ionic/src/services/apiClient.ts` (`AchievementDto`) et `mobile-ionic/src/components/AchievementsPanel.tsx` / `.css` ; couleurs de rareté `.sq-trophy-*` dans `mobile-ionic/src/theme/design-system.css` |
+| Adapter la vitrine du profil public (trophées acquis et records) | `apps/api/src/core/services/achievementShowcase.ts` et `mobile-ionic/src/components/FriendTrophies.tsx` |
 | Vérifier le contrat HTTP et le crédit unique | `apps/api/src/infrastructure/http/achievements.test.ts` et `apps/api/src/infrastructure/repositories/postgres/pgAchievementRepo.integration.test.ts` |
 
 ## Définir l’objectif
@@ -21,6 +22,7 @@ Le serveur décide quels objectifs sont atteints et crédite l’XP. Le profil a
 1. Écrire la condition avec son sport, son unité et ses bornes : **en une seule sortie** ou **cumulé**, **au moins** ou **strictement plus de**. Si deux critères portent sur une même sortie, les évaluer sur la même ligne, sans combiner deux records séparés.
 2. Réutiliser les faits de l’historique confirmé du compte. Les sorties en attente ou refusées ne sont pas des preuves ; les agrégats d’activités excluent les durées nulles. Pour une nouvelle mesure, compléter le dépôt et tester son calcul sur PostGIS. Pour un seuil horaire, préciser le fuseau : les trophées matin/soir existants utilisent `Europe/Paris`, tandis que les séries hebdomadaires et la diversité mensuelle utilisent UTC. Garder la distinction entre ces règles.
 3. Créer un `id` stable par récompense. Le catalogue fixe les raretés `common`, `uncommon`, `rare`, `epic`, `legendary` et `sportTrophy` applique le barème sportif associé. Pour décider du seuil, utiliser des données représentatives si elles existent ; sinon présenter le seuil comme un choix de progression.
+4. Rédiger le nom et la description sans tutoiement (« une première sortie », pas « ta première sortie ») : le profil public les montre aussi aux autres joueurs.
 
 ## Transformer un trophée en paliers
 

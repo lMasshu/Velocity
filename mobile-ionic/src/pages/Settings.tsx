@@ -25,9 +25,6 @@ const AccountVisibilitySection = lazy(
 const BlockedPlayersSection = lazy(
   () => import("../components/BlockedPlayersSection"),
 );
-const PracticedSportSection = lazy(
-  () => import("../components/PracticedSportSection"),
-);
 const CoachSettingsSection = lazy(
   () => import("../components/CoachSettingsSection"),
 );
@@ -100,18 +97,7 @@ const Settings: React.FC = () => {
 
           <Suspense fallback={sectionFallback}>
             {/* La déconnexion efface la session : l'appli affiche alors la page de connexion. */}
-            <AccountSection
-              player={player}
-              onLogout={logout}
-              onAvatarChanged={refreshPlayer}
-            />
-
-            {/* Sport pratiqué : affiché sur le profil, visible des autres joueurs */}
-            <PracticedSportSection
-              key={player?.id ?? "anonyme"}
-              player={player}
-              onChanged={refreshPlayer}
-            />
+            <AccountSection player={player} onLogout={logout} />
 
             {/* Compte public ou privé : ce que les autres joueurs voient du profil */}
             <AccountVisibilitySection

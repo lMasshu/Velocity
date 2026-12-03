@@ -47,7 +47,9 @@ function setup(notifications: NotificationDto[]) {
   const utils = render(
     <ToastContext.Provider value={{ showToast, dismissToast: vi.fn() }}>
       <NotificationReadContext.Provider value={store}>
-        <IonReactRouter>
+        <IonReactRouter
+          future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        >
           <Notifications />
         </IonReactRouter>
       </NotificationReadContext.Provider>

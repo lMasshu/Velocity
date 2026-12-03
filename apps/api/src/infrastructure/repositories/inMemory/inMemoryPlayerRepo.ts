@@ -45,7 +45,7 @@ export class InMemoryPlayerRepository implements IPlayerRepository {
       level: 1,
       experience: 0,
       coachEnabled: input.coachEnabled ?? false,
-      coachGoal: input.coachGoal ?? 'casual',
+      coachGoal: input.coachGoal ?? { text: null, raceDate: null },
       createdAt: new Date(),
     };
     this.players.set(player.id, player);
@@ -79,7 +79,7 @@ export class InMemoryPlayerRepository implements IPlayerRepository {
       ...p,
       coachEnabled:
         settings.coachEnabled !== undefined ? settings.coachEnabled : p.coachEnabled,
-      coachGoal: settings.coachGoal !== undefined ? settings.coachGoal : p.coachGoal,
+      coachGoal: settings.coachGoal !== undefined ? { ...settings.coachGoal } : p.coachGoal,
     }));
   }
 
