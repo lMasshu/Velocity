@@ -673,5 +673,37 @@ describe("FriendSearch : amis, communauté et recherche", () => {
         await screen.findByRole("list", { name: "Suggestions" }),
       ).toHaveTextContent("Lucas_Run");
     });
+
+    it("ne repropose pas un joueur suivi quand le rechargement des suggestions échoue", async () => {
+      suggestions.mockResolvedValueOnce({
+        suggestions: [
+          { ...LUCAS, reason: "follows-you" },
+          { ...HUGO, reason: "main-zone", activityCount: 2 },
+        ],
+        hasGpsActivity: true,
+      });
+      suggestions.mockRejectedValueOnce(new Error("réseau indisponible"));
+      // Le nouvel essai reste en cours : l'ancienne liste s'affiche en attendant.
+      suggestions.mockImplementationOnce(() => new Promise(() => undefined));
+      renderPage();
+
+      const list = await screen.findByRole("list", { name: "Suggestions" });
+      fireEvent.click(await followButton(list, "Lucas_Run", "Suivre"));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Impossible de charger les suggestions.",
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+
+      // Lucas est déjà suivi : sa carte ne doit pas revenir, son bouton le désabonnerait.
+      await waitFor(() => {
+        const retried = screen.getByRole("list", { name: "Suggestions" });
+        expect(
+          within(retried).getByRole("listitem", { name: "Hugo_Bike" }),
+        ).toBeInTheDocument();
+        expect(
+          within(retried).queryByRole("listitem", { name: "Lucas_Run" }),
+        ).toBeNull();
+      });
+    });
   });
 });
