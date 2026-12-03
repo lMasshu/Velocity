@@ -6,6 +6,7 @@ import { InMemoryActivityRepository } from '../../infrastructure/repositories/in
 import { InMemoryPlayerRepository } from '../../infrastructure/repositories/inMemory/inMemoryPlayerRepo.js';
 import { InMemorySocialRepository } from '../../infrastructure/repositories/inMemory/inMemorySocialRepo.js';
 import { InMemoryNotificationRepository } from '../../infrastructure/repositories/inMemory/inMemoryNotificationRepo.js';
+import { InMemoryModerationRepository } from '../../infrastructure/repositories/inMemory/inMemoryModerationRepo.js';
 import { CannotFollowSelfError, PlayerNotFoundError, SocialService } from './socialService.js';
 
 const PARIS: CoordinatePair = [2.3522, 48.8566];
@@ -203,11 +204,14 @@ describe('SocialService', () => {
   });
 
   describe('suggestions', () => {
-    it('aucune suggestion sans sortie GPS', async () => {
+    const usernames = (list: { suggestions: { player: { username: string } }[] }) =>
+      list.suggestions.map((s) => s.player.username);
+
+    it('aucune suggestion sans sortie GPS ni réseau', async () => {
       const lea = await player('Lea');
       await run(lea, PARIS, 1);
       await run(me, null, 2);
-      expect(await service.suggestions(me.id)).toEqual([]);
+      expect(await service.suggestions(me.id)).toEqual({ suggestions: [], hasGpsActivity: false });
     });
 
     it('propose les joueurs de ma zone principale, les plus actifs en premier', async () => {
@@ -218,10 +222,11 @@ describe('SocialService', () => {
       await run(hugo, PARIS, 4);
       await run(loin, LYON, 5);
 
-      const suggestions = await service.suggestions(me.id);
-      expect(suggestions.map((s) => [s.player.username, s.activityCount, s.reason])).toEqual([
-        ['Hugo', 2, 'main-zone'],
-        ['Lea', 1, 'main-zone'],
+      const result = await service.suggestions(me.id);
+      expect(result.hasGpsActivity).toBe(true);
+      expect(result.suggestions).toEqual([
+        { player: expect.objectContaining({ username: 'Hugo' }), reason: 'main-zone', activityCount: 2 },
+        { player: expect.objectContaining({ username: 'Lea' }), reason: 'main-zone', activityCount: 1 },
       ]);
     });
 
@@ -233,7 +238,7 @@ describe('SocialService', () => {
       await run(parisien, PARIS, 4);
       await run(amienois, AMIENS, 5);
 
-      const suggestions = await service.suggestions(me.id);
+      const { suggestions } = await service.suggestions(me.id);
       expect(suggestions.map((s) => [s.player.username, s.reason])).toEqual([
         ['Parisien', 'main-zone'],
         ['Amienois', 'last-zone'],
@@ -248,10 +253,88 @@ describe('SocialService', () => {
       for (const voisin of voisins) await run(voisin, PARIS, 2);
       await service.follow(me.id, voisins[0].id);
 
-      const suggestions = await service.suggestions(me.id);
+      const { suggestions } = await service.suggestions(me.id);
       expect(suggestions).toHaveLength(10);
       expect(suggestions.map((s) => s.player.id)).not.toContain(voisins[0].id);
       expect(suggestions.map((s) => s.player.id)).not.toContain(me.id);
+    });
+
+    it('propose d’abord les joueurs qui me suivent sans que je les suive, sans doublon', async () => {
+      const [fan, ami, voisin] = await Promise.all([player('Fan'), player('Ami'), player('Voisin')]);
+      await run(me, PARIS, 1);
+      await run(fan, PARIS, 2); // aussi dans ma zone : une seule carte, « te suit »
+      await run(voisin, PARIS, 3);
+      await service.follow(fan.id, me.id);
+      await service.follow(ami.id, me.id);
+      await service.follow(me.id, ami.id); // déjà suivi en retour
+
+      const result = await service.suggestions(me.id);
+      expect(result.suggestions.map((s) => [s.player.username, s.reason])).toEqual([
+        ['Fan', 'follows-you'],
+        ['Voisin', 'main-zone'],
+      ]);
+    });
+
+    it('propose les joueurs suivis par mes amis réciproques, même sans sortie GPS', async () => {
+      const [amiB, amiA, unilateral, cible, autre, secret] = await Promise.all(
+        ['Ami_B', 'Ami_A', 'Suivi_seul', 'Cible', 'Autre', 'Secret'].map(player),
+      );
+      for (const ami of [amiA, amiB]) {
+        await service.follow(me.id, ami.id);
+        await service.follow(ami.id, me.id);
+      }
+      await service.follow(me.id, unilateral.id); // il ne me suit pas : ses abonnements restent privés
+      await service.follow(amiA.id, cible.id);
+      await service.follow(amiB.id, cible.id);
+      await service.follow(amiA.id, autre.id);
+      await service.follow(unilateral.id, secret.id);
+
+      const result = await service.suggestions(me.id);
+      expect(result).toEqual({
+        hasGpsActivity: false,
+        suggestions: [
+          { player: expect.objectContaining({ username: 'Cible' }), reason: 'mutual-friends', mutualCount: 2, viaUsername: 'Ami_A' },
+          { player: expect.objectContaining({ username: 'Autre' }), reason: 'mutual-friends', mutualCount: 1, viaUsername: 'Ami_A' },
+        ],
+      });
+    });
+
+    it('ne dévoile pas les abonnés d’un compte privé par « Suivi par »', async () => {
+      const [ami, prive, publique] = await Promise.all(['Ami', 'Prive', 'Publique'].map(player));
+      await service.follow(me.id, ami.id);
+      await service.follow(ami.id, me.id);
+      await service.follow(ami.id, prive.id);
+      await service.follow(ami.id, publique.id);
+      await players.updateAccountVisibility(prive.id, 'private');
+
+      const { suggestions } = await service.suggestions(me.id);
+      expect(suggestions.map((s) => s.player.username)).toEqual(['Publique']);
+    });
+
+    it('ne propose jamais un joueur bloqué, dans un sens ou dans l’autre', async () => {
+      const social = new InMemorySocialRepository(players, activities);
+      const moderation = new InMemoryModerationRepository(players, social);
+      const guarded = new SocialService(
+        social,
+        players,
+        new InMemoryNotificationRepository(players, social),
+        moderation,
+      );
+      const [ami, cible, voisin, fan] = await Promise.all(
+        ['Ami', 'Cible', 'Voisin', 'Fan'].map(player),
+      );
+      await run(me, PARIS, 1);
+      await run(voisin, PARIS, 2);
+      await guarded.follow(me.id, ami.id);
+      await guarded.follow(ami.id, me.id);
+      await guarded.follow(ami.id, cible.id);
+      await guarded.follow(fan.id, me.id);
+      await moderation.block(cible.id, me.id);
+      await moderation.block(me.id, voisin.id);
+
+      expect(usernames(await guarded.suggestions(me.id))).toEqual(['Fan']);
+      await moderation.block(me.id, fan.id);
+      expect(usernames(await guarded.suggestions(me.id))).toEqual([]);
     });
   });
 });

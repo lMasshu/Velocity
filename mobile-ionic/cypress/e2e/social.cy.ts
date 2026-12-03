@@ -229,7 +229,7 @@ describe("Découverte et conversation entre amis", () => {
       suggestionsUnavailable = false;
     });
     cy.contains("button", "Réessayer").click();
-    cy.contains("Aucune suggestion disponible").should("be.visible");
+    cy.contains("Pas de nouvelle suggestion").should("be.visible");
     cy.then(() => {
       suggestionsAvailable = true;
     });
@@ -439,5 +439,72 @@ describe("Découverte et conversation entre amis", () => {
     cy.get("textarea").should("have.value", "").and("have.focus");
     cy.contains(".friend-chat-bubble", "au kiosque").should("be.visible");
     cy.get("@envoi.all").should("have.length", 1);
+  });
+
+  it("présente les suggestions en cartes et suit un joueur depuis sa carte", () => {
+    let following = false;
+    const longName = "Jean-Eudes-Alexandre-De-La-Tour-D-Auvergne";
+    const others = [
+      {
+        ...peer,
+        id: "b7f1f0c2-7d5e-4a4f-9a51-2f0c4f9c1a01",
+        username: longName,
+        reason: "mutual-friends",
+        mutualCount: 3,
+        viaUsername: "Lea_Trail",
+      },
+      {
+        ...peer,
+        id: "c3a9e1d4-2b6f-4c8e-8f7a-5d1e3b2c4a02",
+        username: "Hugo_Bike",
+        level: 12,
+        reason: "main-zone",
+        activityCount: 4,
+      },
+    ];
+    cy.intercept("GET", "**/api/friends", (req) =>
+      req.reply({ friends: following ? [peer] : [] }),
+    );
+    cy.intercept("GET", "**/api/friends/suggestions", (req) =>
+      req.reply({
+        hasGpsActivity: true,
+        suggestions: following
+          ? others
+          : [{ ...peer, reason: "follows-you" }, ...others],
+      }),
+    );
+    cy.intercept("PUT", peerApi, (req) => {
+      following = true;
+      req.reply(204);
+    }).as("suivi");
+
+    visit("/amis");
+    cy.get('[aria-label="Suggestions"] [role="listitem"]').should(
+      "have.length",
+      3,
+    );
+    cy.contains('[role="listitem"]', "Suivi par Lea_Trail et 2 autres")
+      .find(".friend-suggestion-name")
+      .should(($name) => {
+        const name = $name[0];
+        expect(name.scrollWidth).to.be.greaterThan(name.clientWidth);
+        expect(getComputedStyle(name).textOverflow).to.equal("ellipsis");
+      });
+    cy.document().should((doc) => {
+      expect(doc.documentElement.scrollWidth).to.equal(320);
+    });
+
+    cy.contains('[aria-label="Suggestions"] [role="listitem"]', "Te suit")
+      .contains("ion-button", "Suivre")
+      .click();
+    cy.wait("@suivi");
+    cy.get('[aria-label="Suggestions"] [role="listitem"]').should(
+      "have.length",
+      2,
+    );
+    cy.get('[aria-label="Suggestions"]').should("not.contain", peer.username);
+    cy.get('[aria-label="Mes amis"]')
+      .find(`a[href="${peerPath}"]`)
+      .should("be.visible");
   });
 });

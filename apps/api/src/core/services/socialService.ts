@@ -3,16 +3,19 @@ import type { IModerationRepository } from '../ports/moderationRepository.js';
 import type { INotificationRepository } from '../ports/notificationRepository.js';
 import type { IPlayerRepository } from '../ports/playerRepository.js';
 import type {
+  ActivityStart,
   FriendActivity,
   ISocialRepository,
   PlayerDistance,
 } from '../ports/socialRepository.js';
 import {
+  type HomeZones,
   homeZones,
   rankSuggestions,
   type RankedSuggestion,
   ZONE_RADIUS_METERS,
 } from './homeZone.js';
+import { mergeSuggestions, type PlayerSuggestions } from './playerSuggestions.js';
 
 export class CannotFollowSelfError extends Error {
   constructor() {
@@ -125,24 +128,39 @@ export class SocialService {
   }
 
   /**
-   * Jusqu'à 10 joueurs ayant couru là où j'ai fait la majorité de mes sorties,
-   * plus quelques-uns de la zone de ma dernière sortie. Ni moi, ni les joueurs déjà suivis.
+   * Jusqu'à 10 joueurs, par ordre de priorité : ceux qui me suivent sans que je les suive,
+   * ceux qui courent dans mes zones (ville principale, puis ville de ma dernière sortie),
+   * puis ceux que suivent mes amis réciproques. Ni moi, ni les joueurs déjà suivis ou bloqués.
    */
-  async suggestions(playerId: string): Promise<RankedSuggestion[]> {
-    const starts = await this.social.activityStarts(playerId, STARTS_LIMIT);
-    const anonymizedStarts = starts.map((s) => ({
-      ...s,
-      latitude: Math.round(s.latitude * 100) / 100,
-      longitude: Math.round(s.longitude * 100) / 100,
-    }));
-    const zones = homeZones(anonymizedStarts);
-    if (!zones) return [];
-
-    const [following, hidden] = await Promise.all([
+  async suggestions(playerId: string): Promise<PlayerSuggestions> {
+    const [starts, following, hidden] = await Promise.all([
+      this.social.activityStarts(playerId, STARTS_LIMIT),
       this.social.listFollowing(playerId),
       this.hiddenFrom(playerId),
     ]);
     const excluded = [playerId, ...following.map((p) => p.id), ...hidden];
+    const zones = homeZones(starts.map(roundStart));
+
+    const [followers, nearby, viaFriends] = await Promise.all([
+      this.social.followersNotFollowedBack(playerId, excluded, SUGGESTION_LIMIT),
+      zones ? this.nearbySuggestions(zones, excluded) : Promise.resolve([]),
+      this.social.followedByMutualFriends(playerId, excluded, SUGGESTION_LIMIT),
+    ]);
+
+    return {
+      hasGpsActivity: zones !== null,
+      suggestions: mergeSuggestions(
+        [
+          followers.map((player) => ({ player, reason: 'follows-you' as const })),
+          nearby,
+          viaFriends.map((entry) => ({ ...entry, reason: 'mutual-friends' as const })),
+        ],
+        SUGGESTION_LIMIT,
+      ),
+    };
+  }
+
+  private async nearbySuggestions(zones: HomeZones, excluded: string[]): Promise<RankedSuggestion[]> {
     const [main, last] = await Promise.all([
       this.social.playersActiveNear(zones.main, ZONE_RADIUS_METERS, excluded, SUGGESTION_LIMIT),
       zones.last
@@ -151,4 +169,13 @@ export class SocialService {
     ]);
     return rankSuggestions(main, last, SUGGESTION_LIMIT);
   }
+}
+
+/** Arrondit un départ à environ 1 km : les zones ne révèlent pas l'adresse exacte. */
+function roundStart(start: ActivityStart): ActivityStart {
+  return {
+    ...start,
+    latitude: Math.round(start.latitude * 100) / 100,
+    longitude: Math.round(start.longitude * 100) / 100,
+  };
 }

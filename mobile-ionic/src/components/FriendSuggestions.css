@@ -1,0 +1,259 @@
+/* ==========================================================================
+   Suggestions pour toi : carrousel de cartes de joueurs à suivre
+   ========================================================================== */
+
+.friend-suggestion-rail {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  /* Marge pour le contour de focus des cartes */
+  padding: 2px 2px 6px;
+  scrollbar-width: none;
+}
+
+.friend-suggestion-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.friend-suggestion {
+  flex: 0 0 148px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px 12px 12px;
+  text-align: center;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg, 16px);
+  box-shadow: var(--sq-shadow-sm);
+  animation: friend-suggestion-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.friend-suggestion-profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  color: inherit;
+  border-radius: var(--sq-radius-md, 8px);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.friend-suggestion-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  padding-bottom: 6px;
+}
+
+.friend-suggestion-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  /* Comme l'avatar du profil : disque sombre, anneau d'accent, initiale dorée. */
+  background: var(--sq-surface-card-subtle);
+  color: var(--sq-gold-rpg-shade);
+  font-size: 1.45rem;
+  font-weight: 700;
+  box-shadow:
+    0 0 0 2px var(--sq-surface-card),
+    0 0 0 4px var(--sq-color-primary);
+}
+
+[data-theme="dark"] .friend-suggestion-avatar {
+  color: var(--sq-gold-rpg-tint);
+}
+
+.friend-suggestion-level {
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border: 1px solid var(--sq-gold-rpg-shade);
+  border-radius: 999px;
+  background: var(--sq-surface-muted);
+  color: var(--sq-text-main);
+  box-shadow: 0 0 0 2px var(--sq-surface-card);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Pastille « Niv. » du profil : texte doré sur fond sombre. */
+[data-theme="dark"] .friend-suggestion-level {
+  color: var(--sq-gold-rpg-tint);
+}
+
+.friend-suggestion-name {
+  display: block;
+  max-width: 100%;
+  font-size: 0.92rem;
+}
+
+/* Prend la place libre : les boutons restent alignés d'une carte à l'autre. */
+.friend-suggestion-reason {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-height: 2.6em;
+  max-width: 100%;
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.3;
+  color: var(--sq-text-secondary);
+}
+
+.friend-suggestion-reason ion-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  font-size: 0.85rem;
+}
+
+.friend-suggestion-reason span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.friend-suggestion-follow {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+}
+
+@keyframes friend-suggestion-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .friend-suggestion {
+    animation: none;
+  }
+}
+
+/* Chargement : mêmes dimensions que les vraies cartes */
+
+.friend-suggestion-skeleton {
+  min-height: 212px;
+  animation: none;
+}
+
+/* Doublement qualifié : la règle partagée .sq-skeleton impose son propre arrondi. */
+.friend-suggestion-skeleton .friend-suggestion-skeleton-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+}
+
+.friend-suggestion-skeleton-line {
+  width: 80%;
+  height: 12px;
+}
+
+.friend-suggestion-skeleton-line.is-short {
+  width: 55%;
+}
+
+.friend-suggestion-skeleton .friend-suggestion-skeleton-button {
+  width: 100%;
+  height: 44px;
+  margin-top: auto;
+  border-radius: 999px;
+}
+
+/* Aucune suggestion ou erreur : message et action pour en sortir */
+
+.friend-suggestion-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 20px;
+}
+
+.friend-suggestion-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(var(--sq-primary-rgb), 0.16);
+  color: var(--sq-text-main);
+  font-size: 1.4rem;
+}
+
+.friend-suggestion-empty-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+}
+
+.friend-suggestion-empty .friends-empty {
+  max-width: 34ch;
+}
+
+.friend-suggestion-empty-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0 18px;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+  text-decoration: none;
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  border-radius: 999px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 120ms ease-out,
+    background-color 120ms ease-out;
+}
+
+.friend-suggestion-empty-action:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) {
+  .friend-suggestion-empty-action:hover {
+    background: var(--sq-surface-card-hover);
+  }
+}
+
+.friend-suggestion-empty-action:focus-visible,
+.friend-suggestion-profile:focus-visible {
+  outline: 2px solid var(--sq-border-focus, var(--sq-color-primary));
+  outline-offset: 2px;
+}
+
+.friends-empty-card .friends-error + .friend-suggestion-empty-action {
+  margin-top: 12px;
+}

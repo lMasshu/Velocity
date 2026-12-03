@@ -296,4 +296,59 @@ describe("ApiClient", () => {
       expect(onChunk).not.toHaveBeenCalled();
     });
   });
+
+  describe("suggestions d'amis", () => {
+    const joueur = {
+      id: "22222222-2222-4222-8222-222222222222",
+      username: "Lea_Trail",
+      level: 4,
+      experience: 3000,
+      createdAt: "2026-11-01T08:00:00Z",
+      avatarUrl: null,
+    };
+
+    it("garde les suggestions valides et écarte les incomplètes ou inconnues", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(
+        jsonResponse(200, {
+          hasGpsActivity: false,
+          suggestions: [
+            { ...joueur, reason: "follows-you" },
+            { ...joueur, id: "b", reason: "main-zone", activityCount: 2 },
+            {
+              ...joueur,
+              id: "c",
+              reason: "mutual-friends",
+              mutualCount: 2,
+              viaUsername: "Hugo",
+            },
+            { ...joueur, id: "d", reason: "mutual-friends", mutualCount: 2 },
+            { ...joueur, id: "e", reason: "last-zone", activityCount: "2" },
+            { ...joueur, id: "f", reason: "same-club" },
+            { id: "g", reason: "follows-you" },
+            null,
+          ],
+        }),
+      );
+
+      const result = await client.getFriendSuggestions();
+
+      expect(result.hasGpsActivity).toBe(false);
+      expect(result.suggestions.map((s) => s.id)).toEqual([
+        joueur.id,
+        "b",
+        "c",
+      ]);
+    });
+
+    it("ne conclut pas à l'absence de sortie GPS face à une API plus ancienne", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(jsonResponse(200, { suggestions: "?" }));
+
+      expect(await client.getFriendSuggestions()).toEqual({
+        suggestions: [],
+        hasGpsActivity: true,
+      });
+    });
+  });
 });

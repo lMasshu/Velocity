@@ -128,7 +128,7 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       );
     suggestions = vi
       .spyOn(apiClient, "getFriendSuggestions")
-      .mockResolvedValue([]);
+      .mockResolvedValue({ suggestions: [], hasGpsActivity: false });
     feed = vi.spyOn(apiClient, "getFriendsActivities").mockResolvedValue([]);
     leaderboard = vi
       .spyOn(apiClient, "getFriendsLeaderboard")
@@ -147,6 +147,25 @@ describe("FriendSearch : amis, communauté et recherche", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  describe("en-tête", () => {
+    it("reprend la barre commune des onglets, avec la recherche en dessous", async () => {
+      renderPage();
+
+      expect(
+        await screen.findByText("Amis", { selector: "ion-title" }),
+      ).toBeInTheDocument();
+      for (const label of [
+        "Messages",
+        "Paramètres",
+        "Notifications",
+        "Mon Profil",
+      ]) {
+        expect(screen.getByLabelText(label)).toBeInTheDocument();
+      }
+      expect(screen.getByTestId("friends-searchbar")).toBeInTheDocument();
+    });
   });
 
   describe("recherche", () => {
@@ -519,7 +538,10 @@ describe("FriendSearch : amis, communauté et recherche", () => {
         { ...LUCAS, reason: "main-zone", activityCount: 3 },
         { ...HUGO, reason: "last-zone", activityCount: 1 },
       ];
-      suggestions.mockResolvedValue(suggested);
+      suggestions.mockResolvedValue({
+        suggestions: suggested,
+        hasGpsActivity: true,
+      });
       renderPage();
 
       const list = await screen.findByRole("list", { name: "Suggestions" });
@@ -532,6 +554,80 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       expect(
         within(list).getByText("Près de ta dernière sortie · 1 sortie"),
       ).toBeInTheDocument();
+      expect(screen.queryByText(/voir aussi les coureurs/)).toBeNull();
+    });
+
+    it("explique pourquoi : il me suit, ou mes amis le suivent", async () => {
+      suggestions.mockResolvedValue({
+        suggestions: [
+          { ...LUCAS, reason: "follows-you" },
+          {
+            ...HUGO,
+            reason: "mutual-friends",
+            mutualCount: 3,
+            viaUsername: "Lea_Trail",
+          },
+          {
+            ...TEST,
+            reason: "mutual-friends",
+            mutualCount: 1,
+            viaUsername: "Nina",
+          },
+        ],
+        hasGpsActivity: false,
+      });
+      renderPage();
+
+      const list = await screen.findByRole("list", { name: "Suggestions" });
+      const card = (name: string) =>
+        within(list).getByRole("listitem", { name });
+      expect(card("Lucas_Run")).toHaveTextContent("Te suit");
+      expect(card("Hugo_Bike")).toHaveTextContent(
+        "Suivi par Lea_Trail et 2 autres",
+      );
+      expect(card("test")).toHaveTextContent("Suivi par Nina");
+      expect(card("test")).toHaveTextContent("Niv. 8");
+      // Sans sortie GPS, les suggestions de proximité manquent : on le dit.
+      expect(
+        screen.getByText(/voir aussi les coureurs près de chez toi/),
+      ).toBeInTheDocument();
+    });
+
+    it("suivre depuis une carte garde les suggestions affichées pendant le rechargement", async () => {
+      suggestions.mockResolvedValueOnce({
+        suggestions: [{ ...LUCAS, reason: "follows-you" }],
+        hasGpsActivity: true,
+      });
+      let refreshed: (value: {
+        suggestions: [];
+        hasGpsActivity: true;
+      }) => void = () => undefined;
+      suggestions.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            refreshed = resolve;
+          }),
+      );
+      renderPage();
+
+      const list = await screen.findByRole("list", { name: "Suggestions" });
+      fireEvent.click(await followButton(list, "Lucas_Run", "Suivre"));
+
+      await waitFor(() => expect(follow).toHaveBeenCalledWith("p-lucas"));
+      await waitFor(() => expect(suggestions).toHaveBeenCalledTimes(2));
+      expect(screen.getByRole("list", { name: "Suggestions" })).toBeVisible();
+      expect(screen.queryByText("Chargement des suggestions…")).toBeNull();
+
+      refreshed({ suggestions: [], hasGpsActivity: true });
+      expect(
+        await screen.findByText("Pas de nouvelle suggestion"),
+      ).toBeInTheDocument();
+      expect(
+        within(screen.getByRole("region", { name: "Mes amis" })).getByRole(
+          "link",
+          { name: "Voir le profil de Lucas_Run" },
+        ),
+      ).toBeInTheDocument();
     });
 
     it("sans sortie GPS : invite à enregistrer une sortie", async () => {
@@ -539,13 +635,32 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       expect(
         await screen.findByText(/Enregistre une sortie GPS/),
       ).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "Enregistrer une sortie" }),
+      ).toHaveAttribute("href", "/enregistrer/sport");
+    });
+
+    it("personne à proposer malgré mes sorties : place le curseur dans la recherche", async () => {
+      suggestions.mockResolvedValue({ suggestions: [], hasGpsActivity: true });
+      renderPage();
+      const searchbar = screen.getByTestId("friends-searchbar");
+      const setFocus = vi.fn().mockResolvedValue(undefined);
+      Object.assign(searchbar, { setFocus });
+
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Chercher un pseudo" }),
+      );
+
+      expect(setFocus).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(/Enregistre une sortie GPS/)).toBeNull();
     });
 
     it("signale une erreur réseau sur les suggestions et permet de réessayer", async () => {
       suggestions.mockRejectedValueOnce(new Error("réseau indisponible"));
-      suggestions.mockResolvedValue([
-        { ...LUCAS, reason: "main-zone", activityCount: 2 },
-      ]);
+      suggestions.mockResolvedValue({
+        suggestions: [{ ...LUCAS, reason: "main-zone", activityCount: 2 }],
+        hasGpsActivity: true,
+      });
       renderPage();
 
       expect(await screen.findByRole("alert")).toHaveTextContent(

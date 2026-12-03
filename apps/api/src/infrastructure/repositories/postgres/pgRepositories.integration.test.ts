@@ -618,6 +618,48 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     expect(near.map((n) => [n.player.id, n.activityCount])).toEqual([[voisin.id, 2]]);
   });
 
+  it('suggère mes abonnés non suivis et les joueurs suivis par mes amis réciproques', async () => {
+    const [moi, fanAncien, fanRecent, amiB, amiA, unilateral, cible, autre, secret, exclu] = await Promise.all(
+      ['sg_moi', 'sg_fan_ancien', 'sg_fan_recent', 'sg_ami_b', 'sg_ami_a', 'sg_unilateral', 'sg_cible', 'sg_autre', 'sg_secret', 'sg_exclu'].map(
+        (name) =>
+          players.create({ email: email(name), username: `${name}_${tag}`, passwordHash: 'x', auth0Sub: null }),
+      ),
+    );
+    await social.follow(fanAncien.id, moi.id);
+    await social.follow(fanRecent.id, moi.id);
+    for (const ami of [amiA, amiB]) {
+      await social.follow(moi.id, ami.id);
+      await social.follow(ami.id, moi.id);
+    }
+    await social.follow(moi.id, unilateral.id);
+    await social.follow(amiA.id, cible.id);
+    await social.follow(amiB.id, cible.id);
+    await social.follow(amiA.id, autre.id);
+    await social.follow(amiA.id, exclu.id);
+    await social.follow(amiA.id, unilateral.id); // déjà suivi par moi
+    await social.follow(unilateral.id, secret.id); // il ne me suit pas : ses abonnements restent privés
+
+    const followers = await social.followersNotFollowedBack(moi.id, [moi.id], 10);
+    expect(followers.map((p) => p.id)).toEqual([fanRecent.id, fanAncien.id]);
+    expect(followers[0]).not.toHaveProperty('email');
+    expect((await social.followersNotFollowedBack(moi.id, [fanRecent.id], 10)).map((p) => p.id)).toEqual([
+      fanAncien.id,
+    ]);
+
+    const viaFriends = await social.followedByMutualFriends(moi.id, [exclu.id], 10);
+    expect(viaFriends.map((s) => [s.player.id, s.mutualCount, s.viaUsername])).toEqual([
+      [cible.id, 2, `sg_ami_a_${tag}`],
+      [autre.id, 1, `sg_ami_a_${tag}`],
+    ]);
+    expect(await social.followedByMutualFriends(moi.id, [], 1)).toHaveLength(1);
+    // Compte privé : ses abonnés ne sont pas dévoilés à un non-ami.
+    await players.updateAccountVisibility(cible.id, 'private');
+    expect((await social.followedByMutualFriends(moi.id, [exclu.id], 10)).map((s) => s.player.id)).toEqual([
+      autre.id,
+    ]);
+    expect(await social.followersNotFollowedBack('pas-un-uuid', [], 10)).toEqual([]);
+  });
+
   it('notifications de suivi : création, ravivage, suivi en retour et lecture', async () => {
     const [moi, ami] = await Promise.all(
       ['notif_moi', 'notif_ami'].map((name) =>
