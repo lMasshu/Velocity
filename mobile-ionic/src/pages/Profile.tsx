@@ -33,7 +33,6 @@ import {
 } from "ionicons/icons";
 import { useAuth } from "../auth/authContext";
 import TopBar from "../components/TopBar";
-import AchievementsPanel from "../components/AchievementsPanel";
 import FeaturedAchievements from "../components/FeaturedAchievements";
 import ErrorBoundary from "../components/ErrorBoundary";
 import { historyOutline } from "../components/customIcons";
@@ -66,6 +65,7 @@ import { practicedSportLabel } from "../services/practicedSports";
 import "./Profile.css";
 
 const ProfileEditor = lazy(() => import("../components/ProfileEditor"));
+const AchievementsPanel = lazy(() => import("../components/AchievementsPanel"));
 
 type ProfileTabId = "stats" | "activities" | "achievements";
 
@@ -538,24 +538,30 @@ const Profile: React.FC = () => {
 
             {activeTab === "achievements" && (
               <div {...panelProps("achievements")}>
-                <AchievementsPanel
-                  key={playerId}
-                  account={playerId}
-                  refresh={dataVersion}
-                  onReward={() => {
-                    const session = apiClient.authSessionVersion;
-                    void apiClient.getCurrentPlayer().then(
-                      (updated) => {
-                        if (
-                          session === apiClient.authSessionVersion &&
-                          updated.id === playerId
-                        )
-                          setApiPlayer(updated);
-                      },
-                      () => undefined,
-                    );
-                  }}
-                />
+                <Suspense
+                  fallback={
+                    <p role="status">Chargement des accomplissements…</p>
+                  }
+                >
+                  <AchievementsPanel
+                    key={playerId}
+                    account={playerId}
+                    refresh={dataVersion}
+                    onReward={() => {
+                      const session = apiClient.authSessionVersion;
+                      void apiClient.getCurrentPlayer().then(
+                        (updated) => {
+                          if (
+                            session === apiClient.authSessionVersion &&
+                            updated.id === playerId
+                          )
+                            setApiPlayer(updated);
+                        },
+                        () => undefined,
+                      );
+                    }}
+                  />
+                </Suspense>
               </div>
             )}
 

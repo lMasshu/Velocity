@@ -244,7 +244,7 @@ describe("Profile Page (Adventurer Card)", () => {
     window.history.replaceState(null, "", "/");
   });
 
-  it("organise le profil en trois onglets sous la fiche, Statistiques par défaut", () => {
+  it("organise le profil en trois onglets sous la fiche, Statistiques par défaut", async () => {
     renderProfile();
     expect(
       screen.getByRole("tablist", { name: "Sections du profil" }),
@@ -265,7 +265,11 @@ describe("Profile Page (Adventurer Card)", () => {
 
     openTab(/Accomplissements/);
     expect(
-      screen.getByRole("heading", { name: /Accomplissements & Trophées/i }),
+      await screen.findByRole(
+        "heading",
+        { name: /Accomplissements & Trophées/i },
+        { timeout: 5000 },
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Historique des sorties/i)).toBeNull();
   });
