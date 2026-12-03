@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { visibleProfileDetails } from './profileVisibility.js';
+import { canSeeAchievements, visibleProfileDetails } from './profileVisibility.js';
 import type { SocialProfileDetails } from '../ports/socialRepository.js';
 
 const details = (following: boolean, followsMe: boolean): SocialProfileDetails => ({
@@ -39,5 +39,21 @@ describe('visibilité du profil', () => {
       ...details(true, true),
       restricted: false,
     });
+  });
+});
+
+describe('visibilité des trophées et exploits', () => {
+  it('un compte public les montre à ses abonnés seulement', () => {
+    const publicAccount = { accountVisibility: 'public' } as const;
+    expect(canSeeAchievements(publicAccount, { following: true, followsMe: false })).toBe(true);
+    expect(canSeeAchievements(publicAccount, { following: false, followsMe: true })).toBe(false);
+    expect(canSeeAchievements({}, { following: true, followsMe: false })).toBe(true);
+  });
+
+  it('un compte privé les réserve à ses amis', () => {
+    const privateAccount = { accountVisibility: 'private' } as const;
+    expect(canSeeAchievements(privateAccount, { following: true, followsMe: true })).toBe(true);
+    expect(canSeeAchievements(privateAccount, { following: true, followsMe: false })).toBe(false);
+    expect(canSeeAchievements(privateAccount, { following: false, followsMe: true })).toBe(false);
   });
 });

@@ -753,6 +753,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     socialRepo,
     privateMessageRepo,
     moderationRepo,
+    deps.achievementRepo,
   );
 
   // Blocages : le joueur bloqué et celui qui bloque deviennent introuvables l'un pour l'autre.

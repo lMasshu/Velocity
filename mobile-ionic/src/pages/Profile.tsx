@@ -40,7 +40,11 @@ import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
 import ProfileStatsPanel from "../components/ProfileStatsPanel";
 import PlayerAvatar from "../components/PlayerAvatar";
 import ActivityTrace from "../components/ActivityTrace";
-import { levelProgress, XP_PER_LEVEL } from "../services/playerLevel";
+import {
+  adventurerTitle,
+  levelProgress,
+  XP_PER_LEVEL,
+} from "../services/playerLevel";
 import {
   periodRange,
   practicedSports,
@@ -89,15 +93,6 @@ function getActivityIcon(type: UserActivity["type"]): string {
 }
 
 import { formatMetricNumber } from "../services/formatMetricNumber";
-
-function getAdventurerTitle(level: number): string {
-  if (level >= 15) return "Légende des Cimes";
-  if (level >= 10) return "Champion d'Endurance";
-  if (level >= 7) return "Éclaireur des Sentiers";
-  if (level >= 4) return "Arpenteur Aguerri";
-  if (level >= 2) return "Aventurier Intrépide";
-  return "Novice des Sentiers";
-}
 
 function formatApiActivityToUserActivity(activity: ActivityDto): UserActivity {
   const typeMap: Record<ActivityDto["activityType"], UserActivity["type"]> = {
@@ -315,7 +310,7 @@ const Profile: React.FC = () => {
   );
   const profile = {
     level: progress.level,
-    title: getAdventurerTitle(progress.level),
+    title: adventurerTitle(progress.level),
   };
 
   const activitiesToDisplay = newestFirst(realActivities).map((activity) => ({

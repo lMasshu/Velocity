@@ -271,6 +271,45 @@ export interface FriendActivitySummaryDto {
   durationSeconds: number;
 }
 
+/** Raretés des trophées, de la plus haute à la plus commune. */
+export const TROPHY_RARITIES = [
+  "legendary",
+  "epic",
+  "rare",
+  "uncommon",
+  "common",
+] as const;
+export type TrophyRarity = (typeof TROPHY_RARITIES)[number];
+
+/** Trophée débloqué par un autre joueur (meilleur palier de sa famille). */
+export interface FriendTrophyDto {
+  id: string;
+  name: string;
+  description: string;
+  rarity: TrophyRarity;
+  /** Discipline du trophée ; `null` pour un trophée toutes disciplines. */
+  sport: string | null;
+}
+
+/** Record établi dans une discipline (mètres pour une distance ou un dénivelé). */
+export interface SportRecordDto {
+  sport: string;
+  value: number;
+}
+
+/** Vitrine d'un autre joueur : trophées acquis et records, sans sa progression. */
+export interface FriendAchievementsDto {
+  trophies: FriendTrophyDto[];
+  /** Nombre de cartes de la collection complète. */
+  collectionSize: number;
+  exploits: {
+    longestDistance: SportRecordDto | null;
+    biggestClimb: SportRecordDto | null;
+    bestWeeklyStreak: number;
+    questsCompleted: number;
+  };
+}
+
 export interface PrivateMessageDto {
   id: string;
   senderId: string;
@@ -389,6 +428,46 @@ function isFriendActivitySummary(
     isNonNegativeNumber(value.distanceMeters) &&
     "durationSeconds" in value &&
     isNonNegativeNumber(value.durationSeconds)
+  );
+}
+
+function toTrophyRarity(value: unknown): TrophyRarity {
+  return TROPHY_RARITIES.find((rarity) => rarity === value) ?? "common";
+}
+
+/** Trophée lisible ; une rareté inconnue (API plus récente) s'affiche comme commune. */
+function toFriendTrophy(value: unknown): FriendTrophyDto | null {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("id" in value) ||
+    typeof value.id !== "string" ||
+    !("name" in value) ||
+    typeof value.name !== "string" ||
+    !("description" in value) ||
+    typeof value.description !== "string"
+  ) {
+    return null;
+  }
+  const sport =
+    "sport" in value && typeof value.sport === "string" ? value.sport : null;
+  return {
+    id: value.id,
+    name: value.name,
+    description: value.description,
+    rarity: toTrophyRarity("rarity" in value ? value.rarity : undefined),
+    sport,
+  };
+}
+
+function isSportRecord(value: unknown): value is SportRecordDto {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "sport" in value &&
+    typeof value.sport === "string" &&
+    "value" in value &&
+    isNonNegativeNumber(value.value)
   );
 }
 
@@ -1062,7 +1141,20 @@ export class ApiClient {
       !("following" in data) ||
       typeof data.following !== "boolean" ||
       !("followsMe" in data) ||
-      typeof data.followsMe !== "boolean" ||
+      typeof data.followsMe !== "boolean"
+    ) {
+      throw new Error("Réponse de profil invalide.");
+    }
+    const header = {
+      player: data.player,
+      following: data.following,
+      followsMe: data.followsMe,
+    };
+    // Compte privé vu par quelqu'un qui n'est pas son ami : l'API ne renvoie que l'en-tête.
+    if ("restricted" in data && data.restricted === true) {
+      return { ...header, restricted: true };
+    }
+    if (
       !("followerCount" in data) ||
       !isNonNegativeCount(data.followerCount) ||
       !("followingCount" in data) ||
@@ -1074,12 +1166,66 @@ export class ApiClient {
       throw new Error("Réponse de profil invalide.");
     }
     return {
-      player: data.player,
-      following: data.following,
-      followsMe: data.followsMe,
+      ...header,
       followerCount: data.followerCount,
       followingCount: data.followingCount,
       activitySummary: data.activitySummary,
+    };
+  }
+
+  /**
+   * Trophées acquis et records d'un joueur, réservés à ses abonnés (à ses amis pour un
+   * compte privé) : l'API répond 403 aux autres.
+   */
+  async getFriendAchievements(
+    playerId: string,
+    signal?: AbortSignal,
+  ): Promise<FriendAchievementsDto> {
+    const response = await this.authorizedFetch(
+      `/api/friends/${encodeURIComponent(playerId)}/achievements`,
+      { method: "GET", signal },
+    );
+    const data: unknown = await response.json();
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("trophies" in data) ||
+      !Array.isArray(data.trophies) ||
+      !("collectionSize" in data) ||
+      !isNonNegativeCount(data.collectionSize) ||
+      !("exploits" in data) ||
+      typeof data.exploits !== "object" ||
+      data.exploits === null
+    ) {
+      throw new Error("Réponse de trophées invalide.");
+    }
+    const { exploits } = data;
+    if (
+      !("longestDistance" in exploits) ||
+      (exploits.longestDistance !== null &&
+        !isSportRecord(exploits.longestDistance)) ||
+      !("biggestClimb" in exploits) ||
+      (exploits.biggestClimb !== null &&
+        !isSportRecord(exploits.biggestClimb)) ||
+      !("bestWeeklyStreak" in exploits) ||
+      !isNonNegativeCount(exploits.bestWeeklyStreak) ||
+      !("questsCompleted" in exploits) ||
+      !isNonNegativeCount(exploits.questsCompleted)
+    ) {
+      throw new Error("Réponse de trophées invalide.");
+    }
+    return {
+      trophies: data.trophies.flatMap((trophy: unknown) => {
+        const valid = toFriendTrophy(trophy);
+        return valid ? [valid] : [];
+      }),
+      collectionSize: data.collectionSize,
+      exploits: {
+        longestDistance: exploits.longestDistance,
+        biggestClimb: exploits.biggestClimb,
+        bestWeeklyStreak: exploits.bestWeeklyStreak,
+        questsCompleted: exploits.questsCompleted,
+      },
     };
   }
 

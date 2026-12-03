@@ -1,17 +1,49 @@
-import { IonButton } from "@ionic/react";
+import { IonButton, IonIcon } from "@ionic/react";
+import {
+  calendarOutline,
+  chatbubblesOutline,
+  flagOutline,
+  lockClosedOutline,
+  navigateOutline,
+  peopleOutline,
+  personAddOutline,
+  ribbonOutline,
+  timeOutline,
+} from "ionicons/icons";
 import { useId } from "react";
-import type { FriendProfileDto } from "../services/apiClient";
+import type {
+  FriendActivitySummaryDto,
+  FriendProfileDto,
+} from "../services/apiClient";
 import { formatDuration } from "../services/friendActivityFormat";
 import { formatMetricNumber } from "../services/formatMetricNumber";
-import { levelProgress, XP_PER_LEVEL } from "../services/playerLevel";
-import { practicedSportLabel } from "../services/practicedSports";
+import {
+  adventurerTitle,
+  levelProgress,
+  XP_PER_LEVEL,
+} from "../services/playerLevel";
+import { practicedSportDisplay } from "../services/practicedSports";
+import FriendTrophies from "./FriendTrophies";
 import PlayerAvatar from "./PlayerAvatar";
 import "./FriendProfileDetails.css";
+
+const NBSP = "\u00a0";
 
 const membershipDate = new Intl.DateTimeFormat("fr-FR", {
   month: "long",
   year: "numeric",
 });
+
+/** Lien entre le joueur connecté et ce profil, avec le vocabulaire des suggestions. */
+function relationBadge(
+  following: boolean,
+  followsMe: boolean,
+): { label: string; icon: string } | null {
+  if (following && followsMe)
+    return { label: "Vous vous suivez", icon: peopleOutline };
+  if (followsMe) return { label: "Te suit", icon: personAddOutline };
+  return null;
+}
 
 export default function FriendProfileDetails({
   profile,
@@ -26,8 +58,8 @@ export default function FriendProfileDetails({
   onFollow: () => void;
   onResumeConversation?: () => void;
 }) {
+  const nameId = useId();
   const progressTitle = useId();
-  const activityTitle = useId();
   const {
     player,
     following,
@@ -39,34 +71,76 @@ export default function FriendProfileDetails({
   } = profile;
   const progress = levelProgress(player.experience);
   const mutual = following && followsMe;
+  const sport = practicedSportDisplay(player.practicedSport);
+  const relation = relationBadge(following, followsMe);
+  const isPrivate = player.accountVisibility === "private";
 
   return (
     <main className="friend-detail-profile">
-      <section className="sq-card friend-profile-hero">
+      <section className="sq-card friend-profile-hero" aria-labelledby={nameId}>
         <header className="friend-profile-identity">
-          <PlayerAvatar
-            username={player.username}
-            avatarUrl={player.avatarUrl}
-            className="friend-detail-avatar"
-          />
-          <div>
-            <h1>{player.username}</h1>
-            <p>
-              Membre depuis {membershipDate.format(new Date(player.createdAt))}
+          <div className="friend-profile-avatar">
+            <div className="friend-profile-avatar-ring">
+              <PlayerAvatar
+                username={player.username}
+                avatarUrl={player.avatarUrl}
+                className="friend-detail-avatar"
+              />
+            </div>
+            {/* Repère visuel : le niveau est annoncé par le titre de la progression. */}
+            <span className="friend-profile-level-chip" aria-hidden="true">
+              Niv.{NBSP}
+              {player.level}
+            </span>
+          </div>
+
+          <div className="friend-profile-heading">
+            <div className="friend-profile-tags">
+              <span className="sq-badge friend-profile-badge friend-profile-badge-title">
+                <IonIcon icon={ribbonOutline} aria-hidden="true" />
+                <span>{adventurerTitle(player.level)}</span>
+              </span>
+              {sport && (
+                <span className="sq-badge friend-profile-badge friend-profile-badge-sport">
+                  <IonIcon icon={sport.icon} aria-hidden="true" />
+                  <span className="sq-visually-hidden">Sport pratiqué : </span>
+                  <span>{sport.label}</span>
+                </span>
+              )}
+            </div>
+
+            <h1 id={nameId}>{player.username}</h1>
+
+            <p className="friend-profile-since">
+              <IonIcon icon={calendarOutline} aria-hidden="true" />
+              <span>
+                Membre depuis{" "}
+                {membershipDate.format(new Date(player.createdAt))}
+              </span>
             </p>
-            {practicedSportLabel(player.practicedSport) && (
-              <p className="friend-profile-sport">
-                Sport pratiqué : {practicedSportLabel(player.practicedSport)}
-              </p>
-            )}
-            {player.accountVisibility === "private" && (
-              <p className="friend-profile-private">Compte privé</p>
+
+            {(relation || isPrivate) && (
+              <div className="friend-profile-relations">
+                {relation && (
+                  <span className="friend-profile-pill">
+                    <IonIcon icon={relation.icon} aria-hidden="true" />
+                    {relation.label}
+                  </span>
+                )}
+                {isPrivate && (
+                  <span className="friend-profile-pill">
+                    <IonIcon icon={lockClosedOutline} aria-hidden="true" />
+                    Compte privé
+                  </span>
+                )}
+              </div>
             )}
           </div>
         </header>
+
         {/* Compte privé hors amis : ni abonnés ni abonnements. */}
         {!restricted && (
-          <dl className="friend-profile-metrics friend-profile-network">
+          <dl className="friend-profile-network">
             <div>
               <dt>Abonnés</dt>
               <dd>{formatMetricNumber(followerCount)}</dd>
@@ -77,98 +151,166 @@ export default function FriendProfileDetails({
             </div>
           </dl>
         )}
+
         <div className="friend-detail-actions">
-          <IonButton
-            fill={following ? "outline" : "solid"}
-            disabled={pending}
-            onClick={onFollow}
-          >
-            {following ? "Ne plus suivre" : "Suivre"}
-          </IonButton>
           {mutual && (
             <IonButton
+              className="friend-profile-action"
               routerLink={onResumeConversation ? undefined : conversationPath}
               routerDirection="forward"
               onClick={onResumeConversation}
             >
+              <IonIcon slot="start" icon={chatbubblesOutline} />
               {onResumeConversation ? "Reprendre la discussion" : "Discuter"}
             </IonButton>
           )}
+          <IonButton
+            className={`friend-profile-action${following ? " is-following" : ""}`}
+            fill={following ? "outline" : "solid"}
+            disabled={pending}
+            onClick={onFollow}
+          >
+            {!following && <IonIcon slot="start" icon={personAddOutline} />}
+            {following ? "Ne plus suivre" : "Suivre"}
+          </IonButton>
         </div>
         {!mutual && (
           <p className="friend-profile-hint">
             Suivez-vous mutuellement pour pouvoir discuter.
           </p>
         )}
-      </section>
 
-      <section
-        className="sq-card friend-profile-panel"
-        aria-labelledby={progressTitle}
-      >
-        <h2 id={progressTitle}>Niveau {player.level}</h2>
-        <p>{formatMetricNumber(player.experience)} XP au total</p>
-        <progress
-          value={progress.xpInLevel}
-          max={XP_PER_LEVEL}
-          aria-label={`Progression vers le niveau ${progress.level + 1}`}
-        />
-        <p>
-          {formatMetricNumber(progress.xpToNextLevel)} XP avant le niveau{" "}
-          {progress.level + 1}
-        </p>
+        <div
+          className="friend-profile-xp"
+          role="group"
+          aria-labelledby={progressTitle}
+        >
+          <div className="friend-profile-xp-header">
+            <h2 id={progressTitle}>Niveau {player.level}</h2>
+            <span className="friend-profile-xp-value">
+              {formatMetricNumber(progress.xpInLevel)} /{" "}
+              {formatMetricNumber(XP_PER_LEVEL)} XP
+            </span>
+          </div>
+          <div className="sq-progress friend-profile-xp-track">
+            <div
+              className="sq-progress-bar sq-progress-gold"
+              style={{ width: `${progress.percent}%` }}
+              role="progressbar"
+              aria-label={`Progression vers le niveau ${progress.level + 1}`}
+              aria-valuenow={progress.xpInLevel}
+              aria-valuemin={0}
+              aria-valuemax={XP_PER_LEVEL}
+            />
+          </div>
+          <div className="friend-profile-xp-sub">
+            <span>{formatMetricNumber(player.experience)} XP au total</span>
+            <span>
+              {formatMetricNumber(progress.xpToNextLevel)} XP avant le niveau{" "}
+              {progress.level + 1}
+            </span>
+          </div>
+        </div>
       </section>
 
       {restricted ? (
-        <section className="sq-card friend-profile-panel">
-          <h2>Compte privé</h2>
-          <p className="friend-profile-hint">
-            Seuls ses amis voient ses statistiques, ses abonnés et ses
-            abonnements. Suivez-vous mutuellement pour devenir amis.
-          </p>
-        </section>
+        <PrivateProfileCard />
       ) : (
-        <section
-          className="sq-card friend-profile-panel"
-          aria-labelledby={activityTitle}
-        >
-          <h2 id={activityTitle}>Activité récente</h2>
-          <p>30 derniers jours</p>
-          {activitySummary ? (
-            activitySummary.activityCount > 0 ? (
-              <dl className="friend-profile-metrics">
-                <div>
-                  <dt>Sorties</dt>
-                  <dd>{formatMetricNumber(activitySummary.activityCount)}</dd>
-                </div>
-                <div>
-                  <dt>Distance</dt>
-                  <dd>
-                    {formatMetricNumber(activitySummary.distanceMeters / 1000, {
-                      maximumFractionDigits: 1,
-                    })}{" "}
-                    km
-                  </dd>
-                </div>
-                <div>
-                  <dt>Temps actif</dt>
-                  <dd>{formatDuration(activitySummary.durationSeconds)}</dd>
-                </div>
-              </dl>
-            ) : (
-              <p className="friend-profile-hint">
-                Aucune sortie enregistrée sur cette période.
-              </p>
-            )
-          ) : following ? (
-            <p role="status">Chargement de l’activité…</p>
-          ) : (
-            <p className="friend-profile-hint">
-              Suis ce joueur pour voir le bilan de ses sorties.
-            </p>
-          )}
-        </section>
+        <>
+          <ActivityCard summary={activitySummary} following={following} />
+          <FriendTrophies playerId={player.id} visible={following} />
+        </>
       )}
     </main>
+  );
+}
+
+/** Compte privé vu par quelqu'un qui n'est pas son ami. */
+function PrivateProfileCard() {
+  const titleId = useId();
+  return (
+    <section
+      className="sq-card friend-profile-panel friend-profile-locked"
+      aria-labelledby={titleId}
+    >
+      <span className="friend-profile-locked-icon" aria-hidden="true">
+        <IonIcon icon={lockClosedOutline} />
+      </span>
+      <h2 id={titleId}>Compte privé</h2>
+      <p className="friend-profile-hint">
+        Seuls ses amis voient ses statistiques, ses trophées, ses abonnés et ses
+        abonnements. Suivez-vous mutuellement pour devenir amis.
+      </p>
+    </section>
+  );
+}
+
+/** Bilan des 30 derniers jours, réservé aux abonnés du joueur. */
+function ActivityCard({
+  summary,
+  following,
+}: {
+  summary: FriendActivitySummaryDto | null;
+  following: boolean;
+}) {
+  const titleId = useId();
+  return (
+    <section className="sq-card friend-profile-panel" aria-labelledby={titleId}>
+      <header className="friend-profile-panel-header">
+        <h2 id={titleId}>Activité récente</h2>
+        <p>30 derniers jours</p>
+      </header>
+      {summary ? (
+        summary.activityCount > 0 ? (
+          <dl className="friend-profile-stats">
+            <div>
+              <dt>
+                <IonIcon icon={flagOutline} aria-hidden="true" />
+                Sorties
+              </dt>
+              <dd>{formatMetricNumber(summary.activityCount)}</dd>
+            </div>
+            <div>
+              <dt>
+                <IonIcon icon={navigateOutline} aria-hidden="true" />
+                Distance
+              </dt>
+              <dd>
+                {formatMetricNumber(summary.distanceMeters / 1000, {
+                  maximumFractionDigits: 1,
+                })}{" "}
+                km
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <IonIcon icon={timeOutline} aria-hidden="true" />
+                Temps actif
+              </dt>
+              <dd>{formatDuration(summary.durationSeconds)}</dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="friend-profile-empty">
+            Aucune sortie enregistrée sur cette période.
+          </p>
+        )
+      ) : following ? (
+        <>
+          <p role="status" className="sq-visually-hidden">
+            Chargement de l’activité…
+          </p>
+          <div className="friend-profile-stats" aria-hidden="true">
+            <div className="sq-skeleton friend-profile-stat-skeleton" />
+            <div className="sq-skeleton friend-profile-stat-skeleton" />
+            <div className="sq-skeleton friend-profile-stat-skeleton" />
+          </div>
+        </>
+      ) : (
+        <p className="friend-profile-empty">
+          Suis ce joueur pour voir le bilan de ses sorties.
+        </p>
+      )}
+    </section>
   );
 }

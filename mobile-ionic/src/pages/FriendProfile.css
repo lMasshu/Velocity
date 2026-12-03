@@ -24,6 +24,75 @@
   min-height: 44px;
 }
 
+/* Squelette du profil : même largeur et mêmes proportions que FriendProfileDetails. */
+.friend-detail-skeleton {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  width: min(calc(100% - 24px), 40rem);
+  margin: 16px auto;
+}
+
+.friend-detail-skeleton-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: clamp(16px, 4.5vw, 22px);
+  box-shadow: none;
+}
+
+.friend-detail-skeleton-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* Doublement qualifié : la règle partagée .sq-skeleton impose son propre arrondi. */
+.friend-detail-skeleton .friend-detail-skeleton-avatar {
+  flex: none;
+  width: clamp(72px, 20vw, 84px);
+  height: clamp(72px, 20vw, 84px);
+  border-radius: 50%;
+}
+
+.friend-detail-skeleton-lines {
+  display: grid;
+  flex: 1;
+  gap: 9px;
+}
+
+.friend-detail-skeleton .friend-detail-skeleton-line {
+  width: 70%;
+  height: 12px;
+  border-radius: var(--sq-radius-full);
+}
+
+.friend-detail-skeleton .friend-detail-skeleton-line.is-badge {
+  width: 45%;
+  height: 18px;
+}
+
+.friend-detail-skeleton .friend-detail-skeleton-line.is-title {
+  width: 60%;
+  height: 22px;
+}
+
+.friend-detail-skeleton .friend-detail-skeleton-button {
+  height: 44px;
+  border-radius: var(--sq-radius-md);
+}
+
+.friend-detail-skeleton .friend-detail-skeleton-bar {
+  height: 8px;
+  border-radius: var(--sq-radius-full);
+}
+
+.friend-detail-skeleton .friend-detail-skeleton-panel {
+  height: 140px;
+  border-radius: var(--sq-radius-lg);
+  box-shadow: none;
+}
+
 .friend-chat-recipient {
   display: inline-flex;
   align-items: center;

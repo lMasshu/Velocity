@@ -1,7 +1,9 @@
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
 import { z } from 'zod';
-import { toPublicPlayer } from '../../core/entities/player.js';
-import { visibleProfileDetails } from '../../core/services/profileVisibility.js';
+import { toPublicPlayer, type Player } from '../../core/entities/player.js';
+import { achievementShowcase } from '../../core/services/achievementShowcase.js';
+import { canSeeAchievements, visibleProfileDetails } from '../../core/services/profileVisibility.js';
+import type { AchievementRepository } from '../../core/ports/achievementRepository.js';
 import type { IModerationRepository } from '../../core/ports/moderationRepository.js';
 import type { IPlayerRepository } from '../../core/ports/playerRepository.js';
 import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
@@ -22,6 +24,15 @@ const readSchema = z.strictObject({ through: identifier });
 const forbidden = { error: 'Il faut vous suivre mutuellement pour discuter.' };
 const PROFILE_ACTIVITY_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** Joueur consulté, ou la réponse d'erreur à renvoyer. */
+type PeerLookup = { player: Player } | { status: 400 | 404; error: string };
+
+/** Période du bilan d'activité affiché sur un profil : les 30 derniers jours. */
+function recentActivityWindow(): [from: Date, to: Date] {
+  const to = new Date();
+  return [new Date(to.getTime() - PROFILE_ACTIVITY_WINDOW_MS), to];
+}
+
 export function registerFriendMessagesRoutes(
   app: FastifyInstance,
   authenticate: preHandlerHookHandler,
@@ -29,9 +40,27 @@ export function registerFriendMessagesRoutes(
   social: ISocialRepository,
   messages: IPrivateMessageRepository,
   moderation: Pick<IModerationRepository, 'hiddenPlayerIds'>,
+  achievementRepo?: Pick<AchievementRepository, 'readFacts' | 'listClaims'>,
 ): void {
   const profileUrl = '/api/friends/:id';
   const messagesUrl = '/api/friends/:id/messages';
+  const achievementsUrl = '/api/friends/:id/achievements';
+
+  /** Profil consultable : identifiant valide, autre que soi, compte existant et non bloqué. */
+  async function lookUpPeer(viewerId: string, rawParams: unknown): Promise<PeerLookup> {
+    const params = paramsSchema.safeParse(rawParams);
+    if (!params.success || params.data.id === viewerId) {
+      return { status: 400, error: 'Identifiant du joueur invalide.' };
+    }
+    const peerId = params.data.id;
+    const [player, hidden] = await Promise.all([
+      players.findById(peerId),
+      moderation.hiddenPlayerIds(viewerId),
+    ]);
+    // Bloqué dans un sens ou l'autre : le profil est introuvable, comme un compte inexistant.
+    if (!player || hidden.includes(peerId)) return { status: 404, error: 'Joueur introuvable.' };
+    return { player };
+  }
 
   app.get('/api/messages/inbox', { preHandler: authenticate }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -55,23 +84,33 @@ export function registerFriendMessagesRoutes(
 
   app.get(profileUrl, { preHandler: authenticate }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
-    const params = paramsSchema.safeParse(req.params);
-    if (!params.success || params.data.id === req.user.sub) {
-      return reply.code(400).send({ error: 'Identifiant du joueur invalide.' });
-    }
+    const peer = await lookUpPeer(req.user.sub, req.params);
+    if ('error' in peer) return reply.code(peer.status).send({ error: peer.error });
 
-    const peerId = params.data.id;
-    const player = await players.findById(peerId);
-    // Bloqué dans un sens ou l'autre : le profil est introuvable, comme un compte inexistant.
-    const hidden = await moderation.hiddenPlayerIds(req.user.sub);
-    if (!player || hidden.includes(peerId)) {
-      return reply.code(404).send({ error: 'Joueur introuvable.' });
-    }
-    const to = new Date();
-    const from = new Date(to.getTime() - PROFILE_ACTIVITY_WINDOW_MS);
-    const details = await social.profileDetails(req.user.sub, peerId, from, to);
+    const { player } = peer;
+    const details = await social.profileDetails(req.user.sub, player.id, ...recentActivityWindow());
     // Compte privé : hors amis, seulement l'en-tête du profil.
     return { player: toPublicPlayer(player), ...visibleProfileDetails(player, details) };
+  });
+
+  // Trophées et exploits : mêmes contrôles que le profil, réservés aux abonnés (aux amis
+  // pour un compte privé). Seuls les acquis et les records sortent, jamais la progression.
+  app.get(achievementsUrl, { preHandler: authenticate }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const peer = await lookUpPeer(req.user.sub, req.params);
+    if ('error' in peer) return reply.code(peer.status).send({ error: peer.error });
+    if (!achievementRepo) return reply.code(503).send({ error: 'Accomplissements indisponibles.' });
+
+    const { player } = peer;
+    const relation = await social.profileDetails(req.user.sub, player.id, ...recentActivityWindow());
+    if (!canSeeAchievements(player, relation)) {
+      return reply.code(403).send({ error: 'Trophées réservés aux abonnés de ce joueur.' });
+    }
+    const [claims, facts] = await Promise.all([
+      achievementRepo.listClaims(player.id),
+      achievementRepo.readFacts(player.id),
+    ]);
+    return achievementShowcase(facts, claims);
   });
 
   app.get(messagesUrl, { preHandler: authenticate }, async (req, reply) => {
