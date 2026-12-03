@@ -113,12 +113,6 @@
   font-size: 0.95rem;
 }
 
-.friend-profile-badge-title {
-  border: 1px solid var(--sq-border-highlight);
-  background: var(--sq-green-athletic-bg);
-  color: var(--sq-accent-text);
-}
-
 .friend-profile-badge-sport {
   border: 1px solid var(--sq-border);
   background: var(--sq-surface-card-subtle);

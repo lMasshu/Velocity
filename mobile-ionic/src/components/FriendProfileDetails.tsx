@@ -7,7 +7,6 @@ import {
   navigateOutline,
   peopleOutline,
   personAddOutline,
-  ribbonOutline,
   timeOutline,
 } from "ionicons/icons";
 import { useId } from "react";
@@ -17,11 +16,7 @@ import type {
 } from "../services/apiClient";
 import { formatDuration } from "../services/friendActivityFormat";
 import { formatMetricNumber } from "../services/formatMetricNumber";
-import {
-  adventurerTitle,
-  levelProgress,
-  XP_PER_LEVEL,
-} from "../services/playerLevel";
+import { levelProgress, XP_PER_LEVEL } from "../services/playerLevel";
 import { practicedSportDisplay } from "../services/practicedSports";
 import FeaturedAchievements from "./FeaturedAchievements";
 import FriendTrophies from "./FriendTrophies";
@@ -96,19 +91,15 @@ export default function FriendProfileDetails({
           </div>
 
           <div className="friend-profile-heading">
-            <div className="friend-profile-tags">
-              <span className="sq-badge friend-profile-badge friend-profile-badge-title">
-                <IonIcon icon={ribbonOutline} aria-hidden="true" />
-                <span>{adventurerTitle(player.level)}</span>
-              </span>
-              {sport && (
+            {sport && (
+              <div className="friend-profile-tags">
                 <span className="sq-badge friend-profile-badge friend-profile-badge-sport">
                   <IonIcon icon={sport.icon} aria-hidden="true" />
                   <span className="sq-visually-hidden">Sport pratiqué : </span>
                   <span>{sport.label}</span>
                 </span>
-              )}
-            </div>
+              </div>
+            )}
 
             <h1 id={nameId}>{player.username}</h1>
 

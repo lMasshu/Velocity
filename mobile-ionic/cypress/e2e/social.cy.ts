@@ -440,16 +440,16 @@ describe("Découverte et conversation entre amis", () => {
       cy.get('[aria-label="Mes amis"]').find(`a[href="${peerPath}"]`).click();
       cy.contains("h1", peer.username).should("be.visible");
     };
-    const verifierProfil = (anneau: string, titre: string) => {
+    const verifierProfil = (anneau: string, accent: string) => {
       cy.get(`${pageActive} .friend-profile-avatar-ring`).should(
         "have.css",
         "border-top-color",
         anneau,
       );
-      cy.get(`${pageActive} .friend-profile-badge-title`).should(
+      cy.get(`${pageActive} .friend-profile-pill ion-icon`).should(
         "have.css",
         "color",
-        titre,
+        accent,
       );
     };
     const ouvrirParametres = () => {

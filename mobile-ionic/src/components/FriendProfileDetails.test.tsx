@@ -151,9 +151,8 @@ describe("profil détaillé d’un joueur", () => {
     ).toBeVisible();
   });
 
-  it("affiche le titre d’aventurier et le lien avec le joueur connecté", () => {
+  it("affiche le lien avec le joueur connecté", () => {
     const page = renderProfile(profile);
-    expect(screen.getByText("Arpenteur Aguerri")).toBeVisible();
     expect(screen.getByText("Vous vous suivez")).toBeVisible();
     expect(screen.queryByText("Te suit")).toBeNull();
     page.unmount();

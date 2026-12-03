@@ -24,13 +24,3 @@ export function levelProgress(totalExperience: number): LevelProgress {
     percent: Math.round((xpInLevel / XP_PER_LEVEL) * 100),
   };
 }
-
-/** Titre d'aventurier affiché sous le niveau, sur le profil du joueur comme sur celui des autres. */
-export function adventurerTitle(level: number): string {
-  if (level >= 15) return "Légende des Cimes";
-  if (level >= 10) return "Champion d'Endurance";
-  if (level >= 7) return "Éclaireur des Sentiers";
-  if (level >= 4) return "Arpenteur Aguerri";
-  if (level >= 2) return "Aventurier Intrépide";
-  return "Novice des Sentiers";
-}
