@@ -1,31 +1,14 @@
+/* Profil public d'un joueur : même langage que la fiche d'aventurier (Profile.css),
+   uniquement avec des jetons du design system pour suivre la palette et le mode.
+   Les grilles bornent leur colonne (minmax(0, 1fr)) : sinon un badge ou un pseudo
+   sans espace élargit la colonne et la carte déborde de l'écran à 320 px. */
+
 .friend-detail-profile {
   display: grid;
-  gap: 12px;
-  width: min(calc(100% - 24px), 40rem);
-  margin: 16px auto max(20px, env(safe-area-inset-bottom));
-}
-
-.friend-profile-hero,
-.friend-profile-panel {
-  display: grid;
-  gap: 10px;
-  padding: clamp(14px, 4vw, 24px);
-}
-
-.friend-profile-identity {
-  display: flex;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
-}
-
-.friend-profile-identity > div {
-  min-width: 0;
-}
-
-.friend-profile-identity .friend-detail-avatar {
-  flex: none;
-  width: clamp(64px, 16vw, 80px);
-  height: clamp(64px, 16vw, 80px);
+  width: min(calc(100% - 24px), 40rem);
+  margin: 16px auto max(24px, env(safe-area-inset-bottom));
 }
 
 .friend-detail-profile h1,
@@ -35,92 +18,362 @@
   overflow-wrap: anywhere;
 }
 
-.friend-detail-profile h1 {
-  font-size: clamp(1.32rem, 5vw, 1.85rem);
-  font-weight: 750;
-}
-
-.friend-profile-panel h2 {
-  font-size: 1.1rem;
-  font-weight: 750;
-}
-
-.friend-detail-profile p,
-.friend-profile-metrics dt {
-  color: var(--sq-text-secondary);
-}
-
-.friend-profile-metrics {
+.friend-profile-hero,
+.friend-profile-panel {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 4px 0 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: clamp(16px, 4.5vw, 22px);
+  border-radius: var(--sq-radius-lg);
 }
+
+/* ---------- Identité ---------- */
+
+.friend-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.friend-profile-avatar {
+  position: relative;
+  flex: none;
+}
+
+.friend-profile-avatar-ring {
+  display: grid;
+  width: clamp(72px, 20vw, 84px);
+  height: clamp(72px, 20vw, 84px);
+  padding: 2px;
+  border: 2px solid var(--sq-green-athletic);
+  border-radius: 50%;
+}
+
+/* Doublement qualifié : FriendProfile.css fixe une taille de 64 px à l'avatar. */
+.friend-profile-avatar-ring .friend-detail-avatar {
+  width: 100%;
+  height: 100%;
+  border: 2px solid var(--sq-surface-card);
+  background: var(--sq-surface-card-subtle);
+  color: var(--sq-gold-rpg-text);
+  font-size: 1.9rem;
+  letter-spacing: -0.02em;
+}
+
+.friend-profile-level-chip {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  padding: 2px 7px;
+  border: 1px solid var(--sq-gold-rpg-shade);
+  border-radius: var(--sq-radius-full);
+  background:
+    linear-gradient(var(--sq-gold-rpg-bg), var(--sq-gold-rpg-bg)),
+    var(--sq-surface-card);
+  color: var(--sq-gold-rpg-text);
+  box-shadow: var(--sq-shadow-sm);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.friend-profile-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+  justify-items: start;
+}
+
+.friend-profile-tags,
+.friend-profile-relations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.friend-profile-badge {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.friend-profile-badge > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.friend-profile-badge ion-icon {
+  flex: none;
+  font-size: 0.95rem;
+}
+
+.friend-profile-badge-title {
+  border: 1px solid var(--sq-border-highlight);
+  background: var(--sq-green-athletic-bg);
+  color: var(--sq-accent-text);
+}
+
+.friend-profile-badge-sport {
+  border: 1px solid var(--sq-border);
+  background: var(--sq-surface-card-subtle);
+  color: var(--sq-text-main);
+}
+
+.friend-profile-badge-sport ion-icon {
+  color: var(--sq-accent-text);
+}
+
+.friend-detail-profile h1 {
+  font-size: clamp(1.35rem, 5.4vw, 1.75rem);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--sq-text-main);
+}
+
+.friend-profile-since {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sq-text-secondary);
+  font-size: 0.85rem;
+}
+
+.friend-profile-since ion-icon {
+  flex: none;
+  font-size: 0.95rem;
+}
+
+.friend-profile-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-full);
+  background: var(--sq-surface-card-subtle);
+  color: var(--sq-text-main);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.friend-profile-pill ion-icon {
+  flex: none;
+  color: var(--sq-accent-text);
+  font-size: 0.9rem;
+}
+
+/* ---------- Réseau ---------- */
 
 .friend-profile-network {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  margin: 0;
 }
 
-.friend-profile-metrics > div {
+.friend-profile-network > div {
   display: flex;
   flex-direction: column-reverse;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
-  padding: 9px;
-  border: 1px solid var(--sq-border);
-  border-radius: var(--sq-radius-md);
-  background: var(--sq-surface-card-subtle);
+  padding-inline: 18px;
+  border-inline-start: 1px solid var(--sq-border);
 }
 
-.friend-profile-metrics dt {
-  font-size: 0.78rem;
-  overflow-wrap: anywhere;
+.friend-profile-network > div:first-child {
+  padding-inline-start: 0;
+  border-inline-start: 0;
 }
 
-.friend-profile-metrics dd {
+.friend-profile-network dd {
   margin: 0;
-  font-size: 1.02rem;
+  color: var(--sq-text-main);
+  font-size: 1.2rem;
   font-weight: 750;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
 }
+
+.friend-profile-network dt {
+  color: var(--sq-text-secondary);
+  font-size: 0.78rem;
+}
+
+/* ---------- Actions ---------- */
 
 .friend-detail-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 3px;
 }
 
 .friend-detail-actions ion-button {
+  flex: 1 1 9rem;
   min-height: 44px;
   margin: 0;
+  --border-radius: var(--sq-radius-md);
+  --box-shadow: none;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Déjà suivi : action secondaire et neutre, pour que « Discuter » ressorte. */
+.friend-detail-actions ion-button.is-following {
+  --color: var(--sq-text-main);
+  --border-color: var(--sq-border);
+  --border-width: 1px;
+  --background-hover: var(--sq-surface-card-subtle);
+  --background-activated: var(--sq-surface-card-subtle);
+  font-weight: 600;
 }
 
 .friend-profile-hint {
-  font-size: 0.86rem;
+  color: var(--sq-text-secondary);
+  font-size: 0.85rem;
 }
 
-.friend-profile-panel progress {
-  width: 100%;
-  height: 9px;
-  accent-color: var(--sq-color-primary);
+/* ---------- Progression ---------- */
+
+.friend-profile-xp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--sq-border-subtle);
 }
 
-.friend-profile-sport {
-  margin-top: 4px;
-  font-weight: 700;
+.friend-profile-xp-header,
+.friend-profile-xp-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.friend-profile-xp-header h2 {
   color: var(--sq-text-main);
+  font-size: 1rem;
+  font-weight: 750;
 }
 
-.friend-profile-private {
-  display: inline-block;
-  margin-top: 6px;
-  padding: 2px 10px;
+.friend-profile-xp-value {
+  color: var(--sq-gold-rpg-text);
+  font-size: 0.85rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.friend-profile-xp-sub {
+  color: var(--sq-text-secondary);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Panneaux ---------- */
+
+.friend-profile-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.friend-profile-panel h2 {
+  color: var(--sq-text-main);
+  font-size: 1.1rem;
+  font-weight: 750;
+}
+
+.friend-profile-panel-header p {
+  color: var(--sq-text-secondary);
   font-size: 0.8rem;
-  font-weight: 700;
+}
+
+.friend-profile-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.friend-profile-stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px clamp(8px, 2.6vw, 12px);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md);
+  background: var(--sq-surface-card-subtle);
+}
+
+.friend-profile-stats dt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--sq-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
+.friend-profile-stats dt ion-icon {
+  flex: none;
+  color: var(--sq-accent-text);
+  font-size: 0.95rem;
+}
+
+.friend-profile-stats dd {
+  margin: 0;
   color: var(--sq-text-main);
+  font-size: clamp(0.98rem, 4.4vw, 1.3rem);
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Doublement qualifié : la règle partagée .sq-skeleton impose son propre arrondi. */
+.friend-profile-stats .friend-profile-stat-skeleton {
+  height: 72px;
+  border-radius: var(--sq-radius-md);
+}
+
+.friend-profile-empty {
+  padding: 14px;
+  border: 1px dashed var(--sq-border);
+  border-radius: var(--sq-radius-md);
+  color: var(--sq-text-secondary);
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+.friend-profile-locked {
+  justify-items: center;
+  text-align: center;
+}
+
+.friend-profile-locked-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 50%;
   background: var(--sq-surface-card-subtle);
   border: 1px solid var(--sq-border);
-  border-radius: var(--sq-radius-full, 999px);
+  color: var(--sq-text-secondary);
+  font-size: 1.35rem;
+}
+
+.friend-profile-locked .friend-profile-hint {
+  max-width: 34ch;
 }

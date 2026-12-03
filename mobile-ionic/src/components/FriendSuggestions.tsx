@@ -14,6 +14,7 @@ import type {
   SuggestedPlayerDto,
 } from "../services/apiClient";
 import { suggestionReason } from "../services/friendSuggestions";
+import { practicedSportDisplay } from "../services/practicedSports";
 import FriendsSectionHeading from "./FriendsSectionHeading";
 import PlayerAvatar from "./PlayerAvatar";
 import ScrollRail from "./ScrollRail";
@@ -47,6 +48,7 @@ const SuggestionCard: React.FC<SuggestionCardProps> = ({
   onFollow,
 }) => {
   const reason = suggestionReason(suggestion);
+  const sport = practicedSportDisplay(suggestion.practicedSport);
 
   return (
     <article
@@ -73,6 +75,14 @@ const SuggestionCard: React.FC<SuggestionCardProps> = ({
           {suggestion.username}
         </span>
       </Link>
+
+      {sport && (
+        <p className="friend-suggestion-sport">
+          <IonIcon icon={sport.icon} aria-hidden="true" />
+          <span className="sq-visually-hidden">Sport pratiqué : </span>
+          <span className="friend-suggestion-sport-label">{sport.label}</span>
+        </p>
+      )}
 
       <p className="friend-suggestion-reason">
         <IonIcon icon={reason.icon} aria-hidden="true" />

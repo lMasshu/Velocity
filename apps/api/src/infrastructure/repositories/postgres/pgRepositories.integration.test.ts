@@ -501,6 +501,26 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     expect(await social.listFollowing(moi.id)).toEqual([]);
   });
 
+  it('renvoie le sport pratiqué et la visibilité du compte dans les listes sociales', async () => {
+    const [moi, ami] = await Promise.all(
+      ['sport_moi', 'sport_ami'].map((name) =>
+        players.create({ email: email(name), username: `${name}_${tag}`, passwordHash: 'x', auth0Sub: null }),
+      ),
+    );
+    const [avant] = await social.searchPlayers(`sport_ami_${tag}`, moi.id, 5);
+    expect(avant).toMatchObject({ practicedSport: null, accountVisibility: 'public' });
+
+    await players.updatePracticedSport(ami.id, 'trail');
+    await players.updateAccountVisibility(ami.id, 'private');
+    await social.follow(moi.id, ami.id);
+
+    const [trouve] = await social.searchPlayers(`sport_ami_${tag}`, moi.id, 5);
+    expect(trouve).toMatchObject({ practicedSport: 'trail', accountVisibility: 'private' });
+    expect(await social.listFollowing(moi.id)).toEqual([
+      expect.objectContaining({ id: ami.id, practicedSport: 'trail', accountVisibility: 'private' }),
+    ]);
+  });
+
   it('additionne la distance de la semaine pour moi et les joueurs que je suis', async () => {
     const [moi, ami, autre] = await Promise.all(
       ['lb_moi', 'lb_ami', 'lb_autre'].map((name) =>
