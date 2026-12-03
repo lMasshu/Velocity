@@ -62,5 +62,10 @@
     "vite": "^8.3.8",
     "vitest": "^4.1.12"
   },
+  "overrides": {
+    "@capacitor/cli": {
+      "tar": "8.0.2"
+    }
+  },
   "description": "An Ionic project"
 }
