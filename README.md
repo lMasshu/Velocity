@@ -107,6 +107,42 @@ npm run dev
 ```
 *L'interface Ionic s'ouvre sur `http://localhost:5173`.*
 
+### 5. Lancer le Dashboard d'Administration (PHP 8.3)
+
+Le dashboard externe (`apps/admin-dashboard/`) consomme uniquement les endpoints `/api/admin/*` de l'API Fastify (aucun accès direct à PostgreSQL) et n'est jamais exposé publiquement.
+
+**1. Promouvoir un compte administrateur en base PostgreSQL** (après inscription du compte sur l'application) :
+```sql
+-- Appliquer la migration si la base existait déjà : database/migrations/021_admin_dashboard.sql
+UPDATE players SET role = 'admin' WHERE email = 'admin@exemple.fr';
+```
+
+**2a. En local avec Docker** (l'API tournant sur `localhost:3000`) :
+```bash
+docker build -f apps/admin-dashboard/Dockerfile -t stride-quest/admin-dashboard .
+docker run --rm -p 127.0.0.1:8080:8080 \
+  --add-host=host.docker.internal:host-gateway \
+  -e API_INTERNAL_URL=http://host.docker.internal:3000 \
+  stride-quest/admin-dashboard
+```
+
+**2b. En local sans Docker (PHP 8.3 installé)** :
+```bash
+# Linux / macOS
+API_INTERNAL_URL=http://127.0.0.1:3000 php -S 127.0.0.1:8080 -t apps/admin-dashboard/public
+
+# Windows PowerShell
+$env:API_INTERNAL_URL = "http://127.0.0.1:3000"
+php -S 127.0.0.1:8080 -t apps/admin-dashboard/public
+```
+*Le dashboard s'ouvre sur `http://127.0.0.1:8080`.*
+
+**3. Sur VM1 (recette / production) via tunnel SSH** :
+Le service `admin-dashboard` tourne dans `infrastructure/deploy/vm1/compose.yml` sur `127.0.0.1:8080` (et Nginx renvoie `404` sur `/api/admin/*`). Ouvrez un tunnel SSH puis accédez à `http://127.0.0.1:8080` :
+```bash
+ssh -N -L 8080:127.0.0.1:8080 vm1
+```
+
 ---
 
 ## 🧪 Tests Automatisés & Qualité

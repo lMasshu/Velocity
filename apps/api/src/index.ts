@@ -17,6 +17,7 @@ import { PgLiveRaids } from './infrastructure/repositories/postgres/pgLiveRaids.
 import { PgRaidQueue } from './infrastructure/repositories/postgres/pgRaidQueue.js';
 import { PgStravaConnection } from './infrastructure/repositories/postgres/pgStravaConnection.js';
 import { PgStravaExports } from './infrastructure/repositories/postgres/pgStravaExports.js';
+import { PgAdminRepository } from './infrastructure/repositories/postgres/pgAdminRepo.js';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -34,7 +35,7 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'achievementRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'strava'> & {
+  Pick<AppDependencies, 'achievementRepo' | 'adminRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'strava'> & {
     stravaExports?: PgStravaExports;
     close?: () => Promise<void>;
   }
@@ -78,6 +79,7 @@ async function storage(): Promise<
     moderationRepo: new PgModerationRepository(pool),
     questRepo: new PgDailyQuestRepository(pool),
     achievementRepo: new PgAchievementRepository(pool),
+    adminRepo: new PgAdminRepository(pool),
     raidRepo: new PgLiveRaids(pool),
     ...(process.env.RAID_WORKER_ENABLED === 'true' ? {
       raidQueue: new PgRaidQueue(pool),

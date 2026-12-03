@@ -47,6 +47,7 @@ export interface LiveRaidSummary {
   bikeWeight: number;
   swimWeight: number;
   elevationWeight: number;
+  imageUrl?: string | null;
 }
 
 export interface LiveRaidRepository {

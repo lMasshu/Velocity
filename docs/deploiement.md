@@ -35,10 +35,13 @@ Fichiers utilisés : `infrastructure/deploy/` et `.github/workflows/deploy.yml`.
 | WireGuard | 51820/udp VM2 | 10.1.136.55 uniquement |
 | PostgreSQL / Redis | 5432, 6379 VM2 | tunnel wg0, 10.10.0.1 uniquement |
 | RabbitMQ admin | 15672 VM1 | 127.0.0.1 → tunnel SSH |
+| Dashboard admin PHP | 8080 VM1 | 127.0.0.1 → tunnel SSH (`ssh -N -L 8080:127.0.0.1:8080 vm1`) |
 
 **Pourquoi ce n'est pas contourné par Docker** : Docker écrit ses propres règles iptables pour
 les ports publiés, sans passer par UFW. Ici :
-- VM1 ne publie que 80/443 (voulus publics) et 15672 sur 127.0.0.1 (injoignable de l'extérieur) ;
+- VM1 ne publie que 80/443 (voulus publics) ainsi que 15672 et 8080 sur 127.0.0.1 (injoignables de l'extérieur) ;
+- Nginx renvoie `404` sur `/api/admin/*` : seul le conteneur `admin-dashboard` y accède sur le réseau interne `backend` ;
+- Pour promouvoir le premier compte administrateur sur VM2 : `UPDATE players SET role = 'admin' WHERE email = 'admin@exemple.fr';` ;
 - VM2 ne publie **aucun** port : Postgres et Redis tournent en `network_mode: host` et n'écoutent
   que sur 10.10.0.2, donc c'est bien UFW qui filtre.
 
