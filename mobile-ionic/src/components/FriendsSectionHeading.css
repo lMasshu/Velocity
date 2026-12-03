@@ -6,8 +6,8 @@
   gap: 12px;
 }
 
-/* Pastille teintée, comme les badges du profil. L'accent clair (lime) est illisible
-   sur fond blanc : l'icône prend la couleur du texte en mode clair. */
+/* Pastille teintée, comme les badges du profil ; --sq-accent-text reste lisible
+   dans chaque palette, en clair comme en sombre. */
 .friends-section-icon {
   flex-shrink: 0;
   display: grid;
@@ -17,12 +17,8 @@
   border: 1px solid var(--sq-border-highlight);
   border-radius: var(--sq-radius-md, 10px);
   background: var(--sq-green-athletic-bg);
-  color: var(--sq-text-main);
+  color: var(--sq-accent-text);
   font-size: 1.15rem;
-}
-
-[data-theme="dark"] .friends-section-icon {
-  color: var(--sq-green-athletic-tint);
 }
 
 .friends-section-titles {
