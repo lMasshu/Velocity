@@ -57,10 +57,14 @@ it("charge le bon identifiant et affiche les mesures, le tracé et les exports d
   expect(
     screen.getByRole("img", { name: "Tracé de la sortie" }),
   ).toBeInTheDocument();
-  expect(await screen.findByText("Envoyer vers Strava")).toBeInTheDocument();
-  expect(apiClient.getStravaExport).toHaveBeenCalledWith(
-    ride.id,
-    expect.any(AbortSignal),
+  expect(
+    await screen.findByLabelText("Options d’export de la sortie"),
+  ).toBeInTheDocument();
+  await vi.waitFor(() =>
+    expect(apiClient.getStravaExport).toHaveBeenCalledWith(
+      ride.id,
+      expect.any(AbortSignal),
+    ),
   );
 });
 
@@ -78,6 +82,9 @@ it("ouvre le tracé local en attente sans contacter les services distants", asyn
   ).toBeInTheDocument();
   expect(apiClient.getActivity).not.toHaveBeenCalled();
   expect(apiClient.getStravaExport).not.toHaveBeenCalled();
+  expect(
+    screen.queryByLabelText("Options d’export de la sortie"),
+  ).not.toBeInTheDocument();
 });
 
 it("ne présente pas un ancien résumé après un refus du serveur", async () => {
