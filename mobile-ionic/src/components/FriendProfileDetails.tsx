@@ -100,6 +100,7 @@ export default function FriendProfileDetails({
             Suivez-vous mutuellement pour pouvoir discuter.
           </p>
         )}
+        <FeaturedAchievements trophies={profile.featuredAchievements} />
       </section>
 
       <section
@@ -172,3 +173,4 @@ export default function FriendProfileDetails({
     </main>
   );
 }
+import FeaturedAchievements from "./FeaturedAchievements";

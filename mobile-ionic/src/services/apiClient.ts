@@ -41,6 +41,27 @@ export interface AchievementDto {
   status: "locked" | "claimable" | "claimed";
 }
 
+export interface FeaturedAchievement {
+  id: string;
+  name: string;
+  rarity: string | null;
+  description?: string;
+}
+
+function isFeaturedAchievement(value: unknown): value is FeaturedAchievement {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "name" in value &&
+    typeof value.name === "string" &&
+    (!("description" in value) || typeof value.description === "string") &&
+    "rarity" in value &&
+    (value.rarity === null || typeof value.rarity === "string")
+  );
+}
+
 export interface AchievementCollection {
   achievements: AchievementDto[];
   longestRunMeters: number;
@@ -252,6 +273,7 @@ export interface SearchedPlayerDto extends PublicPlayerDto {
 }
 
 export interface FriendProfileDto {
+  featuredAchievements?: FeaturedAchievement[];
   player: PublicPlayerDto;
   following: boolean;
   followsMe: boolean;
@@ -673,6 +695,36 @@ export class ApiClient {
     return response.json();
   }
 
+  async getFeaturedAchievements(
+    signal?: AbortSignal,
+  ): Promise<FeaturedAchievement[]> {
+    const response = await this.authorizedFetch(
+      "/api/players/me/featured-achievements",
+      { method: "GET", signal },
+    );
+    const data = (await response.json()) as {
+      featuredAchievements: FeaturedAchievement[];
+    };
+    return data.featuredAchievements;
+  }
+
+  async updateFeaturedAchievements(
+    achievementIds: string[],
+  ): Promise<FeaturedAchievement[]> {
+    const response = await this.authorizedFetch(
+      "/api/players/me/featured-achievements",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ achievementIds }),
+      },
+    );
+    const data = (await response.json()) as {
+      featuredAchievements: FeaturedAchievement[];
+    };
+    return data.featuredAchievements;
+  }
+
   async claimAchievement(id: string): Promise<void> {
     await this.authorizedFetch(
       `/api/players/me/achievements/${encodeURIComponent(id)}/claim`,
@@ -1034,6 +1086,14 @@ export class ApiClient {
       followerCount: data.followerCount,
       followingCount: data.followingCount,
       activitySummary: data.activitySummary,
+      ...("featuredAchievements" in data &&
+      Array.isArray(data.featuredAchievements)
+        ? {
+            featuredAchievements: data.featuredAchievements.filter(
+              isFeaturedAchievement,
+            ),
+          }
+        : {}),
     };
   }
 

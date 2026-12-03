@@ -6,6 +6,8 @@ import type { IModerationRepository } from '../../core/ports/moderationRepositor
 import type { IPlayerRepository } from '../../core/ports/playerRepository.js';
 import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
 import type { ISocialRepository } from '../../core/ports/socialRepository.js';
+import { readFeaturedAchievements } from '../../core/services/achievements.js';
+import type { AchievementRepository } from '../../core/ports/achievementRepository.js';
 
 const identifier = z.string().uuid().transform((value) => value.toLowerCase());
 const paramsSchema = z.object({ id: identifier });
@@ -29,6 +31,7 @@ export function registerFriendMessagesRoutes(
   social: ISocialRepository,
   messages: IPrivateMessageRepository,
   moderation: Pick<IModerationRepository, 'hiddenPlayerIds'>,
+  achievements?: AchievementRepository,
 ): void {
   const profileUrl = '/api/friends/:id';
   const messagesUrl = '/api/friends/:id/messages';
@@ -71,7 +74,10 @@ export function registerFriendMessagesRoutes(
     const from = new Date(to.getTime() - PROFILE_ACTIVITY_WINDOW_MS);
     const details = await social.profileDetails(req.user.sub, peerId, from, to);
     // Compte privé : hors amis, seulement l'en-tête du profil.
-    return { player: toPublicPlayer(player), ...visibleProfileDetails(player, details) };
+    const visible = visibleProfileDetails(player, details);
+    const profile = { player: toPublicPlayer(player), ...visible };
+    if (visible.restricted || !achievements) return profile;
+    return { ...profile, featuredAchievements: await readFeaturedAchievements(achievements, peerId) };
   });
 
   app.get(messagesUrl, { preHandler: authenticate }, async (req, reply) => {

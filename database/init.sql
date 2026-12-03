@@ -4,6 +4,7 @@ CREATE EXTENSION IF NOT EXISTS citext;
 
 -- 1. Table des joueurs (= comptes utilisateurs)
 CREATE TABLE IF NOT EXISTS players (
+    featured_achievement_ids TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(featured_achievement_ids) <= 3),
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     username VARCHAR(40) NOT NULL UNIQUE,
     -- Identifiant de connexion, unique sans tenir compte de la casse

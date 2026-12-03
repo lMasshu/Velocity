@@ -1,5 +1,5 @@
 import fastify, { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { achievementProgress, achievements, achievementViews } from '../../core/services/achievements.js';
+import { achievementProgress, achievements, achievementViews, readFeaturedAchievements, selectFeaturedAchievements } from '../../core/services/achievements.js';
 import type { AchievementRepository } from '../../core/ports/achievementRepository.js';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
@@ -571,6 +571,36 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return { achievements: achievementViews(facts, claims), longestRunMeters: facts.longestRunMeters };
   });
 
+  const featuredUrl = '/api/players/me/featured-achievements';
+  const featuredSchema = z.strictObject({
+    achievementIds: z.array(z.string().max(80)).max(3)
+      .refine((ids) => new Set(ids).size === ids.length),
+  });
+  const knownFeaturedIds = new Set(achievements.map((item) => item.familyId ?? item.id));
+  app.get(featuredUrl, { preHandler: authenticate }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const repo = deps.achievementRepo;
+    return { featuredAchievements: repo ? await readFeaturedAchievements(repo, req.user.sub) : [] };
+  });
+  app.put(featuredUrl, { preHandler: authenticate }, async (req, reply) => {
+    const parsed = featuredSchema.safeParse(req.body);
+    if (!parsed.success || parsed.data.achievementIds.some((id) => !knownFeaturedIds.has(id))) {
+      return reply.code(400).send({ error: 'Sélection de trophées invalide.' });
+    }
+    const repo = deps.achievementRepo;
+    if (!repo) return reply.code(503).send({ error: 'Accomplissements indisponibles.' });
+    const playerId = req.user.sub;
+    if (!(await playerRepo.findById(playerId))) return reply.code(401).send({ error: 'Authentification requise' });
+    const { achievementIds } = parsed.data;
+    const [facts, claims] = await Promise.all([repo.readFacts(playerId), repo.listClaims(playerId)]);
+    const featuredAchievements = selectFeaturedAchievements(achievementIds, achievementViews(facts, claims));
+    if (featuredAchievements.length !== achievementIds.length) {
+      return reply.code(409).send({ error: 'Trophée verrouillé.' });
+    }
+    await repo.saveFeaturedIds(playerId, achievementIds);
+    return { achievementIds, featuredAchievements };
+  });
+
   app.post<{ Params: { id: string } }>('/api/players/me/achievements/:id/claim', {
     preHandler: authenticate,
   }, async (req, reply) => {
@@ -734,6 +764,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     socialRepo,
     privateMessageRepo,
     moderationRepo,
+    deps.achievementRepo,
   );
 
   // Blocages : le joueur bloqué et celui qui bloque deviennent introuvables l'un pour l'autre.
