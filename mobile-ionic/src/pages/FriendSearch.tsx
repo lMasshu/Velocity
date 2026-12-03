@@ -1,24 +1,36 @@
 import ScrollRail from "../components/ScrollRail";
 import {
   IonButton,
-  IonButtons,
   IonContent,
-  IonHeader,
   IonIcon,
   IonPage,
   IonSearchbar,
   IonSpinner,
-  IonTitle,
   IonToolbar,
 } from "@ionic/react";
-import { peopleOutline, pulseOutline, trophyOutline } from "ionicons/icons";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lockClosedOutline,
+  peopleOutline,
+  personAddOutline,
+  pulseOutline,
+  trophyOutline,
+} from "ionicons/icons";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, useMatch } from "react-router-dom";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
 import { panelId, tabId } from "../components/profileTabIds";
 import QuestTracePreview from "../components/QuestTracePreview";
 import PlayerAvatar from "../components/PlayerAvatar";
-import MessagesButton from "../components/MessagesButton";
+import TopBar from "../components/TopBar";
+import FriendSuggestions from "../components/FriendSuggestions";
+import FriendsSectionHeading from "../components/FriendsSectionHeading";
 import { periodRange } from "../services/activityStats";
 import {
   formatDistanceKm,
@@ -30,11 +42,12 @@ import {
 import {
   apiClient,
   FriendActivityDto,
+  FriendSuggestionsDto,
   LeaderboardEntryDto,
   PublicPlayerDto,
   SearchedPlayerDto,
-  SuggestedPlayerDto,
 } from "../services/apiClient";
+import { practicedSportDisplay } from "../services/practicedSports";
 import "./FriendSearch.css";
 
 /** Délai avant d'interroger l'API pendant la frappe. */
@@ -65,11 +78,16 @@ function formatKm(distanceMeters: number): string {
   return (Math.round(distanceMeters / 100) / 10).toFixed(1);
 }
 
-function suggestionReason(suggestion: SuggestedPlayerDto): string {
-  const runs = `${suggestion.activityCount} sortie${suggestion.activityCount > 1 ? "s" : ""}`;
-  return suggestion.reason === "main-zone"
-    ? `Court dans ta ville · ${runs}`
-    : `Près de ta dernière sortie · ${runs}`;
+const xpFormat = new Intl.NumberFormat("fr-FR");
+
+/** Espace insécable : sur écran étroit, la ligne ne se coupe qu'après le point médian. */
+const NBSP = "\u00a0";
+
+/** « Niveau 8 · 7 000 XP » : sous le pseudo d'un membre. */
+function levelSummary(player: PublicPlayerDto): string {
+  const level = `Niveau${NBSP}${player.level}`;
+  const experience = `${xpFormat.format(player.experience)}${NBSP}XP`;
+  return `${level} · ${experience}`;
 }
 
 interface PlayerCardProps {
@@ -80,6 +98,32 @@ interface PlayerCardProps {
   onToggle: () => void;
 }
 
+/**
+ * Sous le pseudo : la spécialité quand le joueur l'a renseignée (elle remplace l'XP),
+ * sinon son niveau et son XP. Le niveau figure déjà sur la pastille de l'avatar : avec
+ * une spécialité, il n'est lu que par les lecteurs d'écran, pour laisser au sport toute
+ * la largeur sur un écran étroit.
+ */
+const PlayerMeta: React.FC<{ player: PublicPlayerDto }> = ({ player }) => {
+  const sport = practicedSportDisplay(player.practicedSport);
+  if (!sport)
+    return <span className="friends-city">{levelSummary(player)}</span>;
+  return (
+    <>
+      <IonIcon
+        icon={sport.icon}
+        className="friends-sport-icon"
+        aria-hidden="true"
+      />
+      <span className="friends-sport-label">
+        <span className="sq-visually-hidden">Sport pratiqué : </span>
+        {sport.label}
+      </span>
+      <span className="sq-visually-hidden">, niveau {player.level}</span>
+    </>
+  );
+};
+
 /** Carte d'un joueur et action de suivi. */
 const PlayerCard: React.FC<PlayerCardProps> = ({
   player,
@@ -87,57 +131,77 @@ const PlayerCard: React.FC<PlayerCardProps> = ({
   following,
   pending,
   onToggle,
-}) => (
-  <article
-    className="friends-card"
-    role="listitem"
-    aria-label={player.username}
-  >
-    <Link
-      className="friends-card-main friends-profile-link"
-      to={`/amis/${encodeURIComponent(player.id)}`}
-      aria-label={`Voir le profil de ${player.username}`}
+}) => {
+  const metaId = useId();
+  const isPrivate = player.accountVisibility === "private";
+  return (
+    <article
+      className="friends-card"
+      role="listitem"
+      aria-label={player.username}
     >
-      <div className="friends-avatar-wrap">
-        <PlayerAvatar
-          username={player.username}
-          avatarUrl={player.avatarUrl}
-          className="friends-avatar"
-        />
-        <span
-          className="friends-level-tag"
-          aria-label={`Niveau ${player.level}`}
-        >
-          {player.level}
-        </span>
-      </div>
-      <div className="friends-info">
-        <div className="friends-name-row">
-          <span className="friends-username">{player.username}</span>
-        </div>
-        <div className="friends-meta-row">
-          <span className="friends-city">
-            {subtitle ?? `Niveau ${player.level}`}
+      <Link
+        className="friends-card-main friends-profile-link"
+        to={`/amis/${encodeURIComponent(player.id)}`}
+        aria-label={`Voir le profil de ${player.username}`}
+        aria-describedby={metaId}
+      >
+        <div className="friends-avatar-wrap">
+          <PlayerAvatar
+            username={player.username}
+            avatarUrl={player.avatarUrl}
+            className="friends-avatar"
+          />
+          <span
+            className="friends-level-tag"
+            aria-label={`Niveau ${player.level}`}
+          >
+            {player.level}
           </span>
         </div>
-      </div>
-    </Link>
+        <div className="friends-info">
+          <div className="friends-name-row">
+            <span className="friends-username">{player.username}</span>
+            {isPrivate && (
+              <IonIcon
+                icon={lockClosedOutline}
+                className="friends-private-icon"
+                aria-hidden="true"
+              />
+            )}
+          </div>
+          <div className="friends-meta-row" id={metaId}>
+            {subtitle === undefined ? (
+              <PlayerMeta player={player} />
+            ) : (
+              <span className="friends-city">{subtitle}</span>
+            )}
+            {isPrivate && (
+              <span className="sq-visually-hidden">, compte privé</span>
+            )}
+          </div>
+        </div>
+      </Link>
 
-    <IonButton
-      size="small"
-      shape="round"
-      fill={following ? "outline" : "solid"}
-      className={
-        following ? "friends-follow-btn is-following" : "friends-follow-btn"
-      }
-      disabled={pending}
-      aria-label={`${following ? "Ne plus suivre" : "Suivre"} ${player.username}`}
-      onClick={onToggle}
-    >
-      {following ? "Ne plus suivre" : "Suivre"}
-    </IonButton>
-  </article>
-);
+      <IonButton
+        size="small"
+        shape="round"
+        fill={following ? "outline" : "solid"}
+        className={
+          following ? "friends-follow-btn is-following" : "friends-follow-btn"
+        }
+        disabled={pending}
+        aria-label={`${following ? "Ne plus suivre" : "Suivre"} ${player.username}`}
+        onClick={onToggle}
+      >
+        {!following && (
+          <IonIcon slot="start" icon={personAddOutline} aria-hidden="true" />
+        )}
+        {following ? "Ne plus suivre" : "Suivre"}
+      </IonButton>
+    </article>
+  );
+};
 
 const FriendSearch: React.FC = () => {
   const active = Boolean(useMatch("/amis"));
@@ -145,7 +209,7 @@ const FriendSearch: React.FC = () => {
   const [activeTab, setActiveTab] = useState<FriendsTabId>("community");
   const [friends, setFriends] = useState<PublicPlayerDto[]>([]);
   const [showAllFriends, setShowAllFriends] = useState(false);
-  const [suggestions, setSuggestions] = useState<SuggestedPlayerDto[] | null>(
+  const [suggestions, setSuggestions] = useState<FriendSuggestionsDto | null>(
     null,
   );
   const [suggestionsError, setSuggestionsError] = useState(false);
@@ -160,12 +224,29 @@ const FriendSearch: React.FC = () => {
   const [feed, setFeed] = useState<FriendActivityDto[] | null>(null);
   /** Joueurs en cours de (dé)suivi : bouton désactivé le temps de la requête. */
   const [pending, setPending] = useState<Set<string>>(new Set());
+  const searchbar = useRef<HTMLIonSearchbarElement>(null);
 
   const trimmedQuery = query.trim();
 
   const followedIds = useMemo(
     () => new Set(friends.map((friend) => friend.id)),
     [friends],
+  );
+
+  // L'ancienne liste reste affichée pendant un rechargement : on en retire les joueurs suivis
+  // entre-temps (depuis leur profil, ou avant un rechargement en échec). Seule la carte dont
+  // le suivi est en cours reste, bouton désactivé, jusqu'à la nouvelle liste.
+  const visibleSuggestions = useMemo(
+    () =>
+      suggestions === null
+        ? null
+        : {
+            ...suggestions,
+            suggestions: suggestions.suggestions.filter(
+              (player) => !followedIds.has(player.id) || pending.has(player.id),
+            ),
+          },
+    [suggestions, followedIds, pending],
   );
 
   const loadFriends = useCallback(async () => {
@@ -200,8 +281,8 @@ const FriendSearch: React.FC = () => {
     suggestionsRequest.current?.abort();
     const controller = new AbortController();
     suggestionsRequest.current = controller;
+    // Les suggestions affichées restent en place pendant le rechargement : pas de saut après un suivi.
     setSuggestionsError(false);
-    setSuggestions(null);
     try {
       const next = await apiClient.getFriendSuggestions(controller.signal);
       if (!controller.signal.aborted) setSuggestions(next);
@@ -255,13 +336,13 @@ const FriendSearch: React.FC = () => {
     };
   }, [trimmedQuery]);
 
-  const toggleFollow = async (player: PublicPlayerDto) => {
-    const wasFollowing = followedIds.has(player.id);
+  /** Suit ou ne suit plus un joueur, puis recharge ce qui en dépend. */
+  const updateFollow = async (player: PublicPlayerDto, follow: boolean) => {
     setPending((current) => new Set(current).add(player.id));
     setError(null);
     try {
-      if (wasFollowing) await apiClient.unfollowPlayer(player.id);
-      else await apiClient.followPlayer(player.id);
+      if (follow) await apiClient.followPlayer(player.id);
+      else await apiClient.unfollowPlayer(player.id);
       await Promise.all([
         loadFriends(),
         loadLeaderboard(),
@@ -270,9 +351,9 @@ const FriendSearch: React.FC = () => {
       ]);
     } catch {
       setError(
-        wasFollowing
-          ? `Impossible de ne plus suivre ${player.username}.`
-          : `Impossible de suivre ${player.username}.`,
+        follow
+          ? `Impossible de suivre ${player.username}.`
+          : `Impossible de ne plus suivre ${player.username}.`,
       );
     } finally {
       setPending((current) => {
@@ -282,6 +363,10 @@ const FriendSearch: React.FC = () => {
       });
     }
   };
+
+  /** Inverse le suivi d'un joueur affiché avec son état (« Suivre » ou « Ne plus suivre »). */
+  const toggleFollow = (player: PublicPlayerDto) =>
+    updateFollow(player, !followedIds.has(player.id));
 
   const cardProps = (player: PublicPlayerDto) => ({
     player,
@@ -341,16 +426,11 @@ const FriendSearch: React.FC = () => {
 
   return (
     <IonPage>
-      <IonHeader className="top-bar friends-header" translucent>
-        <IonToolbar>
-          <IonTitle>Trouver des amis</IonTitle>
-          <IonButtons slot="end">
-            <MessagesButton />
-          </IonButtons>
-        </IonToolbar>
-
+      {/* Barre commune des onglets, avec la recherche de pseudo en dessous */}
+      <TopBar title="Amis" className="friends-header">
         <IonToolbar className="friends-search-toolbar">
           <IonSearchbar
+            ref={searchbar}
             placeholder="Chercher un pseudo…"
             debounce={0}
             value={query}
@@ -394,7 +474,7 @@ const FriendSearch: React.FC = () => {
             )}
           </div>
         )}
-      </IonHeader>
+      </TopBar>
 
       <IonContent className="friends-page-content">
         <main className="friends-container">
@@ -492,71 +572,27 @@ const FriendSearch: React.FC = () => {
 
           {activeTab === "community" && (
             <div {...panelProps("community")}>
-              {/* Suggestions : coureurs de ma ville principale et de ma dernière sortie */}
-              <section
-                className="friends-list-section"
-                aria-labelledby="friends-suggestions-title"
-              >
-                <div className="friends-list-header">
-                  <h2
-                    id="friends-suggestions-title"
-                    className="friends-list-title"
-                  >
-                    Suggestions près de chez toi
-                  </h2>
-                </div>
-                {suggestionsError ? (
-                  <div className="friends-empty-card">
-                    <p className="friends-error" role="alert">
-                      Impossible de charger les suggestions.
-                    </p>
-                    <button
-                      type="button"
-                      className="friends-see-all"
-                      onClick={() => void loadSuggestions()}
-                    >
-                      Réessayer
-                    </button>
-                  </div>
-                ) : suggestions === null ? (
-                  <div className="friends-search-status" role="status">
-                    <IonSpinner name="crescent" aria-hidden="true" />
-                    <span>Chargement des suggestions…</span>
-                  </div>
-                ) : suggestions.length === 0 ? (
-                  <div className="friends-empty-card">
-                    <p className="friends-empty">
-                      Aucune suggestion disponible. Enregistre une sortie GPS
-                      pour découvrir les coureurs près de toi.
-                    </p>
-                  </div>
-                ) : (
-                  <div
-                    className="friends-list"
-                    role="list"
-                    aria-label="Suggestions"
-                  >
-                    {suggestions.map((suggestion) => (
-                      <PlayerCard
-                        key={suggestion.id}
-                        {...cardProps(suggestion)}
-                        subtitle={suggestionReason(suggestion)}
-                      />
-                    ))}
-                  </div>
-                )}
-              </section>
+              {/* Une carte ne fait que suivre : jamais de désabonnement depuis une suggestion */}
+              <FriendSuggestions
+                data={visibleSuggestions}
+                failed={suggestionsError}
+                pending={pending}
+                onFollow={(player) => void updateFollow(player, true)}
+                onRetry={() => void loadSuggestions()}
+                onSearch={() => void searchbar.current?.setFocus()}
+              />
 
               {/* Membres de la communauté, limités : la recherche sert à trouver les autres */}
               <section
                 className="friends-list-section"
                 aria-labelledby="friends-members-title"
               >
-                <div className="friends-list-header">
-                  <h2 id="friends-members-title" className="friends-list-title">
-                    Membres de la communauté
-                  </h2>
-                </div>
+                <FriendsSectionHeading
+                  id="friends-members-title"
+                  icon={peopleOutline}
+                  title="Membres de la communauté"
+                  subtitle="Les aventuriers inscrits sur Stride Quest"
+                />
                 {members === null ? (
                   <div className="friends-search-status" role="status">
                     <IonSpinner name="crescent" aria-hidden="true" />

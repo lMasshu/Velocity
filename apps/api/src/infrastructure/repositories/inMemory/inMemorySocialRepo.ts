@@ -3,6 +3,7 @@ import type {
   ActivityStart,
   FriendActivity,
   ISocialRepository,
+  MutualFriendPlayer,
   NearbyPlayer,
   PlayerDistance,
   SocialProfileDetails,
@@ -18,6 +19,9 @@ const byUsername = (a: PublicPlayer, b: PublicPlayer) =>
 export class InMemorySocialRepository implements ISocialRepository {
   /** follower → joueurs suivis */
   private readonly follows = new Map<string, Set<string>>();
+  /** « follower→followed » → ordre de création, pour trier du suivi le plus récent au plus ancien. */
+  private readonly followOrder = new Map<string, number>();
+  private followSequence = 0;
 
   constructor(
     private readonly players: InMemoryPlayerRepository,
@@ -30,6 +34,7 @@ export class InMemorySocialRepository implements ISocialRepository {
     const created = !followed.has(followedId);
     followed.add(followedId);
     this.follows.set(followerId, followed);
+    if (created) this.followOrder.set(`${followerId}→${followedId}`, ++this.followSequence);
     return created;
   }
 
@@ -166,6 +171,55 @@ export class InMemorySocialRepository implements ISocialRepository {
       .filter((p) => counts.has(p.id))
       .map((p) => ({ player: toPublicPlayer(p), activityCount: counts.get(p.id)! }))
       .sort((a, b) => b.activityCount - a.activityCount || byUsername(a.player, b.player))
+      .slice(0, limit);
+  }
+
+  async followersNotFollowedBack(playerId: string, excludeIds: string[], limit: number): Promise<PublicPlayer[]> {
+    const excluded = new Set(excludeIds);
+    const order = (followerId: string) => this.followOrder.get(`${followerId}→${playerId}`) ?? 0;
+    return this.players
+      .all()
+      .filter(
+        (p) =>
+          !excluded.has(p.id) &&
+          this.isFollowing(p.id, playerId) &&
+          !this.isFollowing(playerId, p.id),
+      )
+      .sort((a, b) => order(b.id) - order(a.id))
+      .slice(0, limit)
+      .map(toPublicPlayer);
+  }
+
+  async followedByMutualFriends(
+    playerId: string,
+    excludeIds: string[],
+    limit: number,
+  ): Promise<MutualFriendPlayer[]> {
+    const excluded = new Set(excludeIds);
+    const playersById = new Map(this.players.all().map((p) => [p.id, toPublicPlayer(p)]));
+    const mutualFriends = [...(this.follows.get(playerId) ?? [])]
+      .filter((friendId) => this.isFollowing(friendId, playerId))
+      .map((friendId) => playersById.get(friendId))
+      .filter((friend): friend is PublicPlayer => friend !== undefined)
+      .sort(byUsername);
+
+    // Les amis sont parcourus par ordre alphabétique : le premier qui suit un joueur sert d'intermédiaire.
+    const found = new Map<string, MutualFriendPlayer>();
+    for (const friend of mutualFriends) {
+      for (const followedId of this.follows.get(friend.id) ?? []) {
+        const player = playersById.get(followedId);
+        if (!player || followedId === playerId || excluded.has(followedId)) continue;
+        // Compte privé : ses abonnés sont réservés à ses amis.
+        if (player.accountVisibility === 'private') continue;
+        if (this.isFollowing(playerId, followedId)) continue;
+        const entry = found.get(followedId);
+        if (entry) entry.mutualCount += 1;
+        else found.set(followedId, { player, mutualCount: 1, viaUsername: friend.username });
+      }
+    }
+
+    return [...found.values()]
+      .sort((a, b) => b.mutualCount - a.mutualCount || byUsername(a.player, b.player))
       .slice(0, limit);
   }
 }

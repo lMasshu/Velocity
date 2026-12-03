@@ -22,6 +22,7 @@ import { useActiveWorkout } from "./useActiveWorkout";
 vi.mock("@capacitor/core", () => ({
   Capacitor: {
     isNativePlatform: vi.fn(),
+    getPlatform: vi.fn().mockReturnValue("ios"),
   },
 }));
 
@@ -29,6 +30,7 @@ vi.mock("@capgo/background-geolocation", () => ({
   BackgroundGeolocation: {
     start: vi.fn(),
     stop: vi.fn().mockResolvedValue(undefined),
+    getLocationLog: vi.fn(),
   },
 }));
 
@@ -95,6 +97,58 @@ describe("useGeolocationTracker hook", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("replays Android fixes collected while locked before the next live fix", async () => {
+    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+    vi.mocked(Capacitor.getPlatform).mockReturnValueOnce("android");
+    vi.mocked(BackgroundGeolocation.start).mockResolvedValueOnce(undefined);
+    const visibility = vi
+      .spyOn(document, "visibilityState", "get")
+      .mockReturnValue("visible");
+    const onPosition = vi.fn();
+    const start = Date.now();
+    renderHook(() => useGeolocationTracker(true, onPosition, undefined, true));
+    await waitFor(() => expect(watchCallback).not.toBeNull());
+
+    vi.spyOn(Date, "now").mockReturnValue(start + 3000);
+    vi.mocked(BackgroundGeolocation.getLocationLog).mockResolvedValue({
+      entries: [
+        {
+          id: 1,
+          time: start + 1000,
+          latitude: 48,
+          longitude: 2,
+          accuracy: 5,
+          altitude: null,
+          bearing: null,
+          speed: null,
+          altitudeAccuracy: null,
+          simulated: false,
+        },
+      ],
+    });
+    const changeVisibility = (state: DocumentVisibilityState) => {
+      visibility.mockReturnValue(state);
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    act(() => {
+      changeVisibility("hidden");
+      changeVisibility("visible");
+      watchCallback?.(
+        createMockPosition(
+          { latitude: 48.001, longitude: 2, accuracy: 5 },
+          start + 2000,
+        ),
+      );
+    });
+
+    await waitFor(() =>
+      expect(onPosition.mock.calls.map(([point]) => point.timestamp)).toEqual([
+        start + 1000,
+        start + 2000,
+      ]),
+    );
   });
 
   it("should remain idle and not register watchPosition when enabled is false", () => {

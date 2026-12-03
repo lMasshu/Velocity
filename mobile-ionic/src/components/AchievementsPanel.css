@@ -151,27 +151,7 @@
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
 
-/* La palette des quêtes peut fournir ces variables ; seul Commune est confirmé. */
-.sq-trophy-common {
-  --sq-trophy-title: var(--sq-rarity-common, #fdfefe);
-  --sq-trophy-title-light: #344154;
-}
-.sq-trophy-uncommon {
-  --sq-trophy-title: var(--sq-rarity-uncommon, #49ff91);
-  --sq-trophy-title-light: #087238;
-}
-.sq-trophy-rare {
-  --sq-trophy-title: var(--sq-rarity-rare, #52c5ff);
-  --sq-trophy-title-light: #005dc3;
-}
-.sq-trophy-epic {
-  --sq-trophy-title: var(--sq-rarity-epic, #da78ff);
-  --sq-trophy-title-light: #8d16ba;
-}
-.sq-trophy-legendary {
-  --sq-trophy-title: var(--sq-rarity-legendary, #ffcb36);
-  --sq-trophy-title-light: #895000;
-}
+/* Teintes des raretés (.sq-trophy-common à .sq-trophy-legendary) : design-system.css. */
 
 .sq-profile-badges-grid .sq-badge-card-title {
   color: var(--sq-trophy-title-light, var(--sq-text-main));

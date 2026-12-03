@@ -59,7 +59,14 @@
   justify-content: flex-start;
   gap: 16px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  /* Place pour l'anneau des avatars, sinon rogné par le défilement horizontal */
+  padding: 5px 5px 2px;
+  /* Le bouton « › » signale déjà la suite */
+  scrollbar-width: none;
+}
+
+.friends-bubbles-row::-webkit-scrollbar {
+  display: none;
 }
 
 .friends-bubble-item {
@@ -76,7 +83,9 @@
 .friends-profile-link .friends-username,
 .friends-profile-link .friends-bubble-name {
   text-decoration: underline;
-  text-underline-offset: 0.15em;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--sq-text-muted);
+  text-underline-offset: 0.2em;
 }
 
 .friends-profile-link:focus-visible {
@@ -84,17 +93,22 @@
   outline-offset: -2px;
 }
 
+/* Avatars dans l'esprit de la carte profil : disque sombre, anneau d'accent, initiale dorée.
+   --sq-gold-rpg-text reste lisible en clair comme en sombre. */
 .friends-bubble-avatar {
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  background: var(--sq-green-athletic);
-  color: var(--sq-primary-fg, #000000);
+  background: var(--sq-surface-card-subtle);
+  color: var(--sq-gold-rpg-text);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.1rem;
-  font-weight: 800;
+  font-size: 1.15rem;
+  font-weight: 700;
+  box-shadow:
+    0 0 0 2px var(--sq-surface-card),
+    0 0 0 4px var(--sq-color-primary);
 }
 
 .friends-bubble-avatar.bubble-more {
@@ -102,12 +116,17 @@
   border: 1px solid var(--sq-border);
   color: var(--sq-text-muted);
   font-size: 0.85rem;
+  box-shadow: none;
 }
 
 .friends-bubble-name {
+  max-width: 68px;
+  overflow: hidden;
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--sq-text-main);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .friends-feed-section {
@@ -346,22 +365,7 @@
 .friends-list-section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-}
-
-.friends-list-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.friends-list-title {
-  margin: 0;
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: var(--sq-text-secondary, #94a3b8);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  gap: 14px;
 }
 
 .friends-list {
@@ -377,15 +381,17 @@
   gap: 12px;
   background: var(--sq-surface-card, #131926);
   border: 1px solid var(--sq-border, #1f293d);
-  border-radius: var(--sq-radius-md, 8px);
+  border-radius: var(--sq-radius-lg, 12px);
   padding: 12px 14px;
   transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease;
+    border-color 0.15s ease-out,
+    background-color 0.15s ease-out;
 }
 
-.friends-card:hover {
-  border-color: var(--sq-border-highlight, rgba(22, 163, 74, 0.4));
+@media (hover: hover) {
+  .friends-card:hover {
+    border-color: rgba(var(--sq-primary-rgb), 0.45);
+  }
 }
 
 .friends-card-main {
@@ -405,33 +411,36 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  background: linear-gradient(
-    135deg,
-    var(--sq-color-primary, #16a34a) 0%,
-    #0d682f 100%
-  );
-  color: #ffffff;
+  width: 46px;
+  height: 46px;
+  background: var(--sq-surface-card-subtle);
+  color: var(--sq-gold-rpg-text);
   font-weight: 700;
   font-size: 1.05rem;
   border-radius: 50%;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  box-shadow:
+    0 0 0 2px var(--sq-surface-card),
+    0 0 0 4px var(--sq-color-primary);
 }
 
 .friends-level-tag {
   position: absolute;
-  bottom: -2px;
-  right: -2px;
-  background: var(--sq-bg-base, #0b0f19);
-  color: var(--sq-text-main, #f1f5f9);
-  border: 1px solid var(--sq-border, #1f293d);
-  font-family: var(--sq-font-mono, monospace);
+  bottom: -4px;
+  right: -5px;
+  min-width: 18px;
+  padding: 1px 5px;
+  /* Fond doré léger posé sur la carte, comme le badge « Niveau » du profil. */
+  background:
+    linear-gradient(var(--sq-gold-rpg-bg), var(--sq-gold-rpg-bg)),
+    var(--sq-surface-card);
+  color: var(--sq-gold-rpg-text);
+  border: 1px solid var(--sq-gold-rpg-shade);
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px var(--sq-surface-card);
   font-size: 0.62rem;
   font-weight: 700;
-  padding: 1px 4px;
-  border-radius: 999px;
-  line-height: 1.1;
+  line-height: 1.2;
+  text-align: center;
 }
 
 .friends-info {
@@ -441,11 +450,12 @@
   min-width: 0;
 }
 
+/* Sur une seule ligne : un long pseudo se tronque et le cadenas reste à côté. */
 .friends-name-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
 }
 
 .friends-username {
@@ -472,8 +482,31 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
   font-size: 0.78rem;
   color: var(--sq-text-secondary, #94a3b8);
+}
+
+/* Spécialité : l'icône reste entière, seul un long nom de sport se tronque. */
+.friends-sport-icon {
+  flex-shrink: 0;
+  font-size: 0.95rem;
+  color: var(--sq-accent-text);
+}
+
+.friends-sport-label {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--sq-text-main);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.friends-private-icon {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+  color: var(--sq-text-muted);
 }
 
 .friends-distance {
@@ -537,28 +570,46 @@
   }
 }
 
+/* Version teintée, comme les badges du profil : la page n'est plus couverte d'aplats d'accent. */
 .friends-follow-btn {
-  --color: #ffffff;
-  --background: var(--sq-color-primary, #16a34a);
-  font-size: 0.78rem;
-  font-weight: 600;
+  --color: var(--sq-accent-text);
+  --background: var(--sq-green-athletic-bg);
+  --background-activated: rgba(var(--sq-primary-rgb), 0.3);
+  --background-hover: rgba(var(--sq-primary-rgb), 0.3);
+  --border-color: var(--sq-border-highlight);
+  --border-style: solid;
+  --border-width: 1px;
+  --border-radius: 999px;
+  --box-shadow: none;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0;
   text-transform: none;
   margin: 0;
   flex-shrink: 0;
-  min-width: 76px;
-  transition: all 0.15s ease;
+  min-width: 84px;
+  min-height: 36px;
 }
 
+.friends-follow-btn ion-icon {
+  font-size: 1rem;
+}
+
+/* Déjà suivi : action secondaire, discrète, pour que « Suivre » ressorte. */
 .friends-follow-btn.is-following {
   --color: var(--sq-text-secondary, #94a3b8);
   --border-color: var(--sq-border, #1f293d);
+  --border-width: 1px;
   --background: transparent;
+  --background-activated: var(--sq-surface-card-subtle);
+  --background-hover: var(--sq-surface-card-subtle);
+  font-weight: 600;
 }
 
 .friends-empty-card {
   background: var(--sq-surface-card, #131926);
   border: 1px solid var(--sq-border, #1f293d);
-  border-radius: var(--sq-radius-md, 8px);
+  border-radius: var(--sq-radius-lg, 12px);
   padding: 32px 16px;
   text-align: center;
 }
@@ -643,15 +694,16 @@
 
 .friends-see-all {
   min-height: 32px;
-  padding: 0 10px;
+  padding: 0 12px;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   font-weight: 700;
-  color: var(--sq-green-athletic, #16a34a);
-  background: transparent;
+  color: var(--sq-text-main);
+  background: rgba(var(--sq-primary-rgb), 0.16);
   border: none;
-  border-radius: var(--sq-radius-sm, 6px);
+  border-radius: 999px;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .friends-bubble-more-btn {

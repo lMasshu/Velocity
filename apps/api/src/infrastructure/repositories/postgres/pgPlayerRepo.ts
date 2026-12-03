@@ -21,7 +21,9 @@ interface PlayerRow {
   level: number;
   experience: number;
   coach_enabled: boolean;
-  coach_goal: string;
+  coach_goal_text: string | null;
+  /** Formatée en AAAA-MM-JJ par la requête : pas de conversion de fuseau horaire. */
+  coach_race_date: string | null;
   created_at: Date;
   avatar_updated_at: Date | null;
   practiced_sport: PracticedSport | null;
@@ -29,7 +31,7 @@ interface PlayerRow {
 }
 
 const COLUMNS =
-  'id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal, created_at, avatar_updated_at, practiced_sport, account_visibility';
+  `id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal_text, to_char(coach_race_date, 'YYYY-MM-DD') AS coach_race_date, created_at, avatar_updated_at, practiced_sport, account_visibility`;
 
 function toPlayer(row: PlayerRow): Player {
   return {
@@ -41,7 +43,7 @@ function toPlayer(row: PlayerRow): Player {
     level: row.level,
     experience: row.experience,
     coachEnabled: row.coach_enabled,
-    coachGoal: row.coach_goal as CoachGoal,
+    coachGoal: { text: row.coach_goal_text, raceDate: row.coach_race_date },
     createdAt: row.created_at,
     avatarUpdatedAt: row.avatar_updated_at,
     practicedSport: row.practiced_sport,
@@ -79,8 +81,9 @@ export class PgPlayerRepository implements IPlayerRepository {
   async create(input: NewPlayer): Promise<Player> {
     try {
       const player = await this.one(
-        `INSERT INTO players (username, email, password_hash, auth0_sub, coach_enabled, coach_goal)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        `INSERT INTO players
+           (username, email, password_hash, auth0_sub, coach_enabled, coach_goal_text, coach_race_date)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING ${COLUMNS}`,
         [
           input.username,
@@ -88,7 +91,8 @@ export class PgPlayerRepository implements IPlayerRepository {
           input.passwordHash,
           input.auth0Sub,
           input.coachEnabled ?? false,
-          input.coachGoal ?? 'casual',
+          input.coachGoal?.text ?? null,
+          input.coachGoal?.raceDate ?? null,
         ],
       );
       return player!;
@@ -148,8 +152,9 @@ export class PgPlayerRepository implements IPlayerRepository {
     const goal = settings.coachGoal !== undefined ? settings.coachGoal : current.coachGoal;
 
     return this.required(
-      `UPDATE players SET coach_enabled = $2, coach_goal = $3 WHERE id = $1 RETURNING ${COLUMNS}`,
-      [id, enabled, goal],
+      `UPDATE players SET coach_enabled = $2, coach_goal_text = $3, coach_race_date = $4
+       WHERE id = $1 RETURNING ${COLUMNS}`,
+      [id, enabled, goal.text, goal.raceDate],
       id,
     );
   }

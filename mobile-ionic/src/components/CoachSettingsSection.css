@@ -95,7 +95,7 @@
   --handle-background-checked: #ffffff;
 }
 
-/* Grille des objectifs */
+/* Objectif libre */
 .coach-goals-container {
   padding-top: 14px;
   border-top: 1px solid var(--sq-border-subtle);
@@ -115,73 +115,6 @@
   font-size: 0.82rem;
   color: var(--sq-text-muted);
   margin: 0 0 4px;
-}
-
-.coach-goals-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 10px;
-}
-
-.coach-goal-card {
-  text-align: left;
-  background: var(--sq-surface-card-subtle);
-  border: 1.5px solid var(--sq-border);
-  border-radius: var(--sq-radius-md, 12px);
-  padding: 12px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.coach-goal-card:hover {
-  border-color: color-mix(
-    in srgb,
-    var(--sq-color-primary) 50%,
-    var(--sq-border)
-  );
-}
-
-.coach-goal-card.is-selected {
-  border-color: var(--sq-color-primary);
-  background: color-mix(
-    in srgb,
-    var(--sq-color-primary) 12%,
-    var(--sq-surface-card)
-  );
-  box-shadow: 0 0 0 1px var(--sq-color-primary);
-}
-
-.coach-goal-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.coach-goal-icon {
-  font-size: 1.15rem;
-  color: var(--sq-color-primary);
-}
-
-.coach-goal-name {
-  font-weight: 700;
-  font-size: 0.88rem;
-  color: var(--sq-text-main);
-  flex: 1;
-}
-
-.coach-goal-check {
-  font-size: 1.15rem;
-  color: var(--sq-color-primary);
-}
-
-.coach-goal-desc {
-  margin: 0;
-  font-size: 0.78rem;
-  color: var(--sq-text-muted);
-  line-height: 1.35;
 }
 
 /* Bannière vie privée */
@@ -238,32 +171,6 @@
   background: var(--sq-surface-card, #0f172a);
   border-color: var(--sq-border, #1e293b);
   color: var(--sq-text-main, #f8fafc);
-}
-
-[data-theme="dark"] .coach-goal-card,
-.ion-palette-dark .coach-goal-card {
-  background: var(--sq-surface-card-subtle, #1e293b);
-  border-color: var(--sq-border, #1e293b);
-}
-
-[data-theme="dark"] .coach-goal-card:hover,
-.ion-palette-dark .coach-goal-card:hover {
-  border-color: color-mix(
-    in srgb,
-    var(--sq-color-primary) 50%,
-    var(--sq-border, #1e293b)
-  );
-}
-
-[data-theme="dark"] .coach-goal-card.is-selected,
-.ion-palette-dark .coach-goal-card.is-selected {
-  border-color: var(--sq-color-primary);
-  background: color-mix(
-    in srgb,
-    var(--sq-color-primary) 15%,
-    var(--sq-surface-card, #0f172a)
-  );
-  box-shadow: 0 0 0 1px var(--sq-color-primary);
 }
 
 [data-theme="dark"] .coach-privacy-banner,

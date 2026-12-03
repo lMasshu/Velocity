@@ -37,6 +37,10 @@
   --sq-gold-rpg-tint: #fbbf24;
   --sq-gold-rpg-shade: #d97706;
   --sq-gold-rpg-bg: rgba(245, 158, 11, 0.12);
+  /* Accent et or utilisables en texte ou en icône : le lime et l'or clair
+     sont illisibles sur fond clair, ces teintes gardent le contraste AA. */
+  --sq-accent-text: #4d7c0f;
+  --sq-gold-rpg-text: #b45309;
 
   --sq-danger-raid: #ef4444;
   --sq-danger-raid-tint: #f87171;
@@ -113,6 +117,8 @@
   --sq-gold-rpg-tint: #fbbf24;
   --sq-gold-rpg-shade: #d97706;
   --sq-gold-rpg-bg: rgba(245, 158, 11, 0.15);
+  --sq-accent-text: #c3f668;
+  --sq-gold-rpg-text: #fbbf24;
 
   --sq-danger-raid: #ef4444;
   --sq-danger-raid-tint: #f87171;
@@ -173,6 +179,7 @@
   --sq-green-athletic-bg: rgba(112, 51, 255, 0.12);
   --sq-color-primary: #7033ff;
   --sq-primary-rgb: 112, 51, 255;
+  --sq-accent-text: #5724d6;
   --sq-primary-fg: #ffffff;
   --sq-primary-fg-rgb: 255, 255, 255;
   --sq-text-main: #000000;
@@ -199,6 +206,7 @@
   --sq-green-athletic-bg: rgba(140, 92, 255, 0.15);
   --sq-color-primary: #8c5cff;
   --sq-primary-rgb: 140, 92, 255;
+  --sq-accent-text: #a98aff;
   --sq-primary-fg: #ffffff;
   --sq-primary-fg-rgb: 255, 255, 255;
   --sq-text-main: #f0f0f0;
@@ -225,6 +233,7 @@
   --sq-green-athletic-bg: rgba(225, 29, 72, 0.12);
   --sq-color-primary: #e11d48;
   --sq-primary-rgb: 225, 29, 72;
+  --sq-accent-text: #be123c;
   --sq-primary-fg: #ffffff;
   --sq-primary-fg-rgb: 255, 255, 255;
   --sq-text-main: #1f1114;
@@ -251,6 +260,7 @@
   --sq-green-athletic-bg: rgba(251, 113, 133, 0.15);
   --sq-color-primary: #fb7185;
   --sq-primary-rgb: 251, 113, 133;
+  --sq-accent-text: #fda4af;
   --sq-primary-fg: #190d10;
   --sq-primary-fg-rgb: 25, 13, 16;
   --sq-text-main: #fff1f2;
@@ -286,6 +296,8 @@
     --sq-gold-rpg: #f59e0b;
     --sq-gold-rpg-tint: #fbbf24;
     --sq-terracotta: #f59e0b;
+    --sq-accent-text: #c3f668;
+    --sq-gold-rpg-text: #fbbf24;
     --sq-danger-raid: #ef4444;
   }
 }
@@ -533,6 +545,38 @@ ion-tab-bar {
 
 .sq-progress-raid {
   background-color: var(--sq-danger-raid);
+}
+
+/* ==========================================================================
+   Raretés des trophées
+   --sq-trophy-title : teinte vive pour le mode sombre ;
+   --sq-trophy-title-light : teinte foncée, lisible sur fond clair.
+   La palette des quêtes peut fournir --sq-rarity-* ; seul Commune est confirmé.
+   ========================================================================== */
+
+.sq-trophy-common {
+  --sq-trophy-title: var(--sq-rarity-common, #fdfefe);
+  --sq-trophy-title-light: #344154;
+}
+
+.sq-trophy-uncommon {
+  --sq-trophy-title: var(--sq-rarity-uncommon, #49ff91);
+  --sq-trophy-title-light: #087238;
+}
+
+.sq-trophy-rare {
+  --sq-trophy-title: var(--sq-rarity-rare, #52c5ff);
+  --sq-trophy-title-light: #005dc3;
+}
+
+.sq-trophy-epic {
+  --sq-trophy-title: var(--sq-rarity-epic, #da78ff);
+  --sq-trophy-title-light: #8d16ba;
+}
+
+.sq-trophy-legendary {
+  --sq-trophy-title: var(--sq-rarity-legendary, #ffcb36);
+  --sq-trophy-title-light: #895000;
 }
 
 /* ==========================================================================

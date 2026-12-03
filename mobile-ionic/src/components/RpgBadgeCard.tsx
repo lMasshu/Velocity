@@ -7,7 +7,7 @@ export interface RpgBadgeCardProps {
   id?: string;
   name: string;
   description: string;
-  icon?: string;
+  icon?: string | null;
   unlocked?: boolean;
   unlockedAt?: string;
   category?: string;
@@ -43,19 +43,21 @@ const RpgBadgeCard: React.FC<RpgBadgeCardProps> = ({
           : undefined
       }
     >
-      <div className="sq-badge-card-icon-wrapper">
-        {unlocked ? (
-          <IonIcon
-            icon={icon || ribbonOutline}
-            className="sq-badge-card-icon"
-          />
-        ) : (
-          <IonIcon
-            icon={lockClosedOutline}
-            className="sq-badge-card-icon locked-icon"
-          />
-        )}
-      </div>
+      {icon !== null && (
+        <div className="sq-badge-card-icon-wrapper">
+          {unlocked ? (
+            <IonIcon
+              icon={icon || ribbonOutline}
+              className="sq-badge-card-icon"
+            />
+          ) : (
+            <IonIcon
+              icon={lockClosedOutline}
+              className="sq-badge-card-icon locked-icon"
+            />
+          )}
+        </div>
+      )}
 
       <div className="sq-badge-card-content">
         <div className="sq-badge-card-header">
@@ -68,7 +70,7 @@ const RpgBadgeCard: React.FC<RpgBadgeCardProps> = ({
             <span className="sq-badge sq-badge-muted">Verrouillé</span>
           )}
         </div>
-        <p className="sq-badge-card-desc">{description}</p>
+        {description && <p className="sq-badge-card-desc">{description}</p>}
         {children}
       </div>
     </div>

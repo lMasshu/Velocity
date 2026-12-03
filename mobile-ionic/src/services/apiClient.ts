@@ -41,6 +41,27 @@ export interface AchievementDto {
   status: "locked" | "claimable" | "claimed";
 }
 
+export interface FeaturedAchievement {
+  id: string;
+  name: string;
+  rarity: string | null;
+  description?: string;
+}
+
+function isFeaturedAchievement(value: unknown): value is FeaturedAchievement {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "name" in value &&
+    typeof value.name === "string" &&
+    (!("description" in value) || typeof value.description === "string") &&
+    "rarity" in value &&
+    (value.rarity === null || typeof value.rarity === "string")
+  );
+}
+
 export interface AchievementCollection {
   achievements: AchievementDto[];
   longestRunMeters: number;
@@ -112,12 +133,15 @@ export interface ActivitySaveResult {
   durationSeconds: number;
 }
 
-export type CoachGoal =
-  "casual" | "active" | "5k" | "10k" | "half-marathon" | "marathon";
+/** Longueur maximale de l'objectif libre (même limite que l'API). */
+export const COACH_GOAL_MAX_LENGTH = 200;
 
 export interface CoachSettingsDto {
   coachEnabled: boolean;
-  coachGoal: CoachGoal;
+  /** Objectif libre (« Courir un marathon »), `null` sans objectif. */
+  coachGoalText: string | null;
+  /** Date de course facultative, AAAA-MM-JJ. */
+  coachRaceDate: string | null;
 }
 
 export interface CoachWeeklySummaryDto {
@@ -133,15 +157,11 @@ export interface CoachWeeklyReportDto {
   year: number;
   weekNumber: number;
   summary: CoachWeeklySummaryDto;
+  /** Objectif du joueur au moment du bilan. */
+  goal: { text: string | null; raceDate: string | null };
+  /** Conseils calculés par le serveur, affichés tels quels. */
+  advice: { actions: string[]; warnings: string[] };
   reportText: string;
-  createdAt: string;
-}
-
-export interface CoachMessageDto {
-  id: string;
-  playerId: string;
-  role: "user" | "assistant";
-  content: string;
   createdAt: string;
 }
 
@@ -155,7 +175,6 @@ export interface PlayerProfileDto {
   level: number;
   experience: number;
   coachEnabled?: boolean;
-  coachGoal?: CoachGoal;
   createdAt: string;
   /** Le compte a un mot de passe (sinon : créé via Google). */
   hasPassword: boolean;
@@ -252,6 +271,7 @@ export interface SearchedPlayerDto extends PublicPlayerDto {
 }
 
 export interface FriendProfileDto {
+  featuredAchievements?: FeaturedAchievement[];
   player: PublicPlayerDto;
   following: boolean;
   followsMe: boolean;
@@ -269,6 +289,45 @@ export interface FriendActivitySummaryDto {
   activityCount: number;
   distanceMeters: number;
   durationSeconds: number;
+}
+
+/** Raretés des trophées, de la plus haute à la plus commune. */
+export const TROPHY_RARITIES = [
+  "legendary",
+  "epic",
+  "rare",
+  "uncommon",
+  "common",
+] as const;
+export type TrophyRarity = (typeof TROPHY_RARITIES)[number];
+
+/** Trophée débloqué par un autre joueur (meilleur palier de sa famille). */
+export interface FriendTrophyDto {
+  id: string;
+  name: string;
+  description: string;
+  rarity: TrophyRarity;
+  /** Discipline du trophée ; `null` pour un trophée toutes disciplines. */
+  sport: string | null;
+}
+
+/** Record établi dans une discipline (mètres pour une distance ou un dénivelé). */
+export interface SportRecordDto {
+  sport: string;
+  value: number;
+}
+
+/** Vitrine d'un autre joueur : trophées acquis et records, sans sa progression. */
+export interface FriendAchievementsDto {
+  trophies: FriendTrophyDto[];
+  /** Nombre de cartes de la collection complète. */
+  collectionSize: number;
+  exploits: {
+    longestDistance: SportRecordDto | null;
+    biggestClimb: SportRecordDto | null;
+    bestWeeklyStreak: number;
+    questsCompleted: number;
+  };
 }
 
 export interface PrivateMessageDto {
@@ -326,6 +385,33 @@ function isPublicPlayer(value: unknown): value is PublicPlayerDto {
   );
 }
 
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+/** Suggestion complète pour sa raison ; une raison inconnue (API plus récente) est écartée. */
+function isSuggestedPlayer(value: unknown): value is SuggestedPlayerDto {
+  if (!isPublicPlayer(value) || !("reason" in value)) return false;
+
+  switch (value.reason) {
+    case "follows-you":
+      return true;
+    case "main-zone":
+    case "last-zone":
+      return "activityCount" in value && isCount(value.activityCount);
+    case "mutual-friends":
+      return (
+        "mutualCount" in value &&
+        isCount(value.mutualCount) &&
+        value.mutualCount >= 1 &&
+        "viaUsername" in value &&
+        typeof value.viaUsername === "string"
+      );
+    default:
+      return false;
+  }
+}
+
 function isPrivateMessage(value: unknown): value is PrivateMessageDto {
   return (
     typeof value === "object" &&
@@ -365,6 +451,46 @@ function isFriendActivitySummary(
   );
 }
 
+function toTrophyRarity(value: unknown): TrophyRarity {
+  return TROPHY_RARITIES.find((rarity) => rarity === value) ?? "common";
+}
+
+/** Trophée lisible ; une rareté inconnue (API plus récente) s'affiche comme commune. */
+function toFriendTrophy(value: unknown): FriendTrophyDto | null {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("id" in value) ||
+    typeof value.id !== "string" ||
+    !("name" in value) ||
+    typeof value.name !== "string" ||
+    !("description" in value) ||
+    typeof value.description !== "string"
+  ) {
+    return null;
+  }
+  const sport =
+    "sport" in value && typeof value.sport === "string" ? value.sport : null;
+  return {
+    id: value.id,
+    name: value.name,
+    description: value.description,
+    rarity: toTrophyRarity("rarity" in value ? value.rarity : undefined),
+    sport,
+  };
+}
+
+function isSportRecord(value: unknown): value is SportRecordDto {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "sport" in value &&
+    typeof value.sport === "string" &&
+    "value" in value &&
+    isNonNegativeNumber(value.value)
+  );
+}
+
 function isMessageThread(value: unknown): value is MessageThreadDto {
   return (
     typeof value === "object" &&
@@ -379,10 +505,29 @@ function isMessageThread(value: unknown): value is MessageThreadDto {
 }
 
 /** Joueur suggéré : actif dans ma zone principale ou dans celle de ma dernière sortie. */
-export interface SuggestedPlayerDto extends PublicPlayerDto {
-  reason: "main-zone" | "last-zone";
-  /** Nombre de ses sorties commencées dans la zone. */
-  activityCount: number;
+/** Suggestion d'ami : le joueur à plat, avec la raison affichée sur sa carte. */
+export type SuggestedPlayerDto =
+  | (PublicPlayerDto & {
+      /** Il me suit et je ne le suis pas encore. */
+      reason: "follows-you";
+    })
+  | (PublicPlayerDto & {
+      reason: "main-zone" | "last-zone";
+      /** Nombre de ses sorties commencées dans la zone. */
+      activityCount: number;
+    })
+  | (PublicPlayerDto & {
+      /** Suivi par certains de mes amis réciproques. */
+      reason: "mutual-friends";
+      mutualCount: number;
+      /** Pseudo de l'un d'eux, pour l'affichage. */
+      viaUsername: string;
+    });
+
+export interface FriendSuggestionsDto {
+  suggestions: SuggestedPlayerDto[];
+  /** Faux tant que je n'ai aucune sortie GPS : pas de suggestion de proximité possible. */
+  hasGpsActivity: boolean;
 }
 
 /** Sortie d'un ami (sans tracé GPS). */
@@ -673,6 +818,36 @@ export class ApiClient {
     return response.json();
   }
 
+  async getFeaturedAchievements(
+    signal?: AbortSignal,
+  ): Promise<FeaturedAchievement[]> {
+    const response = await this.authorizedFetch(
+      "/api/players/me/featured-achievements",
+      { method: "GET", signal },
+    );
+    const data = (await response.json()) as {
+      featuredAchievements: FeaturedAchievement[];
+    };
+    return data.featuredAchievements;
+  }
+
+  async updateFeaturedAchievements(
+    achievementIds: string[],
+  ): Promise<FeaturedAchievement[]> {
+    const response = await this.authorizedFetch(
+      "/api/players/me/featured-achievements",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ achievementIds }),
+      },
+    );
+    const data = (await response.json()) as {
+      featuredAchievements: FeaturedAchievement[];
+    };
+    return data.featuredAchievements;
+  }
+
   async claimAchievement(id: string): Promise<void> {
     await this.authorizedFetch(
       `/api/players/me/achievements/${encodeURIComponent(id)}/claim`,
@@ -856,126 +1031,6 @@ export class ApiClient {
   }
 
   /**
-   * Récupère l'historique récent des messages échangés avec le Maître de Guilde.
-   */
-  async getCoachMessages(): Promise<CoachMessageDto[]> {
-    const res = await this.authorizedFetch("/api/coach/messages", {
-      method: "GET",
-    });
-    const data = (await res.json()) as { messages?: CoachMessageDto[] };
-    return data.messages || [];
-  }
-
-  /**
-   * Envoie un message au Maître de Guilde et reçoit sa réponse en direct.
-   */
-  async sendCoachMessage(message: string): Promise<CoachMessageDto> {
-    const res = await this.authorizedFetch("/api/coach/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message }),
-    });
-    const data = (await res.json()) as { message: CoachMessageDto };
-    return data.message;
-  }
-
-  /**
-   * Envoie un message au Maître de Guilde et reçoit sa réponse en streaming SSE.
-   * Déclenche `onChunk` au fur et à mesure que les tokens sont générés.
-   */
-  async streamCoachMessage(
-    message: string,
-    onChunk: (delta: string) => void,
-  ): Promise<CoachMessageDto> {
-    const sessionVersion = this.sessionVersion;
-    const ensureSameSession = (): void => {
-      if (this.sessionVersion !== sessionVersion) {
-        throw new Error(
-          "La session a changé pendant l'envoi du message coach.",
-        );
-      }
-    };
-
-    let res: Response;
-    try {
-      res = await this.authorizedFetch("/api/coach/messages/stream", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message }),
-      });
-    } catch {
-      // Ne jamais réattribuer un message rédigé sous une autre session.
-      ensureSameSession();
-      // Repli transparent sur la route synchrone si le streaming échoue au niveau réseau
-      const fallback = await this.sendCoachMessage(message);
-      onChunk(fallback.content);
-      return fallback;
-    }
-
-    if (!res.ok) {
-      ensureSameSession();
-      // Repli transparent si la route stream renvoie une erreur ou n'est pas encore rechargée
-      const fallback = await this.sendCoachMessage(message);
-      onChunk(fallback.content);
-      return fallback;
-    }
-
-    if (!res.body) {
-      throw new Error("Flux de streaming non supporté par le client.");
-    }
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let finalMessage: CoachMessageDto | null = null;
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split("\n\n");
-        buffer = events.pop() || "";
-
-        for (const evt of events) {
-          const trimmed = evt.trim();
-          if (!trimmed.startsWith("data:")) continue;
-          const jsonStr = trimmed.slice(5).trim();
-          if (!jsonStr) continue;
-
-          try {
-            const data = JSON.parse(jsonStr) as
-              | { type: "chunk"; delta: string }
-              | { type: "done"; message: CoachMessageDto }
-              | { type: "error"; error: string };
-
-            if (data.type === "chunk" && data.delta) {
-              onChunk(data.delta);
-            } else if (data.type === "done" && data.message) {
-              finalMessage = data.message;
-            } else if (data.type === "error") {
-              throw new Error(data.error);
-            }
-          } catch (e) {
-            if (e instanceof Error && e.message !== jsonStr) {
-              throw e;
-            }
-          }
-        }
-      }
-    } finally {
-      reader.releaseLock();
-    }
-
-    if (!finalMessage) {
-      throw new Error("Le Maître de Guilde n'a pas pu terminer sa réponse.");
-    }
-
-    return finalMessage;
-  }
-
-  /**
    * Joueurs inscrits (sauf moi) dont le pseudo contient `query` ; tous si vide.
    * L'API en renvoie 20 par défaut, 50 au plus.
    */
@@ -1016,7 +1071,20 @@ export class ApiClient {
       !("following" in data) ||
       typeof data.following !== "boolean" ||
       !("followsMe" in data) ||
-      typeof data.followsMe !== "boolean" ||
+      typeof data.followsMe !== "boolean"
+    ) {
+      throw new Error("Réponse de profil invalide.");
+    }
+    const header = {
+      player: data.player,
+      following: data.following,
+      followsMe: data.followsMe,
+    };
+    // Compte privé vu par quelqu'un qui n'est pas son ami : l'API ne renvoie que l'en-tête.
+    if ("restricted" in data && data.restricted === true) {
+      return { ...header, restricted: true };
+    }
+    if (
       !("followerCount" in data) ||
       !isNonNegativeCount(data.followerCount) ||
       !("followingCount" in data) ||
@@ -1028,12 +1096,74 @@ export class ApiClient {
       throw new Error("Réponse de profil invalide.");
     }
     return {
-      player: data.player,
-      following: data.following,
-      followsMe: data.followsMe,
+      ...header,
       followerCount: data.followerCount,
       followingCount: data.followingCount,
       activitySummary: data.activitySummary,
+      ...("featuredAchievements" in data &&
+      Array.isArray(data.featuredAchievements)
+        ? {
+            featuredAchievements: data.featuredAchievements.filter(
+              isFeaturedAchievement,
+            ),
+          }
+        : {}),
+    };
+  }
+
+  /**
+   * Trophées acquis et records d'un joueur, réservés à ses abonnés (à ses amis pour un
+   * compte privé) : l'API répond 403 aux autres.
+   */
+  async getFriendAchievements(
+    playerId: string,
+    signal?: AbortSignal,
+  ): Promise<FriendAchievementsDto> {
+    const response = await this.authorizedFetch(
+      `/api/friends/${encodeURIComponent(playerId)}/achievements`,
+      { method: "GET", signal },
+    );
+    const data: unknown = await response.json();
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("trophies" in data) ||
+      !Array.isArray(data.trophies) ||
+      !("collectionSize" in data) ||
+      !isNonNegativeCount(data.collectionSize) ||
+      !("exploits" in data) ||
+      typeof data.exploits !== "object" ||
+      data.exploits === null
+    ) {
+      throw new Error("Réponse de trophées invalide.");
+    }
+    const { exploits } = data;
+    if (
+      !("longestDistance" in exploits) ||
+      (exploits.longestDistance !== null &&
+        !isSportRecord(exploits.longestDistance)) ||
+      !("biggestClimb" in exploits) ||
+      (exploits.biggestClimb !== null &&
+        !isSportRecord(exploits.biggestClimb)) ||
+      !("bestWeeklyStreak" in exploits) ||
+      !isNonNegativeCount(exploits.bestWeeklyStreak) ||
+      !("questsCompleted" in exploits) ||
+      !isNonNegativeCount(exploits.questsCompleted)
+    ) {
+      throw new Error("Réponse de trophées invalide.");
+    }
+    return {
+      trophies: data.trophies.flatMap((trophy: unknown) => {
+        const valid = toFriendTrophy(trophy);
+        return valid ? [valid] : [];
+      }),
+      collectionSize: data.collectionSize,
+      exploits: {
+        longestDistance: exploits.longestDistance,
+        biggestClimb: exploits.biggestClimb,
+        bestWeeklyStreak: exploits.bestWeeklyStreak,
+        questsCompleted: exploits.questsCompleted,
+      },
     };
   }
 
@@ -1138,13 +1268,22 @@ export class ApiClient {
   /** Jusqu'à 10 joueurs actifs là où je cours. */
   async getFriendSuggestions(
     signal?: AbortSignal,
-  ): Promise<SuggestedPlayerDto[]> {
+  ): Promise<FriendSuggestionsDto> {
     const res = await this.authorizedFetch("/api/friends/suggestions", {
       method: "GET",
       signal,
     });
-    const data = (await res.json()) as { suggestions?: SuggestedPlayerDto[] };
-    return data.suggestions || [];
+    const data: unknown = await res.json();
+    const body = typeof data === "object" && data !== null ? data : {};
+    return {
+      suggestions:
+        "suggestions" in body && Array.isArray(body.suggestions)
+          ? body.suggestions.filter(isSuggestedPlayer)
+          : [],
+      // Une API plus ancienne ne renvoie pas l'indicateur : on n'affirme pas l'absence de sortie GPS.
+      hasGpsActivity:
+        !("hasGpsActivity" in body) || body.hasGpsActivity !== false,
+    };
   }
 
   /** Classement par distance entre moi et mes amis, sorties commencées dans [from, to[. */

@@ -9,6 +9,17 @@ const receiptColumns = 'achievement_id AS "achievementId", claimed_at AS "claime
 export class PgAchievementRepository implements AchievementRepository {
   constructor(private readonly pool: Pool) {}
 
+  async readFeaturedIds(playerId: string): Promise<string[]> {
+    const { rows } = await this.pool.query<{ featured_achievement_ids: string[] }>(
+      'SELECT featured_achievement_ids FROM players WHERE id = $1', [playerId],
+    );
+    return rows[0]?.featured_achievement_ids ?? [];
+  }
+
+  async saveFeaturedIds(playerId: string, ids: string[]): Promise<void> {
+    await this.pool.query('UPDATE players SET featured_achievement_ids = $2 WHERE id = $1', [playerId, ids]);
+  }
+
   async readFacts(playerId: string): Promise<AchievementFacts> {
     const { rows } = await this.pool.query<AchievementFacts>(`
       WITH eligible AS MATERIALIZED (

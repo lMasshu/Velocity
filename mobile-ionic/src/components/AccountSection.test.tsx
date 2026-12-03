@@ -23,13 +23,7 @@ const withPhoto: PlayerProfileDto = {
 
 function renderSection(player: PlayerProfileDto | null = TEST_PLAYER) {
   const onAvatarChanged = vi.fn(async () => undefined);
-  render(
-    <AccountSection
-      player={player}
-      onLogout={vi.fn()}
-      onAvatarChanged={onAvatarChanged}
-    />,
-  );
+  render(<AccountSection player={player} onAvatarChanged={onAvatarChanged} />);
   return { onAvatarChanged };
 }
 
@@ -66,9 +60,7 @@ describe("AccountSection : photo de profil", () => {
   });
 
   it("avec photo : l'image, « Changer la photo » et « Retirer »", () => {
-    const { container } = render(
-      <AccountSection player={withPhoto} onLogout={vi.fn()} />,
-    );
+    const { container } = render(<AccountSection player={withPhoto} />);
     expect(container.querySelector("img")).toHaveAttribute(
       "src",
       apiClient.resolveUrl("/api/players/p1/avatar?v=1"),

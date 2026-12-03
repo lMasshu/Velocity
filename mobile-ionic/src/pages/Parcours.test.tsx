@@ -6,7 +6,9 @@ import Parcours from "./Parcours";
 describe("Parcours Page (Bibliothèque de parcours)", () => {
   it("renders page header and filter chips", () => {
     render(
-      <IonReactRouter>
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
         <Parcours />
       </IonReactRouter>,
     );
@@ -20,7 +22,9 @@ describe("Parcours Page (Bibliothèque de parcours)", () => {
 
   it("renders public routes with author and distance", () => {
     render(
-      <IonReactRouter>
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
         <Parcours />
       </IonReactRouter>,
     );

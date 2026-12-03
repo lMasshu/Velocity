@@ -9,7 +9,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../auth/authContext";
-import ActivityExportActions from "../components/ActivityExportActions";
+import ActivityExportMenu from "../components/ActivityExportMenu";
 import ActivityTrace from "../components/ActivityTrace";
 import FriendsBackButton from "../components/FriendsBackButton";
 import { apiClient, ApiError } from "../services/apiClient";
@@ -237,11 +237,6 @@ function Details({
           </table>
         </section>
       )}
-      {!activity.pendingSync && !activity.syncRejection && !summaryOnly && (
-        <footer>
-          <ActivityExportActions activityId={activity.id} />
-        </footer>
-      )}
     </>
   );
 }
@@ -253,9 +248,12 @@ type View =
 function ActivityContent({
   activityId,
   playerId,
+  onExportable,
 }: {
   activityId: string;
   playerId: string;
+  /** Identifiant exportable (GPX, Strava), ou undefined tant qu'il ne l'est pas. */
+  onExportable: (activityId: string | undefined) => void;
 }) {
   const [view, setView] = useState<View>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -295,6 +293,14 @@ function ActivityContent({
     return () => controller.abort();
   }, [playerId, activityId, attempt]);
   const pending = view.status === "ready" && view.activity.pendingSync;
+  const exportableId =
+    view.status === "ready" &&
+    !view.summaryOnly &&
+    !view.activity.pendingSync &&
+    !view.activity.syncRejection
+      ? view.activity.id
+      : undefined;
+  useEffect(() => onExportable(exportableId), [exportableId, onExportable]);
   useEffect(() => {
     window.addEventListener("online", retry);
     if (pending) window.addEventListener(WORKOUT_OUTBOX_CHANGED, retry);
@@ -326,6 +332,7 @@ export default function ActivityDetail() {
   const { player } = useAuth();
   const fromHome =
     new URLSearchParams(useLocation().search).get("depuis") === "accueil";
+  const [exportableId, setExportableId] = useState<string>();
   return (
     <>
       <IonHeader className="top-bar" translucent>
@@ -342,6 +349,9 @@ export default function ActivityDetail() {
             />
           </IonButtons>
           <IonTitle>Détail de la sortie</IonTitle>
+          <IonButtons slot="end">
+            {exportableId && <ActivityExportMenu activityId={exportableId} />}
+          </IonButtons>
         </IonToolbar>
       </IonHeader>
       <IonContent>
@@ -351,6 +361,7 @@ export default function ActivityDetail() {
               key={`${player.id}/${activityId}`}
               playerId={player.id}
               activityId={activityId}
+              onExportable={setExportableId}
             />
           )}
         </main>

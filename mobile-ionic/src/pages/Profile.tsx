@@ -1,5 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { IonModal, IonToolbar, IonTitle } from "@ionic/react";
+import { pencilOutline } from "ionicons/icons";
 import {
   cacheRemoteActivities,
   getLocalActivities,
@@ -17,14 +19,12 @@ import {
   bicycleOutline,
   compassOutline,
   fitnessOutline,
-  flameOutline,
   mailOutline,
   medalOutline,
   peopleOutline,
   phonePortraitOutline,
   refreshOutline,
   ribbonOutline,
-  sparklesOutline,
   statsChartOutline,
   timeOutline,
   trophyOutline,
@@ -33,11 +33,10 @@ import {
 } from "ionicons/icons";
 import { useAuth } from "../auth/authContext";
 import TopBar from "../components/TopBar";
-import AchievementsPanel from "../components/AchievementsPanel";
+import FeaturedAchievements from "../components/FeaturedAchievements";
 import ErrorBoundary from "../components/ErrorBoundary";
 import { historyOutline } from "../components/customIcons";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
-import ProfileStatsPanel from "../components/ProfileStatsPanel";
 import PlayerAvatar from "../components/PlayerAvatar";
 import ActivityTrace from "../components/ActivityTrace";
 import { levelProgress, XP_PER_LEVEL } from "../services/playerLevel";
@@ -53,6 +52,7 @@ import {
   ActivityDto,
   ActivitySummaryDto,
   apiClient,
+  type FeaturedAchievement,
   PlayerProfileDto,
 } from "../services/apiClient";
 import { importWatchWorkouts } from "../services/watchSync";
@@ -62,6 +62,10 @@ import {
 } from "../services/friendActivityFormat";
 import { practicedSportLabel } from "../services/practicedSports";
 import "./Profile.css";
+
+const ProfileEditor = lazy(() => import("../components/ProfileEditor"));
+const AchievementsPanel = lazy(() => import("../components/AchievementsPanel"));
+const ProfileStatsPanel = lazy(() => import("../components/ProfileStatsPanel"));
 
 type ProfileTabId = "stats" | "activities" | "achievements";
 
@@ -89,15 +93,6 @@ function getActivityIcon(type: UserActivity["type"]): string {
 }
 
 import { formatMetricNumber } from "../services/formatMetricNumber";
-
-function getAdventurerTitle(level: number): string {
-  if (level >= 15) return "Légende des Cimes";
-  if (level >= 10) return "Champion d'Endurance";
-  if (level >= 7) return "Éclaireur des Sentiers";
-  if (level >= 4) return "Arpenteur Aguerri";
-  if (level >= 2) return "Aventurier Intrépide";
-  return "Novice des Sentiers";
-}
 
 function formatApiActivityToUserActivity(activity: ActivityDto): UserActivity {
   const typeMap: Record<ActivityDto["activityType"], UserActivity["type"]> = {
@@ -172,7 +167,7 @@ function newestFirst(activities: ActivityDto[]): ActivityDto[] {
 }
 
 const Profile: React.FC = () => {
-  const { player } = useAuth();
+  const { player, refreshPlayer } = useAuth();
   const [apiActivities, setApiActivities] = useState<ActivityDto[] | null>(
     null,
   );
@@ -211,6 +206,39 @@ const Profile: React.FC = () => {
   });
 
   const playerId = player?.id;
+  const [featured, setFeatured] = useState<{
+    account: string;
+    trophies: FeaturedAchievement[];
+  }>();
+  const [editingAccount, setEditingAccount] = useState<string>();
+  const trophies =
+    featured && featured.account === playerId ? featured.trophies : undefined;
+
+  useEffect(() => {
+    if (!playerId) return;
+    const controller = new AbortController();
+    const session = apiClient.authSessionVersion;
+    const current = () =>
+      !controller.signal.aborted && apiClient.authSessionVersion === session;
+    void apiClient.getFeaturedAchievements(controller.signal).then(
+      (items) => {
+        if (current())
+          setFeatured((previous) =>
+            previous?.account === playerId
+              ? previous
+              : { account: playerId, trophies: items },
+          );
+      },
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [playerId]);
+
+  async function refreshEditedPlayer() {
+    const session = apiClient.authSessionVersion;
+    await refreshPlayer();
+    if (session === apiClient.authSessionVersion) setApiPlayer(null);
+  }
   const [localActivities, setLocalActivities] = useState<ActivityDto[]>([]);
   useEffect(() => {
     setLocalActivities([]);
@@ -315,7 +343,6 @@ const Profile: React.FC = () => {
   );
   const profile = {
     level: progress.level,
-    title: getAdventurerTitle(progress.level),
   };
 
   const activitiesToDisplay = newestFirst(realActivities).map((activity) => ({
@@ -362,14 +389,6 @@ const Profile: React.FC = () => {
 
                 <div className="sq-profile-identity">
                   <div className="sq-profile-identity-tags">
-                    <span className="sq-badge sq-badge-gold">
-                      <IonIcon icon={flameOutline} />
-                      <span>Niveau {profile.level}</span>
-                    </span>
-                    <span className="sq-badge sq-badge-green">
-                      <IonIcon icon={sparklesOutline} />
-                      <span>{profile.title}</span>
-                    </span>
                     {practicedSport ? (
                       <span className="sq-badge sq-profile-sport-badge">
                         <IonIcon icon={medalOutline} />
@@ -377,7 +396,7 @@ const Profile: React.FC = () => {
                       </span>
                     ) : (
                       <IonButton
-                        routerLink="/parametres"
+                        onClick={() => setEditingAccount(playerId)}
                         fill="clear"
                         size="small"
                         className="sq-profile-sport-add"
@@ -440,7 +459,49 @@ const Profile: React.FC = () => {
                   </span>
                 </div>
               </div>
+              <FeaturedAchievements trophies={trophies} />
+              {playerId && (
+                <button
+                  type="button"
+                  className="sq-profile-edit-button"
+                  aria-label="Modifier le profil"
+                  onClick={() => setEditingAccount(playerId)}
+                >
+                  <IonIcon icon={pencilOutline} aria-hidden="true" />
+                </button>
+              )}
             </header>
+            {playerId && editingAccount === playerId && (
+              <IonModal
+                isOpen
+                aria-labelledby="edit-profile-title"
+                onDidDismiss={() => setEditingAccount(undefined)}
+              >
+                <IonToolbar>
+                  <IonTitle id="edit-profile-title">
+                    Modifier le profil
+                  </IonTitle>
+                  <IonButton
+                    slot="end"
+                    fill="clear"
+                    onClick={() => setEditingAccount(undefined)}
+                  >
+                    Fermer
+                  </IonButton>
+                </IonToolbar>
+                <IonContent className="ion-padding">
+                  <Suspense fallback={<p role="status">Chargement…</p>}>
+                    <ProfileEditor
+                      player={accountPlayer}
+                      onChanged={refreshEditedPlayer}
+                      onSaved={(items) =>
+                        setFeatured({ account: playerId, trophies: items })
+                      }
+                    />
+                  </Suspense>
+                </IonContent>
+              </IonModal>
+            )}
 
             <ProfileTabs
               tabs={PROFILE_TABS}
@@ -463,38 +524,48 @@ const Profile: React.FC = () => {
             {/* Toujours les vraies statistiques du compte (zéros s'il n'a pas encore de sortie) */}
             {activeTab === "stats" && (
               <div {...panelProps("stats")}>
-                <ProfileStatsPanel
-                  period={statsPeriod}
-                  onPeriodChange={setStatsPeriod}
-                  activities={periodActivities}
-                  loading={statsLoading}
-                  error={statsError}
-                  now={statsNow}
-                  sports={practicedSports(apiActivities ?? [])}
-                />
+                <Suspense
+                  fallback={<p role="status">Chargement des statistiques…</p>}
+                >
+                  <ProfileStatsPanel
+                    period={statsPeriod}
+                    onPeriodChange={setStatsPeriod}
+                    activities={periodActivities}
+                    loading={statsLoading}
+                    error={statsError}
+                    now={statsNow}
+                    sports={practicedSports(apiActivities ?? [])}
+                  />
+                </Suspense>
               </div>
             )}
 
             {activeTab === "achievements" && (
               <div {...panelProps("achievements")}>
-                <AchievementsPanel
-                  key={playerId}
-                  account={playerId}
-                  refresh={dataVersion}
-                  onReward={() => {
-                    const session = apiClient.authSessionVersion;
-                    void apiClient.getCurrentPlayer().then(
-                      (updated) => {
-                        if (
-                          session === apiClient.authSessionVersion &&
-                          updated.id === playerId
-                        )
-                          setApiPlayer(updated);
-                      },
-                      () => undefined,
-                    );
-                  }}
-                />
+                <Suspense
+                  fallback={
+                    <p role="status">Chargement des accomplissements…</p>
+                  }
+                >
+                  <AchievementsPanel
+                    key={playerId}
+                    account={playerId}
+                    refresh={dataVersion}
+                    onReward={() => {
+                      const session = apiClient.authSessionVersion;
+                      void apiClient.getCurrentPlayer().then(
+                        (updated) => {
+                          if (
+                            session === apiClient.authSessionVersion &&
+                            updated.id === playerId
+                          )
+                            setApiPlayer(updated);
+                        },
+                        () => undefined,
+                      );
+                    }}
+                  />
+                </Suspense>
               </div>
             )}
 

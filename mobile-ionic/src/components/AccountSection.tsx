@@ -15,7 +15,7 @@ import "./AccountSection.css";
 
 export interface AccountSectionProps {
   player: PlayerProfileDto | null;
-  onLogout: () => void;
+  onLogout?: () => void;
   /** Recharge le compte après un changement de photo (pour l'afficher partout). */
   onAvatarChanged?: () => Promise<void> | void;
 }
@@ -26,7 +26,7 @@ type AvatarStatus =
   | { state: "done"; message: string }
   | { state: "error"; message: string };
 
-/** Partie « Profil » des Paramètres : identité, photo de profil et déconnexion. */
+/** Identité et connexion dans les Paramètres, édition photo depuis le profil. */
 const AccountSection: React.FC<AccountSectionProps> = ({
   player,
   onLogout,
@@ -82,10 +82,15 @@ const AccountSection: React.FC<AccountSectionProps> = ({
     );
 
   return (
-    <section aria-labelledby="account-heading" className="account-section">
+    <section
+      aria-labelledby={onLogout ? "account-heading" : "profile-photo-heading"}
+      className="account-section"
+    >
       <div className="settings-section-heading">
-        <h2 id="account-heading">Profil</h2>
-        <p>Le compte avec lequel vous êtes connecté.</p>
+        <h2 id={onLogout ? "account-heading" : "profile-photo-heading"}>
+          {onLogout ? "Compte" : "Photo de profil"}
+        </h2>
+        {onLogout && <p>Le compte avec lequel vous êtes connecté.</p>}
       </div>
 
       <div className="account-card">
@@ -106,7 +111,7 @@ const AccountSection: React.FC<AccountSectionProps> = ({
           </div>
         </div>
 
-        {player && (
+        {player && !onLogout && (
           <div className="account-photo">
             <p className="account-photo-hint">
               Photo de profil, visible par les autres joueurs dans les listes
@@ -155,7 +160,7 @@ const AccountSection: React.FC<AccountSectionProps> = ({
           </div>
         )}
 
-        {player && (
+        {player && onLogout && (
           <ul className="account-methods" aria-label="Moyens de connexion">
             {player.hasPassword && (
               <li>
@@ -172,10 +177,12 @@ const AccountSection: React.FC<AccountSectionProps> = ({
           </ul>
         )}
 
-        <button type="button" className="account-logout" onClick={onLogout}>
-          <IonIcon icon={logOutOutline} aria-hidden="true" />
-          Se déconnecter
-        </button>
+        {onLogout && (
+          <button type="button" className="account-logout" onClick={onLogout}>
+            <IonIcon icon={logOutOutline} aria-hidden="true" />
+            Se déconnecter
+          </button>
+        )}
       </div>
     </section>
   );
