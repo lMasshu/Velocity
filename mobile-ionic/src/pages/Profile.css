@@ -22,6 +22,7 @@
    ========================================================================== */
 
 .sq-profile-hero {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -36,6 +37,155 @@
   display: flex;
   align-items: center;
   gap: 16px;
+}
+
+.sq-profile-edit-button {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  color: var(--ion-text-color);
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+
+.sq-profile-hero:has(.sq-profile-edit-button) .sq-profile-identity {
+  padding-inline-end: 1.75rem;
+}
+
+.sq-profile-editor {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.sq-featured-editor {
+  display: grid;
+  gap: 0.75rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--sq-border);
+}
+
+.sq-featured-editor-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+
+.sq-featured-editor-header h2,
+.sq-featured-editor p {
+  margin: 0;
+}
+
+.sq-featured-count,
+.sq-featured-hint {
+  color: var(--sq-text-main);
+  font-size: 0.875rem;
+}
+
+.sq-featured-count {
+  white-space: nowrap;
+}
+
+.sq-featured-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.sq-featured-options {
+  display: grid;
+  gap: 0.75rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sq-featured-slot {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.sq-featured-slot button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content 0.5rem;
+  align-items: center;
+  column-gap: 0.75rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--sq-border);
+  border-radius: 0.5rem;
+  background: var(--sq-surface-card);
+  color: var(--ion-text-color);
+  font: inherit;
+  text-align: left;
+}
+
+.sq-featured-slot button > :first-child {
+  overflow-wrap: anywhere;
+}
+
+.sq-featured-slot button .sq-featured-rarity {
+  grid-column: 2;
+  margin: 0;
+}
+
+.sq-featured-slot ul {
+  max-height: 12rem;
+  overflow: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--sq-border);
+  border-radius: 0.5rem;
+}
+
+.sq-featured-slot li button {
+  border-color: transparent;
+}
+
+.sq-featured-slot li + li {
+  border-block-start: 1px solid var(--sq-border);
+}
+
+.sq-featured-slot button[aria-pressed="true"] {
+  border-color: var(--sq-border);
+}
+
+.sq-featured-chevron {
+  grid-column: 3;
+  grid-row: 1;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-inline-start: auto;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+
+.sq-featured-slot button[aria-expanded="true"] .sq-featured-chevron {
+  transform: rotate(225deg);
+}
+
+.sq-featured-editor-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--sq-border);
+}
+
+.sq-featured-editor-footer .sq-featured-action {
+  margin-block-start: 0;
 }
 
 .sq-profile-avatar-container {

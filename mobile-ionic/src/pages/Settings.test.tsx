@@ -87,7 +87,7 @@ describe("Settings page", () => {
     // Section chargée à l'ouverture de la page.
     const account = await screen.findByRole(
       "region",
-      { name: "Profil" },
+      { name: "Compte" },
       LAZY_SECTION,
     );
     expect(account).toHaveTextContent("Lucas_Run");
@@ -95,11 +95,12 @@ describe("Settings page", () => {
     const methods = screen.getByRole("list", { name: "Moyens de connexion" });
     expect(methods).toHaveTextContent("E-mail et mot de passe");
     expect(methods).toHaveTextContent("Google");
-    // Le TODO est remplacé par le choix de la photo de profil.
-    expect(account).not.toHaveTextContent("TODO");
     expect(
-      screen.getByRole("button", { name: /Ajouter une photo/ }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", {
+        name: /Ajouter une photo|Changer la photo/,
+      }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Mon sport")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Se déconnecter/ }));
 
@@ -146,23 +147,5 @@ describe("Settings page", () => {
       await screen.findByText("Tu n'as bloqué personne."),
     ).toBeInTheDocument();
     vi.restoreAllMocks();
-  });
-
-  it("propose de choisir son sport pratiqué", async () => {
-    render(
-      <IonReactRouter
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-      >
-        {withAuth(<Settings />, auth)}
-      </IonReactRouter>,
-    );
-    expect(
-      await screen.findByRole(
-        "heading",
-        { name: "Sport pratiqué" },
-        LAZY_SECTION,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("Mon sport")).toHaveValue("");
   });
 });

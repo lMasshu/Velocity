@@ -23,6 +23,7 @@ import {
   XP_PER_LEVEL,
 } from "../services/playerLevel";
 import { practicedSportDisplay } from "../services/practicedSports";
+import FeaturedAchievements from "./FeaturedAchievements";
 import FriendTrophies from "./FriendTrophies";
 import PlayerAvatar from "./PlayerAvatar";
 import "./FriendProfileDetails.css";
@@ -179,6 +180,7 @@ export default function FriendProfileDetails({
             Suivez-vous mutuellement pour pouvoir discuter.
           </p>
         )}
+        <FeaturedAchievements trophies={profile.featuredAchievements} />
 
         <div
           className="friend-profile-xp"

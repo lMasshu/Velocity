@@ -2,6 +2,7 @@ import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
 import { z } from 'zod';
 import { toPublicPlayer, type Player } from '../../core/entities/player.js';
 import { achievementShowcase } from '../../core/services/achievementShowcase.js';
+import { readFeaturedAchievements } from '../../core/services/achievements.js';
 import { canSeeAchievements, visibleProfileDetails } from '../../core/services/profileVisibility.js';
 import type { AchievementRepository } from '../../core/ports/achievementRepository.js';
 import type { IModerationRepository } from '../../core/ports/moderationRepository.js';
@@ -40,7 +41,7 @@ export function registerFriendMessagesRoutes(
   social: ISocialRepository,
   messages: IPrivateMessageRepository,
   moderation: Pick<IModerationRepository, 'hiddenPlayerIds'>,
-  achievementRepo?: Pick<AchievementRepository, 'readFacts' | 'listClaims'>,
+  achievementRepo?: AchievementRepository,
 ): void {
   const profileUrl = '/api/friends/:id';
   const messagesUrl = '/api/friends/:id/messages';
@@ -90,7 +91,10 @@ export function registerFriendMessagesRoutes(
     const { player } = peer;
     const details = await social.profileDetails(req.user.sub, player.id, ...recentActivityWindow());
     // Compte privé : hors amis, seulement l'en-tête du profil.
-    return { player: toPublicPlayer(player), ...visibleProfileDetails(player, details) };
+    const visible = visibleProfileDetails(player, details);
+    const profile = { player: toPublicPlayer(player), ...visible };
+    if (visible.restricted || !achievementRepo) return profile;
+    return { ...profile, featuredAchievements: await readFeaturedAchievements(achievementRepo, player.id) };
   });
 
   // Trophées et exploits : mêmes contrôles que le profil, réservés aux abonnés (aux amis

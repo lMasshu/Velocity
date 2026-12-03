@@ -1,3 +1,5 @@
+import type { AchievementRepository } from '../ports/achievementRepository.js';
+
 type Sport = 'run' | 'walk' | 'bike' | 'trail' | 'mtb' | 'hike' | 'swim' | 'cross-country-ski';
 type QuestDifficulty = 'easy' | 'medium' | 'hard';
 type SportMetric = 'longest' | 'distance' | 'elevation' | 'highestClimb' | 'duration' | 'days' | 'walks3k'
@@ -181,6 +183,24 @@ export function achievementViews(facts: AchievementFacts, claims: ReadonlyMap<st
       xpReward: claim?.xpAwarded ?? definition.xpReward,
       obtainedAt: claim?.claimedAt ?? null,
     };
+  });
+}
+
+export async function readFeaturedAchievements(repo: AchievementRepository, playerId: string) {
+  const ids = await repo.readFeaturedIds(playerId);
+  if (!ids.length) return [];
+  const [facts, claims] = await Promise.all([repo.readFacts(playerId), repo.listClaims(playerId)]);
+  return selectFeaturedAchievements(ids, achievementViews(facts, claims));
+}
+
+export function selectFeaturedAchievements(ids: string[], views: ReturnType<typeof achievementViews>) {
+  return ids.flatMap((id) => {
+    const best = views.filter((item) => (item.familyId ?? item.id) === id && item.status !== 'locked')
+      .reduce<(typeof views)[number] | undefined>((top, item) =>
+        !top || item.target > top.target ? item : top, undefined);
+    if (!best) return [];
+    const name = id === 'run-distance' ? `Cap sur la distance · ${best.name}` : best.name;
+    return [{ id, name, rarity: best.rarity, description: best.description }];
   });
 }
 
