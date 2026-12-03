@@ -22,9 +22,9 @@ describe("Navigation et contrôle utilisateur", () => {
     cy.intercept("GET", "**/api/players/me", { fixture: "ux-player.json" });
     cy.intercept("GET", "**/api/coach/settings", {
       coachEnabled: false,
-      coachGoal: "casual",
+      coachGoalText: null,
+      coachRaceDate: null,
     });
-    cy.intercept("GET", "**/api/coach/messages", { messages: [] });
     cy.intercept("GET", "**/api/coach/weekly-report", {
       enabled: false,
       report: null,

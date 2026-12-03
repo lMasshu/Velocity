@@ -252,51 +252,6 @@ describe("ApiClient", () => {
     expect(activities[0].distanceMeters).toBe(5200);
   });
 
-  describe("repli du coach", () => {
-    const COACH_MESSAGE = {
-      id: "msg-1",
-      role: "assistant",
-      content: "Bonne séance !",
-      createdAt: "2026-11-24T10:00:00Z",
-    };
-
-    it("réessaie en synchrone si la session n'a pas changé", async () => {
-      client.setAuthToken("token-A");
-      fetchMock
-        .mockRejectedValueOnce(new TypeError("network down"))
-        .mockResolvedValueOnce(jsonResponse(200, { message: COACH_MESSAGE }));
-      const onChunk = vi.fn();
-
-      const message = await client.streamCoachMessage("Bonjour", onChunk);
-
-      expect(message).toEqual(COACH_MESSAGE);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(onChunk).toHaveBeenCalledWith("Bonne séance !");
-    });
-
-    it("n'attribue pas le message à une nouvelle session après changement de compte", async () => {
-      client.setAuthToken("token-A");
-      let rejectStream!: (reason: unknown) => void;
-      fetchMock
-        .mockImplementationOnce(
-          () =>
-            new Promise((_resolve, reject) => {
-              rejectStream = reject;
-            }),
-        )
-        .mockResolvedValueOnce(jsonResponse(200, { message: COACH_MESSAGE }));
-      const onChunk = vi.fn();
-
-      const pending = client.streamCoachMessage("Texte privé de A", onChunk);
-      client.setAuthToken("token-B");
-      rejectStream(new TypeError("network down"));
-
-      await expect(pending).rejects.toThrow(/session/i);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(onChunk).not.toHaveBeenCalled();
-    });
-  });
-
   describe("suggestions d'amis", () => {
     const joueur = {
       id: "22222222-2222-4222-8222-222222222222",

@@ -27,6 +27,7 @@ import {
   type Player,
   PRACTICED_SPORTS,
   ACCOUNT_VISIBILITIES,
+  COACH_GOAL_MAX_LENGTH,
   toPlayerProfile,
   toPublicPlayer,
 } from '../../core/entities/player.js';
@@ -60,7 +61,7 @@ import {
 } from '../../core/services/notificationService.js';
 import { InMemoryEventPublisher } from '../events/inMemoryEventPublisher.js';
 import { InMemoryCoachRepository } from '../repositories/inMemory/inMemoryCoachRepo.js';
-import { CoachService } from '../../core/services/coachService.js';
+import { CoachService, InvalidCoachGoalError } from '../../core/services/coachService.js';
 import {
   OllamaClient,
   OllamaUnavailableError,
@@ -218,17 +219,16 @@ const practicedSportSchema = z.object({
 
 const coachSettingsSchema = z.object({
   coachEnabled: z.boolean().optional(),
-  coachGoal: z
-    .enum(['casual', 'active', '5k', '10k', 'half-marathon', 'marathon'])
+  coachGoalText: z
+    .string()
+    .max(COACH_GOAL_MAX_LENGTH, `Objectif trop long (${COACH_GOAL_MAX_LENGTH} caractères maximum)`)
+    .nullable()
     .optional(),
-});
-
-const coachMessageSchema = z.object({
-  message: z
-    .string({ error: 'Le message est obligatoire' })
-    .trim()
-    .min(1, 'Le message ne peut pas être vide')
-    .max(2000, 'Message trop long (2000 caractères maximum)'),
+  coachRaceDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date de course invalide')
+    .nullable()
+    .optional(),
 });
 
 const playerSearchSchema = z.object({
@@ -1122,8 +1122,14 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     if (!parsed.success) {
       return reply.status(400).send({ error: firstIssue(parsed.error) });
     }
-    const settings = await coachService.updateSettings(req.user.sub, parsed.data);
-    return settings;
+    try {
+      return await coachService.updateSettings(req.user.sub, parsed.data);
+    } catch (err) {
+      if (err instanceof InvalidCoachGoalError) {
+        return reply.status(400).send({ error: err.message });
+      }
+      throw err;
+    }
   });
 
   app.get('/api/coach/weekly-report', { preHandler: authenticate }, async (req, reply) => {
@@ -1138,80 +1144,6 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       return reply.status(500).send({ error: message });
     }
   });
-
-  app.get('/api/coach/messages', { preHandler: authenticate }, async (req) => {
-    const messages = await coachService.getRecentMessages(req.user.sub);
-    return { messages };
-  });
-
-  app.post(
-    '/api/coach/messages',
-    { preHandler: authenticate, config: authRateLimit },
-    async (req, reply) => {
-      const parsed = coachMessageSchema.safeParse(req.body);
-      if (!parsed.success) {
-        return reply.status(400).send({ error: firstIssue(parsed.error) });
-      }
-
-      try {
-        const message = await coachService.handleChatMessage(
-          req.user.sub,
-          parsed.data.message,
-        );
-        return reply.status(201).send({ message });
-      } catch (err: unknown) {
-        if (err instanceof OllamaUnavailableError) {
-          return reply.status(503).send({ error: err.message, serviceUnavailable: true });
-        }
-        const text =
-          err instanceof Error ? err.message : 'Erreur du serveur de conversation';
-        return reply.status(500).send({ error: text });
-      }
-    },
-  );
-
-  app.post(
-    '/api/coach/messages/stream',
-    { preHandler: authenticate, config: authRateLimit },
-    async (req, reply) => {
-      const parsed = coachMessageSchema.safeParse(req.body);
-      if (!parsed.success) {
-        return reply.status(400).send({ error: firstIssue(parsed.error) });
-      }
-
-      // Réponse écrite en brut : on recopie l'origine déjà validée par @fastify/cors.
-      const allowedOrigin = reply.getHeader('access-control-allow-origin');
-      if (allowedOrigin) reply.raw.setHeader('Access-Control-Allow-Origin', allowedOrigin);
-      reply.raw.setHeader('Vary', 'Origin');
-      reply.raw.setHeader('Access-Control-Allow-Headers', '*');
-      reply.raw.setHeader('Content-Type', 'text/event-stream');
-      reply.raw.setHeader('Cache-Control', 'no-cache, no-transform');
-      reply.raw.setHeader('Connection', 'keep-alive');
-      reply.raw.flushHeaders?.();
-
-      try {
-        const finalMessage = await coachService.handleChatMessageStream(
-          req.user.sub,
-          parsed.data.message,
-          (delta) => {
-            reply.raw.write(`data: ${JSON.stringify({ type: 'chunk', delta })}\n\n`);
-          },
-        );
-
-        reply.raw.write(
-          `data: ${JSON.stringify({ type: 'done', message: finalMessage })}\n\n`,
-        );
-        reply.raw.end();
-      } catch (err: unknown) {
-        const message =
-          err instanceof Error ? err.message : 'Erreur de génération du message';
-        reply.raw.write(
-          `data: ${JSON.stringify({ type: 'error', error: message })}\n\n`,
-        );
-        reply.raw.end();
-      }
-    },
-  );
 
   return app;
 }

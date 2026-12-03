@@ -1,15 +1,20 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import GuildMasterModal from "./GuildMasterModal";
 import { apiClient } from "../services/apiClient";
 
 vi.mock("../services/apiClient", () => ({
+  COACH_GOAL_MAX_LENGTH: 200,
   apiClient: {
     getCoachWeeklyReport: vi.fn(),
-    getCoachMessages: vi.fn(),
-    sendCoachMessage: vi.fn(),
-    streamCoachMessage: vi.fn(),
+    updateCoachSettings: vi.fn(),
   },
 }));
 
@@ -32,17 +37,21 @@ describe("GuildMasterModal", () => {
           activityCount: 3,
           elevationGainMeters: 140,
         },
+        goal: { text: null, raceDate: null },
+        advice: {
+          actions: ["Garde au moins 1 jour de repos complet."],
+          warnings: [],
+        },
         reportText: "Très bon travail aventurier ! Votre endurance progresse.",
         createdAt: "2026-11-18T10:00:00Z",
       },
     });
-    vi.mocked(apiClient.getCoachMessages).mockResolvedValueOnce([]);
 
     render(
       <MemoryRouter
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       >
-        <GuildMasterModal isOpen={true} onClose={vi.fn()} defaultTab="report" />
+        <GuildMasterModal isOpen={true} onClose={vi.fn()} />
       </MemoryRouter>,
     );
 
@@ -56,6 +65,138 @@ describe("GuildMasterModal", () => {
 
     expect(screen.getByText("Semaine 47 • 2026")).toBeInTheDocument();
     expect(screen.getByText("18.5")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Choisir un objectif" }),
+    ).toBeInTheDocument();
+  });
+
+  it("affiche l'objectif, les choses à faire et les points d'attention", async () => {
+    vi.mocked(apiClient.getCoachWeeklyReport).mockResolvedValueOnce({
+      enabled: true,
+      report: {
+        id: "rep-2",
+        playerId: "p1",
+        year: 2026,
+        weekNumber: 48,
+        summary: {
+          totalDistanceMeters: 15000,
+          totalDurationSeconds: 5400,
+          activityCount: 2,
+          elevationGainMeters: 40,
+        },
+        goal: { text: "Courir un marathon", raceDate: "2027-04-11" },
+        advice: {
+          actions: [
+            "Vise environ 36 km de course à pied sur la semaine en 3 sorties.",
+            "Sortie longue : 18 km en endurance fondamentale.",
+          ],
+          warnings: [
+            "Tu as déjà fait 15 km, soit +50 % par rapport à la semaine dernière.",
+          ],
+        },
+        reportText: "Belle semaine, Arthur !",
+        createdAt: "2026-11-25T10:00:00Z",
+      },
+    });
+
+    render(
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <GuildMasterModal isOpen={true} onClose={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    // IonModal sort du conteneur de rendu : on se limite au bilan de ce test.
+    const pane = (await screen.findByText("Belle semaine, Arthur !")).closest(
+      ".coach-report-container",
+    ) as HTMLElement;
+    expect(
+      within(pane).getByText(
+        "Objectif : « Courir un marathon » · le 11 avril 2027",
+      ),
+    ).toBeInTheDocument();
+    const actions = within(pane).getByRole("region", {
+      name: "À faire cette semaine",
+    });
+    expect(within(actions).getAllByRole("listitem")).toHaveLength(2);
+    expect(
+      within(actions).getByText(
+        "Sortie longue : 18 km en endurance fondamentale.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(
+        within(pane).getByRole("region", { name: "Points d'attention" }),
+      ).getByText(/\+50 %/),
+    ).toBeInTheDocument();
+  });
+
+  it("modifie l'objectif sans quitter le bilan, puis recharge le bilan", async () => {
+    const report = (text: string) => ({
+      enabled: true,
+      report: {
+        id: "rep-3",
+        playerId: "p1",
+        year: 2026,
+        weekNumber: 49,
+        summary: {
+          totalDistanceMeters: 0,
+          totalDurationSeconds: 0,
+          activityCount: 0,
+          elevationGainMeters: 0,
+        },
+        goal: { text, raceDate: null },
+        advice: {
+          actions: ["Garde au moins 1 jour de repos complet."],
+          warnings: [],
+        },
+        reportText: `Contexte pour ${text}.`,
+        createdAt: "2026-12-03T10:00:00Z",
+      },
+    });
+    vi.mocked(apiClient.getCoachWeeklyReport)
+      .mockResolvedValueOnce(report("Courir un 10 km"))
+      .mockResolvedValueOnce(report("Courir un semi-marathon"));
+    vi.mocked(apiClient.updateCoachSettings).mockResolvedValueOnce({
+      coachEnabled: true,
+      coachGoalText: "Courir un semi-marathon",
+      coachRaceDate: null,
+    });
+
+    render(
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <GuildMasterModal isOpen={true} onClose={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    const pane = (
+      await screen.findByText("Contexte pour Courir un 10 km.")
+    ).closest(".coach-report-container") as HTMLElement;
+    fireEvent.click(
+      within(pane).getByRole("button", { name: "Modifier l'objectif" }),
+    );
+    const form = within(pane).getByRole("form", { name: "Objectif sportif" });
+    expect(within(form).getByLabelText("Objectif")).toHaveValue(
+      "Courir un 10 km",
+    );
+    fireEvent.click(
+      within(form).getByRole("button", { name: "Courir un semi-marathon" }),
+    );
+    fireEvent.click(
+      within(form).getByRole("button", { name: "Enregistrer l'objectif" }),
+    );
+
+    expect(
+      await screen.findByText("Contexte pour Courir un semi-marathon."),
+    ).toBeInTheDocument();
+    expect(apiClient.updateCoachSettings).toHaveBeenCalledWith({
+      coachGoalText: "Courir un semi-marathon",
+      coachRaceDate: null,
+    });
+    expect(apiClient.getCoachWeeklyReport).toHaveBeenCalledTimes(2);
   });
 
   it("affiche l'écran d'incitation quand le coach est désactivé", async () => {
@@ -63,13 +204,12 @@ describe("GuildMasterModal", () => {
       enabled: false,
       report: null,
     });
-    vi.mocked(apiClient.getCoachMessages).mockResolvedValueOnce([]);
 
     render(
       <MemoryRouter
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       >
-        <GuildMasterModal isOpen={true} onClose={vi.fn()} defaultTab="report" />
+        <GuildMasterModal isOpen={true} onClose={vi.fn()} />
       </MemoryRouter>,
     );
 
@@ -82,60 +222,24 @@ describe("GuildMasterModal", () => {
     expect(screen.getByText("Ouvrir les Paramètres")).toBeInTheDocument();
   });
 
-  it("permet d'envoyer un message au Maître dans le salon de discussion", async () => {
+  it("ne propose plus de discussion avec le Maître", async () => {
     vi.mocked(apiClient.getCoachWeeklyReport).mockResolvedValueOnce({
-      enabled: true,
+      enabled: false,
       report: null,
     });
-    vi.mocked(apiClient.getCoachMessages).mockResolvedValueOnce([
-      {
-        id: "msg-1",
-        playerId: "p1",
-        role: "assistant",
-        content: "Salutations aventurier !",
-        createdAt: "2026-11-18T09:00:00Z",
-      },
-    ]);
-    vi.mocked(apiClient.streamCoachMessage).mockImplementation(
-      async (_text, onChunk) => {
-        onChunk("Pour un marathon, ");
-        onChunk("la régularité prime.");
-        return {
-          id: "msg-2",
-          playerId: "p1",
-          role: "assistant",
-          content: "Pour un marathon, la régularité prime.",
-          createdAt: "2026-11-18T10:05:00Z",
-        };
-      },
-    );
 
     render(
       <MemoryRouter
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       >
-        <GuildMasterModal isOpen={true} onClose={vi.fn()} defaultTab="chat" />
+        <GuildMasterModal isOpen={true} onClose={vi.fn()} />
       </MemoryRouter>,
     );
 
-    await waitFor(() => {
-      expect(screen.getByText("Salutations aventurier !")).toBeInTheDocument();
-    });
-
-    const input = screen.getByLabelText("Votre question");
-    fireEvent.change(input, { target: { value: "Conseil pour marathon" } });
-
-    const sendBtn = screen.getByLabelText("Envoyer");
-    fireEvent.click(sendBtn);
-
-    await waitFor(() => {
-      expect(apiClient.streamCoachMessage).toHaveBeenCalledWith(
-        "Conseil pour marathon",
-        expect.any(Function),
-      );
-      expect(
-        screen.getByText("Pour un marathon, la régularité prime."),
-      ).toBeInTheDocument();
-    });
+    await screen.findByText("Le Maître de Guilde se repose");
+    expect(screen.queryByText("Discussion")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Votre question" }),
+    ).not.toBeInTheDocument();
   });
 });
