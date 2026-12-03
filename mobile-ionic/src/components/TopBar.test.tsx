@@ -37,6 +37,25 @@ describe("TopBar Component", () => {
     });
   });
 
+  it("accueille le contenu propre à la page sous la barre de navigation", () => {
+    const { container } = render(
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        {withAuth(
+          <TopBar title="Amis" className="friends-header">
+            <div data-testid="contenu-page">Recherche</div>
+          </TopBar>,
+        )}
+      </IonReactRouter>,
+    );
+
+    const header = container.querySelector("ion-header");
+    expect(header).toHaveClass("top-bar", "friends-header");
+    expect(header?.lastElementChild).toBe(screen.getByTestId("contenu-page"));
+    expect(screen.getByLabelText("Paramètres")).toBeInTheDocument();
+  });
+
   it("affiche le badge de messages à l’ouverture et mène à la boîte de réception", async () => {
     const count = vi
       .spyOn(apiClient, "getUnreadMessageCount")

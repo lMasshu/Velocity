@@ -82,6 +82,7 @@ import type { IEventPublisher } from '../../core/ports/eventPublisher.js';
 import type { ICoachRepository } from '../../core/ports/coachRepository.js';
 import { confirmImportedSwim, hasSeparatedLoopCheckpoints, MemoryDailyQuestRepository, newDailyQuest, questDay, routedQuestMinimumDistance, verifiesQuest, type DailyQuestRepository } from '../../core/services/dailyQuest.js';
 import { dailyQuestOffers, minimumCheckpointRatio } from '../../core/services/questConfig.js';
+import type { PlayerSuggestion } from '../../core/services/playerSuggestions.js';
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
@@ -271,6 +272,27 @@ const feedQuerySchema = z.object({
     .optional()
     .default(FEED_DEFAULT_LIMIT),
 });
+
+/**
+ * Suggestion d'ami renvoyée au client : le joueur à plat et les seuls détails de sa raison.
+ * Liste blanche : un champ ajouté plus tard au cœur n'est pas exposé par accident.
+ */
+function suggestionResponse(suggestion: PlayerSuggestion) {
+  switch (suggestion.reason) {
+    case 'follows-you':
+      return { ...suggestion.player, reason: suggestion.reason };
+    case 'main-zone':
+    case 'last-zone':
+      return { ...suggestion.player, reason: suggestion.reason, activityCount: suggestion.activityCount };
+    case 'mutual-friends':
+      return {
+        ...suggestion.player,
+        reason: suggestion.reason,
+        mutualCount: suggestion.mutualCount,
+        viaUsername: suggestion.viaUsername,
+      };
+  }
+}
 
 function firstIssue(error: z.ZodError): string {
   return error.issues[0]?.message ?? 'Données invalides';
@@ -722,13 +744,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   });
 
   app.get('/api/friends/suggestions', { preHandler: authenticate }, async (req) => {
-    const suggestions = await socialService.suggestions(req.user.sub);
+    const { suggestions, hasGpsActivity } = await socialService.suggestions(req.user.sub);
     return {
-      suggestions: suggestions.map(({ player, activityCount, reason }) => ({
-        ...player,
-        activityCount,
-        reason,
-      })),
+      hasGpsActivity,
+      suggestions: suggestions.map(suggestionResponse),
     };
   });
 

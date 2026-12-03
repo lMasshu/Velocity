@@ -108,6 +108,65 @@ describe("conversation individuelle", () => {
     expect(input).toHaveValue("");
   });
 
+  it("envoie avec Entrée, une seule fois, sans quitter le champ", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+    });
+    let confirmSend: () => void = () => undefined;
+    const send = vi.spyOn(apiClient, "sendPrivateMessage").mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          confirmSend = resolve;
+        }),
+    );
+    render(<FriendConversation myId="moi" peer={peer} />);
+    const input = await screen.findByRole("textbox", { name: "Ton message" });
+    expect(input).toHaveAttribute("enterkeyhint", "send");
+    input.focus();
+    fireEvent.change(input, { target: { value: `  ${first.text}  ` } });
+
+    const notCancelled = fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(notCancelled).toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(
+      peer.id,
+      { clientMessageId: expect.any(String), text: first.text },
+      expect.any(AbortSignal),
+    );
+    expect(input).toHaveFocus();
+    // Pendant l'envoi : lecture seule, jamais désactivé (le clavier mobile se refermerait).
+    expect(input).toHaveAttribute("readonly");
+    expect(input).not.toBeDisabled();
+
+    confirmSend();
+    await waitFor(() => expect(input).toHaveValue(""));
+    expect(input).toHaveFocus();
+  });
+
+  it("garde Maj+Entrée et la saisie composée pour écrire", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+    });
+    const send = vi.spyOn(apiClient, "sendPrivateMessage");
+    render(<FriendConversation myId="moi" peer={peer} />);
+    const input = await screen.findByRole("textbox", { name: "Ton message" });
+    fireEvent.change(input, { target: { value: "Première ligne" } });
+
+    expect(fireEvent.keyDown(input, { key: "Enter", shiftKey: true })).toBe(
+      true,
+    );
+    expect(fireEvent.keyDown(input, { key: "Enter", isComposing: true })).toBe(
+      true,
+    );
+    expect(fireEvent.keyDown(input, { key: "Enter", keyCode: 229 })).toBe(true);
+    expect(send).not.toHaveBeenCalled();
+    expect(input).toHaveValue("Première ligne");
+  });
+
   it("masque la conversation si l’autorisation a été retirée", async () => {
     vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
       messages: [first],

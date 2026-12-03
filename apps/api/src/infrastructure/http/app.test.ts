@@ -849,7 +849,45 @@ describe('amis', () => {
       headers: moi.headers,
     });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ suggestions: [] });
+    expect(response.json()).toEqual({ suggestions: [], hasGpsActivity: false });
+  });
+
+  it('suggère un joueur qui me suit et un ami de mon ami, à plat avec leur raison', async () => {
+    const [moi, fan, ami, cible] = await Promise.all([
+      registerPlayer(app, { username: 'Moi_Sugg' }),
+      registerPlayer(app, { username: 'Fan_Sugg' }),
+      registerPlayer(app, { username: 'Ami_Sugg' }),
+      registerPlayer(app, { username: 'Cible_Sugg' }),
+    ]);
+    const follow = (who: typeof moi, target: typeof moi) =>
+      app.inject({ method: 'PUT', url: `/api/friends/${target.playerId}`, headers: who.headers });
+    await follow(fan, moi);
+    await follow(moi, ami);
+    await follow(ami, moi);
+    await follow(ami, cible);
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/friends/suggestions',
+      headers: moi.headers,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      hasGpsActivity: false,
+      suggestions: [
+        expect.objectContaining({ id: fan.playerId, username: 'Fan_Sugg', reason: 'follows-you' }),
+        expect.objectContaining({
+          id: cible.playerId,
+          username: 'Cible_Sugg',
+          reason: 'mutual-friends',
+          mutualCount: 1,
+          viaUsername: 'Ami_Sugg',
+        }),
+      ],
+    });
+    expect(response.json().suggestions[0]).not.toHaveProperty('player');
+    expect(response.json().suggestions[0]).not.toHaveProperty('email');
   });
 });
 

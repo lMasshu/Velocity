@@ -348,6 +348,33 @@ function isPublicPlayer(value: unknown): value is PublicPlayerDto {
   );
 }
 
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+/** Suggestion complète pour sa raison ; une raison inconnue (API plus récente) est écartée. */
+function isSuggestedPlayer(value: unknown): value is SuggestedPlayerDto {
+  if (!isPublicPlayer(value) || !("reason" in value)) return false;
+
+  switch (value.reason) {
+    case "follows-you":
+      return true;
+    case "main-zone":
+    case "last-zone":
+      return "activityCount" in value && isCount(value.activityCount);
+    case "mutual-friends":
+      return (
+        "mutualCount" in value &&
+        isCount(value.mutualCount) &&
+        value.mutualCount >= 1 &&
+        "viaUsername" in value &&
+        typeof value.viaUsername === "string"
+      );
+    default:
+      return false;
+  }
+}
+
 function isPrivateMessage(value: unknown): value is PrivateMessageDto {
   return (
     typeof value === "object" &&
@@ -401,10 +428,29 @@ function isMessageThread(value: unknown): value is MessageThreadDto {
 }
 
 /** Joueur suggéré : actif dans ma zone principale ou dans celle de ma dernière sortie. */
-export interface SuggestedPlayerDto extends PublicPlayerDto {
-  reason: "main-zone" | "last-zone";
-  /** Nombre de ses sorties commencées dans la zone. */
-  activityCount: number;
+/** Suggestion d'ami : le joueur à plat, avec la raison affichée sur sa carte. */
+export type SuggestedPlayerDto =
+  | (PublicPlayerDto & {
+      /** Il me suit et je ne le suis pas encore. */
+      reason: "follows-you";
+    })
+  | (PublicPlayerDto & {
+      reason: "main-zone" | "last-zone";
+      /** Nombre de ses sorties commencées dans la zone. */
+      activityCount: number;
+    })
+  | (PublicPlayerDto & {
+      /** Suivi par certains de mes amis réciproques. */
+      reason: "mutual-friends";
+      mutualCount: number;
+      /** Pseudo de l'un d'eux, pour l'affichage. */
+      viaUsername: string;
+    });
+
+export interface FriendSuggestionsDto {
+  suggestions: SuggestedPlayerDto[];
+  /** Faux tant que je n'ai aucune sortie GPS : pas de suggestion de proximité possible. */
+  hasGpsActivity: boolean;
 }
 
 /** Sortie d'un ami (sans tracé GPS). */
@@ -1198,13 +1244,22 @@ export class ApiClient {
   /** Jusqu'à 10 joueurs actifs là où je cours. */
   async getFriendSuggestions(
     signal?: AbortSignal,
-  ): Promise<SuggestedPlayerDto[]> {
+  ): Promise<FriendSuggestionsDto> {
     const res = await this.authorizedFetch("/api/friends/suggestions", {
       method: "GET",
       signal,
     });
-    const data = (await res.json()) as { suggestions?: SuggestedPlayerDto[] };
-    return data.suggestions || [];
+    const data: unknown = await res.json();
+    const body = typeof data === "object" && data !== null ? data : {};
+    return {
+      suggestions:
+        "suggestions" in body && Array.isArray(body.suggestions)
+          ? body.suggestions.filter(isSuggestedPlayer)
+          : [],
+      // Une API plus ancienne ne renvoie pas l'indicateur : on n'affirme pas l'absence de sortie GPS.
+      hasGpsActivity:
+        !("hasGpsActivity" in body) || body.hasGpsActivity !== false,
+    };
   }
 
   /** Classement par distance entre moi et mes amis, sorties commencées dans [from, to[. */
