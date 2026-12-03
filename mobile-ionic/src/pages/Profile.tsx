@@ -37,7 +37,6 @@ import FeaturedAchievements from "../components/FeaturedAchievements";
 import ErrorBoundary from "../components/ErrorBoundary";
 import { historyOutline } from "../components/customIcons";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
-import ProfileStatsPanel from "../components/ProfileStatsPanel";
 import PlayerAvatar from "../components/PlayerAvatar";
 import ActivityTrace from "../components/ActivityTrace";
 import { levelProgress, XP_PER_LEVEL } from "../services/playerLevel";
@@ -66,6 +65,7 @@ import "./Profile.css";
 
 const ProfileEditor = lazy(() => import("../components/ProfileEditor"));
 const AchievementsPanel = lazy(() => import("../components/AchievementsPanel"));
+const ProfileStatsPanel = lazy(() => import("../components/ProfileStatsPanel"));
 
 type ProfileTabId = "stats" | "activities" | "achievements";
 
@@ -524,15 +524,19 @@ const Profile: React.FC = () => {
             {/* Toujours les vraies statistiques du compte (zéros s'il n'a pas encore de sortie) */}
             {activeTab === "stats" && (
               <div {...panelProps("stats")}>
-                <ProfileStatsPanel
-                  period={statsPeriod}
-                  onPeriodChange={setStatsPeriod}
-                  activities={periodActivities}
-                  loading={statsLoading}
-                  error={statsError}
-                  now={statsNow}
-                  sports={practicedSports(apiActivities ?? [])}
-                />
+                <Suspense
+                  fallback={<p role="status">Chargement des statistiques…</p>}
+                >
+                  <ProfileStatsPanel
+                    period={statsPeriod}
+                    onPeriodChange={setStatsPeriod}
+                    activities={periodActivities}
+                    loading={statsLoading}
+                    error={statsError}
+                    now={statsNow}
+                    sports={practicedSports(apiActivities ?? [])}
+                  />
+                </Suspense>
               </div>
             )}
 

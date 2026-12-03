@@ -333,7 +333,11 @@ describe("Profile Page (Adventurer Card)", () => {
 
     // Le compte n'a pas de sortie : on n'invente pas de chiffres.
     expect(
-      screen.getByRole("heading", { name: "Statistiques" }),
+      await screen.findByRole(
+        "heading",
+        { name: "Statistiques" },
+        { timeout: 5000 },
+      ),
     ).toBeInTheDocument();
     expect(
       await screen.findByText("Aucune sortie sur cette période."),
