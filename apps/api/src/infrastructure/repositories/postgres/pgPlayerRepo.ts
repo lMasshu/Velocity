@@ -28,10 +28,13 @@ interface PlayerRow {
   avatar_updated_at: Date | null;
   practiced_sport: PracticedSport | null;
   account_visibility: AccountVisibility;
+  account_status: 'active' | 'suspended' | 'banned';
+  suspended_until: Date | null;
+  moderation_note: string | null;
 }
 
 const COLUMNS =
-  `id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal_text, to_char(coach_race_date, 'YYYY-MM-DD') AS coach_race_date, created_at, avatar_updated_at, practiced_sport, account_visibility`;
+  `id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal_text, to_char(coach_race_date, 'YYYY-MM-DD') AS coach_race_date, created_at, avatar_updated_at, practiced_sport, account_visibility, account_status, suspended_until, moderation_note`;
 
 function toPlayer(row: PlayerRow): Player {
   return {
@@ -48,6 +51,9 @@ function toPlayer(row: PlayerRow): Player {
     avatarUpdatedAt: row.avatar_updated_at,
     practicedSport: row.practiced_sport,
     accountVisibility: row.account_visibility,
+    accountStatus: row.account_status,
+    suspendedUntil: row.suspended_until,
+    moderationNote: row.moderation_note,
   };
 }
 

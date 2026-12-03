@@ -28,6 +28,7 @@ import {
   PRACTICED_SPORTS,
   ACCOUNT_VISIBILITIES,
   COACH_GOAL_MAX_LENGTH,
+  activeAccountRestriction,
   toPlayerProfile,
   toPublicPlayer,
 } from '../../core/entities/player.js';
@@ -39,6 +40,8 @@ import { InMemoryAvatarRepository } from '../repositories/inMemory/inMemoryAvata
 import { InMemoryPrivateMessageRepository } from '../repositories/inMemory/inMemoryPrivateMessageRepo.js';
 import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
 import { registerFriendMessagesRoutes } from './friendMessagesRoutes.js';
+import { registerAdminRoutes } from './adminRoutes.js';
+import type { AdminRepository, IActivityRejectionLogger } from '../../core/ports/adminRepository.js';
 import {
   REPORT_MESSAGE_MAX_LENGTH,
   REPORT_REASONS,
@@ -117,6 +120,10 @@ export interface AppDependencies {
   privateMessageRepo?: IPrivateMessageRepository;
   /** Blocages et signalements ; obligatoire avec des dépôts autres qu'en mémoire. */
   moderationRepo?: IModerationRepository;
+  /** Statistiques et modération administrateur (PostgreSQL). */
+  adminRepo?: AdminRepository;
+  /** Journalisation best-effort des refus AntiCheatService (défaut : adminRepo si fourni). */
+  rejectionLogger?: IActivityRejectionLogger;
   /** Vérificateur Auth0 pour « Continuer avec Google » ; absent = connexion Google désactivée. */
   googleVerifier?: IGoogleIdentityVerifier | null;
   /** Tentatives d'authentification autorisées par minute et par adresse IP. */
@@ -335,6 +342,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     eventPublisher,
     antiCheat,
     persistActivity,
+    deps.rejectionLogger ?? deps.adminRepo,
   );
   const authService = new AuthService(playerRepo);
   const coachRepo = deps.coachRepo ?? new InMemoryCoachRepository();
@@ -362,12 +370,19 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     rateLimit: { max: deps.authRateLimitPerMinute ?? 10, timeWindow: '1 minute' },
   };
 
-  /** Rejette (401) toute requête sans jeton de session valide et signé par cette API. */
+  /** Rejette (401) toute requête sans jeton signé, ou (403) si le compte est suspendu/banni. */
   const authenticate = async (req: FastifyRequest, reply: FastifyReply) => {
     try {
       await req.jwtVerify();
     } catch {
       return reply.status(401).send({ error: 'Authentification requise' });
+    }
+    const player = await playerRepo.findById(req.user.sub);
+    if (player) {
+      const restriction = activeAccountRestriction(player);
+      if (restriction) {
+        return reply.status(403).send(restriction);
+      }
     }
   };
 
@@ -512,6 +527,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     }
     try {
       const player = await authService.login(parsed.data.email, parsed.data.password);
+      const restriction = activeAccountRestriction(player);
+      if (restriction) {
+        return reply.status(403).send(restriction);
+      }
       return sessionFor(player);
     } catch (err) {
       if (err instanceof InvalidCredentialsError) {
@@ -539,7 +558,12 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       return reply.status(401).send({ error: 'Jeton Google invalide ou expiré' });
     }
     try {
-      return sessionFor(await authService.loginWithGoogle(identity));
+      const player = await authService.loginWithGoogle(identity);
+      const restriction = activeAccountRestriction(player);
+      if (restriction) {
+        return reply.status(403).send(restriction);
+      }
+      return sessionFor(player);
     } catch (err) {
       if (err instanceof UnverifiedGoogleEmailError) {
         return reply.status(403).send({ error: err.message });
@@ -850,6 +874,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     },
   );
   registerStravaRoutes(app, authenticate, deps.strava);
+  registerAdminRoutes(app, authenticate, deps.adminRepo, playerRepo, refreshRaids);
 
   // 3 ter. Notifications du joueur connecté (la plus récente en premier)
   app.get('/api/notifications', { preHandler: authenticate }, async (req, reply) => {

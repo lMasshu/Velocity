@@ -45,7 +45,10 @@ export class PgLiveRaids implements LiveRaidRepository {
         ST_X(r.location) AS longitude, ST_Y(r.location) AS latitude,
         CASE WHEN $3 THEN ST_AsGeoJSON(COALESCE(r.territory,
           ST_Buffer(r.location::geography, r.radius_meters)::geometry))::json END AS zone,
-        COALESCE(c.damage, 0)::float8 AS "personalDamage", r.state_version::float8 AS version
+        COALESCE(c.damage, 0)::float8 AS "personalDamage", r.state_version::float8 AS version,
+        CASE WHEN r.boss_image_updated_at IS NOT NULL
+          THEN '/api/raids/' || r.id || '/image?v=' || (EXTRACT(EPOCH FROM r.boss_image_updated_at) * 1000)::bigint
+          ELSE NULL END AS "imageUrl"
       FROM raids r
       LEFT JOIN LATERAL (
         SELECT sum(confirmed_damage) AS damage FROM raid_contributions
