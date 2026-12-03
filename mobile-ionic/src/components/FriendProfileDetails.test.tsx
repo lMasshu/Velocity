@@ -25,7 +25,9 @@ const profile: FriendProfileDto = {
 
 function renderProfile(value: FriendProfileDto) {
   return render(
-    <IonReactRouter>
+    <IonReactRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <FriendProfileDetails
         profile={value}
         conversationPath="/amis/lea/messages"

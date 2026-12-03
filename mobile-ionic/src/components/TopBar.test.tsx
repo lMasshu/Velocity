@@ -19,7 +19,9 @@ describe("TopBar Component", () => {
 
   it("renders app title and navigation buttons", async () => {
     render(
-      <IonReactRouter>
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
         {withAuth(<TopBar title="Test Title" />)}
       </IonReactRouter>,
     );
@@ -42,7 +44,9 @@ describe("TopBar Component", () => {
     try {
       render(
         <MessageUnreadProvider>
-          <IonReactRouter>
+          <IonReactRouter
+            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+          >
             <TopBar />
           </IonReactRouter>
         </MessageUnreadProvider>,
@@ -69,7 +73,9 @@ describe("TopBar Component", () => {
     });
     render(
       <NotificationReadContext.Provider value={store}>
-        <IonReactRouter>
+        <IonReactRouter
+          future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        >
           <TopBar />
         </IonReactRouter>
       </NotificationReadContext.Provider>,

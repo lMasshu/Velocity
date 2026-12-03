@@ -25,7 +25,10 @@ const ride: ActivityDto = {
 function renderPage() {
   return render(
     withAuth(
-      <MemoryRouter initialEntries={["/activites/velo-42?depuis=accueil"]}>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/activites/velo-42?depuis=accueil"]}
+      >
         <Routes>
           <Route path="/activites/:activityId" element={<ActivityDetail />} />
         </Routes>

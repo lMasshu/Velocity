@@ -11,7 +11,9 @@ it("propose immédiatement le GPX pendant le chargement du statut Strava", () =>
     () => new Promise(() => {}),
   );
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <ActivityExportActions activityId="course-1" />
     </MemoryRouter>,
   );
@@ -26,7 +28,9 @@ it("propose le GPX et renvoie vers les paramètres sans compte Strava lié", asy
     .spyOn(apiClient, "downloadActivityGpx")
     .mockRejectedValue(new Error());
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <ActivityExportActions activityId="course-1" />
     </MemoryRouter>,
   );
@@ -46,7 +50,9 @@ it("garde les deux boutons visibles pour une sortie sans tracé GPS", async () =
     new ApiError("Activity has no exportable GPS track", 422),
   );
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <ActivityExportActions activityId="course-3" />
     </MemoryRouter>,
   );
@@ -65,7 +71,9 @@ it("propose de connecter Strava quand l’envoi est indisponible", async () => {
     new ApiError("Strava indisponible.", 503),
   );
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <ActivityExportActions activityId="course-4" />
     </MemoryRouter>,
   );
@@ -82,7 +90,9 @@ it("envoie la course liée et présente le lien renvoyé", async () => {
     activityId: "456",
   });
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <ActivityExportActions activityId="course-2" />
     </MemoryRouter>,
   );

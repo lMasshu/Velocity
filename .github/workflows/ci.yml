@@ -18,12 +18,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: mobile-ionic/package-lock.json
 
@@ -64,12 +64,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: apps/api/package-lock.json
 
@@ -119,8 +119,8 @@ jobs:
       RAID_WORKER_ENABLED: "true"
       AMQP_URL: amqp://stride:stride_test@127.0.0.1:5672
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -149,7 +149,7 @@ jobs:
           npm run preview -- --host localhost --port 5173 --strictPort > "$RUNNER_TEMP/stride-frontend.log" 2>&1 &
           curl --fail --retry 30 --retry-connrefused --retry-delay 1 --output /dev/null http://localhost:5173/
       - name: Run Cypress
-        uses: cypress-io/github-action@v6
+        uses: cypress-io/github-action@v7
         env:
           STRIDE_CYPRESS_WORKER_LOG: ${{ runner.temp }}/stride-worker.log
         with:
@@ -159,7 +159,7 @@ jobs:
           spec: cypress/e2e/${{ matrix.spec }}.cy.ts
       - name: Upload diagnostics
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: cypress-diagnostics-${{ matrix.spec }}
           path: |
