@@ -39,12 +39,27 @@ function openTab(name: RegExp) {
 }
 
 describe("Profile Page (Adventurer Card)", () => {
+  it("ouvre la modification du profil depuis le crayon", async () => {
+    renderProfile();
+    openTab(/Statistiques/);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Modifier le profil" }),
+    );
+    expect(
+      await screen.findByRole(
+        "button",
+        { name: "Ajouter une photo" },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
+  });
   let getActivities: ReturnType<typeof vi.spyOn>;
   let getPlayer: ReturnType<typeof vi.spyOn>;
   let getSummaries: ReturnType<typeof vi.spyOn>;
   let getFriends: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    vi.spyOn(apiClient, "getFeaturedAchievements").mockResolvedValue([]);
     vi.spyOn(apiClient, "getAchievements").mockResolvedValue({
       achievements: [],
       longestRunMeters: 0,
@@ -169,8 +184,9 @@ describe("Profile Page (Adventurer Card)", () => {
     expect(screen.getByText("inscrit@example.com")).toBeInTheDocument();
     // 820 XP : niveau 1, 820 XP sur les 1 000 du niveau
     expect(screen.getByText("820 / 1 000 XP")).toBeInTheDocument();
-    expect(screen.getByText("Niveau 1")).toBeInTheDocument();
-    expect(screen.getByText(/Novice des Sentiers/i)).toBeInTheDocument();
+    expect(screen.getByText("Niv. 1")).toBeInTheDocument();
+    expect(screen.queryByText("Niveau 1")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Novice des Sentiers/i)).not.toBeInTheDocument();
     // Plus de bandeau « Se connecter » ni de déconnexion ici (elle est dans les Paramètres).
     expect(screen.queryByRole("button", { name: /se connecter/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /déconnecter/i })).toBeNull();
@@ -186,7 +202,7 @@ describe("Profile Page (Adventurer Card)", () => {
 
     renderProfile(fakeAuth({ player: account }));
 
-    expect(await screen.findByText("Niveau 8")).toBeInTheDocument();
+    expect(await screen.findByText("Niv. 8")).toBeInTheDocument();
     expect(screen.getByText("0 / 1 000 XP")).toBeInTheDocument();
     expect(screen.getByText("1 000 XP avant le rang 9")).toBeInTheDocument();
     expect(
@@ -228,7 +244,7 @@ describe("Profile Page (Adventurer Card)", () => {
     window.history.replaceState(null, "", "/");
   });
 
-  it("organise le profil en trois onglets sous la fiche, Statistiques par défaut", () => {
+  it("organise le profil en trois onglets sous la fiche, Statistiques par défaut", async () => {
     renderProfile();
     expect(
       screen.getByRole("tablist", { name: "Sections du profil" }),
@@ -249,7 +265,11 @@ describe("Profile Page (Adventurer Card)", () => {
 
     openTab(/Accomplissements/);
     expect(
-      screen.getByRole("heading", { name: /Accomplissements & Trophées/i }),
+      await screen.findByRole(
+        "heading",
+        { name: /Accomplissements & Trophées/i },
+        { timeout: 5000 },
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Historique des sorties/i)).toBeNull();
   });
@@ -313,7 +333,11 @@ describe("Profile Page (Adventurer Card)", () => {
 
     // Le compte n'a pas de sortie : on n'invente pas de chiffres.
     expect(
-      screen.getByRole("heading", { name: "Statistiques" }),
+      await screen.findByRole(
+        "heading",
+        { name: "Statistiques" },
+        { timeout: 5000 },
+      ),
     ).toBeInTheDocument();
     expect(
       await screen.findByText("Aucune sortie sur cette période."),
@@ -469,6 +493,69 @@ describe("Profile Page (Adventurer Card)", () => {
     expect(
       screen.getByText("Bonus des paliers précédents"),
     ).toBeInTheDocument();
+  });
+
+  it("affiche la sélection confirmée et permet de retirer un trophée", async () => {
+    const trophy = {
+      id: "first-activity",
+      name: "Premier pas",
+      rarity: null,
+      description: "Enregistrer une activité.",
+    };
+    vi.mocked(apiClient.getAchievements).mockResolvedValue({
+      longestRunMeters: 0,
+      achievements: [
+        {
+          ...trophy,
+          familyId: null,
+          description: "Première sortie",
+          progress: 1,
+          target: 1,
+          xpReward: 50,
+          status: "claimable",
+        },
+      ],
+    });
+    const save = vi
+      .spyOn(apiClient, "updateFeaturedAchievements")
+      .mockResolvedValueOnce([trophy])
+      .mockResolvedValueOnce([]);
+    renderProfile();
+    fireEvent.click(screen.getByRole("button", { name: "Modifier le profil" }));
+    const first = await screen.findByRole(
+      "button",
+      { name: /Emplacement 1/ },
+      { timeout: 5000 },
+    );
+    const second = screen.getByRole("button", { name: /Emplacement 2/ });
+    fireEvent.click(first);
+    const option = screen.getByRole("button", { name: "Premier pas Commune" });
+    expect(option.querySelector(".sq-featured-rarity")).toHaveClass(
+      "sq-trophy-common",
+    );
+    fireEvent.click(option);
+    fireEvent.click(second);
+    expect(
+      screen.queryByRole("button", { name: "Premier pas Commune" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enregistrer les trophées" }),
+    );
+    expect(
+      await screen.findByRole("region", { name: "Trophées en vedette" }),
+    ).toHaveTextContent(/Premier pas.*Enregistrer une activité/);
+    expect(save).toHaveBeenNthCalledWith(1, ["first-activity"]);
+    fireEvent.click(first);
+    fireEvent.click(screen.getByRole("button", { name: "Aucun trophée" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enregistrer les trophées" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("region", { name: "Trophées en vedette" }),
+      ).toBeNull(),
+    );
+    expect(save).toHaveBeenNthCalledWith(2, []);
   });
 
   it("loads and displays real activities from the API when available", async () => {
