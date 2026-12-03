@@ -19,6 +19,7 @@ import { PgRaidCycles } from './infrastructure/repositories/postgres/pgRaidCycle
 import { PgAdminRepository } from './infrastructure/repositories/postgres/pgAdminRepo.js';
 import { PgStravaConnection } from './infrastructure/repositories/postgres/pgStravaConnection.js';
 import { PgStravaExports } from './infrastructure/repositories/postgres/pgStravaExports.js';
+import { PgAdminRepository } from './infrastructure/repositories/postgres/pgAdminRepo.js';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const HOST = process.env.HOST || '0.0.0.0';

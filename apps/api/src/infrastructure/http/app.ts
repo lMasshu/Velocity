@@ -29,6 +29,7 @@ import {
   ACCOUNT_VISIBILITIES,
   activeAccountRestriction,
   COACH_GOAL_MAX_LENGTH,
+  activeAccountRestriction,
   toPlayerProfile,
   toPublicPlayer,
 } from '../../core/entities/player.js';
