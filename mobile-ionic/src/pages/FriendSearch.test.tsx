@@ -73,7 +73,9 @@ function openActivitiesTab() {
 function renderPage() {
   window.history.replaceState(null, "", "/amis");
   return render(
-    <IonReactRouter>
+    <IonReactRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <FriendSearch />
     </IonReactRouter>,
   );

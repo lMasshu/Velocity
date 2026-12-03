@@ -133,6 +133,28 @@ function visitAs(
   });
 }
 
+/**
+ * Libellé de l’objectif de distance du jour, lu depuis l’API : la difficulté
+ * tourne chaque jour UTC et fait varier la distance demandée.
+ */
+function expectedDistanceQuestLabel(
+  session: Session,
+): Cypress.Chainable<string> {
+  return cy
+    .request({
+      url: `${API}/api/quests/offers`,
+      qs: { sport: "run" },
+      headers: { Authorization: `Bearer ${session.token}` },
+    })
+    .then(({ body }) => {
+      const offers = body.offers as { type: string; targetMeters: number }[];
+      const offer = offers.find((candidate) => candidate.type === "distance");
+      if (!offer) throw new Error("Offre de quête de distance absente");
+      const km = (offer.targetMeters / 1000).toLocaleString("fr-FR");
+      return `${km} km à parcourir`;
+    });
+}
+
 function myActivities(session: Session): Cypress.Chainable<ApiActivity[]> {
   return cy
     .request({
@@ -226,9 +248,9 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
             );
           })
           .click({ scrollBehavior: "center" });
-      cy.contains(".sq-defis-quest-meta", "3 km à parcourir").should(
-        "be.visible",
-      );
+      expectedDistanceQuestLabel(session).then((label) => {
+        cy.contains(".sq-defis-quest-meta", label).should("be.visible");
+      });
       launch();
       cy.location("pathname", { timeout: 20_000 }).should("eq", "/enregistrer");
 

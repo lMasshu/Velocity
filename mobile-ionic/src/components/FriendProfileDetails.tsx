@@ -32,9 +32,10 @@ export default function FriendProfileDetails({
     player,
     following,
     followsMe,
-    followerCount,
-    followingCount,
-    activitySummary,
+    followerCount = 0,
+    followingCount = 0,
+    activitySummary = null,
+    restricted = false,
   } = profile;
   const progress = levelProgress(player.experience);
   const mutual = following && followsMe;
@@ -58,18 +59,24 @@ export default function FriendProfileDetails({
                 Sport pratiqué : {practicedSportLabel(player.practicedSport)}
               </p>
             )}
+            {player.accountVisibility === "private" && (
+              <p className="friend-profile-private">Compte privé</p>
+            )}
           </div>
         </header>
-        <dl className="friend-profile-metrics friend-profile-network">
-          <div>
-            <dt>Abonnés</dt>
-            <dd>{formatMetricNumber(followerCount)}</dd>
-          </div>
-          <div>
-            <dt>Abonnements</dt>
-            <dd>{formatMetricNumber(followingCount)}</dd>
-          </div>
-        </dl>
+        {/* Compte privé hors amis : ni abonnés ni abonnements. */}
+        {!restricted && (
+          <dl className="friend-profile-metrics friend-profile-network">
+            <div>
+              <dt>Abonnés</dt>
+              <dd>{formatMetricNumber(followerCount)}</dd>
+            </div>
+            <div>
+              <dt>Abonnements</dt>
+              <dd>{formatMetricNumber(followingCount)}</dd>
+            </div>
+          </dl>
+        )}
         <div className="friend-detail-actions">
           <IonButton
             fill={following ? "outline" : "solid"}
@@ -112,46 +119,56 @@ export default function FriendProfileDetails({
         </p>
       </section>
 
-      <section
-        className="sq-card friend-profile-panel"
-        aria-labelledby={activityTitle}
-      >
-        <h2 id={activityTitle}>Activité récente</h2>
-        <p>30 derniers jours</p>
-        {activitySummary ? (
-          activitySummary.activityCount > 0 ? (
-            <dl className="friend-profile-metrics">
-              <div>
-                <dt>Sorties</dt>
-                <dd>{formatMetricNumber(activitySummary.activityCount)}</dd>
-              </div>
-              <div>
-                <dt>Distance</dt>
-                <dd>
-                  {formatMetricNumber(activitySummary.distanceMeters / 1000, {
-                    maximumFractionDigits: 1,
-                  })}{" "}
-                  km
-                </dd>
-              </div>
-              <div>
-                <dt>Temps actif</dt>
-                <dd>{formatDuration(activitySummary.durationSeconds)}</dd>
-              </div>
-            </dl>
+      {restricted ? (
+        <section className="sq-card friend-profile-panel">
+          <h2>Compte privé</h2>
+          <p className="friend-profile-hint">
+            Seuls ses amis voient ses statistiques, ses abonnés et ses
+            abonnements. Suivez-vous mutuellement pour devenir amis.
+          </p>
+        </section>
+      ) : (
+        <section
+          className="sq-card friend-profile-panel"
+          aria-labelledby={activityTitle}
+        >
+          <h2 id={activityTitle}>Activité récente</h2>
+          <p>30 derniers jours</p>
+          {activitySummary ? (
+            activitySummary.activityCount > 0 ? (
+              <dl className="friend-profile-metrics">
+                <div>
+                  <dt>Sorties</dt>
+                  <dd>{formatMetricNumber(activitySummary.activityCount)}</dd>
+                </div>
+                <div>
+                  <dt>Distance</dt>
+                  <dd>
+                    {formatMetricNumber(activitySummary.distanceMeters / 1000, {
+                      maximumFractionDigits: 1,
+                    })}{" "}
+                    km
+                  </dd>
+                </div>
+                <div>
+                  <dt>Temps actif</dt>
+                  <dd>{formatDuration(activitySummary.durationSeconds)}</dd>
+                </div>
+              </dl>
+            ) : (
+              <p className="friend-profile-hint">
+                Aucune sortie enregistrée sur cette période.
+              </p>
+            )
+          ) : following ? (
+            <p role="status">Chargement de l’activité…</p>
           ) : (
             <p className="friend-profile-hint">
-              Aucune sortie enregistrée sur cette période.
+              Suis ce joueur pour voir le bilan de ses sorties.
             </p>
-          )
-        ) : following ? (
-          <p role="status">Chargement de l’activité…</p>
-        ) : (
-          <p className="friend-profile-hint">
-            Suis ce joueur pour voir le bilan de ses sorties.
-          </p>
-        )}
-      </section>
+          )}
+        </section>
+      )}
     </main>
   );
 }

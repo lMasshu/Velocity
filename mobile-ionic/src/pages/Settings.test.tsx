@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IonReactRouter } from "@ionic/react-router";
 import Settings from "./Settings";
+import { apiClient } from "../services/apiClient";
 import { fakeAuth, withAuth } from "../test/authTestUtils";
 
 const auth = fakeAuth();
@@ -17,7 +18,13 @@ describe("Settings page", () => {
   });
 
   it("presents the three interface palettes as an accessible radio group", () => {
-    render(<IonReactRouter>{withAuth(<Settings />, auth)}</IonReactRouter>);
+    render(
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        {withAuth(<Settings />, auth)}
+      </IonReactRouter>,
+    );
 
     expect(
       screen.getByRole("heading", { name: "Paramètres" }),
@@ -42,7 +49,13 @@ describe("Settings page", () => {
   });
 
   it("applies the selected palette immediately", () => {
-    render(<IonReactRouter>{withAuth(<Settings />, auth)}</IonReactRouter>);
+    render(
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        {withAuth(<Settings />, auth)}
+      </IonReactRouter>,
+    );
 
     fireEvent.click(screen.getByRole("radio", { name: /Violet Bloom/i }));
 
@@ -63,7 +76,13 @@ describe("Settings page", () => {
         googleLinked: true,
       },
     });
-    render(<IonReactRouter>{withAuth(<Settings />, session)}</IonReactRouter>);
+    render(
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        {withAuth(<Settings />, session)}
+      </IonReactRouter>,
+    );
 
     // Section chargée à l'ouverture de la page.
     const account = await screen.findByRole(
@@ -87,8 +106,56 @@ describe("Settings page", () => {
     expect(session.logout).toHaveBeenCalledOnce();
   });
 
+  it("propose de rendre le compte public ou privé", async () => {
+    render(
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        {withAuth(<Settings />, auth)}
+      </IonReactRouter>,
+    );
+    expect(
+      await screen.findByRole(
+        "radiogroup",
+        { name: "Visibilité du compte" },
+        LAZY_SECTION,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("liste les comptes bloqués", async () => {
+    vi.spyOn(apiClient, "getBlockedPlayers").mockResolvedValue([]);
+    render(
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        {withAuth(<Settings />, auth)}
+      </IonReactRouter>,
+    );
+    expect(
+      await screen.findByRole(
+        "heading",
+        { name: "Comptes bloqués" },
+        LAZY_SECTION,
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Voir les comptes bloqués" }),
+    );
+    expect(
+      await screen.findByText("Tu n'as bloqué personne."),
+    ).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+
   it("propose de choisir son sport pratiqué", async () => {
-    render(<IonReactRouter>{withAuth(<Settings />, auth)}</IonReactRouter>);
+    render(
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        {withAuth(<Settings />, auth)}
+      </IonReactRouter>,
+    );
     expect(
       await screen.findByRole(
         "heading",

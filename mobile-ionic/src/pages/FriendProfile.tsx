@@ -14,6 +14,7 @@ import { useAuth } from "../auth/authContext";
 import ErrorBoundary from "../components/ErrorBoundary";
 import FriendsBackButton from "../components/FriendsBackButton";
 import PlayerAvatar from "../components/PlayerAvatar";
+import PlayerSafetyMenu from "../components/PlayerSafetyMenu";
 import {
   ApiError,
   apiClient,
@@ -147,10 +148,11 @@ function FriendProfilePage({
           current && {
             ...current,
             following,
-            followerCount: Math.max(
-              0,
-              current.followerCount + (following ? 1 : -1),
-            ),
+            // Compte privé hors amis : pas de compteur à ajuster.
+            followerCount:
+              current.followerCount === undefined
+                ? undefined
+                : Math.max(0, current.followerCount + (following ? 1 : -1)),
             activitySummary: following ? current.activitySummary : null,
           },
       );
@@ -194,6 +196,16 @@ function FriendProfilePage({
               "Profil du joueur"
             )}
           </IonTitle>
+          {profile && !conversation && (
+            <IonButtons slot="end">
+              {/* Signaler ou bloquer ce joueur. */}
+              <PlayerSafetyMenu
+                playerId={profile.player.id}
+                username={profile.player.username}
+                onBlocked={() => router.push("/amis", "back", "replace")}
+              />
+            </IonButtons>
+          )}
         </IonToolbar>
       </IonHeader>
       <IonContent className="friend-detail-content" scrollY={!conversation}>

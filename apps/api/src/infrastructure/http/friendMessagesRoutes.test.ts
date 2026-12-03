@@ -93,6 +93,50 @@ describe('conversations privées entre joueurs', () => {
     expect((await profile(alice)).json()).toMatchObject({ followerCount: 0, activitySummary: null });
   });
 
+  it('compte privé : seulement l’en-tête hors amis, le profil complet pour ses amis', async () => {
+    const setVisibility = (session: TestSession, accountVisibility: unknown) =>
+      app.inject({
+        method: 'PUT',
+        url: '/api/players/me/visibility',
+        headers: session.headers,
+        payload: { accountVisibility },
+      });
+    const profile = (viewer: TestSession) =>
+      app.inject({ method: 'GET', url: profileUrl(alice), headers: viewer.headers });
+
+    const updated = await setVisibility(alice, 'private');
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json().accountVisibility).toBe('private');
+    expect((await setVisibility(alice, 'secret')).statusCode).toBe(400);
+
+    // Inconnu : en-tête seulement, et l'état de suivi pour pouvoir s'abonner.
+    const stranger = (await profile(bob)).json();
+    expect(stranger).toMatchObject({
+      player: { id: alice.playerId, accountVisibility: 'private' },
+      following: false,
+      followsMe: false,
+      restricted: true,
+    });
+    expect(stranger).not.toHaveProperty('followerCount');
+    expect(stranger).not.toHaveProperty('followingCount');
+    expect(stranger).not.toHaveProperty('activitySummary');
+
+    // Abonné sans être suivi en retour : toujours restreint.
+    await follow(bob, alice);
+    expect((await profile(bob)).json()).toMatchObject({ following: true, restricted: true });
+
+    // Amis (suivi réciproque) : tout le profil.
+    await follow(camille, alice);
+    await follow(alice, camille);
+    const friend = (await profile(camille)).json();
+    expect(friend).toMatchObject({ restricted: false, followerCount: 2, followingCount: 1 });
+    expect(friend.activitySummary).not.toBeNull();
+
+    // De retour en public : tout le monde voit tout.
+    await setVisibility(alice, 'public');
+    expect((await profile(bob)).json()).toMatchObject({ restricted: false, followerCount: 2 });
+  });
+
   it('échange les messages dans l’ordre et isole les conversations entre paires de joueurs', async () => {
     await follow(alice, bob);
     await follow(bob, alice);

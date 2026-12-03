@@ -11,7 +11,10 @@ describe("notification de réception", () => {
     const dismissToast = vi.fn();
     const refreshUnread = vi.fn();
     const tree = (count: number) => (
-      <MemoryRouter initialEntries={["/accueil"]}>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/accueil"]}
+      >
         <ToastContext.Provider value={{ showToast, dismissToast }}>
           <MessageUnreadContext.Provider
             value={{ unreadCount: count, refreshUnread }}

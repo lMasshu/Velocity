@@ -28,6 +28,13 @@ export const PRACTICED_SPORTS = [
 ] as const;
 export type PracticedSport = (typeof PRACTICED_SPORTS)[number];
 
+/**
+ * Visibilité du compte pour les autres joueurs. Privé : hors amis (suivi réciproque),
+ * le profil ne montre que son en-tête, sans statistiques ni abonnés et abonnements.
+ */
+export const ACCOUNT_VISIBILITIES = ['public', 'private'] as const;
+export type AccountVisibility = (typeof ACCOUNT_VISIBILITIES)[number];
+
 /** Joueur = compte utilisateur. Contient des données sensibles : ne jamais le renvoyer tel quel. */
 export interface Player {
   id: string;
@@ -47,6 +54,8 @@ export interface Player {
   avatarUpdatedAt?: Date | null;
   /** Sport pratiqué affiché sur le profil ; absent ou `null` si non renseigné. */
   practicedSport?: PracticedSport | null;
+  /** Visibilité du compte ; public si absente. */
+  accountVisibility?: AccountVisibility;
 }
 
 /** Données nécessaires à la création d'un compte (l'identifiant est généré par le dépôt). */
@@ -60,6 +69,7 @@ export type NewPlayer = Omit<
   | 'coachGoal'
   | 'avatarUpdatedAt'
   | 'practicedSport'
+  | 'accountVisibility'
 > & {
   coachEnabled?: boolean;
   coachGoal?: CoachGoal;
@@ -81,6 +91,7 @@ export interface PlayerProfile {
   /** Chemin de la photo de profil (voir {@link avatarPath}), `null` sans photo. */
   avatarUrl: string | null;
   practicedSport: PracticedSport | null;
+  accountVisibility: AccountVisibility;
 }
 
 /** Vue publique (consultée par d'autres joueurs) : sans e-mail ni secrets. */
@@ -94,6 +105,8 @@ export interface PublicPlayer {
   avatarUrl?: string | null;
   /** Sport pratiqué, visible des autres joueurs ; `null` si non renseigné. */
   practicedSport?: PracticedSport | null;
+  /** Compte public ou privé (un compte privé n'est vu en entier que par ses amis). */
+  accountVisibility?: AccountVisibility;
 }
 
 /**
@@ -119,6 +132,7 @@ export function toPlayerProfile(player: Player): PlayerProfile {
     googleLinked: player.auth0Sub !== null,
     avatarUrl: avatarPath(player.id, player.avatarUpdatedAt),
     practicedSport: player.practicedSport ?? null,
+    accountVisibility: player.accountVisibility ?? 'public',
   };
 }
 
@@ -131,6 +145,7 @@ export function toPublicPlayer(player: Player): PublicPlayer {
     createdAt: player.createdAt,
     avatarUrl: avatarPath(player.id, player.avatarUpdatedAt),
     practicedSport: player.practicedSport ?? null,
+    accountVisibility: player.accountVisibility ?? 'public',
   };
 }
 

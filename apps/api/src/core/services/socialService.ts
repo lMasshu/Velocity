@@ -1,4 +1,5 @@
 import type { PublicPlayer } from '../entities/player.js';
+import type { IModerationRepository } from '../ports/moderationRepository.js';
 import type { INotificationRepository } from '../ports/notificationRepository.js';
 import type { IPlayerRepository } from '../ports/playerRepository.js';
 import type {
@@ -54,11 +55,19 @@ export class SocialService {
     private readonly social: ISocialRepository,
     private readonly players: IPlayerRepository,
     private readonly notifications: INotificationRepository,
+    /** Blocages : les joueurs bloqués dans un sens ou l'autre sont cachés l'un à l'autre. */
+    private readonly moderation?: Pick<IModerationRepository, 'hiddenPlayerIds'>,
   ) {}
+
+  private async hiddenFrom(playerId: string): Promise<Set<string>> {
+    return new Set(this.moderation ? await this.moderation.hiddenPlayerIds(playerId) : []);
+  }
 
   async follow(playerId: string, targetId: string): Promise<void> {
     if (playerId === targetId) throw new CannotFollowSelfError();
     if (!(await this.players.findById(targetId))) throw new PlayerNotFoundError();
+    // Bloqué dans un sens ou l'autre : le joueur est introuvable pour l'autre.
+    if ((await this.hiddenFrom(playerId)).has(targetId)) throw new PlayerNotFoundError();
     // Seul un nouveau suivi prévient le joueur suivi (un double clic ne renotifie pas).
     if (await this.social.follow(playerId, targetId)) {
       await this.notifications.upsertFollow(targetId, playerId);
@@ -83,12 +92,15 @@ export class SocialService {
     limit = SEARCH_DEFAULT_LIMIT,
   ): Promise<SearchedPlayer[]> {
     const capped = Math.min(Math.max(1, Math.trunc(limit)), SEARCH_MAX_LIMIT);
-    const [found, following] = await Promise.all([
+    const [found, following, hidden] = await Promise.all([
       this.social.searchPlayers(query.trim(), playerId, capped),
       this.social.listFollowing(playerId),
+      this.hiddenFrom(playerId),
     ]);
     const followed = new Set(following.map((p) => p.id));
-    return found.map((player) => ({ ...player, following: followed.has(player.id) }));
+    return found
+      .filter((player) => !hidden.has(player.id))
+      .map((player) => ({ ...player, following: followed.has(player.id) }));
   }
 
   /** Fil des sorties de mes amis, la plus récente en premier. */
@@ -126,8 +138,11 @@ export class SocialService {
     const zones = homeZones(anonymizedStarts);
     if (!zones) return [];
 
-    const following = await this.social.listFollowing(playerId);
-    const excluded = [playerId, ...following.map((p) => p.id)];
+    const [following, hidden] = await Promise.all([
+      this.social.listFollowing(playerId),
+      this.hiddenFrom(playerId),
+    ]);
+    const excluded = [playerId, ...following.map((p) => p.id), ...hidden];
     const [main, last] = await Promise.all([
       this.social.playersActiveNear(zones.main, ZONE_RADIUS_METERS, excluded, SUGGESTION_LIMIT),
       zones.last

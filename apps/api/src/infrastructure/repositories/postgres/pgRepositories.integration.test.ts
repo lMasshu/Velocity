@@ -6,6 +6,7 @@ import { PlayerConflictError } from '../../../core/ports/playerRepository.js';
 import { PgActivityRepository } from './pgActivityRepo.js';
 import { PgPlayerRepository } from './pgPlayerRepo.js';
 import { PgSocialRepository } from './pgSocialRepo.js';
+import { PgModerationRepository } from './pgModerationRepo.js';
 import { PgNotificationRepository } from './pgNotificationRepo.js';
 import { PgPrivateMessageRepository } from './pgPrivateMessageRepo.js';
 import { PgAvatarRepository } from './pgAvatarRepo.js';
@@ -244,6 +245,40 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     expect(await activities.findByPlayerId(player.id)).toHaveLength(1);
   });
 
+  it('bloque en retirant les suivis, cache les deux joueurs et enregistre un signalement', async () => {
+    const moderation = new PgModerationRepository(pool);
+    const [a, b] = await Promise.all(
+      ['blk_a', 'blk_b'].map((name) =>
+        players.create({ email: email(name), username: `${name}_${tag}`, passwordHash: 'x', auth0Sub: null }),
+      ),
+    );
+    await social.follow(a.id, b.id);
+    await social.follow(b.id, a.id);
+
+    await moderation.block(a.id, b.id);
+    await moderation.block(a.id, b.id); // déjà bloqué : sans effet
+    expect(await social.listFollowing(a.id)).toEqual([]);
+    expect(await social.listFollowing(b.id)).toEqual([]);
+    expect(await moderation.hiddenPlayerIds(a.id)).toEqual([b.id]);
+    expect(await moderation.hiddenPlayerIds(b.id)).toEqual([a.id]);
+    expect((await moderation.listBlocked(a.id)).map((p) => p.id)).toEqual([b.id]);
+    expect(await moderation.listBlocked(b.id)).toEqual([]);
+
+    await moderation.report({ reporterId: a.id, reportedId: b.id, reason: 'harassment', message: null });
+    const { rows } = await pool.query(
+      'SELECT reason, message, status FROM player_reports WHERE reporter_id = $1',
+      [a.id],
+    );
+    expect(rows).toEqual([{ reason: 'harassment', message: null, status: 'open' }]);
+    await expect(
+      moderation.report({ reporterId: a.id, reportedId: b.id, reason: 'curling' as 'spam', message: null }),
+    ).rejects.toMatchObject({ code: '23514' });
+
+    expect(await moderation.unblock(b.id, a.id)).toBe(false);
+    expect(await moderation.unblock(a.id, b.id)).toBe(true);
+    expect(await moderation.hiddenPlayerIds(b.id)).toEqual([]);
+  });
+
   it('enregistre le sport pratiqué et une sortie de trail', async () => {
     const player = await players.create({
       email: email('sport'),
@@ -256,6 +291,14 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       practicedSport: 'ultra-trail',
     });
     expect((await players.findById(player.id))?.practicedSport).toBe('ultra-trail');
+    // Visibilité : public par défaut, privé au choix, valeur inconnue refusée par la base.
+    expect(player.accountVisibility).toBe('public');
+    expect(await players.updateAccountVisibility(player.id, 'private')).toMatchObject({
+      accountVisibility: 'private',
+    });
+    await expect(
+      pool.query("UPDATE players SET account_visibility = 'secret' WHERE id = $1", [player.id]),
+    ).rejects.toMatchObject({ code: '23514' });
     await expect(
       pool.query("UPDATE players SET practiced_sport = 'curling' WHERE id = $1", [player.id]),
     ).rejects.toMatchObject({ code: '23514' });

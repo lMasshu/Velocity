@@ -39,7 +39,9 @@ describe("GuildMasterModal", () => {
     vi.mocked(apiClient.getCoachMessages).mockResolvedValueOnce([]);
 
     render(
-      <MemoryRouter>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
         <GuildMasterModal isOpen={true} onClose={vi.fn()} defaultTab="report" />
       </MemoryRouter>,
     );
@@ -64,7 +66,9 @@ describe("GuildMasterModal", () => {
     vi.mocked(apiClient.getCoachMessages).mockResolvedValueOnce([]);
 
     render(
-      <MemoryRouter>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
         <GuildMasterModal isOpen={true} onClose={vi.fn()} defaultTab="report" />
       </MemoryRouter>,
     );
@@ -107,7 +111,9 @@ describe("GuildMasterModal", () => {
     );
 
     render(
-      <MemoryRouter>
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
         <GuildMasterModal isOpen={true} onClose={vi.fn()} defaultTab="chat" />
       </MemoryRouter>,
     );

@@ -57,6 +57,10 @@ describe('ActivityService', () => {
         player = { ...player, experience, level: calculateLevel(experience).level };
         return player;
       }),
+      updateAccountVisibility: vi.fn(async (_id, accountVisibility) => {
+        player = { ...player, accountVisibility };
+        return player;
+      }),
       updatePracticedSport: vi.fn(async (_id, practicedSport) => {
         player = { ...player, practicedSport };
         return player;
