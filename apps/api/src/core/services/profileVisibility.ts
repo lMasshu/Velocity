@@ -21,3 +21,15 @@ export function visibleProfileDetails(
   }
   return { following: details.following, followsMe: details.followsMe, restricted: true };
 }
+
+/**
+ * Trophées et exploits d'un joueur : réservés à ses abonnés, comme le bilan d'activité,
+ * et pour un compte privé à ses seuls amis (suivi réciproque).
+ */
+export function canSeeAchievements(
+  player: Pick<Player, 'accountVisibility'>,
+  relation: Pick<SocialProfileDetails, 'following' | 'followsMe'>,
+): boolean {
+  if (!relation.following) return false;
+  return player.accountVisibility !== 'private' || relation.followsMe;
+}

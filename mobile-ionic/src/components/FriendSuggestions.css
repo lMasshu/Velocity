@@ -60,16 +60,12 @@
   border-radius: 50%;
   /* Comme l'avatar du profil : disque sombre, anneau d'accent, initiale dorée. */
   background: var(--sq-surface-card-subtle);
-  color: var(--sq-gold-rpg-shade);
+  color: var(--sq-gold-rpg-text);
   font-size: 1.45rem;
   font-weight: 700;
   box-shadow:
     0 0 0 2px var(--sq-surface-card),
     0 0 0 4px var(--sq-color-primary);
-}
-
-[data-theme="dark"] .friend-suggestion-avatar {
-  color: var(--sq-gold-rpg-tint);
 }
 
 .friend-suggestion-level {
@@ -80,8 +76,11 @@
   padding: 2px 7px;
   border: 1px solid var(--sq-gold-rpg-shade);
   border-radius: 999px;
-  background: var(--sq-surface-muted);
-  color: var(--sq-text-main);
+  /* Fond doré léger posé sur la carte, comme le badge « Niveau » du profil. */
+  background:
+    linear-gradient(var(--sq-gold-rpg-bg), var(--sq-gold-rpg-bg)),
+    var(--sq-surface-card);
+  color: var(--sq-gold-rpg-text);
   box-shadow: 0 0 0 2px var(--sq-surface-card);
   font-size: 0.64rem;
   font-weight: 700;
@@ -91,15 +90,36 @@
   white-space: nowrap;
 }
 
-/* Pastille « Niv. » du profil : texte doré sur fond sombre. */
-[data-theme="dark"] .friend-suggestion-level {
-  color: var(--sq-gold-rpg-tint);
-}
-
 .friend-suggestion-name {
   display: block;
   max-width: 100%;
   font-size: 0.92rem;
+}
+
+/* Spécialité du joueur, quand il l'a renseignée. */
+.friend-suggestion-sport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  margin: -2px 0 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--sq-text-main);
+}
+
+.friend-suggestion-sport ion-icon {
+  flex-shrink: 0;
+  font-size: 0.9rem;
+  color: var(--sq-accent-text);
+}
+
+.friend-suggestion-sport-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Prend la place libre : les boutons restent alignés d'une carte à l'autre. */

@@ -94,13 +94,13 @@
 }
 
 /* Avatars dans l'esprit de la carte profil : disque sombre, anneau d'accent, initiale dorée.
-   L'or clair manque de contraste sur fond clair : la teinte foncée sert en mode clair. */
+   --sq-gold-rpg-text reste lisible en clair comme en sombre. */
 .friends-bubble-avatar {
   width: 52px;
   height: 52px;
   border-radius: 50%;
   background: var(--sq-surface-card-subtle);
-  color: var(--sq-gold-rpg-shade);
+  color: var(--sq-gold-rpg-text);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -109,11 +109,6 @@
   box-shadow:
     0 0 0 2px var(--sq-surface-card),
     0 0 0 4px var(--sq-color-primary);
-}
-
-[data-theme="dark"] .friends-bubble-avatar,
-[data-theme="dark"] .friends-avatar {
-  color: var(--sq-gold-rpg-tint);
 }
 
 .friends-bubble-avatar.bubble-more {
@@ -419,7 +414,7 @@
   width: 46px;
   height: 46px;
   background: var(--sq-surface-card-subtle);
-  color: var(--sq-gold-rpg-shade);
+  color: var(--sq-gold-rpg-text);
   font-weight: 700;
   font-size: 1.05rem;
   border-radius: 50%;
@@ -434,8 +429,11 @@
   right: -5px;
   min-width: 18px;
   padding: 1px 5px;
-  background: var(--sq-surface-muted);
-  color: var(--sq-text-main);
+  /* Fond doré léger posé sur la carte, comme le badge « Niveau » du profil. */
+  background:
+    linear-gradient(var(--sq-gold-rpg-bg), var(--sq-gold-rpg-bg)),
+    var(--sq-surface-card);
+  color: var(--sq-gold-rpg-text);
   border: 1px solid var(--sq-gold-rpg-shade);
   border-radius: 999px;
   box-shadow: 0 0 0 2px var(--sq-surface-card);
@@ -445,11 +443,6 @@
   text-align: center;
 }
 
-/* Comme la pastille « Niv. » du profil : texte doré sur fond sombre. */
-[data-theme="dark"] .friends-level-tag {
-  color: var(--sq-gold-rpg-tint);
-}
-
 .friends-info {
   display: flex;
   flex-direction: column;
@@ -457,11 +450,12 @@
   min-width: 0;
 }
 
+/* Sur une seule ligne : un long pseudo se tronque et le cadenas reste à côté. */
 .friends-name-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
 }
 
 .friends-username {
@@ -488,8 +482,31 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
   font-size: 0.78rem;
   color: var(--sq-text-secondary, #94a3b8);
+}
+
+/* Spécialité : l'icône reste entière, seul un long nom de sport se tronque. */
+.friends-sport-icon {
+  flex-shrink: 0;
+  font-size: 0.95rem;
+  color: var(--sq-accent-text);
+}
+
+.friends-sport-label {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--sq-text-main);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.friends-private-icon {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+  color: var(--sq-text-muted);
 }
 
 .friends-distance {
@@ -555,7 +572,7 @@
 
 /* Version teintée, comme les badges du profil : la page n'est plus couverte d'aplats d'accent. */
 .friends-follow-btn {
-  --color: var(--sq-text-main);
+  --color: var(--sq-accent-text);
   --background: var(--sq-green-athletic-bg);
   --background-activated: rgba(var(--sq-primary-rgb), 0.3);
   --background-hover: rgba(var(--sq-primary-rgb), 0.3);
@@ -578,13 +595,8 @@
   font-size: 1rem;
 }
 
-[data-theme="dark"] .friends-follow-btn {
-  --color: var(--sq-green-athletic-tint);
-}
-
 /* Déjà suivi : action secondaire, discrète, pour que « Suivre » ressorte. */
-.friends-follow-btn.is-following,
-[data-theme="dark"] .friends-follow-btn.is-following {
+.friends-follow-btn.is-following {
   --color: var(--sq-text-secondary, #94a3b8);
   --border-color: var(--sq-border, #1f293d);
   --border-width: 1px;

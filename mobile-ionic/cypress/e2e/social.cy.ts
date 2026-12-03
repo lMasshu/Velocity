@@ -21,6 +21,25 @@ function profilePayload(following: boolean, followsMe: boolean) {
   };
 }
 
+const showcase = {
+  trophies: [
+    {
+      id: "trail-climb-500",
+      name: "Chèvre des montagnes",
+      description: "Gravir 500 m de D+ en une sortie trail.",
+      rarity: "rare",
+      sport: "trail",
+    },
+  ],
+  collectionSize: 42,
+  exploits: {
+    longestDistance: { sport: "trail", value: 21400 },
+    biggestClimb: { sport: "trail", value: 860 },
+    bestWeeklyStreak: 5,
+    questsCompleted: 12,
+  },
+};
+
 function visit(path: string) {
   cy.visit(path, {
     onBeforeLoad: (win) =>
@@ -88,6 +107,7 @@ describe("Découverte et conversation entre amis", () => {
     cy.intercept("GET", "**/api/players?*", { players: [] });
     cy.intercept("GET", "**/api/messages/unread-count", { unreadCount: 0 });
     cy.intercept("PUT", `${peerApi}/messages/read-state`, { statusCode: 204 });
+    cy.intercept("GET", `${peerApi}/achievements`, showcase);
   });
 
   it("revient à l’accueil depuis la boîte ouverte sur le profil personnel", () => {
@@ -384,6 +404,15 @@ describe("Découverte et conversation entre amis", () => {
       cy.contains("dt", "Abonnés").parent().should("contain.text", "4");
       cy.contains("h2", "Niveau 3").should("be.visible");
       cy.contains("7,4 km").should("be.visible");
+      cy.contains(".friend-trophy", "Chèvre des montagnes")
+        .scrollIntoView()
+        .should("be.visible")
+        .and("contain.text", "Rare · Trail");
+      // Espace insécable entre la valeur et l'unité.
+      cy.contains(".friend-exploits div", "Plus longue sortie").should(
+        "contain.text",
+        "21,4\u00a0km",
+      );
     };
 
     visit("/amis");
@@ -398,6 +427,70 @@ describe("Découverte et conversation entre amis", () => {
     visit("/amis");
     cy.get("ion-searchbar").find("input").type(peer.username);
     openProfile("Résultats de recherche");
+  });
+
+  it("adapte la palette et le mode sombre des Amis et du profil public sans rechargement", () => {
+    cy.intercept("GET", "**/api/friends", { friends: [peer] });
+    cy.intercept("GET", "**/api/friends/suggestions", { suggestions: [] });
+    cy.intercept("GET", peerApi, profilePayload(true, true));
+    const pageActive = ".ion-page:not(.ion-page-hidden)";
+    const iconeDeSection = () =>
+      cy.get(`${pageActive} .friends-section-icon`).first();
+    const ouvrirProfil = () => {
+      cy.get('[aria-label="Mes amis"]').find(`a[href="${peerPath}"]`).click();
+      cy.contains("h1", peer.username).should("be.visible");
+    };
+    const verifierProfil = (anneau: string, accent: string) => {
+      cy.get(`${pageActive} .friend-profile-avatar-ring`).should(
+        "have.css",
+        "border-top-color",
+        anneau,
+      );
+      cy.get(`${pageActive} .friend-profile-pill ion-icon`).should(
+        "have.css",
+        "color",
+        accent,
+      );
+    };
+    const ouvrirParametres = () => {
+      boutonRetour("Retour aux amis").click();
+      cy.get(
+        `${pageActive} ion-button.top-bar-action-btn[aria-label="Paramètres"]`,
+      ).click();
+      cy.location("pathname").should("eq", "/parametres");
+    };
+
+    cy.visit("/amis", {
+      onBeforeLoad: (win) => {
+        win.localStorage.setItem("stride_session_token", "fixture");
+        win.localStorage.setItem("stride_theme_preference", "light");
+        win.localStorage.setItem("stride_color_palette", "lime-frost");
+      },
+    });
+    iconeDeSection().should("have.css", "color", "rgb(77, 124, 15)");
+    ouvrirProfil();
+    verifierProfil("rgb(175, 243, 62)", "rgb(77, 124, 15)");
+
+    ouvrirParametres();
+    cy.contains('[role="radio"]', "Violet Bloom").click();
+    cy.get("html").should("have.attr", "data-palette", "violet-bloom");
+    cy.go("back");
+    cy.location("pathname").should("eq", "/amis");
+    // L'onglet Amis est resté monté pendant le passage par les paramètres.
+    iconeDeSection().should("have.css", "color", "rgb(87, 36, 214)");
+    ouvrirProfil();
+    verifierProfil("rgb(112, 51, 255)", "rgb(87, 36, 214)");
+
+    ouvrirParametres();
+    // À 320 px, l'en-tête fixe masquerait l'interrupteur amené en haut de l'écran.
+    cy.contains("ion-toggle", "Mode sombre").click({
+      scrollBehavior: "center",
+    });
+    cy.get("html").should("have.attr", "data-theme", "dark");
+    cy.go("back");
+    iconeDeSection().should("have.css", "color", "rgb(169, 138, 255)");
+    ouvrirProfil();
+    verifierProfil("rgb(140, 92, 255)", "rgb(169, 138, 255)");
   });
 
   it("envoie avec Entrée, va à la ligne avec Maj+Entrée et garde le champ actif", () => {

@@ -219,22 +219,10 @@ function FriendProfilePage({
             </div>
           )}
           {!profile && !error && (
-            <div className="friend-detail-status">
-              <p role="status">Chargement du profil…</p>
-              <div
-                className="sq-skeleton sq-skeleton-heading"
-                aria-hidden="true"
-              />
-            </div>
+            <FriendProfileSkeleton conversation={conversation} />
           )}
           {profile && !conversation && (
-            <Suspense
-              fallback={
-                <p className="friend-detail-status" role="status">
-                  Chargement du profil…
-                </p>
-              }
-            >
+            <Suspense fallback={<FriendProfileSkeleton />}>
               <FriendProfileDetails
                 profile={profile}
                 conversationPath={cheminPourDiscuter}
@@ -266,5 +254,47 @@ function FriendProfilePage({
         </ErrorBoundary>
       </IonContent>
     </IonPage>
+  );
+}
+
+/**
+ * Silhouette du profil pendant le chargement : même gabarit que la carte
+ * d'identité, pour que l'arrivée des données ne fasse pas sauter la page.
+ */
+function FriendProfileSkeleton({
+  conversation = false,
+}: {
+  conversation?: boolean;
+}) {
+  if (conversation) {
+    return (
+      <div className="friend-detail-status">
+        <p role="status">Chargement de la conversation…</p>
+        <div className="sq-skeleton sq-skeleton-heading" aria-hidden="true" />
+      </div>
+    );
+  }
+  return (
+    <div className="friend-detail-skeleton" aria-busy="true">
+      <p role="status" className="sq-visually-hidden">
+        Chargement du profil…
+      </p>
+      <div className="sq-card friend-detail-skeleton-card" aria-hidden="true">
+        <div className="friend-detail-skeleton-identity">
+          <div className="sq-skeleton friend-detail-skeleton-avatar" />
+          <div className="friend-detail-skeleton-lines">
+            <div className="sq-skeleton friend-detail-skeleton-line is-badge" />
+            <div className="sq-skeleton friend-detail-skeleton-line is-title" />
+            <div className="sq-skeleton friend-detail-skeleton-line" />
+          </div>
+        </div>
+        <div className="sq-skeleton friend-detail-skeleton-button" />
+        <div className="sq-skeleton friend-detail-skeleton-bar" />
+      </div>
+      <div
+        className="sq-card sq-skeleton friend-detail-skeleton-panel"
+        aria-hidden="true"
+      />
+    </div>
   );
 }

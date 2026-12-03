@@ -123,6 +123,13 @@ export function useGeolocationTracker(
     let watchId: string | null = null;
     let backgroundStarted = false;
 
+    const recoverAndroidFixes =
+      backgroundActive && Capacitor.getPlatform() === "android";
+    const trackingStartedAt = Date.now();
+    let hiddenSince: number | null = null;
+    let replaying = false;
+    const pendingFixes: Position[] = [];
+
     const handleValidPosition = (
       nextPosition: Position,
       backgroundReceivedAtMs?: number,
@@ -251,6 +258,60 @@ export function useGeolocationTracker(
       setPosition(tracked);
     };
 
+    const acceptLiveFix = (fix: Position) => {
+      if (replaying) pendingFixes.push(fix);
+      else handleValidPosition(fix);
+    };
+
+    const onVisibilityChange = async () => {
+      if (document.visibilityState !== "visible") {
+        hiddenSince ??= Math.max(trackingStartedAt, lastTimestampRef.current);
+        return;
+      }
+      if (hiddenSince === null || replaying) return;
+      const since = hiddenSince;
+      hiddenSince = null;
+      replaying = true;
+      try {
+        let afterId = 0;
+        const limit = 10000;
+        for (;;) {
+          const { entries } = await BackgroundGeolocation.getLocationLog({
+            afterId,
+            limit,
+          });
+          if (cancelled) return;
+          for (const fix of entries) {
+            if (fix.time !== null && fix.time > since) {
+              handleValidPosition(
+                backgroundLocationToPosition(fix, Date.now()),
+              );
+            }
+          }
+          if (entries.length < limit) break;
+          afterId = entries[entries.length - 1].id;
+        }
+      } catch (error) {
+        if (!cancelled) console.warn("Reprise des points GPS Android :", error);
+      } finally {
+        replaying = false;
+        for (const fix of pendingFixes.splice(0)) {
+          if (!cancelled) handleValidPosition(fix);
+        }
+        if (
+          !cancelled &&
+          hiddenSince !== null &&
+          document.visibilityState === "visible"
+        )
+          void onVisibilityChange();
+      }
+    };
+
+    if (recoverAndroidFixes) {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+      void onVisibilityChange();
+    }
+
     const start = async () => {
       setStatus("waiting");
       setError(null);
@@ -303,6 +364,7 @@ export function useGeolocationTracker(
               stale: false,
               networkFallback: true,
               distanceFilter: 0,
+              locationLog: recoverAndroidFixes,
             },
             (location, backgroundError) => {
               if (cancelled || document.visibilityState === "visible") return;
@@ -347,7 +409,7 @@ export function useGeolocationTracker(
                 pos &&
                 (!backgroundActive || document.visibilityState === "visible")
               ) {
-                handleValidPosition(pos);
+                acceptLiveFix(pos);
               }
             })
             .catch(() => undefined);
@@ -411,7 +473,7 @@ export function useGeolocationTracker(
               return;
             }
 
-            handleValidPosition(nextPosition);
+            acceptLiveFix(nextPosition);
           },
         );
 
@@ -462,6 +524,7 @@ export function useGeolocationTracker(
 
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
 
       if (watchId !== null) {
         void Geolocation.clearWatch({ id: watchId }).catch(() => undefined);

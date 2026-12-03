@@ -135,6 +135,36 @@ describe("Design System CSS tokens", () => {
     );
   });
 
+  it("définit un accent et un or lisibles en texte pour chaque palette et chaque mode", () => {
+    const cssContent = fs.readFileSync(cssPath, "utf-8");
+    const block = (selector: string) => {
+      const start = cssContent.indexOf(`${selector} {`);
+      expect(start, selector).toBeGreaterThanOrEqual(0);
+      return cssContent.slice(start, cssContent.indexOf("}", start));
+    };
+
+    for (const selector of [
+      '[data-theme="light"]',
+      '[data-theme="dark"][data-palette="lime-frost"]',
+      '[data-palette="violet-bloom"]',
+      '[data-theme="dark"][data-palette="violet-bloom"]',
+      '[data-palette="scarlet-snow"]',
+      '[data-theme="dark"][data-palette="scarlet-snow"]',
+    ]) {
+      expect(block(selector), selector).toMatch(
+        /--sq-accent-text: #[0-9a-f]{6};/,
+      );
+    }
+
+    // L'or ne dépend pas de la palette : teinte foncée en clair, vive en sombre.
+    expect(block('[data-theme="light"]')).toContain(
+      "--sq-gold-rpg-text: #b45309;",
+    );
+    expect(block('[data-theme="dark"][data-palette="lime-frost"]')).toContain(
+      "--sq-gold-rpg-text: #fbbf24;",
+    );
+  });
+
   it("should have common utility classes, micro-interactions and tabular numbers", () => {
     const cssContent = fs.readFileSync(cssPath, "utf-8");
 

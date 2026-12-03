@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { IonReactRouter } from "@ionic/react-router";
-import { describe, expect, it, vi } from "vitest";
-import type { FriendProfileDto } from "../services/apiClient";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { apiClient, type FriendProfileDto } from "../services/apiClient";
 import FriendProfileDetails from "./FriendProfileDetails";
 
 const profile: FriendProfileDto = {
@@ -23,6 +23,11 @@ const profile: FriendProfileDto = {
   },
 };
 
+/** Badge du sport pratiqué : le préfixe « Sport pratiqué : » n'est lu que par les lecteurs d'écran. */
+function sportBadge(label: string): HTMLElement | null {
+  return screen.getByText(label).closest(".friend-profile-badge-sport");
+}
+
 function renderProfile(value: FriendProfileDto) {
   return render(
     <IonReactRouter
@@ -39,6 +44,27 @@ function renderProfile(value: FriendProfileDto) {
 }
 
 describe("profil détaillé d’un joueur", () => {
+  let achievements: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    achievements = vi
+      .spyOn(apiClient, "getFriendAchievements")
+      .mockResolvedValue({
+        trophies: [],
+        collectionSize: 42,
+        exploits: {
+          longestDistance: null,
+          biggestClimb: null,
+          bestWeeklyStreak: 0,
+          questsCompleted: 0,
+        },
+      });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("compte privé hors amis : l’en-tête et le niveau, sans abonnés ni activité", () => {
     renderProfile({
       player: {
@@ -51,7 +77,7 @@ describe("profil détaillé d’un joueur", () => {
       restricted: true,
     });
     expect(screen.getByRole("heading", { name: "Léa" })).toBeInTheDocument();
-    expect(screen.getByText("Sport pratiqué : Trail")).toBeInTheDocument();
+    expect(sportBadge("Trail")).toHaveTextContent("Sport pratiqué : Trail");
     expect(
       screen.getByRole("heading", { name: "Niveau 4" }),
     ).toBeInTheDocument();
@@ -64,6 +90,8 @@ describe("profil détaillé d’un joueur", () => {
     ).toBeInTheDocument();
     // On peut toujours s'abonner à un compte privé.
     expect(screen.getByText("Suivre")).toBeInTheDocument();
+    expect(screen.queryByText("Trophées et exploits")).toBeNull();
+    expect(achievements).not.toHaveBeenCalled();
   });
 
   it("affiche le sport pratiqué du joueur, s’il l’a renseigné", () => {
@@ -71,7 +99,9 @@ describe("profil détaillé d’un joueur", () => {
       ...profile,
       player: { ...profile.player, practicedSport: "biathlon" },
     });
-    expect(screen.getByText("Sport pratiqué : Biathlon")).toBeInTheDocument();
+    expect(sportBadge("Biathlon")).toHaveTextContent(
+      "Sport pratiqué : Biathlon",
+    );
     unmount();
     renderProfile(profile);
     expect(screen.queryByText(/Sport pratiqué/)).not.toBeInTheDocument();
@@ -86,7 +116,11 @@ describe("profil détaillé d’un joueur", () => {
     const progress = screen.getByRole("progressbar", {
       name: "Progression vers le niveau 5",
     });
-    expect(progress).toHaveAttribute("value", "450");
+    expect(progress).toHaveAttribute("aria-valuenow", "450");
+    expect(progress).toHaveAttribute("aria-valuemax", "1000");
+    expect(screen.getByText("450 / 1 000 XP")).toBeVisible();
+    expect(screen.getByText("3 450 XP au total")).toBeVisible();
+    expect(screen.getByText("550 XP avant le niveau 5")).toBeVisible();
     const activity = screen.getByRole("region", { name: "Activité récente" });
     expect(within(activity).getByText("7,5 km")).toBeVisible();
     expect(within(activity).getByText("2")).toBeVisible();
@@ -115,5 +149,69 @@ describe("profil détaillé d’un joueur", () => {
     expect(
       screen.getByText("Aucune sortie enregistrée sur cette période."),
     ).toBeVisible();
+  });
+
+  it("affiche le lien avec le joueur connecté", () => {
+    const page = renderProfile(profile);
+    expect(screen.getByText("Vous vous suivez")).toBeVisible();
+    expect(screen.queryByText("Te suit")).toBeNull();
+    page.unmount();
+
+    const followsMe = renderProfile({ ...profile, following: false });
+    expect(screen.getByText("Te suit")).toBeVisible();
+    expect(screen.queryByText("Vous vous suivez")).toBeNull();
+    followsMe.unmount();
+
+    renderProfile({ ...profile, followsMe: false });
+    expect(screen.queryByText("Te suit")).toBeNull();
+    expect(screen.queryByText("Vous vous suivez")).toBeNull();
+    expect(screen.queryByText("Compte privé")).toBeNull();
+  });
+
+  it("met en avant Discuter entre amis et Suivre sinon", () => {
+    const page = renderProfile(profile);
+    const actions = screen.getAllByText(/^(Discuter|Ne plus suivre)$/);
+    expect(actions.map((action) => action.textContent)).toEqual([
+      "Discuter",
+      "Ne plus suivre",
+    ]);
+    expect(screen.getByText("Ne plus suivre")).toHaveAttribute(
+      "fill",
+      "outline",
+    );
+    page.unmount();
+
+    renderProfile({ ...profile, following: false });
+    expect(screen.getByText("Suivre")).toHaveAttribute("fill", "solid");
+    expect(
+      screen.getByText("Suivez-vous mutuellement pour pouvoir discuter."),
+    ).toBeVisible();
+  });
+
+  it("annonce le chargement de l’activité juste après un abonnement", () => {
+    renderProfile({ ...profile, activitySummary: null });
+    expect(screen.getByText("Chargement de l’activité…")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    expect(screen.queryByText("Sorties")).toBeNull();
+  });
+
+  it("affiche la vitrine des trophées aux abonnés, une invitation aux autres", async () => {
+    const page = renderProfile(profile);
+    expect(
+      await screen.findByText(/Pas encore de trophée ni d’exploit/),
+    ).toBeVisible();
+    expect(achievements).toHaveBeenCalledWith("lea", expect.any(AbortSignal));
+    page.unmount();
+
+    achievements.mockClear();
+    renderProfile({ ...profile, following: false, activitySummary: null });
+    expect(
+      screen.getByText(
+        "Suis ce joueur pour voir ses trophées et ses exploits.",
+      ),
+    ).toBeVisible();
+    expect(achievements).not.toHaveBeenCalled();
   });
 });

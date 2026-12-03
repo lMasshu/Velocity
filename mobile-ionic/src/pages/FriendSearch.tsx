@@ -9,12 +9,20 @@ import {
   IonToolbar,
 } from "@ionic/react";
 import {
+  lockClosedOutline,
   peopleOutline,
   personAddOutline,
   pulseOutline,
   trophyOutline,
 } from "ionicons/icons";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, useMatch } from "react-router-dom";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
 import { panelId, tabId } from "../components/profileTabIds";
@@ -39,6 +47,7 @@ import {
   PublicPlayerDto,
   SearchedPlayerDto,
 } from "../services/apiClient";
+import { practicedSportDisplay } from "../services/practicedSports";
 import "./FriendSearch.css";
 
 /** Délai avant d'interroger l'API pendant la frappe. */
@@ -89,6 +98,32 @@ interface PlayerCardProps {
   onToggle: () => void;
 }
 
+/**
+ * Sous le pseudo : la spécialité quand le joueur l'a renseignée (elle remplace l'XP),
+ * sinon son niveau et son XP. Le niveau figure déjà sur la pastille de l'avatar : avec
+ * une spécialité, il n'est lu que par les lecteurs d'écran, pour laisser au sport toute
+ * la largeur sur un écran étroit.
+ */
+const PlayerMeta: React.FC<{ player: PublicPlayerDto }> = ({ player }) => {
+  const sport = practicedSportDisplay(player.practicedSport);
+  if (!sport)
+    return <span className="friends-city">{levelSummary(player)}</span>;
+  return (
+    <>
+      <IonIcon
+        icon={sport.icon}
+        className="friends-sport-icon"
+        aria-hidden="true"
+      />
+      <span className="friends-sport-label">
+        <span className="sq-visually-hidden">Sport pratiqué : </span>
+        {sport.label}
+      </span>
+      <span className="sq-visually-hidden">, niveau {player.level}</span>
+    </>
+  );
+};
+
 /** Carte d'un joueur et action de suivi. */
 const PlayerCard: React.FC<PlayerCardProps> = ({
   player,
@@ -96,60 +131,77 @@ const PlayerCard: React.FC<PlayerCardProps> = ({
   following,
   pending,
   onToggle,
-}) => (
-  <article
-    className="friends-card"
-    role="listitem"
-    aria-label={player.username}
-  >
-    <Link
-      className="friends-card-main friends-profile-link"
-      to={`/amis/${encodeURIComponent(player.id)}`}
-      aria-label={`Voir le profil de ${player.username}`}
+}) => {
+  const metaId = useId();
+  const isPrivate = player.accountVisibility === "private";
+  return (
+    <article
+      className="friends-card"
+      role="listitem"
+      aria-label={player.username}
     >
-      <div className="friends-avatar-wrap">
-        <PlayerAvatar
-          username={player.username}
-          avatarUrl={player.avatarUrl}
-          className="friends-avatar"
-        />
-        <span
-          className="friends-level-tag"
-          aria-label={`Niveau ${player.level}`}
-        >
-          {player.level}
-        </span>
-      </div>
-      <div className="friends-info">
-        <div className="friends-name-row">
-          <span className="friends-username">{player.username}</span>
-        </div>
-        <div className="friends-meta-row">
-          <span className="friends-city">
-            {subtitle ?? levelSummary(player)}
+      <Link
+        className="friends-card-main friends-profile-link"
+        to={`/amis/${encodeURIComponent(player.id)}`}
+        aria-label={`Voir le profil de ${player.username}`}
+        aria-describedby={metaId}
+      >
+        <div className="friends-avatar-wrap">
+          <PlayerAvatar
+            username={player.username}
+            avatarUrl={player.avatarUrl}
+            className="friends-avatar"
+          />
+          <span
+            className="friends-level-tag"
+            aria-label={`Niveau ${player.level}`}
+          >
+            {player.level}
           </span>
         </div>
-      </div>
-    </Link>
+        <div className="friends-info">
+          <div className="friends-name-row">
+            <span className="friends-username">{player.username}</span>
+            {isPrivate && (
+              <IonIcon
+                icon={lockClosedOutline}
+                className="friends-private-icon"
+                aria-hidden="true"
+              />
+            )}
+          </div>
+          <div className="friends-meta-row" id={metaId}>
+            {subtitle === undefined ? (
+              <PlayerMeta player={player} />
+            ) : (
+              <span className="friends-city">{subtitle}</span>
+            )}
+            {isPrivate && (
+              <span className="sq-visually-hidden">, compte privé</span>
+            )}
+          </div>
+        </div>
+      </Link>
 
-    <IonButton
-      size="small"
-      shape="round"
-      fill={following ? "outline" : "solid"}
-      className={
-        following ? "friends-follow-btn is-following" : "friends-follow-btn"
-      }
-      disabled={pending}
-      aria-label={`${following ? "Ne plus suivre" : "Suivre"} ${player.username}`}
-      onClick={onToggle}
-    >
-      {!following && (
-        <IonIcon slot="start" icon={personAddOutline} aria-hidden="true" />
-      )}
-      {following ? "Ne plus suivre" : "Suivre"}
-    </IonButton>
-  </article>
-);
+      <IonButton
+        size="small"
+        shape="round"
+        fill={following ? "outline" : "solid"}
+        className={
+          following ? "friends-follow-btn is-following" : "friends-follow-btn"
+        }
+        disabled={pending}
+        aria-label={`${following ? "Ne plus suivre" : "Suivre"} ${player.username}`}
+        onClick={onToggle}
+      >
+        {!following && (
+          <IonIcon slot="start" icon={personAddOutline} aria-hidden="true" />
+        )}
+        {following ? "Ne plus suivre" : "Suivre"}
+      </IonButton>
+    </article>
+  );
+};
 
 const FriendSearch: React.FC = () => {
   const active = Boolean(useMatch("/amis"));

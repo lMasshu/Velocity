@@ -306,4 +306,118 @@ describe("ApiClient", () => {
       });
     });
   });
+
+  describe("profil d'un joueur", () => {
+    const joueur = {
+      id: "33333333-3333-4333-8333-333333333333",
+      username: "Nina",
+      level: 5,
+      experience: 4200,
+      createdAt: "2026-10-01T08:00:00Z",
+      accountVisibility: "private",
+    };
+
+    it("accepte l'en-tête seul d'un compte privé vu par un non-ami", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(
+        jsonResponse(200, {
+          player: joueur,
+          following: true,
+          followsMe: false,
+          restricted: true,
+        }),
+      );
+
+      expect(await client.getFriendProfile(joueur.id)).toEqual({
+        player: joueur,
+        following: true,
+        followsMe: false,
+        restricted: true,
+      });
+    });
+
+    it("exige les compteurs et le bilan d'un profil complet", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(
+        jsonResponse(200, { player: joueur, following: true, followsMe: true }),
+      );
+
+      await expect(client.getFriendProfile(joueur.id)).rejects.toThrow(
+        "Réponse de profil invalide.",
+      );
+    });
+  });
+
+  describe("trophées d'un joueur", () => {
+    const trophee = {
+      id: "trail-climb-500",
+      name: "Chèvre des montagnes",
+      description: "Gravir 500 m de D+ en une sortie trail.",
+      rarity: "rare",
+      sport: "trail",
+    };
+    const exploits = {
+      longestDistance: { sport: "bike", value: 52300 },
+      biggestClimb: null,
+      bestWeeklyStreak: 3,
+      questsCompleted: 0,
+    };
+
+    it("garde les trophées valides et ramène une rareté inconnue à Commune", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(
+        jsonResponse(200, {
+          collectionSize: 42,
+          exploits,
+          trophies: [
+            trophee,
+            { ...trophee, id: "mythique", rarity: "mythic", sport: null },
+            { ...trophee, id: "sans-nom", name: 3 },
+            null,
+          ],
+        }),
+      );
+
+      const result = await client.getFriendAchievements("lea");
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://test-api:3000/api/friends/lea/achievements",
+        expect.objectContaining({ method: "GET" }),
+      );
+      expect(result).toEqual({
+        collectionSize: 42,
+        exploits,
+        trophies: [
+          trophee,
+          { ...trophee, id: "mythique", rarity: "common", sport: null },
+        ],
+      });
+    });
+
+    it("rejette des exploits illisibles", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(
+        jsonResponse(200, {
+          collectionSize: 42,
+          trophies: [],
+          exploits: { ...exploits, longestDistance: { sport: "bike" } },
+        }),
+      );
+
+      await expect(client.getFriendAchievements("lea")).rejects.toThrow(
+        "Réponse de trophées invalide.",
+      );
+    });
+
+    it("signale un profil dont les trophées sont réservés", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(
+        jsonResponse(403, { error: "Trophées réservés aux abonnés." }),
+      );
+
+      await expect(client.getFriendAchievements("lea")).rejects.toMatchObject({
+        status: 403,
+      });
+    });
+  });
 });

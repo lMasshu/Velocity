@@ -294,6 +294,55 @@ describe("FriendSearch : amis, communauté et recherche", () => {
     });
   });
 
+  describe("spécialité", () => {
+    it("remplace l'XP par le sport pratiqué, et garde l'XP à défaut", async () => {
+      registered = [
+        { ...HUGO, practicedSport: "mtb", accountVisibility: "private" },
+        TEST,
+      ];
+      renderPage();
+
+      const members = await screen.findByRole("list", { name: "Membres" });
+      const hugo = await within(members).findByRole("listitem", {
+        name: "Hugo_Bike",
+      });
+      expect(hugo).toHaveTextContent("Sport pratiqué : VTT, niveau 7");
+      expect(hugo).not.toHaveTextContent("XP");
+      // Le lien garde son nom ; la spécialité et le compte privé sont lus en
+      // description (l'espace avant la virgule vient de la frontière du span masqué).
+      expect(
+        within(hugo).getByRole("link", { name: "Voir le profil de Hugo_Bike" }),
+      ).toHaveAccessibleDescription(
+        /^Sport pratiqué : VTT\s?, niveau 7\s?, compte privé$/,
+      );
+
+      const test = within(members).getByRole("listitem", { name: "test" });
+      expect(test).toHaveTextContent("Niveau 8 · 7 000 XP");
+      expect(
+        within(test).getByRole("link", { name: "Voir le profil de test" }),
+      ).toHaveAccessibleDescription(/^Niveau\s8 · 7\s000\sXP$/);
+    });
+
+    it("affiche le sport du joueur suggéré sous son pseudo", async () => {
+      suggestions.mockResolvedValue({
+        suggestions: [
+          { ...LEA, practicedSport: "trail", reason: "follows-you" },
+          { ...NINA, reason: "follows-you" },
+        ],
+        hasGpsActivity: true,
+      });
+      renderPage();
+
+      const list = await screen.findByRole("list", { name: "Suggestions" });
+      expect(
+        within(list).getByRole("listitem", { name: "Lea_Trail" }),
+      ).toHaveTextContent("Sport pratiqué : Trail");
+      expect(
+        within(list).getByRole("listitem", { name: "Nina" }),
+      ).not.toHaveTextContent("Sport pratiqué");
+    });
+  });
+
   describe("photos de profil", () => {
     it("affiche la photo des membres qui en ont une, l'initiale sinon", async () => {
       registered = [
