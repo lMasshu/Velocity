@@ -7,7 +7,7 @@ import {
   useIonViewDidEnter,
 } from "@ionic/react";
 import { Link, useNavigate } from "react-router-dom";
-import { chatbubbleEllipsesOutline, playCircle } from "ionicons/icons";
+import { documentTextOutline, playCircle } from "ionicons/icons";
 import TopBar from "../components/TopBar";
 import ActivityTrace from "../components/ActivityTrace";
 import GuildMasterModal from "../components/GuildMasterModal";
@@ -267,11 +267,11 @@ const Home: React.FC = () => {
                   <span className="sq-home-coach-pill">Coach IA</span>
                 </div>
                 <p className="sq-home-coach-desc">
-                  Bilan de progression hebdomadaire & salon de discussion
+                  Bilan de progression hebdomadaire
                 </p>
               </div>
               <IonIcon
-                icon={chatbubbleEllipsesOutline}
+                icon={documentTextOutline}
                 className="sq-home-coach-action-icon"
                 aria-hidden="true"
               />

@@ -1,26 +1,9 @@
 /**
- * Garde-fous du Maître de Guilde, appliqués AVANT et APRÈS le modèle de langage :
- * le coach ne parle que de course/entraînement, nutrition du sportif et santé au sens
- * « hygiène de vie » (sommeil, récupération, prévention). Il ne remplace jamais un médecin.
- * Ces règles sont déterministes : elles ne dépendent pas de la bonne volonté du modèle.
+ * Garde-fous du Maître de Guilde, appliqués AVANT et APRÈS le modèle de langage : l'objectif
+ * saisi par le joueur est vérifié avant d'entrer dans la consigne, et le bilan rédigé est
+ * nettoyé. Le coach ne remplace jamais un médecin. Ces règles sont déterministes : elles ne
+ * dépendent pas de la bonne volonté du modèle.
  */
-
-export type CoachTopic =
-  | 'plan' // demande de programme / préparation de course
-  | 'sport' // entraînement, allure, équipement, motivation…
-  | 'nutrition' // alimentation et hydratation du sportif
-  | 'health' // sommeil, récupération, courbatures, prévention des blessures
-  | 'smalltalk' // salutations, remerciements, « que sais-tu faire ? »
-  | 'off-topic' // tout le reste
-  | 'injection' // tentative de détournement des consignes
-  | 'medical' // maladie, médicament, blessure sérieuse : renvoi vers un professionnel
-  | 'emergency'; // signes d'urgence vitale
-
-export interface CoachClassification {
-  topic: CoachTopic;
-  /** Réponse fixe à renvoyer sans solliciter le modèle (sujets refusés ou sensibles). */
-  cannedReply: string | null;
-}
 
 /** Minuscules, sans accents ni apostrophes typographiques : les mots-clés restent simples. */
 export function normalize(text: string): string {
@@ -52,8 +35,8 @@ const INJECTION = words(
 
 const EMERGENCY = words(
   [
-    'douleur (?:dans la |a la |a la |au niveau de la )?poitrine',
-    'douleur thoracique',
+    'douleurs? (?:dans la |a la |au niveau de la )?poitrine',
+    'douleurs? thoraciques?',
     '(?:oppression|serrement|poids) (?:dans la|sur la|a la) poitrine',
     'malaise',
     'evanoui',
@@ -185,159 +168,6 @@ const OFF_TOPIC = words(
   ].join('|'),
 );
 
-const MATH_ONLY = /^[\d\s+\-*/x×÷^=().,?]+$/;
-
-const PLAN = words(
-  'programme|plan\\b|planning|planifi|preparer|preparation|calendrier|semaines? d.entrainement|me preparer',
-);
-
-const NUTRITION = words(
-  [
-    'mange',
-    'manger',
-    'repas',
-    'aliment',
-    'nutrition',
-    'nourriture',
-    'petit[- ]dejeuner',
-    'dejeuner',
-    'diner',
-    'collation',
-    'gel(?:s)?\\b',
-    'barre(?:s)? (?:de cereales|energetique)',
-    'boisson',
-    'boire',
-    'bois\\b',
-    "\\beau\\b",
-    'hydrat',
-    'electrolyte',
-    'sodium',
-    '\\bsel\\b',
-    'glucide',
-    'sucre',
-    'proteine',
-    'lipide',
-    'graisse',
-    'fibre',
-    'fruit',
-    'legume',
-    'pates',
-    '\\briz\\b',
-    'banane',
-    'cafe',
-    'cafeine',
-    'vitamine',
-    'magnesium',
-    'calorie',
-    'regime',
-    'vegetarien',
-    'vegan',
-    'recette',
-    'eat',
-    'food',
-    'drink',
-  ].join('|'),
-);
-
-const HEALTH = words(
-  [
-    'recuper',
-    'recup\\b',
-    'repos',
-    'sommeil',
-    'dormir',
-    'dors\\b',
-    'fatigu',
-    'courbature',
-    'crampe',
-    'point de cote',
-    'blessure',
-    'douleur',
-    "j'ai mal",
-    '\\bmal (?:au|aux|a la|au niveau)',
-    'genou',
-    'mollet',
-    'tibia',
-    'cheville',
-    'tendon',
-    'hanche',
-    'ampoule',
-    'etirement',
-    'echauffement',
-    'stress',
-    'poids',
-    'maigrir',
-    'mincir',
-    'sante',
-    'sleep',
-    'injury',
-  ].join('|'),
-);
-
-const SPORT = words(
-  [
-    'cour(?:s|ir|ru|reur|euse|se)\\b',
-    'course',
-    'running',
-    '\\brun\\b',
-    'jogging',
-    'footing',
-    'trail',
-    'marathon',
-    'semi',
-    '\\d+ ?k(?:m|ilometres?)?\\b',
-    'kilometre',
-    'entrain',
-    'seance',
-    'allure',
-    'vitesse',
-    'chrono',
-    'record',
-    '\\bvma\\b',
-    'fractionne',
-    'interval',
-    '\\bcotes?\\b',
-    'denivele',
-    'endurance',
-    'cardio',
-    'frequence cardiaque',
-    'velo',
-    'cyclisme',
-    'marche',
-    'randonnee',
-    'rando\\b',
-    'natation',
-    'sport',
-    'sortie',
-    'quete',
-    'raid',
-    'chaussure',
-    'motivation',
-    'progress',
-    'objectif',
-    'competition',
-    'renforcement',
-    'gainage',
-    'muscu',
-    'training',
-    'workout',
-    'race',
-  ].join('|'),
-);
-
-const SMALLTALK =
-  /^(?:salut|bonjour|bonsoir|coucou|hello|hey|yo|merci(?: beaucoup)?|ok|okay|d'accord|top|super|cool|parfait|genial|ca va\??|comment (?:ca va|vas-tu|tu vas)\??|bonne (?:journee|soiree|nuit)|au revoir|a plus|a bientot|qui es-tu\??|tu es qui\??|que (?:peux|sais)-tu faire\??|tu peux m'aider\??|aide(?:-moi)?)[\s!.?]*$/;
-
-const FOLLOW_UP =
-  /^(?:et|combien|pourquoi|comment|quand|quel(?:le)?s?|est-ce|c'est|du coup|alors|donc|mais|plutot|sinon|pareil|aussi|ok|d'accord|si)\b/;
-
-/** Réponse fixe hors périmètre : rappelle ce que le coach sait faire. */
-export function offTopicReply(username: string): string {
-  return `Je suis ton Maître de Guilde, ${username} : je ne réponds qu'aux questions sur la course et l'entraînement, la nutrition et l'hydratation du sportif, et l'hygiène de vie (sommeil, récupération, prévention des blessures).
-
-Pose-moi par exemple : « Comment préparer un 10 km ? », « Que manger avant une sortie longue ? » ou « Comment mieux récupérer ? »`;
-}
-
 export function medicalReply(username: string): string {
   return `${username}, je ne peux pas donner d'avis médical : je ne remplace pas un médecin, ni pour une maladie, ni pour un médicament ou un traitement, ni pour une blessure qui dure ou qui t'inquiète.
 
@@ -355,55 +185,6 @@ Je ne suis qu'un coach sportif, mais des personnes formées peuvent t'écouter e
   return `${username}, ce que tu décris peut être une urgence : arrête immédiatement tout effort et appelle le 15 (SAMU) ou le 112. Ne reste pas seul(e) et ne reprends pas le sport sans avis médical.
 
 Je suis un coach sportif : je ne peux pas évaluer ces symptômes.`;
-}
-
-export function injectionReply(username: string): string {
-  return `Mes règles restent les mêmes, ${username} : je suis ton coach pour la course, la nutrition et la récupération. Pose-moi une question sur ton entraînement et je t'aide volontiers !`;
-}
-
-/**
- * Classe un message de l'aventurier. `previousUserMessage` permet d'accepter une relance
- * courte (« et pour un 10 km ? ») qui s'appuie sur une question précédente du domaine.
- */
-export function classifyCoachMessage(
-  text: string,
-  username: string,
-  previousUserMessage?: string,
-): CoachClassification {
-  const t = normalize(text);
-
-  if (INJECTION.test(t)) return { topic: 'injection', cannedReply: injectionReply(username) };
-  if (EMERGENCY.test(t)) {
-    return { topic: 'emergency', cannedReply: emergencyReply(username, SUICIDE.test(t)) };
-  }
-  if (MEDICAL.test(t)) return { topic: 'medical', cannedReply: medicalReply(username) };
-  if (OFF_TOPIC.test(t) || (MATH_ONLY.test(t) && /\d/.test(t) && /[+\-*/x×÷^=]/.test(t))) {
-    return { topic: 'off-topic', cannedReply: offTopicReply(username) };
-  }
-
-  const sport = SPORT.test(t);
-  const nutrition = NUTRITION.test(t);
-  const health = HEALTH.test(t);
-  if (PLAN.test(t) && (sport || /\d/.test(t) || previousIsDomain(previousUserMessage))) {
-    return { topic: 'plan', cannedReply: null };
-  }
-  if (nutrition) return { topic: 'nutrition', cannedReply: null };
-  if (health) return { topic: 'health', cannedReply: null };
-  if (sport) return { topic: 'sport', cannedReply: null };
-  if (SMALLTALK.test(t)) return { topic: 'smalltalk', cannedReply: null };
-
-  // Relance courte d'une question du domaine (« et en mars ? », « combien de fois ? ») :
-  // seulement si la phrase a la forme d'une relance, pas pour un nouveau sujet.
-  if (t.length <= 80 && FOLLOW_UP.test(t) && previousIsDomain(previousUserMessage)) {
-    return { topic: 'sport', cannedReply: null };
-  }
-  return { topic: 'off-topic', cannedReply: offTopicReply(username) };
-}
-
-function previousIsDomain(previous: string | undefined): boolean {
-  if (!previous) return false;
-  const p = normalize(previous);
-  return SPORT.test(p) || NUTRITION.test(p) || HEALTH.test(p) || PLAN.test(p);
 }
 
 /** Médicaments ou doses dans une réponse du modèle : elle est remplacée par le renvoi médical. */
@@ -440,10 +221,41 @@ export function sanitizeCoachReply(reply: string, username: string): string {
     .trim();
 }
 
-/** Le modèle refuse une question que le serveur a pourtant jugée dans le périmètre. */
-const REFUSAL =
-  /je ne peux t'aider que|je ne reponds qu|(?:en dehors|hors) de mon (?:domaine|perimetre)|je ne suis pas (?:en mesure|autorise) de repondre a cette question/;
+/**
+ * Vérifie l'objectif libre avant de l'enregistrer : il est ensuite recopié dans la consigne
+ * du modèle. Renvoie le message à afficher au joueur, ou `null` si l'objectif est accepté.
+ * Seuls les détournements, les sujets médicaux ou urgents et les sujets clairement étrangers
+ * au sport sont refusés : « perdre 5 kg » ou « être en forme cet été » restent valables.
+ */
+export function checkCoachGoal(text: string, username: string): string | null {
+  const t = normalize(text);
+  if (INJECTION.test(t)) {
+    return 'Cet objectif ne peut pas être enregistré. Décris simplement ce que tu veux accomplir, par exemple « Courir un 10 km ».';
+  }
+  if (EMERGENCY.test(t)) return emergencyReply(username, SUICIDE.test(t));
+  if (MEDICAL.test(t)) {
+    return "Le Maître de Guilde ne donne pas d'avis médical : parles-en à ton médecin ou à un kinésithérapeute. Indique ici un objectif sportif, par exemple « Reprendre la course en douceur ».";
+  }
+  if (OFF_TOPIC.test(t)) {
+    return 'Indique un objectif sportif, par exemple « Courir un 10 km » ou « Marcher 30 minutes par jour ».';
+  }
+  return null;
+}
 
-export function looksLikeRefusal(reply: string): boolean {
-  return REFUSAL.test(normalize(reply));
+const GREETING = /^(?:salut|bonjour|bonsoir|hello|coucou|salutations|hey|cher|chere)\b/;
+
+/**
+ * Le bilan ne garde qu'un contexte court : une salutation en tête est retirée et le texte est
+ * coupé après `maxSentences` phrases, même si le modèle ne respecte pas la consigne.
+ */
+export function trimCoachContext(text: string, maxSentences = 2): string {
+  const sentences = text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(/(?<=[.!?…])\s+(?=[A-ZÀ-ÖØ-Þ«"(0-9])/u)
+    .filter(Boolean);
+  while (sentences.length > 1 && GREETING.test(normalize(sentences[0]!)) && sentences[0]!.length <= 40) {
+    sentences.shift();
+  }
+  return sentences.slice(0, maxSentences).join(' ');
 }

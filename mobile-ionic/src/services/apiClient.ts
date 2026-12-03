@@ -133,12 +133,15 @@ export interface ActivitySaveResult {
   durationSeconds: number;
 }
 
-export type CoachGoal =
-  "casual" | "active" | "5k" | "10k" | "half-marathon" | "marathon";
+/** Longueur maximale de l'objectif libre (même limite que l'API). */
+export const COACH_GOAL_MAX_LENGTH = 200;
 
 export interface CoachSettingsDto {
   coachEnabled: boolean;
-  coachGoal: CoachGoal;
+  /** Objectif libre (« Courir un marathon »), `null` sans objectif. */
+  coachGoalText: string | null;
+  /** Date de course facultative, AAAA-MM-JJ. */
+  coachRaceDate: string | null;
 }
 
 export interface CoachWeeklySummaryDto {
@@ -154,15 +157,11 @@ export interface CoachWeeklyReportDto {
   year: number;
   weekNumber: number;
   summary: CoachWeeklySummaryDto;
+  /** Objectif du joueur au moment du bilan. */
+  goal: { text: string | null; raceDate: string | null };
+  /** Conseils calculés par le serveur, affichés tels quels. */
+  advice: { actions: string[]; warnings: string[] };
   reportText: string;
-  createdAt: string;
-}
-
-export interface CoachMessageDto {
-  id: string;
-  playerId: string;
-  role: "user" | "assistant";
-  content: string;
   createdAt: string;
 }
 
@@ -176,7 +175,6 @@ export interface PlayerProfileDto {
   level: number;
   experience: number;
   coachEnabled?: boolean;
-  coachGoal?: CoachGoal;
   createdAt: string;
   /** Le compte a un mot de passe (sinon : créé via Google). */
   hasPassword: boolean;
@@ -1030,126 +1028,6 @@ export class ApiClient {
       method: "GET",
     });
     return res.json();
-  }
-
-  /**
-   * Récupère l'historique récent des messages échangés avec le Maître de Guilde.
-   */
-  async getCoachMessages(): Promise<CoachMessageDto[]> {
-    const res = await this.authorizedFetch("/api/coach/messages", {
-      method: "GET",
-    });
-    const data = (await res.json()) as { messages?: CoachMessageDto[] };
-    return data.messages || [];
-  }
-
-  /**
-   * Envoie un message au Maître de Guilde et reçoit sa réponse en direct.
-   */
-  async sendCoachMessage(message: string): Promise<CoachMessageDto> {
-    const res = await this.authorizedFetch("/api/coach/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message }),
-    });
-    const data = (await res.json()) as { message: CoachMessageDto };
-    return data.message;
-  }
-
-  /**
-   * Envoie un message au Maître de Guilde et reçoit sa réponse en streaming SSE.
-   * Déclenche `onChunk` au fur et à mesure que les tokens sont générés.
-   */
-  async streamCoachMessage(
-    message: string,
-    onChunk: (delta: string) => void,
-  ): Promise<CoachMessageDto> {
-    const sessionVersion = this.sessionVersion;
-    const ensureSameSession = (): void => {
-      if (this.sessionVersion !== sessionVersion) {
-        throw new Error(
-          "La session a changé pendant l'envoi du message coach.",
-        );
-      }
-    };
-
-    let res: Response;
-    try {
-      res = await this.authorizedFetch("/api/coach/messages/stream", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message }),
-      });
-    } catch {
-      // Ne jamais réattribuer un message rédigé sous une autre session.
-      ensureSameSession();
-      // Repli transparent sur la route synchrone si le streaming échoue au niveau réseau
-      const fallback = await this.sendCoachMessage(message);
-      onChunk(fallback.content);
-      return fallback;
-    }
-
-    if (!res.ok) {
-      ensureSameSession();
-      // Repli transparent si la route stream renvoie une erreur ou n'est pas encore rechargée
-      const fallback = await this.sendCoachMessage(message);
-      onChunk(fallback.content);
-      return fallback;
-    }
-
-    if (!res.body) {
-      throw new Error("Flux de streaming non supporté par le client.");
-    }
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let finalMessage: CoachMessageDto | null = null;
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split("\n\n");
-        buffer = events.pop() || "";
-
-        for (const evt of events) {
-          const trimmed = evt.trim();
-          if (!trimmed.startsWith("data:")) continue;
-          const jsonStr = trimmed.slice(5).trim();
-          if (!jsonStr) continue;
-
-          try {
-            const data = JSON.parse(jsonStr) as
-              | { type: "chunk"; delta: string }
-              | { type: "done"; message: CoachMessageDto }
-              | { type: "error"; error: string };
-
-            if (data.type === "chunk" && data.delta) {
-              onChunk(data.delta);
-            } else if (data.type === "done" && data.message) {
-              finalMessage = data.message;
-            } else if (data.type === "error") {
-              throw new Error(data.error);
-            }
-          } catch (e) {
-            if (e instanceof Error && e.message !== jsonStr) {
-              throw e;
-            }
-          }
-        }
-      }
-    } finally {
-      reader.releaseLock();
-    }
-
-    if (!finalMessage) {
-      throw new Error("Le Maître de Guilde n'a pas pu terminer sa réponse.");
-    }
-
-    return finalMessage;
   }
 
   /**

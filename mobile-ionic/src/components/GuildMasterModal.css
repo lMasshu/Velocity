@@ -50,31 +50,6 @@
   margin-top: -2px;
 }
 
-/* Onglets Segment */
-.guild-master-segment-bar {
-  padding: 0 16px 10px;
-  background: var(--sq-surface-card);
-  border-bottom: 1px solid var(--sq-border);
-}
-
-.guild-master-segment-bar ion-segment {
-  --background: var(--sq-surface-card-subtle);
-  border-radius: var(--sq-radius-md, 12px);
-  padding: 3px;
-}
-
-.guild-master-segment-bar ion-segment-button {
-  --color: var(--sq-text-muted);
-  --color-checked: var(--sq-color-primary);
-  --indicator-color: var(--sq-surface-card);
-  --indicator-box-shadow: var(--sq-shadow-sm);
-  font-weight: 700;
-  font-size: 0.86rem;
-  letter-spacing: 0.02em;
-  border-radius: var(--sq-radius-sm, 8px);
-  transition: color 0.15s ease;
-}
-
 .guild-master-content {
   --background: var(--sq-bg-base);
   --color: var(--sq-text-main);
@@ -270,238 +245,119 @@
   margin-bottom: 0;
 }
 
-.coach-chat-invite {
-  text-align: center;
-  padding: 8px 0;
-}
-
-.coach-chat-invite p {
-  font-size: 0.85rem;
-  color: var(--sq-text-muted);
-  margin-bottom: 6px;
-}
-
-/* Salon de discussion */
-.guild-master-chat-pane {
+/* Objectif suivi */
+.coach-goal-reminder {
   display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-.coach-chat-stream {
-  flex: 1;
-  overflow-y: auto;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.coach-chat-welcome {
-  text-align: center;
-  padding: 24px 16px;
-  display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-.coach-welcome-avatar {
-  font-size: 2.5rem;
-}
-
-.coach-chat-welcome h3 {
   margin: 0;
-  font-size: 1.1rem;
-  font-weight: 700;
-  color: var(--sq-text-main);
-}
-
-.coach-chat-welcome p {
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--sq-text-muted);
-  max-width: 320px;
-  line-height: 1.45;
-}
-
-.coach-chat-row {
-  display: flex;
-  gap: 8px;
-  align-items: flex-end;
-}
-
-.coach-chat-row.is-user {
-  justify-content: flex-end;
-}
-
-.coach-bubble-avatar {
-  font-size: 1.3rem;
-  line-height: 1;
-  margin-bottom: 4px;
-}
-
-.coach-chat-bubble {
-  max-width: 82%;
-  padding: 10px 14px;
-  border-radius: var(--sq-radius-lg, 16px);
-  font-size: 0.9rem;
-  line-height: 1.45;
-}
-
-.coach-chat-row.is-assistant .coach-chat-bubble {
-  background: var(--sq-surface-card);
-  border: 1px solid var(--sq-border);
-  border-bottom-left-radius: 4px;
-  color: var(--sq-text-main);
-  box-shadow: var(--sq-shadow-sm);
-}
-
-.coach-chat-row.is-user .coach-chat-bubble {
-  background: var(--sq-color-primary);
-  color: var(--sq-primary-fg, #000000);
+  font-size: 0.88rem;
   font-weight: 600;
-  border-bottom-right-radius: 4px;
-}
-
-.coach-bubble-text p {
-  margin: 0 0 8px;
-  white-space: pre-line;
-}
-
-.coach-bubble-text p:last-child {
-  margin-bottom: 0;
-}
-
-/* Typing indicator */
-.coach-typing-bubble {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  padding: 12px 16px;
-}
-
-.coach-typing-dot {
-  width: 6px;
-  height: 6px;
-  background: var(--sq-color-primary);
-  border-radius: 50%;
-  animation: typingBounce 1.4s infinite ease-in-out both;
-}
-
-.coach-typing-dot:nth-child(1) {
-  animation-delay: -0.32s;
-}
-
-.coach-typing-dot:nth-child(2) {
-  animation-delay: -0.16s;
-}
-
-@keyframes typingBounce {
-  0%,
-  80%,
-  100% {
-    transform: scale(0);
-  }
-  40% {
-    transform: scale(1);
-  }
-}
-
-.coach-chat-error-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  background: color-mix(
-    in srgb,
-    var(--ion-color-danger, #ef4444) 15%,
-    transparent
-  );
-  color: var(--ion-color-danger, #ef4444);
-  border-radius: var(--sq-radius-sm, 8px);
-  font-size: 0.82rem;
-}
-
-/* Suggestions rapides */
-.coach-quick-prompts-bar {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding: 8px 16px;
-  background: var(--sq-surface-card);
-  border-top: 1px solid var(--sq-border);
-  scrollbar-width: none;
-}
-
-.coach-quick-prompts-bar::-webkit-scrollbar {
-  display: none;
-}
-
-.coach-prompt-pill {
-  white-space: nowrap;
-  background: var(--sq-surface-card-subtle);
-  border: 1px solid var(--sq-border);
-  border-radius: var(--sq-radius-full, 9999px);
-  padding: 6px 12px;
-  font-size: 0.78rem;
   color: var(--sq-text-main);
-  cursor: pointer;
-  transition: all 0.15s ease;
 }
 
-.coach-prompt-pill:hover {
-  border-color: var(--sq-color-primary);
-  background: color-mix(
-    in srgb,
-    var(--sq-color-primary) 10%,
-    var(--sq-surface-card-subtle)
-  );
+.coach-goal-reminder ion-icon {
+  flex-shrink: 0;
+  font-size: 1.1rem;
+  color: var(--sq-color-primary);
 }
 
-/* Saisie de message */
-.coach-input-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 16px;
-  background: var(--sq-surface-card);
-  border-top: 1px solid var(--sq-border);
-}
-
-.coach-input-field {
+.coach-goal-reminder span {
   flex: 1;
-  border: 1px solid var(--sq-border);
-  border-radius: var(--sq-radius-full, 9999px);
-  padding: 10px 14px;
-  font-size: 0.9rem;
-  outline: none;
-  background: var(--sq-surface-card-subtle);
+  min-width: 0;
+}
+
+.coach-goal-reminder.is-empty {
+  padding: 12px;
+  border: 1px dashed var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+  font-weight: 400;
+  color: var(--sq-text-muted);
+}
+
+.coach-goal-editor {
+  padding: 14px 16px;
+  background: var(--sq-surface-card);
+  border: 1.5px solid var(--sq-color-primary);
+  border-radius: var(--sq-radius-md, 12px);
+}
+
+.coach-goal-editor h3 {
+  margin: 0 0 12px;
+  font-size: 0.95rem;
+  font-weight: 800;
   color: var(--sq-text-main);
 }
 
-.coach-input-field:focus {
-  border-color: var(--sq-color-primary);
-}
-
-.coach-send-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--sq-color-primary);
-  color: var(--sq-primary-fg, #000000);
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.15rem;
+.coach-goal-reminder button {
+  min-height: 36px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--sq-color-primary);
+  background: none;
+  border: 1.5px solid var(--sq-color-primary);
+  border-radius: var(--sq-radius-full, 9999px);
   cursor: pointer;
-  transition: opacity 0.15s;
 }
 
-.coach-send-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+/* Conseils de la semaine */
+.coach-advice-card {
+  padding: 14px 16px;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+}
+
+.coach-advice-card h3 {
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--sq-text-main);
+}
+
+.coach-advice-card ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.coach-advice-card li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--sq-text-main);
+}
+
+.coach-advice-card li ion-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  font-size: 1.1rem;
+  color: var(--sq-color-primary);
+}
+
+.coach-advice-card.is-warning {
+  border-color: color-mix(
+    in srgb,
+    var(--ion-color-warning, #f59e0b) 55%,
+    var(--sq-border)
+  );
+  background: color-mix(
+    in srgb,
+    var(--ion-color-warning, #f59e0b) 10%,
+    var(--sq-surface-card)
+  );
+}
+
+.coach-advice-card.is-warning li ion-icon {
+  color: var(--ion-color-warning, #f59e0b);
 }
 
 /* ==========================================================================
@@ -518,36 +374,14 @@
 [data-theme="dark"] .coach-empty-card,
 [data-theme="dark"] .coach-metric-card,
 [data-theme="dark"] .coach-parchment-card,
+[data-theme="dark"] .coach-advice-card:not(.is-warning),
 .ion-palette-dark .coach-disabled-card,
 .ion-palette-dark .coach-error-card,
 .ion-palette-dark .coach-empty-card,
 .ion-palette-dark .coach-metric-card,
-.ion-palette-dark .coach-parchment-card {
+.ion-palette-dark .coach-parchment-card,
+.ion-palette-dark .coach-advice-card:not(.is-warning) {
   background: var(--sq-surface-card, #0f172a);
-  border-color: var(--sq-border, #1e293b);
-  color: var(--sq-text-main, #f8fafc);
-}
-
-[data-theme="dark"] .coach-chat-row.is-assistant .coach-chat-bubble,
-.ion-palette-dark .coach-chat-row.is-assistant .coach-chat-bubble {
-  background: var(--sq-surface-card, #0f172a);
-  border-color: var(--sq-border, #1e293b);
-  color: var(--sq-text-main, #f8fafc);
-}
-
-[data-theme="dark"] .coach-quick-prompts-bar,
-[data-theme="dark"] .coach-input-bar,
-.ion-palette-dark .coach-quick-prompts-bar,
-.ion-palette-dark .coach-input-bar {
-  background: var(--sq-surface-card, #0f172a);
-  border-color: var(--sq-border, #1e293b);
-}
-
-[data-theme="dark"] .coach-prompt-pill,
-[data-theme="dark"] .coach-input-field,
-.ion-palette-dark .coach-prompt-pill,
-.ion-palette-dark .coach-input-field {
-  background: var(--sq-surface-card-subtle, #1e293b);
   border-color: var(--sq-border, #1e293b);
   color: var(--sq-text-main, #f8fafc);
 }

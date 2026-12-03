@@ -17,7 +17,7 @@ describe('ActivityService', () => {
     level: 1,
     experience: 980,
     coachEnabled: false,
-    coachGoal: 'casual',
+    coachGoal: { text: null, raceDate: null },
     createdAt: new Date('2026-01-01'),
   };
 

@@ -10,7 +10,7 @@ describe("Géométrie des chargements", () => {
           statusCode: width === 320 && !enabled ? 503 : 200,
           body: { available: enabled, athleteId: width === 390 && enabled ? "123" : null },
         }).as("strava");
-        cy.intercept("GET", "**/api/coach/settings", { delay: 1800, body: { coachEnabled: enabled, coachGoal: "casual" } }).as("preferences");
+        cy.intercept("GET", "**/api/coach/settings", { delay: 1800, body: { coachEnabled: enabled, coachGoalText: null, coachRaceDate: null } }).as("preferences");
         cy.visit("/parametres", { onBeforeLoad: win => win.localStorage.setItem("stride_session_token", "fixture") });
         cy.document().then(doc => doc.fonts.ready);
         cy.get(".coach-settings-card").should("have.attr", "aria-busy", "true");
@@ -36,7 +36,7 @@ describe("Géométrie des chargements", () => {
     cy.intercept("GET", "**/api/coach/settings", { statusCode: 503, body: { message: "Indisponible" } });
     cy.visit("/parametres", { onBeforeLoad: win => win.localStorage.setItem("stride_session_token", "fixture") });
     cy.get(".coach-error-banner").should("be.visible");
-    cy.intercept("GET", "**/api/coach/settings", { coachEnabled: false, coachGoal: "casual" });
+    cy.intercept("GET", "**/api/coach/settings", { coachEnabled: false, coachGoalText: null, coachRaceDate: null });
     cy.contains("button", "Réessayer").click({ scrollBehavior: "center" });
     cy.get(".coach-error-banner").should("not.exist");
   });
