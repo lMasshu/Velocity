@@ -13,23 +13,27 @@ describe("RaidBossBanner Component", () => {
         endsIn="3j 14h"
       />,
     );
-    expect(screen.getByText("Titan des Collines")).toBeInTheDocument();
+    expect(
+      screen.getByText("Titan des Collines").closest(".sq-raid-boss-card"),
+    ).not.toHaveClass("sq-raid-boss-card--forest-dragon");
     expect(screen.getByText("Forêt Régionale")).toBeInTheDocument();
     expect(screen.getByText("35%")).toBeInTheDocument();
     expect(screen.getByText(/3j 14h/)).toBeInTheDocument();
   });
 
-  it("handles zero HP without errors", () => {
+  it("keeps the Forest Dragon illustration in raid history", () => {
     render(
       <RaidBossBanner
-        name="Titan Vaincu"
+        name="Dragon des forêts"
         location="Somme"
         currentHp={0}
         maxHp={50000}
         endsIn="Terminé"
       />,
     );
-    expect(screen.getByText("Titan Vaincu")).toBeInTheDocument();
+    expect(
+      screen.getByText("Dragon des forêts").closest(".sq-raid-boss-card"),
+    ).toHaveClass("sq-raid-boss-card--forest-dragon");
     expect(screen.getByText("0%")).toBeInTheDocument();
   });
 });

@@ -1,0 +1,15 @@
+export const regionalRaidBosses: Readonly<Record<string, { name: string; description: string }>> = {
+  '84': { name: 'Le Cœur du Puy', description: 'Un golem de basalte dont les fissures rougeoient comme un volcan.' },
+  '27': { name: 'Le Sanglier des Combes', description: 'Un sanglier colossal, aux défenses de calcaire et au dos couvert de mousse.' },
+  '53': { name: 'Le Roi des Korrigans', description: 'Un géant couronné de menhirs, avec une lanterne dans la poitrine.' },
+  '24': { name: 'La Vouivre de Loire', description: 'Un serpent d’eau argenté qui porte un rubis au front.' },
+  '94': { name: 'Le Mouflon des Aiguilles', description: 'Un mouflon de granit aux cornes fendues par la foudre.' },
+  '44': { name: 'Le Cerf des Brumes', description: 'Un cerf spectral dont les bois portent des lanternes de verre.' },
+  '32': { name: 'Le Géant des Terrils', description: 'Un colosse de charbon, hérissé de poutres et de métal rouillé.' },
+  '11': { name: 'La Gargouille des Toits', description: 'Une gargouille de calcaire aux ailes de zinc et aux yeux d’ambre.' },
+  '28': { name: 'Le Bélier des Falaises', description: 'Un bélier de craie sculpté par les vagues, aux cornes de silex.' },
+  '75': { name: 'Le Léviathan des Dunes', description: 'Un monstre à carapace de coquillages qui nage sous le sable du Pilat.' },
+  '76': { name: 'La Bête du Gévaudan', description: 'Un fauve roux à la crinière noire qui rôde sur les plateaux.' },
+  '52': { name: 'La Reine de Brière', description: 'Une araignée géante aux pattes de roseaux, tapie dans les marais.' },
+  '93': { name: 'La Tarasque du Rhône', description: 'Une bête à tête de lion et à carapace hérissée, inspirée de la légende de Tarascon.' },
+};

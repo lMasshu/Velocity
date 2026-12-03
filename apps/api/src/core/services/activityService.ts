@@ -15,6 +15,7 @@ import {
 } from '../ports/activityRepository.js';
 import type { IPlayerRepository } from '../ports/playerRepository.js';
 import type { IEventPublisher } from '../ports/eventPublisher.js';
+import type { IActivityRejectionLogger } from '../ports/adminRepository.js';
 import type { AntiCheatService } from './antiCheatService.js';
 import { computeActivityXp } from './xpRules.js';
 
@@ -55,6 +56,7 @@ export class ActivityService {
     private readonly eventPublisher: IEventPublisher,
     private readonly antiCheat: AntiCheatService,
     private readonly persistActivity: PersistActivity,
+    private readonly rejectionLogger?: IActivityRejectionLogger,
   ) {}
 
   /**
@@ -86,6 +88,24 @@ export class ActivityService {
     // 1. Contrôle Anti-triche
     const validation = this.antiCheat.validateActivity(input);
     if (!validation.isValid) {
+      if (this.rejectionLogger) {
+        const speedKmh =
+          input.durationSeconds > 0
+            ? Math.min(99999.9, Math.round((input.distanceMeters / input.durationSeconds) * 3.6 * 10) / 10)
+            : null;
+        try {
+          await this.rejectionLogger.recordActivityRejection({
+            playerId: input.playerId,
+            activityType: input.activityType,
+            distanceMeters: Math.max(0, Math.round(input.distanceMeters)),
+            durationSeconds: Math.max(0, Math.round(input.durationSeconds)),
+            speedKmh,
+            reason: validation.reason ?? 'Anti-cheat validation failed',
+          });
+        } catch {
+          // Journalisation best-effort : un échec d'écriture ne doit jamais masquer ni bloquer le refus client.
+        }
+      }
       throw new ActivityRejectedError(`Anti-cheat validation failed: ${validation.reason}`);
     }
 

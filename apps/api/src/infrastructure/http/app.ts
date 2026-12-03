@@ -27,6 +27,7 @@ import {
   type Player,
   PRACTICED_SPORTS,
   ACCOUNT_VISIBILITIES,
+  activeAccountRestriction,
   COACH_GOAL_MAX_LENGTH,
   toPlayerProfile,
   toPublicPlayer,
@@ -39,6 +40,8 @@ import { InMemoryAvatarRepository } from '../repositories/inMemory/inMemoryAvata
 import { InMemoryPrivateMessageRepository } from '../repositories/inMemory/inMemoryPrivateMessageRepo.js';
 import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
 import { registerFriendMessagesRoutes } from './friendMessagesRoutes.js';
+import { registerAdminRoutes } from './adminRoutes.js';
+import type { AdminRepository, IActivityRejectionLogger } from '../../core/ports/adminRepository.js';
 import {
   REPORT_MESSAGE_MAX_LENGTH,
   REPORT_REASONS,
@@ -117,6 +120,10 @@ export interface AppDependencies {
   privateMessageRepo?: IPrivateMessageRepository;
   /** Blocages et signalements ; obligatoire avec des dépôts autres qu'en mémoire. */
   moderationRepo?: IModerationRepository;
+  /** Statistiques et modération administrateur (PostgreSQL). */
+  adminRepo?: AdminRepository;
+  /** Journalisation best-effort des refus AntiCheatService (défaut : adminRepo si fourni). */
+  rejectionLogger?: IActivityRejectionLogger;
   /** Vérificateur Auth0 pour « Continuer avec Google » ; absent = connexion Google désactivée. */
   googleVerifier?: IGoogleIdentityVerifier | null;
   /** Tentatives d'authentification autorisées par minute et par adresse IP. */
@@ -335,6 +342,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     eventPublisher,
     antiCheat,
     persistActivity,
+    deps.rejectionLogger ?? deps.adminRepo,
   );
   const authService = new AuthService(playerRepo);
   const coachRepo = deps.coachRepo ?? new InMemoryCoachRepository();
@@ -362,12 +370,19 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     rateLimit: { max: deps.authRateLimitPerMinute ?? 10, timeWindow: '1 minute' },
   };
 
-  /** Rejette (401) toute requête sans jeton de session valide et signé par cette API. */
+  /** Rejette (401) toute requête sans jeton signé, ou (403) si le compte est suspendu/banni. */
   const authenticate = async (req: FastifyRequest, reply: FastifyReply) => {
     try {
       await req.jwtVerify();
     } catch {
       return reply.status(401).send({ error: 'Authentification requise' });
+    }
+    const player = await playerRepo.findById(req.user.sub);
+    if (player) {
+      const restriction = activeAccountRestriction(player);
+      if (restriction) {
+        return reply.status(403).send(restriction);
+      }
     }
   };
 
@@ -422,9 +437,19 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     const query = z.object({
       view: z.enum(['active', 'recent']).default('active'),
       zones: z.enum(['0', '1']).default('1'),
+      region: z.string().regex(/^(?:none|\d{2})$/).optional(),
     }).safeParse(req.query);
     if (!query.success) return reply.code(400).send({ error: 'Vue de raid invalide' });
-    return deps.raidRepo?.list(req.user.sub, query.data.view === 'recent', query.data.zones === '1') ?? [];
+    return deps.raidRepo?.list(req.user.sub, query.data.view === 'recent', query.data.zones === '1', undefined, query.data.region) ?? [];
+  });
+  app.post('/api/raids/region', { preHandler: authenticate }, async (req, reply) => {
+    const coordinates = z.object({
+      longitude: z.number().min(-180).max(180),
+      latitude: z.number().min(-90).max(90),
+    }).safeParse(req.body);
+    if (!coordinates.success) return reply.code(400).send({ error: 'Coordonnées invalides' });
+    const { longitude, latitude } = coordinates.data;
+    return { regionCode: await deps.raidRepo?.locateRegion?.(longitude, latitude) ?? null };
   });
   app.get('/api/raids/:raidId', { preHandler: authenticate }, async (req, reply) => {
     const params = z.object({ raidId: z.string().uuid() }).safeParse(req.params);
@@ -434,6 +459,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return raid;
   });
   app.post('/api/raids/batches', { preHandler: authenticate }, async (req, reply) => {
+    const receivedAt = new Date();
     const batch = raidBatchSchema.safeParse(req.body);
     if (!batch.success) return reply.code(400).send({ error: 'Lot GPS invalide' });
     if (deps.raidQueue) {
@@ -448,7 +474,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       return reply.code(503).send({ error: 'Lot reçu, confirmation en cours' });
     }
     if (!deps.raidRepo) return reply.code(503).send({ error: 'Raids indisponibles' });
-    const receipt = await deps.raidRepo.confirm(req.user.sub, batch.data);
+    const receipt = await deps.raidRepo.confirm(req.user.sub, batch.data, receivedAt);
     if (!receipt) return reply.code(409).send({ error: 'Séquence ou contenu du lot incompatible' });
     if (receipt.contributions.some(({ appliedDamage }) => appliedDamage > 0)) refreshRaids();
     return receipt;
@@ -512,6 +538,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     }
     try {
       const player = await authService.login(parsed.data.email, parsed.data.password);
+      const restriction = activeAccountRestriction(player);
+      if (restriction) {
+        return reply.status(403).send(restriction);
+      }
       return sessionFor(player);
     } catch (err) {
       if (err instanceof InvalidCredentialsError) {
@@ -539,7 +569,12 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       return reply.status(401).send({ error: 'Jeton Google invalide ou expiré' });
     }
     try {
-      return sessionFor(await authService.loginWithGoogle(identity));
+      const player = await authService.loginWithGoogle(identity);
+      const restriction = activeAccountRestriction(player);
+      if (restriction) {
+        return reply.status(403).send(restriction);
+      }
+      return sessionFor(player);
     } catch (err) {
       if (err instanceof UnverifiedGoogleEmailError) {
         return reply.status(403).send({ error: err.message });
@@ -850,6 +885,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     },
   );
   registerStravaRoutes(app, authenticate, deps.strava);
+  registerAdminRoutes(app, authenticate, deps.adminRepo, playerRepo, refreshRaids);
 
   // 3 ter. Notifications du joueur connecté (la plus récente en premier)
   app.get('/api/notifications', { preHandler: authenticate }, async (req, reply) => {

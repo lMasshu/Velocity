@@ -710,12 +710,30 @@ export class ApiClient {
   async listRaids(
     view: "active" | "recent" = "active",
     zones = true,
+    region?: string,
   ): Promise<LiveRaid[]> {
     const response = await this.authorizedFetch(
-      `/api/raids?view=${view}&zones=${Number(zones)}`,
+      `/api/raids?view=${view}&zones=${Number(zones)}${region ? `&region=${encodeURIComponent(region)}` : ""}`,
       {},
     );
     return response.json();
+  }
+
+  async locateRaidRegion(
+    longitude: number,
+    latitude: number,
+    signal: AbortSignal,
+  ): Promise<string | null> {
+    const response = await this.authorizedFetch("/api/raids/region", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ longitude, latitude }),
+      signal,
+    });
+    const { regionCode } = (await response.json()) as {
+      regionCode: string | null;
+    };
+    return regionCode;
   }
 
   async watchRaids(signal: AbortSignal, refresh: () => void): Promise<void> {

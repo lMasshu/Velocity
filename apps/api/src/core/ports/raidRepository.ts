@@ -36,7 +36,11 @@ export interface LiveRaidSummary {
   name: string;
   maxHealth: number;
   currentHealth: number;
-  status: 'active' | 'completed' | 'expired';
+  status: 'active' | 'completed' | 'expired' | 'settling';
+  scope?: 'national' | 'regional' | null;
+  regionCode?: string | null;
+  regionName?: string;
+  description?: string;
   expiresAt: Date | null;
   opensAt: Date;
   finishedAt: Date | null;
@@ -47,9 +51,11 @@ export interface LiveRaidSummary {
   bikeWeight: number;
   swimWeight: number;
   elevationWeight: number;
+  imageUrl?: string | null;
 }
 
 export interface LiveRaidRepository {
-  list(playerId: string, recent: boolean, zones: boolean, raidId?: string): Promise<LiveRaidSummary[]>;
-  confirm(playerId: string, batch: RaidBatch): Promise<RaidBatchReceipt | null>;
+  locateRegion?(longitude: number, latitude: number): Promise<string | null>;
+  list(playerId: string, recent: boolean, zones: boolean, raidId?: string, region?: string): Promise<LiveRaidSummary[]>;
+  confirm(playerId: string, batch: RaidBatch, receivedAt?: Date): Promise<RaidBatchReceipt | null>;
 }

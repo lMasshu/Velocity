@@ -93,6 +93,21 @@ export class InMemoryPlayerRepository implements IPlayerRepository {
     this.update(id, (p) => ({ ...p, avatarUpdatedAt }));
   }
 
+  /** État de modération du compte (pour les tests / aperçu en mémoire). */
+  setModerationStatus(
+    id: string,
+    status: 'active' | 'suspended' | 'banned',
+    suspendedUntil: Date | null = null,
+    moderationNote: string | null = null,
+  ): void {
+    this.update(id, (p) => ({
+      ...p,
+      accountStatus: status,
+      suspendedUntil,
+      moderationNote,
+    }));
+  }
+
   private find(predicate: (player: Player) => boolean): Player | undefined {
     return Array.from(this.players.values()).find(predicate);
   }

@@ -15,6 +15,8 @@ import { PgModerationRepository } from './infrastructure/repositories/postgres/p
 import { PgDailyQuestRepository } from './infrastructure/repositories/postgres/pgDailyQuestRepo.js';
 import { PgLiveRaids } from './infrastructure/repositories/postgres/pgLiveRaids.js';
 import { PgRaidQueue } from './infrastructure/repositories/postgres/pgRaidQueue.js';
+import { PgRaidCycles } from './infrastructure/repositories/postgres/pgRaidCycles.js';
+import { PgAdminRepository } from './infrastructure/repositories/postgres/pgAdminRepo.js';
 import { PgStravaConnection } from './infrastructure/repositories/postgres/pgStravaConnection.js';
 import { PgStravaExports } from './infrastructure/repositories/postgres/pgStravaExports.js';
 
@@ -34,7 +36,7 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'achievementRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'strava'> & {
+  Pick<AppDependencies, 'achievementRepo' | 'adminRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'strava'> & {
     stravaExports?: PgStravaExports;
     close?: () => Promise<void>;
   }
@@ -51,6 +53,16 @@ async function storage(): Promise<
   }
   const pool = new pg.Pool({ connectionString: url });
   await pool.query('SELECT 1'); // Échoue tôt si la base est injoignable.
+  const cycles = new PgRaidCycles(pool);
+  await cycles.installDefaults();
+  await cycles.reconcile();
+  let reconciling: Promise<void> | undefined;
+  const raidTimer = setInterval(() => {
+    reconciling ??= cycles.reconcile()
+      .catch((error: unknown) => console.error('Échec du renouvellement des raids', error))
+      .finally(() => { reconciling = undefined; });
+  }, 15_000);
+  raidTimer.unref();
   console.log('🗄️  PostgreSQL connecté');
   const activityRepo = new PgActivityRepository(pool);
   const { STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, STRAVA_CALLBACK_URL, STRAVA_RETURN_URL, STRAVA_TOKEN_KEY } = process.env;
@@ -78,6 +90,7 @@ async function storage(): Promise<
     moderationRepo: new PgModerationRepository(pool),
     questRepo: new PgDailyQuestRepository(pool),
     achievementRepo: new PgAchievementRepository(pool),
+    adminRepo: new PgAdminRepository(pool),
     raidRepo: new PgLiveRaids(pool),
     ...(process.env.RAID_WORKER_ENABLED === 'true' ? {
       raidQueue: new PgRaidQueue(pool),
@@ -115,7 +128,11 @@ async function storage(): Promise<
         };
       },
     } : {}),
-    close: () => pool.end(),
+    close: async () => {
+      clearInterval(raidTimer);
+      await reconciling;
+      await pool.end();
+    },
   };
 }
 

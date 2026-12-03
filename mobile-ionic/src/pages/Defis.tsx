@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import ActivityTrace from "../components/ActivityTrace";
 import QuestTracePreview from "../components/QuestTracePreview";
 import { AuthContext } from "../auth/authContext";
@@ -86,6 +86,18 @@ function QuestDifficultyBadge({
   );
 }
 
+function formatRaidCountdown(expiresAt: string): string {
+  const minutes = Math.max(
+    0,
+    Math.ceil((Date.parse(expiresAt) - Date.now()) / 60_000),
+  );
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  if (days) return `${days} j ${hours} h`;
+  if (hours) return `${hours} h ${minutes % 60} min`;
+  return `${minutes} min`;
+}
+
 const Defis: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -157,32 +169,94 @@ const Defis: React.FC = () => {
       active = false;
     };
   }, [pageActive, playerId, sport, refresh]);
+  const [regionCode, setRegionCode] = useState("");
+  const [detectedRegion, setDetectedRegion] = useState(false);
+  const [showAllRaids, setShowAllRaids] = useState(false);
   const raids = useRaidFeed(playerId, true, pageActive);
+  const raidRegionLookupStarted = useRef(false);
+  const raidRegionPicked = useRef(false);
+  const [raidRegionMessage, setRaidRegionMessage] = useState("");
+  const regionalRaids =
+    raids?.active
+      .filter((raid) => raid.scope === "regional")
+      .sort((a, b) =>
+        (a.regionName ?? a.name).localeCompare(b.regionName ?? b.name, "fr"),
+      ) ?? [];
+  const activeRaids = raids?.active.filter(
+    (raid) => raid.scope !== "regional" || raid.regionCode === regionCode,
+  );
+  const recentRaids = raids?.recent;
   const targetRaid = raids?.active.find(
     (raid) => location.hash === `#raid-${raid.id}`,
-  )?.id;
+  );
+  const targetRaidId = targetRaid?.id;
+  const targetRegion = targetRaid?.regionCode;
   useEffect(() => {
-    if (!pageActive || !targetRaid) return;
+    if (pageActive && targetRegion) {
+      raidRegionPicked.current = true;
+      setDetectedRegion(false);
+      setRegionCode(targetRegion);
+    }
+  }, [pageActive, targetRegion, targetRaidId, location.key]);
+  useEffect(() => {
+    if (!pageActive || !targetRaidId) return;
     document
-      .getElementById(`raid-${targetRaid}`)
+      .getElementById(`raid-${targetRaidId}`)
       ?.scrollIntoView?.({ block: "nearest" });
-  }, [pageActive, targetRaid, location.key]);
+  }, [pageActive, targetRaidId, location.key, regionCode]);
   const [discoveryOrigin, setDiscoveryOrigin] = useState<
     [number, number] | null
   >(null);
   const [discovery, setDiscovery] = useState<GeneratedQuest | null>();
+  const [discoverySearchFailed, setDiscoverySearchFailed] = useState(false);
   const [loop, setLoop] = useState<GeneratedQuest | null>();
   const [routeRefresh, setRouteRefresh] = useState(0);
   const discoveryOffer = offers?.find((offer) => offer.type === "poi");
   const loopOffer = offers?.find((offer) => offer.type === "loop");
+  const needsRaidPosition =
+    regionalRaids.length > 0 &&
+    !regionCode &&
+    !raidRegionPicked.current &&
+    !raidRegionLookupStarted.current;
   const { position, status: gpsStatus } = useGeolocationTracker(
-    location.pathname === "/defis" &&
-      sport !== "swim" &&
-      !checking &&
-      !quotaError &&
-      attempt?.status !== "active" &&
-      attempt?.status !== "completed",
+    pageActive &&
+      (needsRaidPosition ||
+        (sport !== "swim" &&
+          !checking &&
+          !quotaError &&
+          attempt?.status !== "active" &&
+          attempt?.status !== "completed")),
   );
+  useEffect(() => {
+    if (
+      !pageActive ||
+      !needsRaidPosition ||
+      !position ||
+      raidRegionPicked.current ||
+      raidRegionLookupStarted.current
+    )
+      return;
+
+    raidRegionLookupStarted.current = true;
+    void apiClient
+      .locateRaidRegion(...position.coords, AbortSignal.timeout(8000))
+      .then((code) => {
+        if (raidRegionPicked.current) return;
+        if (code) {
+          setRegionCode(code);
+          setDetectedRegion(true);
+        } else
+          setRaidRegionMessage(
+            "Aucune région détectée. Choisis-la dans la liste.",
+          );
+      })
+      .catch(() => {
+        if (!raidRegionPicked.current)
+          setRaidRegionMessage(
+            "Région indisponible. Choisis-la dans la liste.",
+          );
+      });
+  }, [pageActive, needsRaidPosition, position]);
   const departureMeters =
     loop && position ? haversineMeters(position.coords, loop.origin) : 0;
   const [resume, setResume] =
@@ -264,6 +338,7 @@ const Defis: React.FC = () => {
       return;
     let current = true;
     setDiscovery(undefined);
+    setDiscoverySearchFailed(false);
     setLoop(undefined);
     const token = import.meta.env.VITE_MAPBOX_TOKEN;
     void findDailyQuestRoute(
@@ -281,7 +356,10 @@ const Defis: React.FC = () => {
         if (current) setDiscovery(quest);
       },
       () => {
-        if (current) setDiscovery(null);
+        if (current) {
+          setDiscoverySearchFailed(true);
+          setDiscovery(null);
+        }
       },
     );
     void findDailyQuestRoute(
@@ -782,12 +860,6 @@ const Defis: React.FC = () => {
                               <h3 className="sq-defis-quest-name">
                                 {option.title}
                               </h3>
-                              {offer?.difficulty && (
-                                <QuestDifficultyBadge
-                                  difficulty={offer.difficulty}
-                                  label={offer.label}
-                                />
-                              )}
                             </div>
                             <p className="sq-defis-quest-metrics">
                               {option.type === "poi" && route?.targetPoiName
@@ -796,6 +868,12 @@ const Defis: React.FC = () => {
                             </p>
                             {offer && (
                               <p className="sq-defis-quest-meta">
+                                {offer.difficulty && (
+                                  <QuestDifficultyBadge
+                                    difficulty={offer.difficulty}
+                                    label={offer.label}
+                                  />
+                                )}
                                 {requiresRoute && route && (
                                   <span>
                                     {route.route.distanceKm.toLocaleString(
@@ -836,7 +914,12 @@ const Defis: React.FC = () => {
                               (route === null || gpsStatus === "denied") && (
                                 <p className="sq-defis-quest-metrics">
                                   {route === null
-                                    ? "Quête indisponible"
+                                    ? option.type === "poi" &&
+                                      !discoverySearchFailed
+                                      ? "Aucun lieu d’intérêt accessible trouvé à proximité."
+                                      : option.type === "loop"
+                                        ? "Aucun circuit disponible depuis ta position."
+                                        : "Impossible de rechercher un lieu pour le moment."
                                     : "Autorise la localisation précise dans les réglages."}
                                 </p>
                               )}
@@ -942,46 +1025,161 @@ const Defis: React.FC = () => {
               Un défi collectif, séparé de ta quête du jour.
             </p>
             {!raids && <p>Raids indisponibles pour le moment.</p>}
-            {raids?.active.length === 0 && <p>Aucun raid actif.</p>}
-            {raids?.active.map((raid) => (
-              <div id={`raid-${raid.id}`} key={raid.id}>
-                <RaidBossBanner
-                  name={raid.name}
-                  location={`Ta contribution : ${raid.personalDamage} dégâts confirmés`}
-                  currentHp={raid.currentHealth}
-                  maxHp={raid.maxHealth}
-                  tier="Raid actif"
-                  sensitivities={[
-                    (raid.runWeight ?? 1) > 1 ? "Course favorisée" : "",
-                    (raid.bikeWeight ?? 1) > 1 ? "Vélo favorisé" : "",
-                    (raid.swimWeight ?? 1) > 1 ? "Natation favorisée" : "",
-                    (raid.elevationWeight ?? 0) > 0 ? "Bonus en montée" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  endsIn={
-                    raid.expiresAt
-                      ? new Date(raid.expiresAt).toLocaleString("fr-FR")
-                      : "Sans échéance"
-                  }
-                />
-              </div>
-            ))}
-            <h3>Raids récents</h3>
-            {raids?.recent.length === 0 && <p>Aucun raid terminé.</p>}
-            {raids?.recent.map((raid) => (
-              <RaidBossBanner
-                key={raid.id}
-                name={raid.name}
-                location={`Ta contribution : ${raid.personalDamage} dégâts confirmés`}
-                currentHp={raid.currentHealth}
-                maxHp={raid.maxHealth}
-                tier="Raid terminé"
-                endsIn={
-                  raid.status === "completed" ? "Boss vaincu" : "Temps écoulé"
-                }
-              />
-            ))}
+            {(["national", "regional", "event"] as const).map((scope) => {
+              const isRegional = scope === "regional";
+              const matchesScope = (raid: { scope?: string | null }) =>
+                (raid.scope ?? "event") === scope;
+              const active = activeRaids?.filter(matchesScope);
+              if (scope === "event" && !active?.length) return null;
+              if (isRegional && !regionalRaids.length) return null;
+              return (
+                <section
+                  key={scope}
+                  className="sq-defis-raids-section"
+                  aria-labelledby={`raid-${scope}-heading`}
+                >
+                  <h3 id={`raid-${scope}-heading`}>
+                    {isRegional
+                      ? "Régional"
+                      : scope === "event"
+                        ? "Événements"
+                        : "National"}
+                  </h3>
+                  {isRegional && regionalRaids.length > 0 && (
+                    <div className="sq-defis-raid-region">
+                      <select
+                        aria-label="Région du raid"
+                        value={regionCode}
+                        onChange={(event) => {
+                          raidRegionPicked.current = true;
+                          setDetectedRegion(false);
+                          setRegionCode(event.currentTarget.value);
+                          setRaidRegionMessage("");
+                        }}
+                      >
+                        <option value="">Choisir une région</option>
+                        {regionalRaids.map((raid) => (
+                          <option key={raid.id} value={raid.regionCode ?? ""}>
+                            {raid.regionName ??
+                              raid.name.replace(/^Gardien — /, "")}
+                          </option>
+                        ))}
+                      </select>
+                      {detectedRegion && (
+                        <span className="sq-defis-quest-metrics" role="status">
+                          Région détectée
+                        </span>
+                      )}
+                      {raidRegionMessage && (
+                        <p role="status">{raidRegionMessage}</p>
+                      )}
+                    </div>
+                  )}
+                  {active?.length === 0 && (!isRegional || regionCode) && (
+                    <p>Aucun raid actif.</p>
+                  )}
+                  {active?.map((raid) => (
+                    <div id={`raid-${raid.id}`} key={raid.id}>
+                      <RaidBossBanner
+                        name={raid.name}
+                        regionCode={raid.regionCode}
+                        description={raid.description}
+                        imageUrl={
+                          raid.imageUrl
+                            ? apiClient.resolveUrl(raid.imageUrl)
+                            : undefined
+                        }
+                        location={`Ta contribution : ${raid.personalDamage} dégâts confirmés`}
+                        currentHp={raid.currentHealth}
+                        maxHp={raid.maxHealth}
+                        tier={
+                          raid.scope === "national"
+                            ? "Raid national"
+                            : raid.scope === "regional"
+                              ? "Raid régional"
+                              : "Raid actif"
+                        }
+                        sensitivities={[
+                          (raid.runWeight ?? 1) > 1 ? "Course favorisée" : "",
+                          (raid.bikeWeight ?? 1) > 1 ? "Vélo favorisé" : "",
+                          (raid.swimWeight ?? 1) > 1
+                            ? "Natation favorisée"
+                            : "",
+                          (raid.elevationWeight ?? 0) > 0
+                            ? "Bonus en montée"
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        endsIn={
+                          raid.status === "completed"
+                            ? raid.expiresAt
+                              ? `Boss vaincu · Renouvellement dans ${formatRaidCountdown(raid.expiresAt)}`
+                              : "Boss vaincu"
+                            : raid.expiresAt && raid.scope
+                              ? `Fin dans ${formatRaidCountdown(raid.expiresAt)}`
+                              : raid.expiresAt
+                                ? new Date(raid.expiresAt).toLocaleString(
+                                    "fr-FR",
+                                    {
+                                      timeZone: "Europe/Paris",
+                                    },
+                                  )
+                                : "Sans échéance"
+                        }
+                      />
+                    </div>
+                  ))}
+                </section>
+              );
+            })}
+            <section
+              className="sq-defis-raids-section"
+              aria-labelledby="raid-history-heading"
+            >
+              <h3 id="raid-history-heading">Raids récents</h3>
+              {recentRaids?.length === 0 && <p>Aucun raid terminé.</p>}
+              {Boolean(recentRaids?.length) && (
+                <ul id="raid-history-list" className="sq-defis-raid-history">
+                  {(showAllRaids ? recentRaids : recentRaids?.slice(0, 3))?.map(
+                    (raid) => (
+                      <li key={raid.id}>
+                        <strong>{raid.name}</strong>
+                        <span>
+                          {raid.regionName ??
+                            (raid.scope === "regional"
+                              ? "Régional"
+                              : raid.scope === "national" ||
+                                  raid.id ===
+                                    "bbbbbbbc-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+                                ? "National"
+                                : "Événement")}
+                        </span>
+                        <span>
+                          Résultat :{" "}
+                          {raid.status === "completed"
+                            ? "Boss vaincu"
+                            : raid.status === "settling"
+                              ? "En attente"
+                              : "Boss non vaincu"}
+                        </span>
+                      </li>
+                    ),
+                  )}
+                </ul>
+              )}
+              {(recentRaids?.length ?? 0) > 3 && (
+                <button
+                  type="button"
+                  className="sq-button-primary"
+                  aria-expanded={showAllRaids}
+                  aria-controls="raid-history-list"
+                  onClick={() => setShowAllRaids(!showAllRaids)}
+                >
+                  {showAllRaids ? "Voir moins" : "Voir plus"}
+                </button>
+              )}
+            </section>
           </section>
         </main>
         <IonAlert

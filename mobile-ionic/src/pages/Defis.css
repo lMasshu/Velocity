@@ -3,36 +3,26 @@
 }
 
 .sq-defis-sport {
-  position: relative;
-  display: grid;
-  gap: 8px;
-  color: var(--sq-text-main);
-  font-weight: 700;
-}
-
-.sq-defis-sport::after {
-  position: absolute;
-  right: 18px;
-  bottom: 21px;
-  width: 7px;
-  height: 7px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: rotate(45deg);
-  pointer-events: none;
-  content: "";
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  align-self: flex-start;
+  color: var(--sq-text-muted);
+  font-size: 0.875rem;
 }
 
 .sq-defis-sport select {
-  appearance: none;
-  width: 100%;
-  min-height: 48px;
-  padding: 8px 40px 8px 12px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
   font: inherit;
-  color: inherit;
-  background: var(--sq-surface-card-subtle, var(--sq-bg-base));
+  font-weight: 600;
+  color: var(--sq-text-main);
+  background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
-  border-radius: var(--sq-radius-md, 12px);
+  border-radius: 8px;
   cursor: pointer;
 }
 
@@ -447,4 +437,50 @@
 
 .sq-defis-quest-heading .sq-quest-badge {
   align-self: center;
+}
+.sq-defis-raid-region {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.sq-defis-raid-region select {
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--sq-border);
+  border-radius: 8px;
+  background: var(--sq-surface-card);
+  color: var(--sq-text-main);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+}
+
+.sq-defis-raid-region [role="status"] {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.sq-defis-raid-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sq-defis-raid-history li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--sq-border);
+  font-size: 0.875rem;
+  color: var(--sq-text-muted);
+}
+
+.sq-defis-raid-history strong {
+  flex-basis: 100%;
+  color: var(--sq-text-main);
 }

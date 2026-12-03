@@ -14,7 +14,7 @@ VALUES
      7, 6800, '2026-02-01T14:30:00Z')
 ON CONFLICT (id) DO NOTHING;
 
--- 2. Boss de Raid actifs (ST_MakePoint(longitude, latitude))
+-- 2. Boss de raid national (ST_MakePoint(longitude, latitude))
 -- Métropole (Corse incluse) : IGN, Admin Express COG, édition 2018, Licence Ouverte.
 -- Union des 13 régions de
 -- https://github.com/gregoiredavid/france-geojson/blob/master/regions.geojson
@@ -22,22 +22,10 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO raids (id, name, max_health, current_health, location, radius_meters, elevation_multiplier, status, expires_at, territory)
 VALUES
     (
-        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-        'Géant Skelette',
-        1000000,
-        580000,
-        ST_SetSRID(ST_MakePoint(2.473, 49.4497), 4326), -- Centre de Cuignières (API Découpage administratif, INSEE 60186)
-        10000,
-        1.50,
-        'active',
-        NOW() + INTERVAL '2 days',
-        NULL
-    ),
-    (
         'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-        'Tasty Crousty',
+        'Dragon des forêts',
         2500000,
-        2100000,
+        2500000,
         ST_SetSRID(ST_MakePoint(2.2137, 46.6034), 4326), -- Épicentre de recette, distinct du territoire
         5000, -- ignoré pour une zone territoriale
         2.50,

@@ -11,9 +11,21 @@ export interface RaidBossBannerProps {
   endsIn: string;
   tier?: string;
   sensitivities?: string;
+  description?: string;
+  imageUrl?: string;
+  regionCode?: string | null;
   onJoinRaid?: () => void;
   className?: string;
 }
+
+const regionalArtwork = import.meta.glob<string>(
+  "../assets/raid-region-*.jpg",
+  {
+    eager: true,
+    query: "?url",
+    import: "default",
+  },
+);
 
 const RaidBossBanner: React.FC<RaidBossBannerProps> = ({
   name,
@@ -23,6 +35,9 @@ const RaidBossBanner: React.FC<RaidBossBannerProps> = ({
   endsIn,
   tier = "Raid Régional",
   sensitivities,
+  description,
+  imageUrl,
+  regionCode,
   onJoinRaid,
   className = "",
 }) => {
@@ -31,9 +46,30 @@ const RaidBossBanner: React.FC<RaidBossBannerProps> = ({
       ? Math.max(0, Math.min(100, Math.round((currentHp / maxHp) * 100)))
       : 0;
   const percentageText = `${percentage}%`;
+  const artworkClass =
+    name === "Dragon des forêts" ? "sq-raid-boss-card--forest-dragon" : "";
+  const image =
+    imageUrl ??
+    (regionCode
+      ? regionalArtwork[`../assets/raid-region-${regionCode}.jpg`]
+      : undefined);
 
   return (
-    <div className={`sq-card sq-raid-boss-card ${className}`.trim()}>
+    <div
+      className={[
+        "sq-card sq-raid-boss-card",
+        artworkClass,
+        (image || artworkClass) && "sq-raid-boss-card--illustrated",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      style={
+        image
+          ? ({ "--raid-artwork": `url("${image}")` } as React.CSSProperties)
+          : undefined
+      }
+    >
       <div className="sq-raid-boss-header">
         <div className="sq-raid-boss-meta">
           <span className="sq-badge sq-badge-danger">
@@ -53,6 +89,7 @@ const RaidBossBanner: React.FC<RaidBossBannerProps> = ({
           <IonIcon icon={locationOutline} />
           <span>{location}</span>
         </p>
+        {description && <p>{description}</p>}
         {sensitivities && <p>{sensitivities}</p>}
       </div>
 

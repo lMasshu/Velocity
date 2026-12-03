@@ -98,7 +98,9 @@ describe("Recette raid — deux comptes et des PV partagés", () => {
                 enqueue(first, firstBatch)
                   .then((batchId) => waitForConfirmation(first, batchId))
                   .then(() => {
-                    getRaid(first).its("currentHealth").should("eq", currentHealth);
+                    getRaid(first)
+                      .its("currentHealth")
+                      .should("eq", currentHealth);
                     getRaid(second).then((raid) => {
                       expect(raid.currentHealth).to.eq(currentHealth);
                       expect(raid.personalDamage).to.be.greaterThan(0);
@@ -116,7 +118,9 @@ describe("Recette raid — deux comptes et des PV partagés", () => {
                       cy.contains(
                         /Ta contribution : [1-9]\d* dégâts confirmés/,
                       ).should("be.visible");
-                      cy.get(".sq-raid-boss-hp-details > span:first-child")
+                      cy.contains("h3", raidName)
+                        .closest(".sq-raid-boss-card")
+                        .find(".sq-raid-boss-hp-details > span:first-child")
                         .should("be.visible")
                         .should(($hp) => {
                           expect($hp.text().replace(/\s/g, "")).to.equal(

@@ -110,7 +110,7 @@ const AppTabs: React.FC = () => {
       if (expiredContribution)
         showToast({
           message:
-            "Le délai de sept jours est dépassé pour cette contribution au raid.",
+            "Le délai de synchronisation est dépassé pour cette contribution au raid.",
           tone: "error",
         });
       const late = contributions
