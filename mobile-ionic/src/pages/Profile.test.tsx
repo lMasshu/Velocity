@@ -25,7 +25,13 @@ const REAL_RUN: ActivityDto = {
 };
 
 function renderProfile(auth = fakeAuth()) {
-  return render(<IonReactRouter>{withAuth(<Profile />, auth)}</IonReactRouter>);
+  return render(
+    <IonReactRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      {withAuth(<Profile />, auth)}
+    </IonReactRouter>,
+  );
 }
 
 function openTab(name: RegExp) {

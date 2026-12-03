@@ -34,7 +34,9 @@ function activity(overrides: Partial<ActivityDto> = {}): ActivityDto {
 function renderHome(username = TEST_PLAYER.username) {
   return render(
     withAuth(
-      <IonReactRouter>
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
         <Home />
       </IonReactRouter>,
       fakeAuth({ player: { ...TEST_PLAYER, username } }),

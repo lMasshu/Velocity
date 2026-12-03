@@ -150,7 +150,10 @@ it("choisit une quête dans Défis et ouvre seulement son suivi dans Enregistrer
     status: "active",
   });
   render(
-    <MemoryRouter initialEntries={["/defis"]}>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      initialEntries={["/defis"]}
+    >
       <Routes>
         <Route path="/defis" element={<Defis />} />
         <Route path="/enregistrer" element={<MapPage />} />
@@ -197,7 +200,9 @@ it("does not reset workout B when workout A's pending save completes", async () 
       }),
   );
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <MapPage />
     </MemoryRouter>,
   );
@@ -233,7 +238,9 @@ it("does not reset workout B when workout A's pending save completes", async () 
 
 it("should render segment controls for Statistiques and Carte GPS", () => {
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <MapPage />
     </MemoryRouter>,
   );
@@ -243,7 +250,9 @@ it("should render segment controls for Statistiques and Carte GPS", () => {
 
 it("should switch to Statistiques screen and show workout metrics", () => {
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <MapPage />
     </MemoryRouter>,
   );
@@ -258,7 +267,9 @@ it("should switch to Statistiques screen and show workout metrics", () => {
 
 it("should toggle to recording when clicking Démarrer", () => {
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <MapPage />
     </MemoryRouter>,
   );
@@ -271,7 +282,9 @@ it("should toggle to recording when clicking Démarrer", () => {
 
 it("should show HUD live on Carte GPS mode", () => {
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <MapPage />
     </MemoryRouter>,
   );
@@ -281,7 +294,9 @@ it("should show HUD live on Carte GPS mode", () => {
 
 it("should not render obsolete test pins A and B", () => {
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <MapPage />
     </MemoryRouter>,
   );
@@ -292,7 +307,9 @@ it("should not render obsolete test pins A and B", () => {
 
 it("should render follow-me locate button", () => {
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <MapPage />
     </MemoryRouter>,
   );
@@ -302,6 +319,7 @@ it("should render follow-me locate button", () => {
 it("should automatically start workout when arriving with autoStart state from Home", () => {
   render(
     <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       initialEntries={[
         { pathname: "/enregistrer", state: { autoStart: true } },
       ]}
@@ -322,6 +340,7 @@ it("lancée depuis le choix du sport : vue Statistiques, sport choisi et chrono 
   }
   const { unmount } = render(
     <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       initialEntries={[
         {
           pathname: "/enregistrer",
@@ -362,7 +381,9 @@ it("keeps the finished course after a failed save and retries its original snaps
     .spyOn(apiClient, "saveActivity")
     .mockRejectedValueOnce(new Error("offline"));
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <MapPage />
     </MemoryRouter>,
   );
@@ -415,7 +436,9 @@ const SAVE_OK: ActivitySaveResult = {
 
 it("« Annuler » dans la fenêtre de fin reprend la course au lieu de l'effacer", () => {
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <MapPage />
     </MemoryRouter>,
   );
@@ -433,7 +456,9 @@ it("« Annuler » dans la fenêtre de fin reprend la course au lieu de l'effacer
 
 it("supprimer une sortie demande une confirmation ; « Garder » ne perd rien", () => {
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <MapPage />
     </MemoryRouter>,
   );
@@ -456,7 +481,9 @@ it("enregistre le sport choisi avant le départ et affiche la vitesse à vélo",
   localStorage.clear();
   const save = vi.spyOn(apiClient, "saveActivity").mockResolvedValue(SAVE_OK);
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <MapPage />
     </MemoryRouter>,
   );
@@ -493,7 +520,10 @@ it("après l'enregistrement, ouvre l'historique du profil", async () => {
     );
   }
   render(
-    <MemoryRouter initialEntries={["/enregistrer"]}>
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      initialEntries={["/enregistrer"]}
+    >
       <Routes>
         <Route path="/enregistrer" element={<MapPage />} />
         <Route path="/profil" element={<ProfileStub />} />
