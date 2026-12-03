@@ -9,6 +9,17 @@ export interface RaidZoneInterval extends RaidPortionRange {
   distanceEndSq: number;
 }
 
+export function combineRaidScopes(regional: RaidZoneInterval[], national: RaidZoneInterval[]) {
+  const targets = [...selectRaidPortions(regional), ...selectRaidPortions(national)];
+  const bounds = [...new Set(targets.flatMap(({ from, to }) => [from, to]))].sort((a, b) => a - b);
+  return bounds.slice(1).flatMap((to, index) => {
+    const from = bounds[index];
+    const raidIds = targets.filter((target) => target.from <= from && target.to >= to)
+      .map(({ raidId }) => raidId);
+    return raidIds.length ? [{ from, to, raidIds }] : [];
+  });
+}
+
 export function selectRaidPortions(intervals: RaidZoneInterval[]): RaidPortionRange[] {
   const cuts = new Set(intervals.flatMap(({ from, to }) => [from, to]));
   for (const [index, a] of intervals.entries()) {

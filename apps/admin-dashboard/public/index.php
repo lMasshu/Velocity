@@ -152,6 +152,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if ($action === 'update_raid_cycle') {
+        $uploaded = readUploadedBossImage('boss_image');
+        if (!$uploaded['ok']) {
+            Security::setFlash('error', (string) ($uploaded['error'] ?? 'Image invalide.'));
+        } else {
+            $payload = [
+                'maxHealth' => (int) ($_POST['max_health'] ?? 0),
+                'rewardXp' => (int) ($_POST['reward_xp'] ?? 0),
+            ];
+            if (!empty($uploaded['dataUrl'])) {
+                $payload['bossImage'] = $uploaded['dataUrl'];
+            }
+            $code = rawurlencode((string) ($_POST['cycle_code'] ?? ''));
+            $res = $api->patch('/api/admin/raid-cycles/' . $code, $payload, $jwt);
+            Security::setFlash(
+                $res->ok() ? 'success' : 'error',
+                $res->ok() ? 'Réglages enregistrés pour le prochain cycle.' : ($res->error ?? 'Impossible de modifier le cycle.')
+            );
+        }
+        header('Location: /index.php?tab=raids', true, 303);
+        exit;
+    }
+
     if ($action === 'create_raid') {
         $payload = [
             'name' => trim((string) ($_POST['name'] ?? '')),
@@ -488,6 +511,7 @@ if ($activeTab === 'performance') {
 
     $pageTitle = 'Configuration des Raids';
     ob_start();
+    $cycles = $raidsRes->data['cycles'] ?? [];
     require __DIR__ . '/../templates/raids.php';
     $contentHtml = (string) ob_get_clean();
 } else {

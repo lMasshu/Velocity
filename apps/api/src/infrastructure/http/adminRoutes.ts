@@ -273,7 +273,32 @@ export function registerAdminRoutes(
       return reply.code(400).send({ error: 'Paramètre limit invalide.' });
     }
     const raids = await adminRepo!.listRaids(parsed.data.limit);
-    return { raids };
+    const cycles = await adminRepo!.listRaidCycles?.() ?? [];
+    return { raids, cycles };
+  });
+
+  app.patch('/api/admin/raid-cycles/:code', { preHandler: guard, bodyLimit: 2 * 1024 * 1024 }, async (req, reply) => {
+    const params = z.object({ code: z.string().regex(/^(national|\d{2})$/) }).safeParse(req.params);
+    const body = z.object({
+      maxHealth: z.number().int().positive().max(2147483647),
+      rewardXp: z.number().int().positive().max(2147483647),
+      bossImage: z.string().max(1_500_000).optional(),
+    }).safeParse(req.body);
+    if (!params.success || !body.success) {
+      return reply.code(400).send({ error: 'Configuration de raid invalide.' });
+    }
+    let image;
+    try {
+      image = body.data.bossImage ? decodeRaidBossImage(body.data.bossImage) : undefined;
+    } catch (error) {
+      if (!(error instanceof InvalidRaidBossImageError)) throw error;
+      return reply.code(400).send({ error: error.message });
+    }
+    const updated = await adminRepo!.updateRaidCycle?.(
+      params.data.code, body.data.maxHealth, body.data.rewardXp, image,
+    );
+    if (!updated) return reply.code(404).send({ error: 'Cycle de raid introuvable.' });
+    return { ok: true };
   });
 
   // Illustration publique d'un boss de raid (utilisée par l'appli mobile et le dashboard admin).

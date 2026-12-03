@@ -321,5 +321,7 @@ export interface AdminRepository extends IActivityRejectionLogger {
   saveRaidBossImage(raidId: string, image: RaidBossImage, adminId: string): Promise<Date | null>;
   removeRaidBossImage(raidId: string, adminId: string): Promise<boolean>;
   findRaidBossImage(raidId: string): Promise<StoredRaidBossImage | null>;
+  listRaidCycles?(): Promise<Array<{ code: string; name: string; maxHealth: number; rewardXp: number }>>;
+  updateRaidCycle?(code: string, maxHealth: number, rewardXp: number, image?: RaidBossImage): Promise<boolean>;
   listAuditLogs(limit: number): Promise<AdminAuditLogItem[]>;
 }

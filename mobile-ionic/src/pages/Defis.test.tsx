@@ -48,6 +48,73 @@ beforeEach(() => {
 });
 
 describe("Defis Page (Quêtes et Raids)", () => {
+  it("affiche le Dragon et le boss de la région choisie, même sans position", async () => {
+    vi.spyOn(apiClient, "watchRaids").mockResolvedValue();
+    const stats = {
+      currentHealth: 75,
+      maxHealth: 100,
+      personalDamage: 25,
+      expiresAt: null,
+      zone: null,
+    };
+    vi.spyOn(apiClient, "listRaids").mockImplementation(async (view) =>
+      view === "recent"
+        ? [
+            {
+              ...stats,
+              id: "ancien",
+              name: "Dragon précédent",
+              status: "settling",
+              scope: "national",
+            },
+          ]
+        : [
+            {
+              ...stats,
+              id: "dragon",
+              name: "Dragon des forêts",
+              status: "active",
+              scope: "national",
+            },
+            {
+              ...stats,
+              id: "bretagne",
+              name: "Gardien — Bretagne",
+              status: "completed",
+              scope: "regional",
+              regionCode: "53",
+            },
+            {
+              ...stats,
+              id: "corse",
+              name: "Gardien — Corse",
+              status: "active",
+              scope: "regional",
+              regionCode: "94",
+            },
+          ],
+    );
+    render(
+      <MemoryRouter initialEntries={["/defis"]}>
+        {withAuth(<Defis />)}
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Dragon des forêts" }),
+    ).toBeVisible();
+    expect(screen.getByText("Résultat : En attente")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Région du raid"), {
+      target: { value: "53" },
+    });
+    expect(
+      screen.getByRole("heading", { name: "Gardien — Bretagne" }),
+    ).toBeVisible();
+    expect(screen.getByText("Boss vaincu")).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Gardien — Corse" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("adapte le défi au vélo et réserve la natation à une montre liée", async () => {
     vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue(null);
     const watch = vi.spyOn(watchLink, "useWatchLink").mockReturnValue({

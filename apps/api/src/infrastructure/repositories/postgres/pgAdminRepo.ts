@@ -1118,6 +1118,24 @@ export class PgAdminRepository implements AdminRepository {
     };
   }
 
+  async listRaidCycles() {
+    const { rows } = await this.pool.query<{ code: string; name: string; maxHealth: number; rewardXp: number }>(
+      `SELECT code, name, max_health::float8 AS "maxHealth", reward_xp AS "rewardXp"
+       FROM raid_cycle_configs ORDER BY (code = 'national') DESC, name`,
+    );
+    return rows;
+  }
+
+  async updateRaidCycle(code: string, maxHealth: number, rewardXp: number, image?: RaidBossImage) {
+    const { rowCount } = await this.pool.query(
+      `UPDATE raid_cycle_configs SET max_health = $2, reward_xp = $3,
+         boss_image = COALESCE($4, boss_image), boss_image_mime = COALESCE($5, boss_image_mime)
+       WHERE code = $1`,
+      [code, maxHealth, rewardXp, image?.bytes ?? null, image?.mime ?? null],
+    );
+    return rowCount === 1;
+  }
+
   async listRaids(limit: number): Promise<AdminRaidItem[]> {
     const { rows } = await this.pool.query<{
       id: string;
@@ -1164,6 +1182,7 @@ export class PgAdminRepository implements AdminRepository {
          r.created_at
        FROM raids r
        LEFT JOIN raid_contributions rc ON rc.raid_id = r.id
+       WHERE r.cycle_code IS NULL
        GROUP BY r.id
        ORDER BY (r.status = 'active' AND (r.expires_at IS NULL OR r.expires_at > now())) DESC, r.created_at DESC
        LIMIT $1`,
@@ -1297,10 +1316,10 @@ export class PgAdminRepository implements AdminRepository {
            id, name, status, max_health, current_health,
            ST_Y(location) AS latitude, ST_X(location) AS longitude,
            radius_meters, elevation_multiplier, run_weight, bike_weight, swim_weight,
-           opens_at, expires_at, finished_at
-         FROM raids
-         WHERE id = $1
-         FOR UPDATE`,
+            opens_at, expires_at, finished_at
+          FROM raids
+          WHERE id = $1 AND cycle_code IS NULL
+          FOR UPDATE`,
         [raidId],
       );
       if (existingRes.rowCount === 0) {
@@ -1454,7 +1473,7 @@ export class PgAdminRepository implements AdminRepository {
                 boss_image_mime = $3,
                 boss_image_updated_at = now(),
                 state_version = state_version + 1
-          WHERE id = $1
+          WHERE id = $1 AND cycle_code IS NULL
           RETURNING boss_image_updated_at`,
         [raidId, image.bytes, image.mime],
       );
@@ -1494,8 +1513,8 @@ export class PgAdminRepository implements AdminRepository {
                 boss_image_mime = NULL,
                 boss_image_updated_at = NULL,
                 state_version = state_version + 1
-          WHERE id = $1`,
-        [raidId],
+          WHERE id = $1 AND cycle_code IS NULL`,
+         [raidId],
       );
       if (!rowCount) {
         await client.query('ROLLBACK');

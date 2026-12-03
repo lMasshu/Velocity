@@ -2,8 +2,13 @@ import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { LiveRaidRepository, LiveRaidSummary, RaidBatch, RaidBatchReceipt, RaidSample, RaidSport } from '../../../core/ports/raidRepository.js';
 import { scoreRaidPortion } from '../../../core/services/raidDamage.js';
-import { selectRaidPortions, type RaidZoneInterval } from '../../../core/services/raidTarget.js';
+import { combineRaidScopes, selectRaidPortions, type RaidZoneInterval } from '../../../core/services/raidTarget.js';
+import { PgRaidCycles, raidGraceMs } from './pgRaidCycles.js';
 import { findRaidZoneIntervals } from './pgRaidSegments.js';
+import { raidRegionGeometries } from './raidRegionGeometries.js';
+import { regionalRaidBosses } from '../../../core/services/regionalRaidBosses.js';
+
+const regionNames = new Map(raidRegionGeometries.map(({ code, name }) => [code, name]));
 
 const sevenDays = 7 * 24 * 60 * 60 * 1000;
 export function hashRaidBatch(batch: RaidBatch): string {
@@ -35,10 +40,26 @@ function distanceM(a: RaidSample, b: RaidSample): number {
 export class PgLiveRaids implements LiveRaidRepository {
   constructor(private readonly pool: Pool) {}
 
-  async list(playerId: string, recent: boolean, zones: boolean, raidId?: string): Promise<LiveRaidSummary[]> {
+  async locateRegion(longitude: number, latitude: number): Promise<string | null> {
+    const { rows } = await this.pool.query<{ code: string }>(`
+      SELECT code FROM raid_cycle_configs
+      WHERE code <> 'national'
+        AND ST_Covers(territory, ST_SetSRID(ST_MakePoint($1, $2), 4326))
+      ORDER BY code LIMIT 1
+    `, [longitude, latitude]);
+    return rows[0]?.code ?? null;
+  }
+
+  async list(playerId: string, recent: boolean, zones: boolean, raidId?: string, region?: string): Promise<LiveRaidSummary[]> {
     const { rows } = await this.pool.query<LiveRaidSummary>(`
       SELECT r.id, r.name, r.max_health::float8 AS "maxHealth", r.current_health::float8 AS "currentHealth",
-        CASE WHEN r.status = 'active' AND r.expires_at <= now() THEN 'expired' ELSE r.status END AS status,
+         CASE WHEN r.status = 'active' AND r.expires_at <= now() THEN
+           CASE WHEN r.cycle_code IS NOT NULL
+             THEN 'settling' ELSE 'expired' END
+           ELSE r.status END AS status,
+         CASE WHEN r.cycle_code = 'national' THEN 'national'
+           WHEN r.cycle_code IS NOT NULL THEN 'regional' END AS scope,
+         CASE WHEN r.cycle_code <> 'national' THEN r.cycle_code END AS "regionCode",
         r.expires_at AS "expiresAt", r.opens_at AS "opensAt", r.finished_at AS "finishedAt",
         r.run_weight::float8 AS "runWeight", r.bike_weight::float8 AS "bikeWeight",
         r.swim_weight::float8 AS "swimWeight", r.elevation_multiplier::float8 AS "elevationWeight",
@@ -48,22 +69,33 @@ export class PgLiveRaids implements LiveRaidRepository {
         COALESCE(c.damage, 0)::float8 AS "personalDamage", r.state_version::float8 AS version,
         CASE WHEN r.boss_image_updated_at IS NOT NULL
           THEN '/api/raids/' || r.id || '/image?v=' || (EXTRACT(EPOCH FROM r.boss_image_updated_at) * 1000)::bigint
-          ELSE NULL END AS "imageUrl"
+        END AS "imageUrl"
       FROM raids r
       LEFT JOIN LATERAL (
         SELECT sum(confirmed_damage) AS damage FROM raid_contributions
         WHERE player_id = $1 AND raid_id = r.id
       ) c ON true
-      WHERE r.opens_at <= now()
+       WHERE r.opens_at <= now()
+         AND (NOT $2 OR $5::text IS NULL OR r.cycle_code IS NULL OR r.cycle_code IN ('national', $5))
         AND CASE WHEN $4::uuid IS NOT NULL THEN r.id = $4 ELSE
-          (r.status = 'active' AND (r.expires_at IS NULL OR r.expires_at > now())) <> $2 END
+           ((r.status = 'active' OR (r.cycle_code IS NOT NULL AND r.status = 'completed'))
+             AND (r.expires_at IS NULL OR r.expires_at > now())) <> $2 END
       ORDER BY COALESCE(r.finished_at, r.expires_at, r.opens_at) DESC, r.id
       LIMIT 30
-    `, [playerId, recent, zones, raidId ?? null]);
-    return rows;
+    `, [playerId, recent, zones, raidId ?? null, region ?? null]);
+     return rows.map((raid) => {
+       const code = raid.regionCode;
+       const boss = code ? regionalRaidBosses[code] : undefined;
+       return code ? {
+         ...raid,
+         regionName: regionNames.get(code),
+         description: raid.name === boss?.name ? boss.description : undefined,
+       } : raid;
+     });
   }
 
-  async confirm(playerId: string, batch: RaidBatch, receivedAt?: Date): Promise<RaidBatchReceipt | null> {
+  async confirm(playerId: string, batch: RaidBatch, receivedAt = new Date()): Promise<RaidBatchReceipt | null> {
+    await new PgRaidCycles(this.pool).reconcile(receivedAt);
     const client = await this.pool.connect();
     const key = [playerId, batch.recordingId];
     const hash = hashRaidBatch(batch);
@@ -83,19 +115,21 @@ export class PgLiveRaids implements LiveRaidRepository {
       // Serialize raid updates in the same order, including overlapping raids.
       const locked = await client.query<{
         id: string; current_health: string; elevation_multiplier: string; ended_at: Date | null;
-        status: string; run_weight: string; bike_weight: string; swim_weight: string;
+         status: string; run_weight: string; bike_weight: string; swim_weight: string;
+         cycle_code: string | null; expires_at: Date | null; reward_xp: number | null;
       }>(`
-        SELECT id, current_health, elevation_multiplier, status, run_weight, bike_weight, swim_weight,
-          COALESCE(finished_at, expires_at) AS ended_at
+         SELECT id, current_health, elevation_multiplier, status, run_weight, bike_weight, swim_weight,
+           cycle_code, expires_at, reward_xp, LEAST(finished_at, expires_at) AS ended_at
         FROM raids ORDER BY id FOR UPDATE
       `);
-      const raids = new Map(locked.rows.map((raid) => [raid.id, raid]));
+       const raids = new Map(locked.rows.map((raid) => [raid.id, raid]));
+       const lockedIds = [...raids.keys()];
       const receipt: RaidBatchReceipt = { recordingId: batch.recordingId, sequence: batch.sequence, targetRaidId: null, contributions: [] };
       const progress = previous.rows[0]?.receipt.progress ?? {};
       let last = previous.rows[0]?.receipt.last;
       const { rows: [{ now }] } = await client.query<{ now: number }>(
         'SELECT (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::float8 AS now');
-      const arrival = receivedAt?.getTime() ?? now;
+       const arrival = receivedAt.getTime();
       const totals = new Map<string, number>();
       const sport = sports[batch.sport];
       let targets: RaidZoneInterval[] = [];
@@ -109,47 +143,68 @@ export class PgLiveRaids implements LiveRaidRepository {
         const duration = (time - Date.parse(start.recordedAt)) / 1000;
         const distance = distanceM(start, point);
         if (duration > 20 || distance / duration < 0.3 || distance / duration > sport.maximum) continue;
-        const zones = await findRaidZoneIntervals(client, start, point);
-        targets = zones.filter(({ to }) => to === 1);
-        for (const { raidId, from, to } of selectRaidPortions(zones)) {
-          const expiration = raids.get(raidId)?.ended_at?.getTime();
-          if (expiration !== undefined && arrival > expiration + sevenDays) {
-            receipt.expiredContribution = true;
-            continue;
-          }
-          const fraction = to - from;
-          const state = progress[raidId] ??= { movingS: 0, remainder: 0 };
-          const raid = raids.get(raidId)!;
-          const delta = start.altitudeM === undefined || point.altitudeM === undefined ? 0 : point.altitudeM - start.altitudeM;
-          const elevationDelta = Math.abs(delta) <= distance * 0.35 + 2 ? delta : 0;
-          const { damage } = scoreRaidPortion({
+         const zones = await findRaidZoneIntervals(client, start, point, lockedIds);
+         targets = zones.filter(({ to }) => to === 1);
+         const delta = start.altitudeM === undefined || point.altitudeM === undefined ? 0 : point.altitudeM - start.altitudeM;
+         const elevationDelta = Math.abs(delta) <= distance * 0.35 + 2 ? delta : 0;
+         const score = (fraction: number, progressKey: string, roundingKey: string, ascentDamagePerMeter: number, weight: number) => {
+           const state = progress[progressKey] ??= { movingS: 0, remainder: 0 };
+           const rounding = progress[roundingKey] ??= { movingS: 0, remainder: 0 };
+           const { damage } = scoreRaidPortion({
             sport: batch.sport, durationS: duration * fraction, distanceM: distance * fraction,
             elevationDeltaM: elevationDelta * fraction, priorMovingS: state.movingS,
             profile: {
               baseDamagePerMeter: 0.1, referenceSpeedMps: sport.reference, speedWeight: 0.5,
               endurance: [{ afterSeconds: 300, bonus: 0.15 }, { afterSeconds: 900, bonus: 0.3 }],
-              ascentDamagePerMeter: Number(raid.elevation_multiplier) * 0.1,
+               ascentDamagePerMeter,
               descentPenalty: 0.05,
             },
           });
           state.movingS += duration * fraction;
-          const weightedDamage = damage * Number(raid[`${batch.sport}_weight`]);
-          const whole = Math.floor(state.remainder + weightedDamage);
-          state.remainder += weightedDamage - whole;
-          totals.set(raidId, (totals.get(raidId) ?? 0) + whole);
-        }
+           const weightedDamage = damage * weight;
+           const whole = Math.floor(rounding.remainder + weightedDamage);
+           rounding.remainder += weightedDamage - whole;
+           return whole;
+         };
+         const legacy = zones.filter(({ raidId }) => !raids.get(raidId)?.cycle_code);
+         for (const { raidId, from, to } of selectRaidPortions(legacy)) {
+           const raid = raids.get(raidId)!;
+           const expiration = raid.ended_at?.getTime();
+           if (expiration !== undefined && arrival > expiration + sevenDays) {
+             receipt.expiredContribution = true;
+             continue;
+           }
+           const whole = score(to - from, raidId, raidId, Number(raid.elevation_multiplier) * 0.1, Number(raid[`${batch.sport}_weight`]));
+           totals.set(raidId, (totals.get(raidId) ?? 0) + whole);
+         }
+         const scheduled = zones.filter(({ raidId }) => {
+           const raid = raids.get(raidId)!;
+           if (!raid.cycle_code) return false;
+           if (arrival < raid.expires_at!.getTime() + raidGraceMs) return true;
+           receipt.expiredContribution = true;
+           return false;
+         });
+         const isNational = ({ raidId }: RaidZoneInterval) => raids.get(raidId)?.cycle_code === 'national';
+         for (const { from, to, raidIds } of combineRaidScopes(
+           scheduled.filter((zone) => !isNational(zone)), scheduled.filter(isNational),
+         )) {
+           const whole = score(to - from, 'scheduled', `carry:${raidIds.join(':')}`, 0.15, 1);
+           for (const raidId of raidIds) totals.set(raidId, (totals.get(raidId) ?? 0) + whole);
+         }
       }
       for (const [raidId, confirmedDamage] of totals) {
         if (confirmedDamage === 0) continue;
         const raid = raids.get(raidId)!;
-        const raidAlreadyEnded = raid.status !== 'active' || (raid.ended_at?.getTime() ?? Infinity) <= now;
+         const raidAlreadyEnded = raid.cycle_code
+           ? raid.status === 'completed'
+           : raid.status !== 'active' || (raid.ended_at?.getTime() ?? Infinity) <= now;
         const appliedDamage = raidAlreadyEnded ? 0 : Math.min(confirmedDamage, Number(raid.current_health));
         if (appliedDamage) {
           await client.query(`UPDATE raids SET current_health = current_health - $2,
             state_version = state_version + 1,
             status = CASE WHEN current_health = $2 THEN 'completed' ELSE status END,
             finished_at = CASE WHEN current_health = $2 THEN clock_timestamp() ELSE finished_at END
-            WHERE id=$1 AND status='active'`, [raidId, appliedDamage]);
+             WHERE id=$1`, [raidId, appliedDamage]);
         } else {
           await client.query('UPDATE raids SET state_version=state_version+1 WHERE id=$1', [raidId]);
         }
@@ -169,10 +224,31 @@ export class PgLiveRaids implements LiveRaidRepository {
       }
       await client.query('INSERT INTO raid_batches VALUES ($1,$2,$3,$4,$5)',
         [...key, batch.sequence, hash, { receipt, progress, last } satisfies RaidState]);
-      for (const contribution of receipt.contributions) {
+       for (const contribution of receipt.contributions) {
         await client.query('INSERT INTO raid_contributions VALUES ($1,$2,$3,$4,$5,$6)',
-          [...key, batch.sequence, contribution.raidId, contribution.confirmedDamage, contribution.appliedDamage]);
-      }
+           [...key, batch.sequence, contribution.raidId, contribution.confirmedDamage, contribution.appliedDamage]);
+       }
+       const won = receipt.contributions.filter(({ raidId }) => {
+         const raid = raids.get(raidId)!;
+         return raid.reward_xp && raid.status === 'completed';
+       }).map(({ raidId }) => raidId);
+       if (won.length) {
+         await client.query(`
+           WITH credited AS (
+             INSERT INTO raid_reward_receipts (raid_id, player_id, xp)
+             SELECT DISTINCT c.raid_id, c.player_id, r.reward_xp
+             FROM raid_contributions c JOIN raids r ON r.id = c.raid_id
+             WHERE c.raid_id = ANY($1::uuid[]) AND c.confirmed_damage > 0
+             ON CONFLICT DO NOTHING
+             RETURNING player_id, xp
+           ), totals AS (
+             SELECT player_id, SUM(xp)::integer AS xp FROM credited GROUP BY player_id
+           )
+           UPDATE players p SET experience = p.experience + t.xp,
+             level = ((p.experience + t.xp) / 1000) + 1
+           FROM totals t WHERE p.id = t.player_id
+         `, [won]);
+       }
       if (receipt.contributions.length > 0) {
         await client.query("SELECT pg_notify('raid_changed', '')");
       }

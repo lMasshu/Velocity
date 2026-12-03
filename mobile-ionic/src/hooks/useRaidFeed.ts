@@ -13,7 +13,7 @@ export function useRaidFeed(
   useEffect(() => {
     if (!playerId || !enabled) return;
     const controller = new AbortController();
-    const key = `stride:raid-feed:${playerId}:${includeRecent ? "history" : "map"}`;
+    const key = `stride:raid-feed:${playerId}:${includeRecent ? "history:all" : "map"}`;
     const zones = new Map<string, NonNullable<LiveRaid["zone"]>>();
     const latest = new Map<string, LiveRaid>();
     let fetchZones = !includeRecent;
@@ -62,7 +62,11 @@ export function useRaidFeed(
             playerId,
             active: active
               .map(keepNewest)
-              .filter((raid) => raid.status === "active")
+              .filter(
+                (raid) =>
+                  raid.status === "active" ||
+                  (includeRecent && raid.scope && raid.status === "completed"),
+              )
               .map((raid) => ({
                 ...raid,
                 zone: zones.get(raid.id) ?? null,

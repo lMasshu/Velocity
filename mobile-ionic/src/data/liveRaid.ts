@@ -40,7 +40,12 @@ export interface LiveRaid {
   currentHealth: number;
   personalDamage: number;
   version?: number;
-  status: "active" | "completed" | "expired";
+  status: "active" | "completed" | "expired" | "settling";
+  scope?: "national" | "regional" | null;
+  regionCode?: string | null;
+  regionName?: string;
+  description?: string;
+  imageUrl?: string | null;
   expiresAt: string | null;
   runWeight?: number;
   bikeWeight?: number;

@@ -8,10 +8,43 @@
   gap: 12px;
 }
 
-.sq-raid-boss-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.sq-card.sq-raid-boss-card--illustrated {
+  --raid-art-height: clamp(230px, 66vw, 350px);
+  --raid-surface: #151d17;
+  --raid-text-muted: #bdc9bc;
+  --raid-hp-accent: #ffc1af;
+
+  background: var(--raid-surface);
+  border: 1px solid #485646;
+  color: #f5f7ef;
+  isolation: isolate;
+  overflow: hidden;
+  position: relative;
+}
+
+.sq-raid-boss-card--forest-dragon {
+  --raid-artwork: url("../assets/raid-forest-dragon.jpg");
+}
+
+.sq-raid-boss-card--illustrated::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--raid-art-height);
+  z-index: -1;
+  background:
+    linear-gradient(
+      180deg,
+      rgb(21 29 23 / 40%),
+      transparent 28%,
+      rgb(21 29 23 / 8%) 56%,
+      var(--raid-surface) 100%
+    ),
+    var(--raid-artwork) center 48% / cover no-repeat;
+}
+
+.sq-raid-boss-card--illustrated .sq-raid-boss-header {
+  min-height: calc(var(--raid-art-height) - 24px);
 }
 
 .sq-raid-boss-meta {
@@ -19,6 +52,16 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.sq-raid-boss-card--illustrated .sq-badge {
+  background: #19241c;
+  border-color: #687567;
+  color: #f5f7ef;
+}
+
+.sq-raid-boss-card--illustrated .sq-badge-danger {
+  color: var(--raid-hp-accent);
 }
 
 .sq-raid-boss-identity {
@@ -33,6 +76,17 @@
   font-weight: 800;
   color: var(--sq-text-main);
   letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.sq-raid-boss-card--illustrated .sq-raid-boss-title {
+  font-size: clamp(1.35rem, 5vw, 1.8rem);
+  color: inherit;
+}
+
+.sq-raid-boss-card--illustrated .sq-raid-boss-identity > p {
+  margin: 0;
+  color: var(--raid-text-muted);
 }
 
 .sq-raid-boss-location {
@@ -59,7 +113,7 @@
 }
 
 .sq-raid-hp-label {
-  color: var(--sq-text-muted);
+  color: var(--raid-text-muted, var(--sq-text-muted));
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -68,7 +122,7 @@
 .sq-raid-hp-percent {
   font-size: 0.95rem;
   font-weight: 700;
-  color: var(--sq-danger-raid-tint);
+  color: var(--raid-hp-accent, var(--sq-danger-raid-tint));
 }
 
 .sq-raid-boss-hp-details {
@@ -76,7 +130,7 @@
   align-items: center;
   justify-content: space-between;
   font-size: 0.75rem;
-  color: var(--sq-text-subtle);
+  color: var(--raid-text-muted, var(--sq-text-subtle));
 }
 
 .sq-raid-boss-cta {

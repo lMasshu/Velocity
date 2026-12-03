@@ -27,8 +27,8 @@ import {
   type Player,
   PRACTICED_SPORTS,
   ACCOUNT_VISIBILITIES,
-  COACH_GOAL_MAX_LENGTH,
   activeAccountRestriction,
+  COACH_GOAL_MAX_LENGTH,
   toPlayerProfile,
   toPublicPlayer,
 } from '../../core/entities/player.js';
@@ -437,9 +437,19 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     const query = z.object({
       view: z.enum(['active', 'recent']).default('active'),
       zones: z.enum(['0', '1']).default('1'),
+      region: z.string().regex(/^(?:none|\d{2})$/).optional(),
     }).safeParse(req.query);
     if (!query.success) return reply.code(400).send({ error: 'Vue de raid invalide' });
-    return deps.raidRepo?.list(req.user.sub, query.data.view === 'recent', query.data.zones === '1') ?? [];
+    return deps.raidRepo?.list(req.user.sub, query.data.view === 'recent', query.data.zones === '1', undefined, query.data.region) ?? [];
+  });
+  app.post('/api/raids/region', { preHandler: authenticate }, async (req, reply) => {
+    const coordinates = z.object({
+      longitude: z.number().min(-180).max(180),
+      latitude: z.number().min(-90).max(90),
+    }).safeParse(req.body);
+    if (!coordinates.success) return reply.code(400).send({ error: 'Coordonnées invalides' });
+    const { longitude, latitude } = coordinates.data;
+    return { regionCode: await deps.raidRepo?.locateRegion?.(longitude, latitude) ?? null };
   });
   app.get('/api/raids/:raidId', { preHandler: authenticate }, async (req, reply) => {
     const params = z.object({ raidId: z.string().uuid() }).safeParse(req.params);
@@ -449,6 +459,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return raid;
   });
   app.post('/api/raids/batches', { preHandler: authenticate }, async (req, reply) => {
+    const receivedAt = new Date();
     const batch = raidBatchSchema.safeParse(req.body);
     if (!batch.success) return reply.code(400).send({ error: 'Lot GPS invalide' });
     if (deps.raidQueue) {
@@ -463,7 +474,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       return reply.code(503).send({ error: 'Lot reçu, confirmation en cours' });
     }
     if (!deps.raidRepo) return reply.code(503).send({ error: 'Raids indisponibles' });
-    const receipt = await deps.raidRepo.confirm(req.user.sub, batch.data);
+    const receipt = await deps.raidRepo.confirm(req.user.sub, batch.data, receivedAt);
     if (!receipt) return reply.code(409).send({ error: 'Séquence ou contenu du lot incompatible' });
     if (receipt.contributions.some(({ appliedDamage }) => appliedDamage > 0)) refreshRaids();
     return receipt;

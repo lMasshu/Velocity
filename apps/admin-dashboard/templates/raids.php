@@ -35,6 +35,27 @@ $presets = [
 <?php endforeach; ?>
 
 <!-- 1. Création d'un raid -->
+<?php if ($cycles !== []): ?>
+  <section class="sq-panel" aria-labelledby="raid-cycles-heading">
+    <h2 id="raid-cycles-heading">Prochains cycles de raid</h2>
+    <p>Les réglages s’appliquent à l’ouverture du prochain cycle.</p>
+    <?php foreach ($cycles as $cycle): ?>
+      <details>
+        <summary><?= Security::e($cycle['name']) ?></summary>
+        <form method="post" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
+          <input type="hidden" name="action" value="update_raid_cycle">
+          <input type="hidden" name="cycle_code" value="<?= Security::e($cycle['code']) ?>">
+          <label>PV max <input type="number" name="max_health" min="1" max="2147483647" required value="<?= (int) $cycle['maxHealth'] ?>"></label>
+          <label>XP de victoire <input type="number" name="reward_xp" min="1" max="2147483647" required value="<?= (int) $cycle['rewardXp'] ?>"></label>
+          <label>Nouvelle illustration <input type="file" name="boss_image" accept="image/jpeg,image/png,image/webp"></label>
+          <button type="submit">Enregistrer pour le prochain cycle</button>
+        </form>
+      </details>
+    <?php endforeach; ?>
+  </section>
+<?php endif; ?>
+
 <section class="sq-panel" aria-label="Créer un nouveau raid">
   <div class="sq-panel-head">
     <h2 class="sq-panel-title">Déployer un nouveau boss de raid</h2>
