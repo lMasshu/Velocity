@@ -181,6 +181,22 @@ const FriendSearch: React.FC = () => {
     [friends],
   );
 
+  // L'ancienne liste reste affichée pendant un rechargement : on en retire les joueurs suivis
+  // entre-temps (depuis leur profil, ou avant un rechargement en échec). Seule la carte dont
+  // le suivi est en cours reste, bouton désactivé, jusqu'à la nouvelle liste.
+  const visibleSuggestions = useMemo(
+    () =>
+      suggestions === null
+        ? null
+        : {
+            ...suggestions,
+            suggestions: suggestions.suggestions.filter(
+              (player) => !followedIds.has(player.id) || pending.has(player.id),
+            ),
+          },
+    [suggestions, followedIds, pending],
+  );
+
   const loadFriends = useCallback(async () => {
     try {
       setFriends(await apiClient.getFriends());
@@ -268,13 +284,13 @@ const FriendSearch: React.FC = () => {
     };
   }, [trimmedQuery]);
 
-  const toggleFollow = async (player: PublicPlayerDto) => {
-    const wasFollowing = followedIds.has(player.id);
+  /** Suit ou ne suit plus un joueur, puis recharge ce qui en dépend. */
+  const updateFollow = async (player: PublicPlayerDto, follow: boolean) => {
     setPending((current) => new Set(current).add(player.id));
     setError(null);
     try {
-      if (wasFollowing) await apiClient.unfollowPlayer(player.id);
-      else await apiClient.followPlayer(player.id);
+      if (follow) await apiClient.followPlayer(player.id);
+      else await apiClient.unfollowPlayer(player.id);
       await Promise.all([
         loadFriends(),
         loadLeaderboard(),
@@ -283,9 +299,9 @@ const FriendSearch: React.FC = () => {
       ]);
     } catch {
       setError(
-        wasFollowing
-          ? `Impossible de ne plus suivre ${player.username}.`
-          : `Impossible de suivre ${player.username}.`,
+        follow
+          ? `Impossible de suivre ${player.username}.`
+          : `Impossible de ne plus suivre ${player.username}.`,
       );
     } finally {
       setPending((current) => {
@@ -295,6 +311,10 @@ const FriendSearch: React.FC = () => {
       });
     }
   };
+
+  /** Inverse le suivi d'un joueur affiché avec son état (« Suivre » ou « Ne plus suivre »). */
+  const toggleFollow = (player: PublicPlayerDto) =>
+    updateFollow(player, !followedIds.has(player.id));
 
   const cardProps = (player: PublicPlayerDto) => ({
     player,
@@ -500,11 +520,12 @@ const FriendSearch: React.FC = () => {
 
           {activeTab === "community" && (
             <div {...panelProps("community")}>
+              {/* Une carte ne fait que suivre : jamais de désabonnement depuis une suggestion */}
               <FriendSuggestions
-                data={suggestions}
+                data={visibleSuggestions}
                 failed={suggestionsError}
                 pending={pending}
-                onFollow={(player) => void toggleFollow(player)}
+                onFollow={(player) => void updateFollow(player, true)}
                 onRetry={() => void loadSuggestions()}
                 onSearch={() => void searchbar.current?.setFocus()}
               />
