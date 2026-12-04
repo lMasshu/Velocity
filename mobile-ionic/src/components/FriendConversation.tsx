@@ -34,7 +34,19 @@ const dayFormat = new Intl.DateTimeFormat("fr-FR", {
   year: "numeric",
 });
 
+const NOT_MUTUAL = "Il faut vous suivre mutuellement pour discuter.";
+// Joueur inconnu, bloqué ou sanctionné : le serveur ne dit pas lequel, l’écran non plus.
+const UNAVAILABLE = "Cette conversation n’est plus disponible.";
+
 type Submission = { clientMessageId: string; text: string };
+
+/** Texte d’un refus durable du serveur, ou null quand l’erreur mérite un nouvel essai. */
+function refusalMessage(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  if (error.status === 403) return NOT_MUTUAL;
+  if (error.status === 404) return UNAVAILABLE;
+  return null;
+}
 
 function mergeLatest(
   previous: PrivateMessagePageDto | null,
@@ -75,11 +87,11 @@ export default function FriendConversation({
   const history = useRef<HTMLDivElement>(null);
   const previousScroll = useRef<{ height: number; top: number } | null>(null);
 
-  const deny = useCallback(() => {
+  const deny = useCallback((message: string) => {
     setPage(null);
     setDenied(true);
     setSendError(null);
-    setReadError("Il faut vous suivre mutuellement pour discuter.");
+    setReadError(message);
   }, []);
 
   const load = useCallback(
@@ -113,7 +125,8 @@ export default function FriendConversation({
         setDenied(false);
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (error instanceof ApiError && error.status === 403) deny();
+        const refusal = refusalMessage(error);
+        if (refusal) deny(refusal);
         else setReadError("Impossible de charger les messages. Réessaie.");
       } finally {
         if (readRequest.current === controller) {
@@ -180,7 +193,8 @@ export default function FriendConversation({
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        if (error instanceof ApiError && error.status === 403) deny();
+        // Ici, un 404 peut ne viser que le message : le prochain chargement dira si le joueur a disparu.
+        if (error instanceof ApiError && error.status === 403) deny(NOT_MUTUAL);
       })
       .finally(() => {
         if (readMarker.current === controller) readMarker.current = null;
@@ -240,11 +254,12 @@ export default function FriendConversation({
     } catch (error) {
       if (controller.signal.aborted) return;
       setFailed(submission);
-      if (error instanceof ApiError && error.status === 403) {
+      const refusal = refusalMessage(error);
+      if (refusal) {
         readRequest.current?.abort();
         readRequest.current = null;
         setPaging(false);
-        deny();
+        deny(refusal);
       } else {
         setSendError("Message non confirmé. Réessaie l’envoi.");
       }

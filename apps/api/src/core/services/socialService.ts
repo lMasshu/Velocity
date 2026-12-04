@@ -1,4 +1,4 @@
-import type { PublicPlayer } from '../entities/player.js';
+import { activeAccountRestriction, type PublicPlayer } from '../entities/player.js';
 import type { IModerationRepository } from '../ports/moderationRepository.js';
 import type { INotificationRepository } from '../ports/notificationRepository.js';
 import type { IPlayerRepository } from '../ports/playerRepository.js';
@@ -53,6 +53,12 @@ export interface LeaderboardEntry extends PlayerDistance {
 /** Sorties GPS prises en compte pour déterminer mes zones. */
 const STARTS_LIMIT = 200;
 
+/**
+ * Amis, recherche, fil, classement et suggestions. Un compte restreint par la modération
+ * (banni, ou suspendu sans fin ou jusqu'à une date future, voir `activeAccountRestriction`)
+ * est introuvable pour les autres joueurs : les dépôts l'écartent de chaque liste avant la
+ * limite, sans rien supprimer, pour qu'il réapparaisse tel quel à la levée de la sanction.
+ */
 export class SocialService {
   constructor(
     private readonly social: ISocialRepository,
@@ -68,7 +74,9 @@ export class SocialService {
 
   async follow(playerId: string, targetId: string): Promise<void> {
     if (playerId === targetId) throw new CannotFollowSelfError();
-    if (!(await this.players.findById(targetId))) throw new PlayerNotFoundError();
+    const target = await this.players.findById(targetId);
+    // Compte banni ou suspendu : introuvable, exactement comme un compte inexistant.
+    if (!target || activeAccountRestriction(target)) throw new PlayerNotFoundError();
     // Bloqué dans un sens ou l'autre : le joueur est introuvable pour l'autre.
     if ((await this.hiddenFrom(playerId)).has(targetId)) throw new PlayerNotFoundError();
     // Seul un nouveau suivi prévient le joueur suivi (un double clic ne renotifie pas).

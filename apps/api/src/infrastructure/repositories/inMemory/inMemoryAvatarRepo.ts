@@ -1,3 +1,4 @@
+import { activeAccountRestriction } from '../../../core/entities/player.js';
 import type {
   AvatarImage,
   IAvatarRepository,
@@ -27,6 +28,9 @@ export class InMemoryAvatarRepository implements IAvatarRepository {
 
   async find(playerId: string): Promise<StoredAvatar | null> {
     const avatar = this.avatars.get(playerId);
-    return avatar ? { ...avatar, bytes: Buffer.from(avatar.bytes) } : null;
+    const player = await this.players.findById(playerId);
+    // Compte restreint (banni ou suspendu) : photo introuvable, comme sans photo.
+    if (!avatar || !player || activeAccountRestriction(player)) return null;
+    return { ...avatar, bytes: Buffer.from(avatar.bytes) };
   }
 }

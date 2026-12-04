@@ -241,4 +241,68 @@ describe("conversation individuelle", () => {
       screen.queryByRole("textbox", { name: "Ton message" }),
     ).not.toBeInTheDocument();
   });
+
+  it("ferme la conversation quand le joueur devient introuvable", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages")
+      .mockResolvedValueOnce({ messages: [first], nextCursor: null })
+      .mockRejectedValue(new ApiError("Joueur introuvable.", 404));
+    render(<FriendConversation myId="moi" peer={peer} />);
+    await screen.findByText(first.text);
+
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Cette conversation n’est plus disponible.",
+    );
+    expect(screen.queryByText(first.text)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Ton message" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("ferme la conversation si l’envoi vise un joueur devenu introuvable", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [first],
+      nextCursor: null,
+    });
+    vi.spyOn(apiClient, "sendPrivateMessage").mockRejectedValue(
+      new ApiError("Joueur introuvable.", 404),
+    );
+    render(<FriendConversation myId="moi" peer={peer} />);
+    const input = await screen.findByRole("textbox", { name: "Ton message" });
+    fireEvent.change(input, { target: { value: "Test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Cette conversation n’est plus disponible.",
+      ),
+    );
+    expect(screen.queryByText(first.text)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Ton message" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("garde la conversation quand le repère de lecture vise un message disparu", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [second],
+      nextCursor: null,
+    });
+    const markRead = vi
+      .spyOn(apiClient, "markPrivateMessagesRead")
+      .mockRejectedValue(
+        new ApiError("Message introuvable dans la conversation.", 404),
+      );
+    render(<FriendConversation myId="moi" peer={peer} />);
+
+    await waitFor(() => expect(markRead).toHaveBeenCalled());
+    // Laisse le refus du serveur traverser la chaîne de promesses avant de vérifier l’écran.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(screen.getByText(second.text)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });

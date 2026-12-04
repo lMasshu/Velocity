@@ -4,6 +4,7 @@ import { InMemoryActivityRepository } from '../../infrastructure/repositories/in
 import { InMemoryNotificationRepository } from '../../infrastructure/repositories/inMemory/inMemoryNotificationRepo.js';
 import { InMemoryPlayerRepository } from '../../infrastructure/repositories/inMemory/inMemoryPlayerRepo.js';
 import { InMemorySocialRepository } from '../../infrastructure/repositories/inMemory/inMemorySocialRepo.js';
+import { accountsBySanction, SANCTION_KEYS, sanctionFor } from '../../test/accountSanctions.js';
 import { NotificationService } from './notificationService.js';
 import { SocialService } from './socialService.js';
 
@@ -105,6 +106,61 @@ describe('notifications de suivi', () => {
     expect(await notifications.setRead(test.id, [forTest.id], true)).toBe(0);
     expect(await notifications.setRead(test.id, [forTest.id], false)).toBe(1);
     expect(await notifications.setRead(test.id, undefined, true)).toBe(0);
+  });
+
+  it('masque les notifications d’un auteur banni ou suspendu, pastille comprise, sans les supprimer', async () => {
+    const auteurs = await accountsBySanction((key) => player(`auteur_${key}`));
+    for (const key of SANCTION_KEYS) await social.follow(auteurs[key].id, test.id);
+    for (const key of SANCTION_KEYS) {
+      const { status, suspendedUntil } = sanctionFor(key);
+      players.setModerationStatus(auteurs[key].id, status, suspendedUntil);
+    }
+
+    const inbox = await notifications.inbox(test.id);
+    expect(inbox.notifications.map((n) => n.actor.username)).toEqual(['auteur_echue']);
+    expect(inbox.unreadCount).toBe(1);
+    // Filtrées avant la limite : la page n'est pas vide.
+    expect((await notifications.inbox(test.id, 1)).notifications).toHaveLength(1);
+    // Lire la seule notification visible vide la pastille.
+    expect(await notifications.setRead(test.id, [inbox.notifications[0].id], true)).toBe(0);
+
+    // Sanction levée : la notification revient, toujours non lue.
+    players.setModerationStatus(auteurs.banni.id, 'active');
+    const lifted = await notifications.inbox(test.id);
+    expect(lifted.notifications.map((n) => [n.actor.username, n.read])).toEqual(
+      expect.arrayContaining([
+        ['auteur_banni', false],
+        ['auteur_echue', true],
+      ]),
+    );
+    expect(lifted.notifications).toHaveLength(2);
+    expect(lifted.unreadCount).toBe(1);
+  });
+
+  it('« Tout marquer comme lu » ne lit pas les notifications masquées d’un auteur sanctionné', async () => {
+    const auteurs = await accountsBySanction((key) => player(`lu_${key}`));
+    for (const key of SANCTION_KEYS) await social.follow(auteurs[key].id, test.id);
+    // Page chargée avant la sanction : le client garde l'identifiant de chaque notification.
+    const chargees = (await notifications.inbox(test.id)).notifications.map((n) => n.id);
+    for (const key of SANCTION_KEYS) {
+      const { status, suspendedUntil } = sanctionFor(key);
+      players.setModerationStatus(auteurs[key].id, status, suspendedUntil);
+    }
+
+    expect(await notifications.setRead(test.id, undefined, true)).toBe(0);
+    // Par identifiant non plus : une notification masquée garde son état.
+    expect(await notifications.setRead(test.id, chargees, true)).toBe(0);
+
+    // Sanctions levées : seules les notifications masquées reviennent non lues.
+    for (const key of SANCTION_KEYS) players.setModerationStatus(auteurs[key].id, 'active');
+    const levee = await notifications.inbox(test.id);
+    expect(Object.fromEntries(levee.notifications.map((n) => [n.actor.username, n.read]))).toEqual({
+      lu_banni: false,
+      lu_demain: false,
+      lu_echue: true,
+      lu_sans_fin: false,
+    });
+    expect(levee.unreadCount).toBe(3);
   });
 
   it('borne le nombre de notifications renvoyées', async () => {

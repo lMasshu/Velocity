@@ -1,6 +1,6 @@
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
 import { z } from 'zod';
-import { toPublicPlayer, type Player } from '../../core/entities/player.js';
+import { activeAccountRestriction, toPublicPlayer, type Player } from '../../core/entities/player.js';
 import { achievementShowcase } from '../../core/services/achievementShowcase.js';
 import { readFeaturedAchievements } from '../../core/services/achievements.js';
 import { canSeeAchievements, visibleProfileDetails } from '../../core/services/profileVisibility.js';
@@ -23,6 +23,7 @@ const messageSchema = z.strictObject({
 const readSchema = z.strictObject({ through: identifier });
 
 const forbidden = { error: 'Il faut vous suivre mutuellement pour discuter.' };
+const notFound = { error: 'Joueur introuvable.' };
 const PROFILE_ACTIVITY_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Joueur consulté, ou la réponse d'erreur à renvoyer. */
@@ -47,20 +48,28 @@ export function registerFriendMessagesRoutes(
   const messagesUrl = '/api/friends/:id/messages';
   const achievementsUrl = '/api/friends/:id/achievements';
 
-  /** Profil consultable : identifiant valide, autre que soi, compte existant et non bloqué. */
+  /**
+   * Joueur que `viewerId` peut voir, ou `null` s'il lui est introuvable : compte inexistant,
+   * blocage dans un sens ou l'autre, ou compte restreint par la modération (banni, ou suspendu
+   * sans fin ou jusqu'à une date future). Les trois cas reçoivent la même réponse.
+   */
+  async function findVisiblePeer(viewerId: string, peerId: string): Promise<Player | null> {
+    const [player, hidden] = await Promise.all([
+      players.findById(peerId),
+      moderation.hiddenPlayerIds(viewerId),
+    ]);
+    if (!player || hidden.includes(peerId) || activeAccountRestriction(player)) return null;
+    return player;
+  }
+
+  /** Profil consultable : identifiant valide, autre que soi, compte visible du lecteur. */
   async function lookUpPeer(viewerId: string, rawParams: unknown): Promise<PeerLookup> {
     const params = paramsSchema.safeParse(rawParams);
     if (!params.success || params.data.id === viewerId) {
       return { status: 400, error: 'Identifiant du joueur invalide.' };
     }
-    const peerId = params.data.id;
-    const [player, hidden] = await Promise.all([
-      players.findById(peerId),
-      moderation.hiddenPlayerIds(viewerId),
-    ]);
-    // Bloqué dans un sens ou l'autre : le profil est introuvable, comme un compte inexistant.
-    if (!player || hidden.includes(peerId)) return { status: 404, error: 'Joueur introuvable.' };
-    return { player };
+    const player = await findVisiblePeer(viewerId, params.data.id);
+    return player ? { player } : { status: 404, ...notFound };
   }
 
   app.get('/api/messages/inbox', { preHandler: authenticate }, async (req, reply) => {
@@ -125,6 +134,8 @@ export function registerFriendMessagesRoutes(
       return reply.code(400).send({ error: 'Paramètres de conversation invalides.' });
     }
 
+    // Compte inconnu, bloqué ou sanctionné : conversation introuvable, comme le profil.
+    if (!(await findVisiblePeer(req.user.sub, params.data.id))) return reply.code(404).send(notFound);
     const { before, limit } = query.data;
     const rows = await messages.list(req.user.sub, params.data.id, before, limit + 1);
     if (rows === null) return reply.code(403).send(forbidden);
@@ -143,6 +154,7 @@ export function registerFriendMessagesRoutes(
     if (!params.success || !body.success) {
       return reply.code(400).send({ error: 'Repère de lecture invalide.' });
     }
+    if (!(await findVisiblePeer(req.user.sub, params.data.id))) return reply.code(404).send(notFound);
     const result = await messages.markRead(req.user.sub, params.data.id, body.data.through);
     if (result === 'forbidden') return reply.code(403).send(forbidden);
     if (result === 'not-found') return reply.code(404).send({ error: 'Message introuvable dans la conversation.' });
@@ -163,6 +175,8 @@ export function registerFriendMessagesRoutes(
       if (!params.success || !body.success) {
         return reply.code(400).send({ error: 'Le message doit contenir entre 1 et 2 000 caractères.' });
       }
+      // Rien n'est stocké pour un compte sanctionné : il ne recevrait le message qu'à sa réactivation.
+      if (!(await findVisiblePeer(req.user.sub, params.data.id))) return reply.code(404).send(notFound);
 
       const message = await messages.send({
         senderId: req.user.sub,

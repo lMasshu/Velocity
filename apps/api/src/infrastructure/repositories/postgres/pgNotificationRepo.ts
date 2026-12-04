@@ -5,6 +5,7 @@ import type {
   NotificationType,
   PlayerNotification,
 } from '../../../core/ports/notificationRepository.js';
+import { visibleAccountSql } from './accountRestriction.js';
 import { isUuid } from './pgErrors.js';
 
 interface NotificationRow {
@@ -74,6 +75,7 @@ export class PgNotificationRepository implements INotificationRepository {
          FROM notifications n
          JOIN players p ON p.id = n.actor_id
         WHERE n.player_id = $1
+          AND ${visibleAccountSql('p')}
         ORDER BY n.created_at DESC
         LIMIT $2`,
       [recipientId, limit],
@@ -83,8 +85,13 @@ export class PgNotificationRepository implements INotificationRepository {
 
   async unreadCount(recipientId: string): Promise<number> {
     if (!isUuid(recipientId)) return 0;
+    // Même filtre que la liste : la pastille ne compte pas une notification introuvable.
     const { rows } = await this.pool.query<{ count: string }>(
-      `SELECT COUNT(*) AS count FROM notifications WHERE player_id = $1 AND read_at IS NULL`,
+      `SELECT COUNT(*) AS count
+         FROM notifications n
+         JOIN players p ON p.id = n.actor_id
+        WHERE n.player_id = $1 AND n.read_at IS NULL
+          AND ${visibleAccountSql('p')}`,
       [recipientId],
     );
     return Number(rows[0]?.count ?? 0);
@@ -92,21 +99,19 @@ export class PgNotificationRepository implements INotificationRepository {
 
   async setRead(recipientId: string, ids: string[] | undefined, read: boolean): Promise<void> {
     if (!isUuid(recipientId)) return;
-    // WHERE player_id = destinataire : impossible de toucher aux notifications d'un autre joueur.
-    if (ids === undefined) {
-      await this.pool.query(
-        `UPDATE notifications SET read_at = CASE WHEN $2 THEN COALESCE(read_at, now()) END
-          WHERE player_id = $1`,
-        [recipientId, read],
-      );
-      return;
-    }
-    const valid = ids.filter(isUuid);
-    if (valid.length === 0) return;
+    const valid = ids?.filter(isUuid);
+    if (valid?.length === 0) return;
+    // WHERE n.player_id = destinataire : impossible de toucher aux notifications d'un autre joueur.
+    // Même filtre que la liste : une notification masquée garde son état jusqu'à la levée de la sanction.
     await this.pool.query(
-      `UPDATE notifications SET read_at = CASE WHEN $2 THEN COALESCE(read_at, now()) END
-        WHERE player_id = $1 AND id = ANY($3::uuid[])`,
-      [recipientId, read, valid],
+      `UPDATE notifications n
+          SET read_at = CASE WHEN $2 THEN COALESCE(n.read_at, now()) END
+         FROM players p
+        WHERE n.player_id = $1
+          AND p.id = n.actor_id
+          AND ${visibleAccountSql('p')}
+          AND ($3::uuid[] IS NULL OR n.id = ANY($3::uuid[]))`,
+      [recipientId, read, valid ?? null],
     );
   }
 }

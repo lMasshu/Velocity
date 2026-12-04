@@ -1,4 +1,9 @@
-import { toPublicPlayer, type PublicPlayer } from '../../../core/entities/player.js';
+import {
+  activeAccountRestriction,
+  toPublicPlayer,
+  type Player,
+  type PublicPlayer,
+} from '../../../core/entities/player.js';
 import type {
   ActivityStart,
   FriendActivity,
@@ -48,12 +53,31 @@ export class InMemorySocialRepository implements ISocialRepository {
     return this.follows.get(followerId)?.has(followedId) ?? false;
   }
 
+  /** Joueurs visibles des autres : un compte restreint (banni ou suspendu) n'est jamais listé. */
+  private visiblePlayers(): Player[] {
+    return this.players.all().filter((p) => activeAccountRestriction(p) === null);
+  }
+
+  private restrictedIds(): Set<string> {
+    return new Set(
+      this.players
+        .all()
+        .filter((p) => activeAccountRestriction(p) !== null)
+        .map((p) => p.id),
+    );
+  }
+
   async profileDetails(playerId: string, peerId: string, from: Date, to: Date): Promise<SocialProfileDetails> {
     const following = this.isFollowing(playerId, peerId);
+    // Compteurs : les comptes restreints sont retranchés, comme en PostgreSQL.
+    const restricted = this.restrictedIds();
     let followerCount = 0;
-    for (const followed of this.follows.values()) {
-      if (followed.has(peerId)) followerCount += 1;
+    for (const [followerId, followed] of this.follows) {
+      if (followed.has(peerId) && !restricted.has(followerId)) followerCount += 1;
     }
+    const followingCount = [...(this.follows.get(peerId) ?? [])].filter(
+      (followedId) => !restricted.has(followedId),
+    ).length;
     const activitySummary = following
       ? this.activities.all().reduce((total, activity) => {
           if (activity.playerId === peerId && activity.startedAt >= from && activity.startedAt < to) {
@@ -68,15 +92,14 @@ export class InMemorySocialRepository implements ISocialRepository {
       following,
       followsMe: this.isFollowing(peerId, playerId),
       followerCount,
-      followingCount: this.follows.get(peerId)?.size ?? 0,
+      followingCount,
       activitySummary,
     };
   }
 
   async listFollowing(playerId: string): Promise<PublicPlayer[]> {
     const followed = this.follows.get(playerId) ?? new Set<string>();
-    return this.players
-      .all()
+    return this.visiblePlayers()
       .filter((p) => followed.has(p.id))
       .map(toPublicPlayer)
       .sort(byUsername);
@@ -84,8 +107,7 @@ export class InMemorySocialRepository implements ISocialRepository {
 
   async searchPlayers(query: string, excludeId: string, limit: number): Promise<PublicPlayer[]> {
     const wanted = query.toLowerCase();
-    return this.players
-      .all()
+    return this.visiblePlayers()
       .filter((p) => p.id !== excludeId && p.username.toLowerCase().includes(wanted))
       .map(toPublicPlayer)
       .sort(byUsername)
@@ -96,8 +118,7 @@ export class InMemorySocialRepository implements ISocialRepository {
   private followedWithVisibleActivities(playerId: string, excludeIds: string[]): Set<string> {
     const excluded = new Set(excludeIds);
     const followed = this.follows.get(playerId) ?? new Set<string>();
-    const visible = this.players
-      .all()
+    const visible = this.visiblePlayers()
       .filter(
         (p) =>
           followed.has(p.id) &&
@@ -188,8 +209,7 @@ export class InMemorySocialRepository implements ISocialRepository {
       if (distanceMeters(center, { longitude, latitude }) > radiusMeters) continue;
       counts.set(a.playerId, (counts.get(a.playerId) ?? 0) + 1);
     }
-    return this.players
-      .all()
+    return this.visiblePlayers()
       // Compte privé : sa zone de départ et son nombre de sorties sont réservés à ses amis.
       .filter((p) => counts.has(p.id) && p.accountVisibility !== 'private')
       .map((p) => ({ player: toPublicPlayer(p), activityCount: counts.get(p.id)! }))
@@ -200,8 +220,7 @@ export class InMemorySocialRepository implements ISocialRepository {
   async followersNotFollowedBack(playerId: string, excludeIds: string[], limit: number): Promise<PublicPlayer[]> {
     const excluded = new Set(excludeIds);
     const order = (followerId: string) => this.followOrder.get(`${followerId}→${playerId}`) ?? 0;
-    return this.players
-      .all()
+    return this.visiblePlayers()
       .filter(
         (p) =>
           !excluded.has(p.id) &&
@@ -219,7 +238,9 @@ export class InMemorySocialRepository implements ISocialRepository {
     limit: number,
   ): Promise<MutualFriendPlayer[]> {
     const excluded = new Set(excludeIds);
-    const playersById = new Map(this.players.all().map((p) => [p.id, toPublicPlayer(p)]));
+    // Comptes visibles seulement : un ami restreint ne sert pas d'intermédiaire et un joueur
+    // restreint n'est jamais proposé.
+    const playersById = new Map(this.visiblePlayers().map((p) => [p.id, toPublicPlayer(p)]));
     const mutualFriends = [...(this.follows.get(playerId) ?? [])]
       .filter((friendId) => this.isFollowing(friendId, playerId))
       .map((friendId) => playersById.get(friendId))

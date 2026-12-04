@@ -15,5 +15,9 @@ export interface IAvatarRepository {
   save(playerId: string, image: AvatarImage): Promise<Date>;
   /** Retire la photo du joueur (sans effet s'il n'en a pas). */
   remove(playerId: string): Promise<void>;
+  /**
+   * Photo publique du joueur ; `null` sans photo, et pour un compte restreint (banni, ou
+   * suspendu sans fin ou jusqu'à une date future, voir `activeAccountRestriction`).
+   */
   find(playerId: string): Promise<StoredAvatar | null>;
 }
