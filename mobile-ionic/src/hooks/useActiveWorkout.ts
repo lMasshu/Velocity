@@ -2,11 +2,13 @@ import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { pointAlongRoute, calculateBearing } from "../services/geo";
 import type { GeneratedQuest } from "../services/questGenerator";
 import { getLivePace, type LivePaceState } from "../services/livePace";
+import type { SportType } from "../services/activityStats";
 import {
   createRecordingState,
   reduceRecording,
   getRecordingSnapshot,
   getRecordingDurations,
+  maxTrackSpeedMetersPerSecond,
   type RecordingAction,
   type RecordingSnapshot,
 } from "../services/workoutRecording";
@@ -63,6 +65,8 @@ const SIMULATION_SPEED_MS = 3;
 export function useActiveWorkout(
   activeQuest?: GeneratedQuest | null,
   pageActive = true,
+  /** Sport enregistré : il fixe le seuil de saut GPS du tracé. */
+  sport: SportType = "run",
 ): ActiveWorkoutController {
   const [session, setSession] = useState(createRecordingState);
   const sessionRef = useRef(session);
@@ -98,11 +102,14 @@ export function useActiveWorkout(
     }
   }, []);
 
+  const maxTrackSpeed = maxTrackSpeedMetersPerSecond(sport);
+
   const capturePosition = useCallback(
     (position: TrackedPosition): void => {
       apply({
         type: "sample",
         receivedAtMs: Date.now(),
+        maxTrackSpeedMetersPerSecond: maxTrackSpeed,
         sample: {
           latitude: position.latitude,
           longitude: position.longitude,
@@ -115,7 +122,7 @@ export function useActiveWorkout(
         },
       });
     },
-    [apply],
+    [apply, maxTrackSpeed],
   );
   const captureSignalLoss = useCallback(
     (): void => apply({ type: "signalLost" }),
@@ -155,6 +162,7 @@ export function useActiveWorkout(
     apply({
       type: "sample",
       receivedAtMs: Date.now(),
+      maxTrackSpeedMetersPerSecond: maxTrackSpeed,
       sample: {
         latitude: currentPosition.latitude,
         longitude: currentPosition.longitude,
@@ -166,7 +174,14 @@ export function useActiveWorkout(
         source: simulating ? "simulation" : "gps",
       },
     });
-  }, [currentPosition, tracker.status, status, simulating, apply]);
+  }, [
+    currentPosition,
+    tracker.status,
+    status,
+    simulating,
+    apply,
+    maxTrackSpeed,
+  ]);
 
   useEffect(() => {
     if (status !== "recording" || !simulating) return;

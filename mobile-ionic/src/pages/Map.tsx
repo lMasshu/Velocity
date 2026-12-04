@@ -168,8 +168,18 @@ const MapPage: React.FC = () => {
   const [guideRoute, setGuideRoute] = useState<GuideRoute | null>(null);
   const [resumedFixes, setResumedFixes] = useState<DailyQuestFix[]>([]);
 
+  // Sport de la sortie : il fixe aussi le seuil de saut GPS de l'enregistrement.
+  const [sport, setSport] = useState<SportType>(readLastSport);
+  const changeSport = useCallback((next: SportType) => {
+    setSport(next);
+    saveLastSport(next);
+  }, []);
+  const recordedSport = activeQuest
+    ? (activeQuest.attempt?.sport ?? "run")
+    : sport;
+
   // État de course & Télémétrie unifiée (avec quête ou libre)
-  const workout = useActiveWorkout(activeQuest, pageActive);
+  const workout = useActiveWorkout(activeQuest, pageActive, recordedSport);
   const latestWorkoutRef = useRef(workout);
   latestWorkoutRef.current = workout;
   const workoutSegmentsRef = useRef(workout.metrics.trackSegments);
@@ -181,11 +191,6 @@ const MapPage: React.FC = () => {
   const savingRef = useRef(false);
   const accountPlayer = useContext(AuthContext)?.player;
   const playerId = accountPlayer?.id;
-  const [sport, setSport] = useState<SportType>(readLastSport);
-  const changeSport = useCallback((next: SportType) => {
-    setSport(next);
-    saveLastSport(next);
-  }, []);
   const [raidTarget, setRaidTarget] = useState<string | null>(null);
   const [raidPending, setRaidPending] = useState(false);
   const liveRaids = useRaidFeed(playerId, false, pageActive)?.active;
@@ -200,9 +205,6 @@ const MapPage: React.FC = () => {
     writing?: boolean;
     last?: RaidSample;
   }>(null);
-  const recordedSport = activeQuest
-    ? (activeQuest.attempt?.sport ?? "run")
-    : sport;
   // Les raids ne connaissent que course, vélo et natation : le trail et le ski de fond
   // comptent comme une course, le VTT comme du vélo.
   const raidSport: RaidSport | null =
