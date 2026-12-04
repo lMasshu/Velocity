@@ -93,7 +93,10 @@ describe('géométrie des parcours', () => {
   });
 
   it('garde au plus ROUTE_MAX_POINTS points', () => {
-    const zigzag = track(Array.from({ length: 2000 }, (_, i) => [i * 20, (i % 2) * 40] as [number, number]));
+    const zigzag = track(Array.from(
+      { length: ROUTE_MAX_POINTS + 1 },
+      (_, i) => [i * 20, (i % 2) * 40] as [number, number],
+    ));
     expect(simplifyTrack(zigzag).length).toBeLessThanOrEqual(ROUTE_MAX_POINTS);
   });
 });
