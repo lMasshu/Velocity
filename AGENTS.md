@@ -10,6 +10,8 @@
 
 ## Vérification et livraison
 
+- **Encodage GitHub :** rédiger les descriptions de PR, issues et commentaires dans un fichier UTF-8 et le transmettre à `gh` avec `--body-file`, notamment sous PowerShell. Après publication ou mise à jour, relire le texte distant en UTF-8 et vérifier que les accents et apostrophes s’affichent correctement.
+
 - Avant commit ou push, exécuter `npm --prefix mobile-ionic run format`, puis `npm run check`. `npm run check -- --recette` ajoute les intégrations PostGIS sur une base Docker jetable et les scénarios Cypress avec API simulée.
 - Pour cibler un test : `npm --prefix mobile-ionic run test.unit -- --run useActiveWorkout` ou `npm run api:test -- pgRaidQueue`. Vitest API découvre uniquement `src/**/*.test.ts` ; les copies éventuelles dans `dist/` ne font pas partie de la suite.
 - Sans `TEST_DATABASE_URL`, Vitest saute les intégrations PostGIS. Utiliser une base de test jetable initialisée par `database/init.sql`, jamais une base de développement partagée ou de production. `npm test` n’exécute pas Cypress.
