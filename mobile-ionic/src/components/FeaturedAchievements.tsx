@@ -1,5 +1,6 @@
 import type { FeaturedAchievement } from "../services/apiClient";
 import RpgBadgeCard from "./RpgBadgeCard";
+import { selectedTrophyId } from "./TrophyMedal";
 import "./AchievementsPanel.css";
 import "./FeaturedAchievements.css";
 
@@ -20,6 +21,7 @@ export default function FeaturedAchievements({
               name={name}
               description={description ?? ""}
               className={`sq-trophy-${rarity ?? "common"}`}
+              trophyId={selectedTrophyId(id)}
               icon={null}
               unlocked
             />

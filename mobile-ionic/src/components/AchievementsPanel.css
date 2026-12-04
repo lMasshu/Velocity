@@ -62,7 +62,9 @@
   height: 3.75rem;
 }
 
-.sq-profile-badges-grid .unlocked .sq-badge-card-icon-wrapper {
+.sq-profile-badges-grid
+  .unlocked
+  .sq-badge-card-icon-wrapper:not(.sq-badge-card-trophy-wrapper) {
   color: var(--sq-text-main);
   background: color-mix(
     in srgb,

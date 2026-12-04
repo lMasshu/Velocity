@@ -54,4 +54,19 @@ describe("RpgBadgeCard Component", () => {
     fireEvent.click(buttonCard);
     expect(handleClick).toHaveBeenCalledTimes(3);
   });
+
+  it("replaces the trophy artwork with a lock until unlocked", () => {
+    const badge = {
+      name: "Grimpeur de colline",
+      description: "Cumuler 1 000 m de D+ à vélo.",
+      trophyId: "bike-climb",
+    };
+    const { container, rerender } = render(<RpgBadgeCard {...badge} />);
+    expect(container.querySelector(".sq-trophy-medal-art")).toBeNull();
+    expect(container.querySelector(".locked-icon")).toBeInTheDocument();
+
+    rerender(<RpgBadgeCard {...badge} unlocked />);
+    expect(container.querySelector(".sq-trophy-medal-art")).toBeInTheDocument();
+    expect(container.querySelector(".locked-icon")).toBeNull();
+  });
 });
