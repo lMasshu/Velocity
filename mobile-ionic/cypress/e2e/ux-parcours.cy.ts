@@ -47,6 +47,19 @@ function stubPosition(win: Cypress.AUTWindow) {
       clearWatch: () => undefined,
     },
   });
+
+  // Le profil Chrome est commun à toutes les specs d'un même passage : un refus
+  // de géolocalisation laissé par l'une d'elles ferait lire « denied » à la page.
+  const query = win.navigator.permissions.query.bind(win.navigator.permissions);
+  Object.defineProperty(win.navigator, "permissions", {
+    configurable: true,
+    value: {
+      query: (descriptor: PermissionDescriptor) =>
+        descriptor.name === "geolocation"
+          ? Promise.resolve({ state: "granted" })
+          : query(descriptor),
+    },
+  });
 }
 
 function visitParcours(
