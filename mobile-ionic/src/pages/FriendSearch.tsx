@@ -67,7 +67,7 @@ const FRIENDS_TABS: ProfileTab<FriendsTabId>[] = [
   { id: "activities", label: "Activités des amis", icon: pulseOutline },
 ];
 
-/** Médailles du podium, par position (1er, 2e, 3e). */
+/** Médailles du podium, par rang (1er, 2e, 3e). */
 const PODIUM_STYLES = [
   { medal: "🥇", className: "podium-gold" },
   { medal: "🥈", className: "podium-silver" },
@@ -380,7 +380,9 @@ const FriendSearch: React.FC = () => {
   const meOffPodium = me !== undefined && !podium.includes(me);
 
   const renderPodiumStep = (entry: LeaderboardEntryDto, position: number) => {
-    const style = PODIUM_STYLES[position];
+    // La médaille suit le rang : des joueurs à égalité partagent la même. La place dans
+    // la liste ne sert qu'à un rang inattendu, hors du podium.
+    const style = PODIUM_STYLES[entry.rank - 1] ?? PODIUM_STYLES[position];
     return (
       <div
         key={entry.id}
