@@ -1,5 +1,12 @@
 import type { ActivityRecording } from "../data/activityRecording";
 import { isActivityDetail } from "./activityDetail";
+import {
+  isLibraryRoute,
+  isNearbyLibraryRoute,
+  type LibraryRouteDto,
+  type NearbyLibraryRouteDto,
+  type RouteRadiusKm,
+} from "./libraryRoutes";
 import type { PracticedSport } from "./practicedSports";
 import type { SportType } from "./activityStats";
 import type { ReportReason } from "./reportReasons";
@@ -985,6 +992,55 @@ export class ApiClient {
     );
     const data = (await res.json()) as { activities?: ActivitySummaryDto[] };
     return data.activities || [];
+  }
+
+  /**
+   * Parcours publiés dont le départ est à moins de `radiusKm` de ma position,
+   * du plus proche au plus lointain. Sans sport, tous les sports enregistrables.
+   */
+  async getLibraryRoutes(
+    params: {
+      latitude: number;
+      longitude: number;
+      radiusKm: RouteRadiusKm;
+      sport: SportType | null;
+    },
+    signal?: AbortSignal,
+  ): Promise<NearbyLibraryRouteDto[]> {
+    const query = new URLSearchParams({
+      lat: String(params.latitude),
+      lng: String(params.longitude),
+      radiusKm: String(params.radiusKm),
+    });
+    if (params.sport) query.set("sport", params.sport);
+    const res = await this.authorizedFetch(`/api/routes?${query.toString()}`, {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await res.json();
+    const routes =
+      typeof data === "object" && data !== null && "routes" in data
+        ? data.routes
+        : null;
+    if (!Array.isArray(routes))
+      throw new Error("Données de parcours invalides.");
+    // Un parcours incomplet est écarté plutôt que de faire échouer toute la liste.
+    return routes.filter(isNearbyLibraryRoute);
+  }
+
+  /** Fiche d'un parcours publié. */
+  async getLibraryRoute(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<LibraryRouteDto> {
+    const res = await this.authorizedFetch(
+      `/api/routes/${encodeURIComponent(id)}`,
+      { method: "GET", signal },
+    );
+    const data: unknown = await res.json();
+    if (!isLibraryRoute(data) || data.id !== id)
+      throw new Error("Données de parcours invalides.");
+    return data;
   }
 
   /**

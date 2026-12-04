@@ -33,3 +33,9 @@ export function canSeeAchievements(
   if (!relation.following) return false;
   return player.accountVisibility !== 'private' || relation.followsMe;
 }
+
+/**
+ * Sorties d'un joueur (fil des amis, classement) : même règle que les trophées.
+ * Les requêtes SQL du fil et du classement l'appliquent avant leur limite.
+ */
+export const canSeeActivities = canSeeAchievements;

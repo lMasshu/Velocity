@@ -19,6 +19,8 @@ import { PgRaidCycles } from './infrastructure/repositories/postgres/pgRaidCycle
 import { PgAdminRepository } from './infrastructure/repositories/postgres/pgAdminRepo.js';
 import { PgStravaConnection } from './infrastructure/repositories/postgres/pgStravaConnection.js';
 import { PgStravaExports } from './infrastructure/repositories/postgres/pgStravaExports.js';
+import { PgRouteLibraryRepository } from './infrastructure/repositories/postgres/pgRouteLibraryRepo.js';
+import { RouteLibraryService } from './core/services/routeLibrary.js';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -36,7 +38,7 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'achievementRepo' | 'adminRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'strava'> & {
+  Pick<AppDependencies, 'achievementRepo' | 'adminRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'routeLibraryRepo' | 'strava'> & {
     stravaExports?: PgStravaExports;
     close?: () => Promise<void>;
   }
@@ -91,6 +93,7 @@ async function storage(): Promise<
     questRepo: new PgDailyQuestRepository(pool),
     achievementRepo: new PgAchievementRepository(pool),
     adminRepo: new PgAdminRepository(pool),
+    routeLibraryRepo: new PgRouteLibraryRepository(pool),
     raidRepo: new PgLiveRaids(pool),
     ...(process.env.RAID_WORKER_ENABLED === 'true' ? {
       raidQueue: new PgRaidQueue(pool),
@@ -172,6 +175,11 @@ async function main() {
     });
   }
 
+  let backfill: Promise<void> | undefined;
+  app.addHook('preClose', async () => {
+    await backfill;
+  });
+
   try {
     const address = await app.listen({ port: PORT, host: HOST });
     console.log(`🚀 Stride Quest API REST running on ${address}`);
@@ -179,6 +187,17 @@ async function main() {
   } catch (err) {
     console.error('Failed to start server:', err);
     process.exit(1);
+  }
+
+  // Rattache aux parcours les sorties enregistrées avant la bibliothèque, ou manquées.
+  if (repos.routeLibraryRepo) {
+    backfill = new RouteLibraryService(repos.routeLibraryRepo)
+      .backfill()
+      .then(({ processed, failed }) => {
+        if (processed > 0) console.log(`🗺️  Bibliothèque de parcours : ${processed} sorties rattachées`);
+        if (failed > 0) console.error(`Bibliothèque de parcours : ${failed} sorties non rattachées`);
+      })
+      .catch((error: unknown) => console.error('Échec du rattachement des sorties aux parcours', error));
   }
 }
 

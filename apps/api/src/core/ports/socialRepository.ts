@@ -67,16 +67,27 @@ export interface ISocialRepository {
   searchPlayers(query: string, excludeId: string, limit: number): Promise<PublicPlayer[]>;
   /**
    * Distance des sorties commencées dans [from, to[ pour le joueur et ceux qu'il suit
-   * (0 pour qui n'a pas couru). Ordre quelconque.
+   * (0 pour qui n'a pas couru), hors `excludeIds`. Ordre quelconque.
+   * Un compte privé n'y figure que s'il suit le joueur en retour (voir `canSeeActivities`).
    */
-  friendsDistanceBetween(playerId: string, from: Date, to: Date): Promise<PlayerDistance[]>;
-  /** Sorties des joueurs suivis, la plus récente (date de départ) en premier. */
-  friendsActivities(playerId: string, limit: number): Promise<FriendActivity[]>;
+  friendsDistanceBetween(
+    playerId: string,
+    excludeIds: string[],
+    from: Date,
+    to: Date,
+  ): Promise<PlayerDistance[]>;
+  /**
+   * Sorties des joueurs suivis, hors `excludeIds`, la plus récente (date de départ) en premier.
+   * Un compte privé n'y figure que s'il suit le joueur en retour (voir `canSeeActivities`).
+   * Le filtre s'applique avant `limit`.
+   */
+  friendsActivities(playerId: string, excludeIds: string[], limit: number): Promise<FriendActivity[]>;
   /** Points de départ des sorties GPS du joueur, la plus récente en premier. */
   activityStarts(playerId: string, limit: number): Promise<ActivityStart[]>;
   /**
    * Joueurs ayant commencé une sortie à moins de `radiusMeters` du centre,
-   * les plus actifs dans la zone en premier.
+   * les plus actifs dans la zone en premier. Jamais de compte privé : sa zone de départ
+   * et son nombre de sorties sont réservés à ses amis.
    */
   playersActiveNear(
     center: { longitude: number; latitude: number },

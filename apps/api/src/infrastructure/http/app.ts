@@ -41,6 +41,10 @@ import { InMemoryPrivateMessageRepository } from '../repositories/inMemory/inMem
 import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
 import { registerFriendMessagesRoutes } from './friendMessagesRoutes.js';
 import { registerAdminRoutes } from './adminRoutes.js';
+import { registerRouteLibraryRoutes } from './routeLibraryRoutes.js';
+import { RouteLibraryService } from '../../core/services/routeLibrary.js';
+import type { RouteActivity, RouteLibraryRepository } from '../../core/ports/routeLibraryRepository.js';
+import { InMemoryRouteLibraryRepository } from '../repositories/inMemory/inMemoryRouteLibraryRepo.js';
 import type { AdminRepository, IActivityRejectionLogger } from '../../core/ports/adminRepository.js';
 import {
   REPORT_MESSAGE_MAX_LENGTH,
@@ -122,6 +126,8 @@ export interface AppDependencies {
   moderationRepo?: IModerationRepository;
   /** Statistiques et modération administrateur (PostgreSQL). */
   adminRepo?: AdminRepository;
+  /** Bibliothèque de parcours ; obligatoire avec des activités autres qu'en mémoire. */
+  routeLibraryRepo?: RouteLibraryRepository;
   /** Journalisation best-effort des refus AntiCheatService (défaut : adminRepo si fourni). */
   rejectionLogger?: IActivityRejectionLogger;
   /** Vérificateur Auth0 pour « Continuer avec Google » ; absent = connexion Google désactivée. */
@@ -368,6 +374,18 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   const moderationService = new ModerationService(moderationRepo, playerRepo, notificationRepo);
   const notificationService = new NotificationService(notificationRepo);
   const avatarService = new AvatarService(defaultAvatarRepo(deps, playerRepo));
+  const routeLibrary = new RouteLibraryService(defaultRouteLibraryRepo(deps, activityRepo));
+  /**
+   * Rattache la sortie à son parcours sans retarder ni faire échouer l'enregistrement :
+   * une sortie manquée est rattrapée au prochain démarrage de l'API (index.ts).
+   */
+  const recordRoute = async (activity: RouteActivity) => {
+    try {
+      await routeLibrary.recordActivity(activity);
+    } catch (error) {
+      console.error('Rattachement de la sortie à la bibliothèque de parcours impossible', error);
+    }
+  };
 
   const authRateLimit = {
     rateLimit: { max: deps.authRateLimitPerMinute ?? 10, timeWindow: '1 minute' },
@@ -889,6 +907,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   );
   registerStravaRoutes(app, authenticate, deps.strava);
   registerAdminRoutes(app, authenticate, deps.adminRepo, playerRepo, refreshRaids);
+  registerRouteLibraryRoutes(app, authenticate, routeLibrary);
 
   // 3 ter. Notifications du joueur connecté (la plus récente en premier)
   app.get('/api/notifications', { preHandler: authenticate }, async (req, reply) => {
@@ -963,6 +982,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
         });
 
         await confirmImportedSwim(questRepo, result.activity, Date.now());
+        await recordRoute(result.activity);
         return reply.status(201).send({
           activityId: result.activity.id,
           xpEarned: result.xpEarned,
@@ -1185,6 +1205,15 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   });
 
   return app;
+}
+
+function defaultRouteLibraryRepo(
+  deps: AppDependencies,
+  activityRepo: IActivityRepository,
+): RouteLibraryRepository {
+  if (deps.routeLibraryRepo) return deps.routeLibraryRepo;
+  if (activityRepo instanceof InMemoryActivityRepository) return new InMemoryRouteLibraryRepository();
+  throw new Error('routeLibraryRepo requis quand les activités ne sont pas en mémoire');
 }
 
 function defaultSocialRepo(
