@@ -347,10 +347,13 @@ les migrations, redémarre les conteneurs, puis vérifie `/health` en HTTPS.
   déployé et la recette garde la version précédente ;
 - à la main : onglet Actions → *Deploy recette* → *Run workflow* (par ex. après une modification du `.env` de VM1).
 
-Les branches de fonctionnalité (`feature/…`) passent la CI à chaque push mais ne sont **jamais** déployées :
+Les branches de fonctionnalité (`feature/…`) ne passent la CI que par leur PR (événement `pull_request`, relancé
+à chaque push sur la branche) et ne sont **jamais** déployées. Un push sans PR, ou sur une PR en conflit avec
+develop, ne lance aucune CI : ouvrir la PR tôt, en brouillon au besoin.
 ```
-feature/xxx ──push──► CI                     (pas de déploiement)
-     └──PR + relecture──► merge dans develop ──► CI verte ──► déploiement auto sur les VMs
+feature/xxx ──push sans PR──► pas de CI
+     └──PR ouverte──► CI pull_request à chaque push          (pas de déploiement)
+          └──relecture──► merge dans develop ──► CI push ──► CI verte ──► déploiement auto sur les VMs
 ```
 
 **7.1 Jeton d'enregistrement** : il faut être **administrateur du repo** (lMasshu, ou toi si tu as reçu
