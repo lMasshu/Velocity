@@ -152,6 +152,32 @@ describe('SocialService', () => {
     it('sans ami : fil vide', async () => {
       expect(await service.friendsFeed(me.id)).toEqual([]);
     });
+
+    it("un compte privé n'y apparaît que s'il me suit en retour", async () => {
+      const [prive, amiPrive] = await Promise.all([player('Prive'), player('AmiPrive')]);
+      await players.updateAccountVisibility(prive.id, 'private');
+      await players.updateAccountVisibility(amiPrive.id, 'private');
+      await service.follow(me.id, prive.id);
+      await service.follow(me.id, amiPrive.id);
+      await service.follow(amiPrive.id, me.id);
+      await run(prive, null, 12);
+      await run(amiPrive, null, 11);
+
+      const feed = await service.friendsFeed(me.id);
+      expect(feed.map((a) => a.player.username)).toEqual(['AmiPrive']);
+    });
+
+    it('filtre avant la limite : les sorties masquées ne prennent pas de place', async () => {
+      const [prive, lea] = await Promise.all([player('Prive'), player('Lea')]);
+      await players.updateAccountVisibility(prive.id, 'private');
+      await service.follow(me.id, prive.id);
+      await service.follow(me.id, lea.id);
+      for (let day = 10; day <= 20; day += 1) await run(prive, null, day);
+      await run(lea, null, 1);
+
+      const feed = await service.friendsFeed(me.id, 1);
+      expect(feed.map((a) => a.player.username)).toEqual(['Lea']);
+    });
   });
 
   describe('classement de la guilde', () => {
@@ -201,6 +227,39 @@ describe('SocialService', () => {
         expect.objectContaining({ distanceMeters: 0, rank: 1, isMe: true }),
       ]);
     });
+
+    it("un compte privé n'y figure que s'il me suit en retour", async () => {
+      const [prive, amiPrive] = await Promise.all([player('Prive'), player('AmiPrive')]);
+      await players.updateAccountVisibility(prive.id, 'private');
+      await players.updateAccountVisibility(amiPrive.id, 'private');
+      await service.follow(me.id, prive.id);
+      await service.follow(me.id, amiPrive.id);
+      await service.follow(amiPrive.id, me.id);
+      await run(prive, null, 17);
+
+      const board = await service.leaderboard(me.id, WEEK_FROM, WEEK_TO);
+      expect(board.map((e) => e.player.username).sort()).toEqual(['AmiPrive', 'moi']);
+    });
+
+    it('cache un joueur bloqué du fil et du classement, même si un suivi a survécu', async () => {
+      const social = new InMemorySocialRepository(players, activities);
+      const moderation = new InMemoryModerationRepository(players, social);
+      const guarded = new SocialService(
+        social,
+        players,
+        new InMemoryNotificationRepository(players, social),
+        moderation,
+      );
+      const bloqueur = await player('Bloqueur');
+      await moderation.block(bloqueur.id, me.id);
+      // Suivi créé en même temps que le blocage : le contrôle de follow() ne l'a pas vu.
+      await social.follow(me.id, bloqueur.id);
+      await run(bloqueur, null, 17);
+
+      expect(await guarded.friendsFeed(me.id)).toEqual([]);
+      const board = await guarded.leaderboard(me.id, WEEK_FROM, WEEK_TO);
+      expect(board.map((e) => e.player.username)).toEqual(['moi']);
+    });
   });
 
   describe('suggestions', () => {
@@ -228,6 +287,17 @@ describe('SocialService', () => {
         { player: expect.objectContaining({ username: 'Hugo' }), reason: 'main-zone', activityCount: 2 },
         { player: expect.objectContaining({ username: 'Lea' }), reason: 'main-zone', activityCount: 1 },
       ]);
+    });
+
+    it('ne propose jamais un compte privé par proximité', async () => {
+      const [lea, prive] = await Promise.all([player('Lea'), player('Prive')]);
+      await players.updateAccountVisibility(prive.id, 'private');
+      await run(me, PARIS, 1);
+      await run(lea, PARIS, 2);
+      await run(prive, PARIS, 3);
+      await run(prive, PARIS, 4);
+
+      expect(usernames(await service.suggestions(me.id))).toEqual(['Lea']);
     });
 
     it('ajoute des joueurs de la ville de ma dernière sortie', async () => {

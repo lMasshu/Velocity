@@ -555,6 +555,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
 
     const rows = await social.friendsDistanceBetween(
       moi.id,
+      [],
       new Date(Date.UTC(2026, 10, 16)),
       new Date(Date.UTC(2026, 10, 23)),
     );
@@ -593,7 +594,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     await sortie(autre.id, 16);
     await sortie(moi.id, 17);
 
-    const feed = await social.friendsActivities(moi.id, 10);
+    const feed = await social.friendsActivities(moi.id, [], 10);
     expect(feed.map((a) => a.startedAt.getUTCDate())).toEqual([15, 12]);
     expect(feed[0]).toMatchObject({
       activityType: 'bike',
@@ -602,17 +603,59 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       player: { id: ami.id, username: `feed_ami_${tag}` },
     });
     expect(feed[0]).not.toHaveProperty('coordinates');
-    expect(await social.friendsActivities(moi.id, 1)).toHaveLength(1);
+    expect(await social.friendsActivities(moi.id, [], 1)).toHaveLength(1);
+  });
+
+  it("réserve le fil et le classement d'un compte privé à ses amis réciproques, sans les exclus", async () => {
+    const [moi, prive, amiPrive, exclu] = await Promise.all(
+      ['priv_moi', 'priv_prive', 'priv_ami', 'priv_exclu'].map((name) =>
+        players.create({ email: email(name), username: `${name}_${tag}`, passwordHash: 'x', auth0Sub: null }),
+      ),
+    );
+    await players.updateAccountVisibility(prive.id, 'private');
+    await players.updateAccountVisibility(amiPrive.id, 'private');
+    for (const followed of [prive, amiPrive, exclu]) await social.follow(moi.id, followed.id);
+    await social.follow(amiPrive.id, moi.id);
+    const sortie = (playerId: string, day: number) =>
+      activities.create({
+        id: randomUUID(),
+        playerId,
+        activityType: 'run',
+        startedAt: new Date(Date.UTC(2026, 10, day, 8)),
+        endedAt: new Date(Date.UTC(2026, 10, day, 9)),
+        durationSeconds: 3600,
+        distanceMeters: 10_000,
+        elevationGainMeters: 0,
+        coordinates: [],
+        createdAt: new Date(),
+      });
+    // Les sorties masquées sont les plus récentes : le filtre doit passer avant la limite.
+    for (let day = 10; day <= 14; day += 1) await sortie(prive.id, day);
+    await sortie(exclu.id, 15);
+    await sortie(amiPrive.id, 5);
+
+    const feed = await social.friendsActivities(moi.id, [exclu.id], 1);
+    expect(feed.map((a) => a.player.id)).toEqual([amiPrive.id]);
+
+    const rows = await social.friendsDistanceBetween(
+      moi.id,
+      [exclu.id],
+      new Date(Date.UTC(2026, 10, 1)),
+      new Date(Date.UTC(2026, 11, 1)),
+    );
+    expect(rows.map((r) => r.player.id).sort()).toEqual([moi.id, amiPrive.id].sort());
   });
 
   it('trouve les joueurs ayant commencé une sortie dans un rayon donné (PostGIS)', async () => {
     // Coin isolé du Pacifique : aucune donnée existante ne s'y trouve.
     const ICI: [number, number] = [-150, -40];
-    const [moi, voisin, lointain] = await Promise.all(
-      ['geo_moi', 'geo_voisin', 'geo_loin'].map((name) =>
+    const [moi, voisin, lointain, voisinPrive] = await Promise.all(
+      ['geo_moi', 'geo_voisin', 'geo_loin', 'geo_prive'].map((name) =>
         players.create({ email: email(name), username: `${name}_${tag}`, passwordHash: 'x', auth0Sub: null }),
       ),
     );
+    // Un compte privé ne révèle pas sa zone de départ par les suggestions.
+    await players.updateAccountVisibility(voisinPrive.id, 'private');
     const sortie = (playerId: string, from: [number, number], day: number) =>
       activities.create({
         id: randomUUID(),
@@ -630,6 +673,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     await sortie(voisin.id, [ICI[0] + 0.05, ICI[1]], 2); // ~4 km
     await sortie(voisin.id, ICI, 3);
     await sortie(lointain.id, [ICI[0] + 1, ICI[1]], 4); // ~85 km
+    await sortie(voisinPrive.id, ICI, 5);
 
     const starts = await social.activityStarts(moi.id, 10);
     expect(starts).toEqual([
