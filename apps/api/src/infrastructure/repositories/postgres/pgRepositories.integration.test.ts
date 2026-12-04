@@ -89,10 +89,11 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       expect(await reopened.list(alice.id, bob.id, response.id, 10)).toEqual([message]);
       expect(await reopened.list(camille.id, bob.id, undefined, 10)).toBeNull();
       expect(await reopened.countUnread(bob.id)).toBe(1);
-      expect(await reopened.inbox(bob.id, undefined, 10)).toMatchObject([
-        { peer: { id: alice.id }, lastMessage: response, unreadCount: 1 },
+      const inbox = await reopened.inbox(bob.id, undefined, 10);
+      expect(inbox).toMatchObject([
+        { conversation: { peer: { id: alice.id }, lastMessage: response, unreadCount: 1 } },
       ]);
-      expect(await reopened.inbox(bob.id, response.id, 10)).toEqual([]);
+      expect(await reopened.inbox(bob.id, inbox[0].position, 10)).toEqual([]);
       expect(await reopened.markRead(bob.id, alice.id, response.id)).toBe('marked');
       expect(await reopened.markRead(bob.id, alice.id, response.id)).toBe('marked');
       expect(await writer.countUnread(bob.id)).toBe(0);

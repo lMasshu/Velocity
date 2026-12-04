@@ -278,16 +278,20 @@ describe.skipIf(!url)('comptes sanctionnés masqués des autres joueurs (Postgre
     await write(pairs.echue, 'Premier message');
     for (const key of HIDDEN_SANCTIONS) await write(pairs[key], `Message de ${key}`);
     const [firstPage] = await messages.inbox(moi.id, undefined, 1);
-    expect(firstPage.peer.id).toBe(pairs.sans_fin.id);
+    expect(firstPage.conversation.peer.id).toBe(pairs.sans_fin.id);
     await sanction(pairs);
 
-    expect((await messages.inbox(moi.id, undefined, 10)).map((c) => [c.peer.id, c.unreadCount])).toEqual([
+    expect((await messages.inbox(moi.id, undefined, 10)).map(({ conversation }) => [conversation.peer.id, conversation.unreadCount])).toEqual([
       [pairs.echue.id, 1],
     ]);
     expect(await messages.countUnread(moi.id)).toBe(1);
     // Repère pris avant la sanction, dans la conversation désormais masquée : la suite reste lisible.
-    const nextPage = await messages.inbox(moi.id, firstPage.lastMessage.id, 10);
-    expect(nextPage.map((c) => c.peer.id)).toEqual([pairs.echue.id]);
+    const nextPage = () => messages.inbox(moi.id, firstPage.position, 10);
+    const afterSanction = await nextPage();
+    expect(afterSanction.map(({ conversation }) => conversation.peer.id)).toEqual([pairs.echue.id]);
+
+    await pool.query('DELETE FROM players WHERE id = $1', [pairs.sans_fin.id]);
+    expect(await nextPage()).toEqual(afterSanction);
   });
 
   it('photo de profil : introuvable pour un compte sanctionné, servie après une suspension échue', async () => {
@@ -318,6 +322,6 @@ describe.skipIf(!url)('comptes sanctionnés masqués des autres joueurs (Postgre
     expect(ids(await social.listFollowing(moi.id))).toEqual([pair.id]);
     expect((await notifications.list(moi.id, 10)).map((n) => [actorId(n), n.read])).toEqual([[pair.id, false]]);
     expect(await messages.countUnread(moi.id)).toBe(1);
-    expect((await messages.inbox(moi.id, undefined, 10)).map((c) => c.peer.id)).toEqual([pair.id]);
+    expect((await messages.inbox(moi.id, undefined, 10)).map(({ conversation }) => conversation.peer.id)).toEqual([pair.id]);
   });
 });
