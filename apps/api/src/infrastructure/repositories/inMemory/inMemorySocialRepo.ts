@@ -9,6 +9,7 @@ import type {
   SocialProfileDetails,
 } from '../../../core/ports/socialRepository.js';
 import { distanceMeters } from '../../../core/services/homeZone.js';
+import { canSeeActivities } from '../../../core/services/profileVisibility.js';
 import type { InMemoryActivityRepository } from './inMemoryActivityRepo.js';
 import type { InMemoryPlayerRepository } from './inMemoryPlayerRepo.js';
 
@@ -91,8 +92,29 @@ export class InMemorySocialRepository implements ISocialRepository {
       .slice(0, limit);
   }
 
-  async friendsDistanceBetween(playerId: string, from: Date, to: Date): Promise<PlayerDistance[]> {
-    const members = new Set([playerId, ...(this.follows.get(playerId) ?? [])]);
+  /** Joueurs suivis dont `playerId` peut voir les sorties, hors `excludeIds`. */
+  private followedWithVisibleActivities(playerId: string, excludeIds: string[]): Set<string> {
+    const excluded = new Set(excludeIds);
+    const followed = this.follows.get(playerId) ?? new Set<string>();
+    const visible = this.players
+      .all()
+      .filter(
+        (p) =>
+          followed.has(p.id) &&
+          !excluded.has(p.id) &&
+          canSeeActivities(p, { following: true, followsMe: this.isFollowing(p.id, playerId) }),
+      )
+      .map((p) => p.id);
+    return new Set(visible);
+  }
+
+  async friendsDistanceBetween(
+    playerId: string,
+    excludeIds: string[],
+    from: Date,
+    to: Date,
+  ): Promise<PlayerDistance[]> {
+    const members = new Set([playerId, ...this.followedWithVisibleActivities(playerId, excludeIds)]);
     const totals = new Map<string, { distanceMeters: number; activityCount: number }>();
     for (const a of this.activities.all()) {
       const t = a.startedAt.getTime();
@@ -111,12 +133,12 @@ export class InMemorySocialRepository implements ISocialRepository {
       }));
   }
 
-  async friendsActivities(playerId: string, limit: number): Promise<FriendActivity[]> {
-    const followed = this.follows.get(playerId) ?? new Set<string>();
+  async friendsActivities(playerId: string, excludeIds: string[], limit: number): Promise<FriendActivity[]> {
+    const visible = this.followedWithVisibleActivities(playerId, excludeIds);
     const players = new Map(
       this.players
         .all()
-        .filter((p) => followed.has(p.id))
+        .filter((p) => visible.has(p.id))
         .map((p) => [p.id, toPublicPlayer(p)]),
     );
     return this.activities
@@ -168,7 +190,8 @@ export class InMemorySocialRepository implements ISocialRepository {
     }
     return this.players
       .all()
-      .filter((p) => counts.has(p.id))
+      // Compte privé : sa zone de départ et son nombre de sorties sont réservés à ses amis.
+      .filter((p) => counts.has(p.id) && p.accountVisibility !== 'private')
       .map((p) => ({ player: toPublicPlayer(p), activityCount: counts.get(p.id)! }))
       .sort((a, b) => b.activityCount - a.activityCount || byUsername(a.player, b.player))
       .slice(0, limit);
