@@ -7,6 +7,7 @@ import {
   trophyOutline,
 } from "ionicons/icons";
 import RpgBadgeCard from "./RpgBadgeCard";
+import { selectedTrophyId } from "./TrophyMedal";
 import {
   apiClient,
   type AchievementCollection,
@@ -307,6 +308,7 @@ export default function AchievementsPanel({
                               key={id}
                               className={`sq-trophy-${tier.rarity}`}
                               name={title}
+                              trophyId={selectedTrophyId(tier.id)}
                               icon={
                                 id === "run-distance"
                                   ? trophyOutline
@@ -350,6 +352,7 @@ export default function AchievementsPanel({
                           <RpgBadgeCard
                             key={item.id}
                             name={item.name}
+                            trophyId={selectedTrophyId(item.id)}
                             icon={trophyIcons[item.id]}
                             className={`sq-trophy-${item.rarity ?? "common"}`}
                             description={

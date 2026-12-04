@@ -1,6 +1,7 @@
 import React from "react";
 import { IonIcon } from "@ionic/react";
 import { lockClosedOutline, ribbonOutline } from "ionicons/icons";
+import TrophyMedal from "./TrophyMedal";
 import "./RpgBadgeCard.css";
 
 export interface RpgBadgeCardProps {
@@ -8,6 +9,7 @@ export interface RpgBadgeCardProps {
   name: string;
   description: string;
   icon?: string | null;
+  trophyId?: string;
   unlocked?: boolean;
   unlockedAt?: string;
   category?: string;
@@ -20,12 +22,15 @@ const RpgBadgeCard: React.FC<RpgBadgeCardProps> = ({
   name,
   description,
   icon,
+  trophyId,
   unlocked = false,
   unlockedAt,
   onClick,
   className = "",
   children,
 }) => {
+  const visibleTrophyId = unlocked ? trophyId : undefined;
+
   return (
     <div
       className={`sq-card sq-badge-card ${unlocked ? "unlocked" : "locked"} ${onClick ? "sq-card-interactive" : ""} ${className}`.trim()}
@@ -43,9 +48,13 @@ const RpgBadgeCard: React.FC<RpgBadgeCardProps> = ({
           : undefined
       }
     >
-      {icon !== null && (
-        <div className="sq-badge-card-icon-wrapper">
-          {unlocked ? (
+      {(trophyId || icon !== null) && (
+        <div
+          className={`sq-badge-card-icon-wrapper${visibleTrophyId ? " sq-badge-card-trophy-wrapper" : ""}`}
+        >
+          {visibleTrophyId ? (
+            <TrophyMedal id={visibleTrophyId} />
+          ) : unlocked ? (
             <IonIcon
               icon={icon || ribbonOutline}
               className="sq-badge-card-icon"

@@ -19,6 +19,7 @@ import {
 } from "../services/apiClient";
 import { formatMetricNumber } from "../services/formatMetricNumber";
 import { practicedSportDisplay } from "../services/practicedSports";
+import TrophyMedal, { selectedTrophyId } from "./TrophyMedal";
 import "./FriendTrophies.css";
 
 const NBSP = "\u00a0";
@@ -271,10 +272,18 @@ function TrophyList({ trophies }: { trophies: FriendTrophyDto[] }) {
 
 function TrophyRow({ trophy }: { trophy: FriendTrophyDto }) {
   const sport = practicedSportDisplay(trophy.sport);
+  const trophyId = selectedTrophyId(trophy.id);
   return (
     <li className={`friend-trophy sq-trophy-${trophy.rarity}`}>
-      <span className="friend-trophy-medal" aria-hidden="true">
-        <IonIcon icon={sport?.icon ?? trophyOutline} />
+      <span
+        className={`friend-trophy-medal${trophyId ? " friend-trophy-medal-custom" : ""}`}
+        aria-hidden="true"
+      >
+        {trophyId ? (
+          <TrophyMedal id={trophyId} />
+        ) : (
+          <IonIcon icon={sport?.icon ?? trophyOutline} />
+        )}
       </span>
       <div className="friend-trophy-text">
         <p className="friend-trophy-name">{trophy.name}</p>

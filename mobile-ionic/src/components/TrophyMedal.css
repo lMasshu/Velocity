@@ -1,0 +1,7 @@
+.sq-trophy-medal-art {
+  display: block;
+  width: 100%;
+  max-width: 3.75rem;
+  aspect-ratio: 1;
+  color: var(--sq-text-main);
+}
