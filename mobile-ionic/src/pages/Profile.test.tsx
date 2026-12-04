@@ -1,5 +1,13 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  it,
+  expect,
+  vi,
+} from "vitest";
 import { IonReactRouter } from "@ionic/react-router";
 import { useLocation, useNavigate } from "react-router-dom";
 import Profile from "./Profile";
@@ -52,6 +60,18 @@ function FriendsFeedLink() {
 }
 
 describe("Profile Page (Adventurer Card)", () => {
+  // Vitest transforme et évalue les panneaux chargés par lazy() à leur premier import, un
+  // travail qui s'allonge avec la charge de la machine. Les précharger ici le sort du délai
+  // de 5 s du premier test qui ouvre un panneau (#129). React.lazy suspend quand même au
+  // premier rendu : chaque test attend donc le panneau qu'il affiche.
+  beforeAll(async () => {
+    await Promise.all([
+      import("../components/ProfileEditor"),
+      import("../components/ProfileStatsPanel"),
+      import("../components/AchievementsPanel"),
+    ]);
+  }, 30_000);
+
   it("ouvre la modification du profil depuis le crayon", async () => {
     renderProfile();
     openTab(/Statistiques/);
@@ -309,9 +329,13 @@ describe("Profile Page (Adventurer Card)", () => {
       "aria-selected",
       "true",
     );
-    expect(
-      screen.getByRole("tabpanel", { name: /Statistiques/ }),
-    ).toHaveTextContent(/Distance par jour/);
+    // Seul, ce test voyait encore « Chargement des statistiques… » : il comptait sur un
+    // test précédent pour avoir déjà chargé le panneau.
+    await waitFor(() =>
+      expect(
+        screen.getByRole("tabpanel", { name: /Statistiques/ }),
+      ).toHaveTextContent(/Distance par jour/),
+    );
     expect(screen.queryByText(/Historique des sorties/i)).toBeNull();
     expect(screen.queryByText(/Pionnier 10K/i)).toBeNull();
 

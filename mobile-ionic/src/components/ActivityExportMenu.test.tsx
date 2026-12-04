@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import ActivityExportMenu from "./ActivityExportMenu";
 import ToastHost from "./ToastHost";
 import { ApiError, apiClient } from "../services/apiClient";
+import { getIonButtonByLabel } from "../test/ionButtons";
 
 // Feuille d'actions Ionic rendue simplement dans jsdom.
 vi.mock("@ionic/react", async (importOriginal) => {
@@ -58,8 +59,9 @@ function renderMenu(activityId: string) {
   );
 }
 
+// Le menu se rouvre après des await : son ion-button peut alors être hydraté.
 const openMenu = () =>
-  fireEvent.click(screen.getByLabelText("Options d’export de la sortie"));
+  fireEvent.click(getIonButtonByLabel("Options d’export de la sortie"));
 
 it("propose immédiatement le GPX pendant le chargement du statut Strava", () => {
   vi.spyOn(apiClient, "getStravaExport").mockImplementation(

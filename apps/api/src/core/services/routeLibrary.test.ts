@@ -93,8 +93,13 @@ describe('géométrie des parcours', () => {
   });
 
   it('garde au plus ROUTE_MAX_POINTS points', () => {
-    const zigzag = track(Array.from({ length: 2000 }, (_, i) => [i * 20, (i % 2) * 40] as [number, number]));
-    expect(simplifyTrack(zigzag).length).toBeLessThanOrEqual(ROUTE_MAX_POINTS);
+    // Chaque sommet s'écarte de 40 m : la passe à 5 m les garde tous, et il y en a plus que
+    // ROUTE_MAX_POINTS, ce qui oblige à relever la tolérance. Un zigzag est le pire cas de
+    // Douglas-Peucker (quadratique) : 500 sommets suffisent, 2 000 dépassaient le délai
+    // de Vitest sous la charge de toute la suite.
+    const vertices = Array.from({ length: 500 }, (_, i) => [i * 20, (i % 2) * 40] as [number, number]);
+    expect(vertices.length).toBeGreaterThan(ROUTE_MAX_POINTS);
+    expect(simplifyTrack(track(vertices)).length).toBeLessThanOrEqual(ROUTE_MAX_POINTS);
   });
 });
 

@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ActivityDetail from "./ActivityDetail";
@@ -17,6 +23,10 @@ import {
 } from "../services/apiClient";
 import * as outbox from "../services/workoutOutbox";
 import { TEST_PLAYER, withAuth } from "../test/authTestUtils";
+import {
+  getIonButtonByLabel,
+  queryAllIonButtonsByLabel,
+} from "../test/ionButtons";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 
@@ -273,8 +283,9 @@ describe("sortie du joueur connecté", () => {
       screen.queryByRole("heading", { name: "Confidentialité de la carte" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    // Ionic a pu hydrater le bouton pendant ces vérifications : getByLabelText ne le verrait plus.
     expect(
-      await screen.findByLabelText("Options d’export de la sortie"),
+      await waitFor(() => getIonButtonByLabel("Options d’export de la sortie")),
     ).toBeInTheDocument();
   });
 
@@ -311,8 +322,8 @@ describe("sortie du joueur connecté", () => {
     expect(apiClient.getActivity).not.toHaveBeenCalled();
     expect(apiClient.getStravaExport).not.toHaveBeenCalled();
     expect(
-      screen.queryByLabelText("Options d’export de la sortie"),
-    ).not.toBeInTheDocument();
+      queryAllIonButtonsByLabel("Options d’export de la sortie"),
+    ).toHaveLength(0);
   });
 
   it("explique le refus d'une sortie, jamais envoyée, et montre toute sa carte", async () => {
@@ -357,8 +368,8 @@ describe("sortie du joueur connecté", () => {
       screen.queryByRole("heading", { name: "Confidentialité de la carte" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByLabelText("Options d’export de la sortie"),
-    ).not.toBeInTheDocument();
+      queryAllIonButtonsByLabel("Options d’export de la sortie"),
+    ).toHaveLength(0);
 
     // Le résumé reste affiché pendant le nouvel essai, que le bouton annonce.
     fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
@@ -520,8 +531,8 @@ describe("sortie d'un ami", () => {
     expect(apiClient.getActivity).not.toHaveBeenCalled();
     expect(outbox.getLocalActivity).not.toHaveBeenCalled();
     expect(
-      screen.queryByLabelText("Options d’export de la sortie"),
-    ).not.toBeInTheDocument();
+      queryAllIonButtonsByLabel("Options d’export de la sortie"),
+    ).toHaveLength(0);
     expect(
       screen.queryByRole("heading", { name: "Confidentialité de la carte" }),
     ).not.toBeInTheDocument();

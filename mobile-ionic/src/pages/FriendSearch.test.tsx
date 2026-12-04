@@ -20,6 +20,7 @@ import {
   SearchedPlayerDto,
   SuggestedPlayerDto,
 } from "../services/apiClient";
+import { getIonButtonByLabel } from "../test/ionButtons";
 
 const player = (id: string, username: string, level = 1): PublicPlayerDto => ({
   id,
@@ -162,7 +163,8 @@ describe("FriendSearch : amis, communauté et recherche", () => {
         "Notifications",
         "Mon Profil",
       ]) {
-        expect(screen.getByLabelText(label)).toBeInTheDocument();
+        // Après l'attente du titre, Ionic a pu déplacer ces libellés dans son shadow DOM.
+        expect(getIonButtonByLabel(label)).toBeInTheDocument();
       }
       expect(screen.getByTestId("friends-searchbar")).toBeInTheDocument();
     });
