@@ -7,8 +7,8 @@ import {
 } from "react";
 import { apiClient, NotificationDto } from "../services/apiClient";
 
-/** Types affichables ; seul « follow » est produit par l'API pour l'instant. */
-export type NotificationType = "follow" | "kudos" | "raid" | "level";
+/** Types produits par l'API : un suivi, ou un événement de jeu. */
+export type NotificationType = NotificationDto["type"];
 
 export interface AppNotification {
   id: string;
@@ -17,7 +17,7 @@ export interface AppNotification {
   /** Date ISO de l'événement. */
   createdAt: string;
   read: boolean;
-  /** Joueur à l'origine de la notification (celui qui suit). */
+  /** Joueur à l'origine d'un suivi ; absent pour un événement de jeu. */
   actor?: {
     id: string;
     username: string;
@@ -52,16 +52,57 @@ export interface NotificationSnapshot {
 /** Délai entre deux vérifications des nouvelles notifications. */
 export const NOTIFICATION_POLL_MS = 30_000;
 
-export function toAppNotification(dto: NotificationDto): AppNotification {
-  return {
+const quoted = (names: string[]) =>
+  names.map((name) => `« ${name} »`).join(", ");
+
+/** Texte de la notification ; `null` si elle est incomplète ou d'un type inconnu. */
+function notificationMessage(dto: NotificationDto): string | null {
+  switch (dto.type) {
+    case "follow":
+      return dto.actor?.username
+        ? `${dto.actor.username} a commencé à te suivre.`
+        : null;
+    case "raid_started":
+      if (!dto.data?.bossName) return null;
+      return dto.data.national
+        ? `${dto.data.bossName} est apparu : un nouveau raid national commence !`
+        : `${dto.data.bossName} est apparu dans ta région : un nouveau raid commence !`;
+    case "raid_defeated":
+      if (!dto.data?.bossName) return null;
+      return `${dto.data.bossName} est vaincu ! Tu gagnes ${dto.data.xp} XP pour ta participation.`;
+    case "quest_completed": {
+      if (!dto.data) return null;
+      const reward =
+        dto.data.xp > 0
+          ? `Quête du jour terminée : +${dto.data.xp} XP.`
+          : "Quête du jour terminée.";
+      const trophies = (dto.data.trophies ?? []).map(({ name }) => name);
+      if (trophies.length === 0) return reward;
+      return `${reward} ${trophies.length > 1 ? "Trophées débloqués" : "Trophée débloqué"} : ${quoted(trophies)} !`;
+    }
+    case "achievement":
+      if (!dto.data?.trophy?.name) return null;
+      return `Trophée débloqué : ${quoted([dto.data.trophy.name])} ! Récupère son XP dans ton profil.`;
+    default:
+      return null;
+  }
+}
+
+export function toAppNotification(
+  dto: NotificationDto,
+): AppNotification | null {
+  const message = notificationMessage(dto);
+  if (message === null) return null;
+  const base = {
     id: dto.id,
     type: dto.type,
-    message: `${dto.actor.username} a commencé à te suivre.`,
+    message,
     createdAt: dto.createdAt,
     read: dto.read,
-    actor: dto.actor,
-    followingBack: dto.followingBack,
   };
+  return dto.type === "follow"
+    ? { ...base, actor: dto.actor, followingBack: dto.followingBack }
+    : base;
 }
 
 /**
@@ -92,7 +133,9 @@ export function createNotificationReadState(api: NotificationApi = apiClient) {
       // Un clic pendant la requête : cette réponse est déjà périmée.
       if (startedAt !== localVersion) return;
       set({
-        notifications: inbox.notifications.map(toAppNotification),
+        notifications: inbox.notifications.flatMap(
+          (dto) => toAppNotification(dto) ?? [],
+        ),
         unreadCount: inbox.unreadCount,
         loaded: true,
       });

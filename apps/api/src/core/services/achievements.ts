@@ -166,6 +166,14 @@ export function achievementProgress(definition: Definition, facts: AchievementFa
   return Number(facts[definition.metric] ?? 0);
 }
 
+/** Trophées dont l'objectif est atteint dans `after` mais ne l'était pas dans `before`. */
+export function newlyUnlockedAchievements(before: AchievementFacts, after: AchievementFacts) {
+  return achievements
+    .filter((definition) => achievementProgress(definition, before) < definition.target
+      && achievementProgress(definition, after) >= definition.target)
+    .map(({ id, name }) => ({ id, name }));
+}
+
 export function achievementViews(facts: AchievementFacts, claims: ReadonlyMap<string, ClaimReceipt>) {
   const visible = claims.has('first-run-20k')
     ? [...achievements, distance('first-run-20k', '20 km', 20000, 'rare', 200)]

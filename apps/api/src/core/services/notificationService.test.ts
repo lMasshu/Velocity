@@ -4,7 +4,10 @@ import { InMemoryActivityRepository } from '../../infrastructure/repositories/in
 import { InMemoryNotificationRepository } from '../../infrastructure/repositories/inMemory/inMemoryNotificationRepo.js';
 import { InMemoryPlayerRepository } from '../../infrastructure/repositories/inMemory/inMemoryPlayerRepo.js';
 import { InMemorySocialRepository } from '../../infrastructure/repositories/inMemory/inMemorySocialRepo.js';
-import { NotificationService } from './notificationService.js';
+import type { AchievementRepository } from '../ports/achievementRepository.js';
+import type { AchievementFacts } from './achievements.js';
+import { MemoryDailyQuestRepository, newDailyQuest } from './dailyQuest.js';
+import { NotificationService, notifyingQuestRepository } from './notificationService.js';
 import { SocialService } from './socialService.js';
 
 describe('notifications de suivi', () => {
@@ -88,7 +91,7 @@ describe('notifications de suivi', () => {
     }
 
     const inbox = await notifications.inbox(test.id, 2);
-    expect(inbox.notifications.map((n) => n.actor.username)).toEqual(['c', 'b']);
+    expect(inbox.notifications.map((n) => n.type === 'follow' && n.actor.username)).toEqual(['c', 'b']);
     expect(inbox.unreadCount).toBe(3);
   });
 
@@ -111,5 +114,103 @@ describe('notifications de suivi', () => {
     await social.follow(mathieu.id, test.id);
     expect((await notifications.inbox(test.id, 0)).notifications).toHaveLength(1);
     expect((await notifications.inbox(test.id, 500)).notifications).toHaveLength(1);
+  });
+});
+
+describe('notifications de jeu', () => {
+  let players: InMemoryPlayerRepository;
+  let notificationRepo: InMemoryNotificationRepository;
+  let facts: AchievementFacts;
+  let notifications: NotificationService;
+  let playerId: string;
+
+  const achievementRepo = {
+    readFacts: async () => structuredClone(facts),
+  } as unknown as AchievementRepository;
+
+  beforeEach(async () => {
+    players = new InMemoryPlayerRepository();
+    notificationRepo = new InMemoryNotificationRepository(
+      players,
+      new InMemorySocialRepository(players, new InMemoryActivityRepository()),
+    );
+    facts = { activityCount: 3, longestRunMeters: 0, questsCompleted: 0, hasAppliedRaidDamage: false };
+    notifications = new NotificationService(notificationRepo, achievementRepo, () => undefined);
+    playerId = (await players.create({
+      username: 'mathieu', email: 'mathieu@test.dev', passwordHash: 'x', auth0Sub: null,
+    })).id;
+  });
+
+  const questOf = (rewardXp: number) => ({
+    ...newDailyQuest({ type: 'distance', meters: 3000 }, 3600, Date.now(), 'run'),
+    rewardXp,
+  });
+
+  it('annonce une quête terminée avec son XP et le trophée qu’elle débloque', async () => {
+    const memory = new MemoryDailyQuestRepository(async () => {
+      facts.questsCompleted = 1;
+    });
+    const quests = notifyingQuestRepository(memory, notifications);
+    const quest = questOf(120);
+    await quests.start(playerId, quest);
+
+    expect(await quests.finish(playerId, quest, 'completed', Date.now())).toBe(true);
+    // Rejouée (preuve renvoyée deux fois) : la quête n'est ni recréditée ni renotifiée.
+    expect(await quests.finish(playerId, quest, 'completed', Date.now())).toBe(false);
+
+    const inbox = await notifications.inbox(playerId);
+    expect(inbox.unreadCount).toBe(1);
+    expect(inbox.notifications).toEqual([
+      expect.objectContaining({
+        type: 'quest_completed',
+        read: false,
+        data: {
+          questId: quest.id,
+          xp: 120,
+          trophies: [{ id: 'first-quest', name: 'Apprenti aventurier' }],
+        },
+      }),
+    ]);
+  });
+
+  it('ne notifie pas une quête abandonnée, ni de trophée déjà atteint', async () => {
+    facts.questsCompleted = 5;
+    const quests = notifyingQuestRepository(new MemoryDailyQuestRepository(), notifications);
+    const abandoned = questOf(80);
+    await quests.start(playerId, abandoned);
+    await quests.finish(playerId, abandoned, 'abandoned', Date.now());
+    expect((await notifications.inbox(playerId)).notifications).toEqual([]);
+
+    const quest = questOf(80);
+    await quests.start(playerId, quest);
+    await quests.finish(playerId, quest, 'completed', Date.now());
+    const [notification] = (await notifications.inbox(playerId)).notifications;
+    expect(notification).toMatchObject({ type: 'quest_completed', data: { trophies: [] } });
+  });
+
+  it('signale une seule fois chaque trophée débloqué par une sortie', async () => {
+    const { result, trophies } = await notifications.withUnlockedTrophies(playerId, async () => {
+      facts.activityCount = 10;
+      return 'sortie';
+    });
+    expect(result).toBe('sortie');
+    expect(trophies).toEqual([{ id: 'ten-activities', name: 'Régulier' }]);
+
+    await notifications.trophiesUnlocked(playerId, trophies);
+    await notifications.trophiesUnlocked(playerId, trophies);
+    const inbox = await notifications.inbox(playerId);
+    expect(inbox.notifications).toEqual([
+      expect.objectContaining({ type: 'achievement', data: { trophy: trophies[0] } }),
+    ]);
+  });
+
+  it('une erreur de lecture des trophées ne bloque pas l’événement', async () => {
+    const failing = new NotificationService(
+      notificationRepo,
+      { readFacts: async () => { throw new Error('base indisponible'); } } as unknown as AchievementRepository,
+      () => undefined,
+    );
+    await expect(failing.withUnlockedTrophies(playerId, async () => 42))
+      .resolves.toEqual({ result: 42, trophies: [] });
   });
 });
