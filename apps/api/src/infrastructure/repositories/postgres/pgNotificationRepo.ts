@@ -6,7 +6,7 @@ import type {
   NotificationType,
   PlayerNotification,
 } from '../../../core/ports/notificationRepository.js';
-import { visibleAccountSql } from './accountRestriction.js';
+import { restrictedAccountSql } from './accountRestriction.js';
 import { isUuid } from './pgErrors.js';
 
 interface NotificationRow {
@@ -26,14 +26,18 @@ interface NotificationRow {
 
 /**
  * Notification que son destinataire peut voir (alias `n`) : même règle pour la liste, la
- * pastille et la lecture. Un événement de jeu n'a pas d'auteur : il n'est jamais masqué. Un
- * suivi l'est tant que son auteur est restreint (banni ou suspendu), sans être supprimé.
+ * pastille et la lecture. Un suivi est masqué tant que son auteur est restreint (banni ou
+ * suspendu), sans être supprimé ; la clé étrangère garantit que cet auteur existe. Un événement
+ * de jeu n'a pas d'auteur : un `actor_id` NULL ne trouve aucun joueur, il n'est jamais masqué.
+ *
  * Pas de jointure interne sur l'auteur, qui écarterait tous les événements de jeu, ni de
- * `visibleAccountSql` sur la ligne vide d'une jointure externe : il y vaut NULL, pas vrai.
+ * `n.actor_id IS NULL OR EXISTS (auteur visible)` : sous un OR, PostgreSQL ne fait pas de
+ * semi-jointure et, pour un joueur qui a beaucoup de notifications, relit tous les joueurs
+ * visibles à chaque appel. L'anti-jointure ne lit que les comptes restreints, par l'index
+ * partiel `players_account_status_idx`, ou sonde la clé primaire avant la limite.
  */
-const VISIBLE_NOTIFICATION_SQL = `(n.actor_id IS NULL
-          OR EXISTS (SELECT 1 FROM players actor
-                      WHERE actor.id = n.actor_id AND ${visibleAccountSql('actor')}))`;
+const VISIBLE_NOTIFICATION_SQL = `NOT EXISTS (SELECT 1 FROM players actor
+                          WHERE actor.id = n.actor_id AND ${restrictedAccountSql('actor')})`;
 
 function toNotification(row: NotificationRow): PlayerNotification {
   const base = { id: row.id, createdAt: row.created_at, read: row.read };

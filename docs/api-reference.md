@@ -204,7 +204,7 @@ En mode worker, `POST /api/raids/batches/async` accepte le lot GPS authentifié 
 
 # Notifications
 
-- `GET /api/notifications?limit=…` (session requise) renvoie `{ notifications, unreadCount }`, la plus récente en premier (30 par défaut, 50 au plus). `unreadCount` compte toutes les non lues, au-delà de la page. `PUT /api/notifications/read-state` avec `{ ids?, read }` marque lues ou non lues ses propres notifications (toutes sans `ids`) et renvoie le nouveau `unreadCount`.
+- `GET /api/notifications?limit=…` (session requise) renvoie `{ notifications, unreadCount }`, la plus récente en premier (30 par défaut, 50 au plus). `unreadCount` compte toutes les non lues visibles, au-delà de la page. `PUT /api/notifications/read-state` avec `{ ids?, read }` marque lues ou non lues ses propres notifications visibles (toutes sans `ids`) et renvoie le nouveau `unreadCount`. Seul le suivi d’un auteur banni ou suspendu est masqué : voir plus bas.
 - Chaque notification expose `id`, `type`, `createdAt` et `read`. Un suivi (`follow`) ajoute `actor` (`id`, `username`, `level`, `avatarUrl`) et `followingBack`. Un événement de jeu n’a pas d’auteur et ajoute `data` :
   - `raid_started` : `{ raidId, bossName, national }`. Il est envoyé à l’ouverture d’un cycle de raid : à tous les joueurs pour le boss national, et pour un boss régional aux joueurs dont la dernière sortie GPS est partie de la région. Un raid recréé après sa fin n’est pas annoncé.
   - `raid_defeated` : `{ raidId, bossName, xp }`. Chaque joueur crédité de la récompense de victoire le reçoit, dans la transaction qui crédite l’XP.

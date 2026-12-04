@@ -14,7 +14,7 @@ export const NOTIFICATIONS_MAX_LIMIT = 50;
 
 export interface NotificationInbox {
   notifications: PlayerNotification[];
-  /** Total des non lues, y compris au-delà de la page renvoyée (pastille de la cloche). */
+  /** Total des non lues visibles, y compris au-delà de la page renvoyée (pastille de la cloche). */
   unreadCount: number;
 }
 
@@ -37,7 +37,10 @@ export class NotificationService {
     return { notifications, unreadCount };
   }
 
-  /** Marque lues ou non lues ses propres notifications (toutes si `ids` est absent). */
+  /**
+   * Marque lues ou non lues ses propres notifications visibles, toutes si `ids` est absent :
+   * le suivi d'un auteur sanctionné garde son état (voir `INotificationRepository.setRead`).
+   */
   async setRead(playerId: string, ids: string[] | undefined, read: boolean): Promise<number> {
     await this.notifications.setRead(playerId, ids, read);
     return this.notifications.unreadCount(playerId);

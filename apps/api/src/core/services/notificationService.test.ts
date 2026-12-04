@@ -49,7 +49,7 @@ describe('notifications de suivi', () => {
         actor: expect.objectContaining({ id: mathieu.id, username: 'mathieu' }),
       }),
     ]);
-    expect(inbox.notifications[0].actor).not.toHaveProperty('email');
+    expect(inbox.notifications[0]).not.toHaveProperty('actor.email');
     expect(await notifications.inbox(mathieu.id)).toEqual({ notifications: [], unreadCount: 0 });
   });
 
@@ -84,7 +84,7 @@ describe('notifications de suivi', () => {
     await social.follow(test.id, mathieu.id); // « Suivre en retour »
 
     const [forTest] = (await notifications.inbox(test.id)).notifications;
-    expect(forTest.followingBack).toBe(true);
+    expect(forTest).toMatchObject({ type: 'follow', followingBack: true });
     const [forMathieu] = (await notifications.inbox(mathieu.id)).notifications;
     expect(forMathieu).toMatchObject({ actor: { id: test.id }, followingBack: true });
   });
