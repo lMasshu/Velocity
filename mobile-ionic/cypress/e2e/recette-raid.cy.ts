@@ -1,3 +1,5 @@
+import { stubPosition } from "../support/stubPosition";
+
 const API = `${Cypress.expose("apiUrl")}/api`;
 const raidName = "Raid de recette";
 // Loin du tracé de recette-course.cy.ts : seuls les lots de ce spec touchent ce raid.
@@ -108,6 +110,7 @@ describe("Recette raid — deux comptes et des PV partagés", () => {
                     for (const headers of [first, second]) {
                       cy.visit("/defis", {
                         onBeforeLoad(win) {
+                          stubPosition(win, START);
                           win.localStorage.setItem(
                             "stride_session_token",
                             headers.Authorization.slice(7),
