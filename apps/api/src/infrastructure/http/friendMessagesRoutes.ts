@@ -16,6 +16,7 @@ import type { IModerationRepository } from '../../core/ports/moderationRepositor
 import type { IPlayerRepository } from '../../core/ports/playerRepository.js';
 import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
 import type { ISocialRepository } from '../../core/ports/socialRepository.js';
+import type { createInboxCursor } from './inboxCursor.js';
 
 const identifier = z.string().uuid().transform((value) => value.toLowerCase());
 const paramsSchema = z.object({ id: identifier });
@@ -24,6 +25,7 @@ const pageSchema = z.strictObject({
   before: identifier.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(30),
 });
+const inboxPageSchema = pageSchema.extend({ before: z.string().max(80).optional() });
 const messageSchema = z.strictObject({
   clientMessageId: identifier,
   text: z.string().trim().min(1).max(2000).refine((text) => !text.includes('\0')),
@@ -59,6 +61,7 @@ export function registerFriendMessagesRoutes(
   messages: IPrivateMessageRepository,
   moderation: Pick<IModerationRepository, 'hiddenPlayerIds'>,
   activities: Pick<IActivityRepository, 'findById'>,
+  inboxCursor: ReturnType<typeof createInboxCursor>,
   achievementRepo?: AchievementRepository,
 ): void {
   const profileUrl = '/api/friends/:id';
@@ -115,16 +118,20 @@ export function registerFriendMessagesRoutes(
 
   app.get('/api/messages/inbox', { preHandler: authenticate }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
-    const query = pageSchema.safeParse(req.query);
+    const invalid = { error: 'Paramètres de boîte de réception invalides.' };
+    const query = inboxPageSchema.safeParse(req.query);
     if (!query.success) {
-      return reply.code(400).send({ error: 'Paramètres de boîte de réception invalides.' });
+      return reply.code(400).send(invalid);
     }
     const { before, limit } = query.data;
-    const rows = await messages.inbox(req.user.sub, before, limit + 1);
-    const conversations = rows.slice(0, limit);
+    const playerId = req.user.sub;
+    const position = before === undefined ? undefined : inboxCursor.decode(playerId, before);
+    if (position === null) return reply.code(400).send(invalid);
+
+    const rows = await messages.inbox(playerId, position, limit + 1);
     return {
-      conversations,
-      nextCursor: rows.length > limit ? conversations[limit - 1].lastMessage.id : null,
+      conversations: rows.slice(0, limit).map(({ conversation }) => conversation),
+      nextCursor: rows.length > limit ? inboxCursor.encode(playerId, rows[limit - 1].position) : null,
     };
   });
 

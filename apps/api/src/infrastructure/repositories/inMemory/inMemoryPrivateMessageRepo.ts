@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type {
   IPrivateMessageRepository,
+  InboxEntry,
   NewPrivateMessage,
-  PrivateConversation,
   PrivateMessage,
 } from '../../../core/ports/privateMessageRepository.js';
 import type { InMemorySocialRepository } from './inMemorySocialRepo.js';
@@ -24,19 +24,20 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
 
   constructor(private readonly social: InMemorySocialRepository) {}
 
-  async inbox(playerId: string, before: string | undefined, limit: number): Promise<PrivateConversation[]> {
-    const cursor = before ? this.cursorPosition(playerId, before) : Infinity;
-    if (cursor === undefined) return [];
-
+  async inbox(playerId: string, before: string | undefined, limit: number): Promise<InboxEntry[]> {
+    const cursor = before === undefined ? Infinity : Number(before);
     const threads = await this.activeThreads(playerId);
     return threads
       .filter(({ latest }) => latest.position < cursor)
       .sort((first, second) => second.latest.position - first.latest.position)
       .slice(0, limit)
       .map(({ peer, latest, messages }) => ({
-        peer,
-        lastMessage: { ...toMessage(latest), text: latest.text.slice(0, 160) },
-        unreadCount: messages.filter((message) => message.senderId === peer.id && message.unread).length,
+        position: String(latest.position),
+        conversation: {
+          peer,
+          lastMessage: { ...toMessage(latest), text: latest.text.slice(0, 160) },
+          unreadCount: messages.filter((message) => message.senderId === peer.id && message.unread).length,
+        },
       }));
   }
 
@@ -91,22 +92,6 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
     this.conversations.set(key, messages);
     this.submissions.set(submissionKey, { peerId: recipientId, message });
     return toMessage(message);
-  }
-
-  /**
-   * Position du message repère d'une page de la boîte de réception, pris dans une conversation
-   * encore ouverte (suivi réciproque). Comme en PostgreSQL, le pair n'y est pas filtré : une
-   * page commencée reste valable s'il est sanctionné entre-temps.
-   */
-  private cursorPosition(playerId: string, messageId: string): number | undefined {
-    for (const [key, messages] of this.conversations) {
-      const message = messages.find(({ id }) => id === messageId);
-      if (!message) continue;
-      const [first, second] = key.split(':');
-      const peerId = first === playerId ? second : second === playerId ? first : null;
-      return peerId && this.allowed(playerId, peerId) ? message.position : undefined;
-    }
-    return undefined;
   }
 
   /** Conversations ouvertes avec un pair visible : `listFollowing` écarte les comptes restreints. */

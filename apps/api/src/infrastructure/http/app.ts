@@ -41,6 +41,7 @@ import { InMemoryAvatarRepository } from '../repositories/inMemory/inMemoryAvata
 import { InMemoryPrivateMessageRepository } from '../repositories/inMemory/inMemoryPrivateMessageRepo.js';
 import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
 import { registerFriendMessagesRoutes } from './friendMessagesRoutes.js';
+import { createInboxCursor } from './inboxCursor.js';
 import { registerAdminRoutes } from './adminRoutes.js';
 import { registerRouteLibraryRoutes } from './routeLibraryRoutes.js';
 import { RouteLibraryService } from '../../core/services/routeLibrary.js';
@@ -154,10 +155,10 @@ const createActivitySchema = z.object({
   distanceMeters: z.number().nonnegative(),
   // La base refuse un dénivelé négatif (CHECK) : sans ce contrôle, l'erreur sortait en 500.
   elevationGainMeters: z.number().nonnegative().optional().default(0),
-  // Sans enregistrement, rien d'autre ne borne le tracé ; PostGIS refuserait ensuite de le
-  // convertir en geography (suggestions, distances).
+  // Même plafond qu'un enregistrement ; PostGIS exige aussi des coordonnées géographiques valides.
   coordinates: z
     .array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]))
+    .max(100_000)
     .optional()
     .default([]),
   recording: recordingSchema.optional(),
@@ -862,6 +863,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     privateMessageRepo,
     moderationRepo,
     activityRepo,
+    createInboxCursor(deps.jwtSecret),
     deps.achievementRepo,
   );
 
