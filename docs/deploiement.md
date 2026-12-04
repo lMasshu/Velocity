@@ -345,7 +345,9 @@ les migrations, redémarre les conteneurs, puis vérifie `/health` en HTTPS.
 **Déclenchement** (`.github/workflows/deploy.yml`) :
 - après une **CI verte sur `develop`** : le code testé est le code déployé ; si la CI échoue, rien n'est
   déployé et la recette garde la version précédente ;
-- à la main : onglet Actions → *Deploy recette* → *Run workflow* (par ex. après une modification du `.env` de VM1).
+- à la main : onglet Actions → *Deploy recette* → *Run workflow*, en sélectionnant la branche `develop`
+  (par ex. après une modification du `.env` de VM1). Le commit sélectionné doit déjà avoir une CI `push`
+  réussie sur `develop`. Le contrôle s'effectue avant de solliciter le runner de recette.
 
 Les branches de fonctionnalité (`feature/…`) ne passent la CI que par leur PR (événement `pull_request`, relancé
 à chaque push sur la branche) et ne sont **jamais** déployées. Un push sans PR, ou sur une PR en conflit avec
