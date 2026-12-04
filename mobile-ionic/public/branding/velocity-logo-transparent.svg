@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 224" role="img" aria-labelledby="title">
   <title id="title">Velocity — Logo sur fond transparent</title>
   <style>@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&amp;display=swap");</style>
-  <path fill="#D4F84A" d="M56 59L88 49V96L128 147L168 96V49L200 59V107L128 185L56 107Z"/>
-  <path fill="#D4F84A" d="M109 43H147V84L128 108L109 84Z"/>
-  <path fill="#A4C62C" d="M128 43H147V84L128 108Z"/>
-  <text x="231" y="146" fill="#F2F5FA" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="94" letter-spacing="-4">Velocity</text>
+  <path fill="#AFF33E" d="M56 59L88 49V96L128 147L168 96V49L200 59V107L128 185L56 107Z"/>
+  <path fill="#AFF33E" d="M109 43H147V84L128 108L109 84Z"/>
+  <path fill="#8EC72F" d="M128 43H147V84L128 108Z"/>
+  <text x="231" y="146" fill="#FBFCF8" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="94" letter-spacing="-4">Velocity</text>
 </svg>

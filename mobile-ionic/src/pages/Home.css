@@ -78,8 +78,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 24px;
-  background: var(--sq-start-bg);
-  color: var(--sq-start-fg);
+  background: var(--sq-green-athletic);
+  color: var(--sq-primary-fg, #000000);
   border-radius: var(--sq-radius-xl, 20px);
   cursor: pointer;
   box-shadow: var(--sq-shadow-md);

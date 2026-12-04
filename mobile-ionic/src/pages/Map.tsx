@@ -1192,7 +1192,7 @@ const MapPage: React.FC = () => {
                 {workout.metrics.status === "idle" ? (
                   <button
                     type="button"
-                    className="sq-button-primary sq-button-start sq-workout-action-btn"
+                    className="sq-button-primary sq-workout-action-btn"
                     onClick={workout.startWorkout}
                     disabled={gpsDenied}
                     style={{ flex: 1 }}
@@ -1365,7 +1365,7 @@ const MapPage: React.FC = () => {
                     {workout.metrics.status === "idle" ? (
                       <button
                         type="button"
-                        className="sq-button-primary sq-button-start live-action-btn"
+                        className="sq-button-primary live-action-btn"
                         onClick={workout.startWorkout}
                         disabled={gpsDenied}
                         style={{ flex: 1 }}

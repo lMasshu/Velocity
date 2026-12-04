@@ -302,12 +302,9 @@
   }
 }
 
-/* Identité Velocity : titres et actions de départ. */
+/* Identité Velocity : titres. */
 :root {
   --sq-font-heading: "Space Grotesk", var(--sq-font-sans);
-  --sq-start-bg: #d4f84a;
-  --sq-start-bg-pressed: #c2e43d;
-  --sq-start-fg: #101827;
 }
 
 h1,
@@ -404,12 +401,6 @@ ion-tab-bar {
     opacity 0.15s ease-out;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-}
-
-.sq-button-primary.sq-button-start {
-  --sq-green-athletic: var(--sq-start-bg);
-  --sq-green-athletic-shade: var(--sq-start-bg-pressed);
-  --sq-primary-fg: var(--sq-start-fg);
 }
 
 .sq-button-primary:hover {
