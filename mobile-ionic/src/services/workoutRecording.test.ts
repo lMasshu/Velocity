@@ -4,6 +4,7 @@ import {
   createRecordingState,
   reduceRecording,
   getRecordingSnapshot,
+  maxTrackSpeedMetersPerSecond,
 } from "./workoutRecording";
 
 const start = () =>
@@ -145,6 +146,44 @@ describe("workout recording", () => {
       expect(state.recording.samples[1].speedMetersPerSecond).toBeNull();
     },
   );
+
+  describe("seuil de saut GPS selon le sport", () => {
+    // 15 m par seconde (54 km/h) : une erreur de mesure à pied, une vitesse normale à vélo.
+    const FAST_STEP_DEGREES = 15 / 111_195;
+
+    function ride(maxTrackSpeedMetersPerSecond?: number) {
+      let state = start();
+      for (let n = 1; n <= 10; n++)
+        state = reduceRecording(state, {
+          type: "sample",
+          sample: sample(100000 + n * 1000, 48 + n * FAST_STEP_DEGREES),
+          receivedAtMs: 100000 + n * 1000,
+          maxTrackSpeedMetersPerSecond,
+        });
+      return state;
+    }
+
+    it("garde la distance d'un vélo rapide dans un seul segment", () => {
+      const state = ride(maxTrackSpeedMetersPerSecond("bike"));
+      expect(state.recording.segments).toHaveLength(1);
+      expect(state.distanceMeters).toBeCloseTo(135, 0);
+    });
+
+    it("traite toujours ces sauts comme des coupures à pied", () => {
+      for (const state of [ride(), ride(maxTrackSpeedMetersPerSecond("run"))]) {
+        expect(state.recording.segments.length).toBeGreaterThan(1);
+        expect(state.distanceMeters).toBe(0);
+      }
+    });
+
+    it("garde 12 m/s à pied et suit les plafonds du serveur pour les sports rapides", () => {
+      expect(maxTrackSpeedMetersPerSecond("run")).toBe(12);
+      expect(maxTrackSpeedMetersPerSecond("walk")).toBe(12);
+      expect(maxTrackSpeedMetersPerSecond("bike")).toBe(25);
+      expect(maxTrackSpeedMetersPerSecond("mtb")).toBe(25);
+      expect(maxTrackSpeedMetersPerSecond("cross-country-ski")).toBe(17);
+    });
+  });
 
   it("accepts a five-second interval without declaring a gap", () => {
     let state = add(start(), sample(101000));

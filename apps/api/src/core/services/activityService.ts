@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { validateRecording } from './recordingValidation.js';
 import type {
   Activity,
+  ActivityListItem,
   ActivitySummary,
   CreateActivityInput,
 } from '../entities/activity.js';
@@ -185,9 +186,10 @@ export class ActivityService {
   }
 
   /**
-   * Récupère l'historique des activités d'un joueur, triées par date décroissante.
+   * Récupère l'historique des activités d'un joueur, triées par date décroissante,
+   * sans leur enregistrement brut (voir `getActivityById` pour le détail).
    */
-  async getPlayerActivities(playerId: string, limit = 20): Promise<Activity[]> {
+  async getPlayerActivities(playerId: string, limit = 20): Promise<ActivityListItem[]> {
     return this.activityRepo.findByPlayerId(playerId, limit);
   }
 

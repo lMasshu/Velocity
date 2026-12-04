@@ -70,6 +70,12 @@ export interface Activity {
 /** Activité sans tracé ni enregistrement brut : assez léger pour les statistiques d'une année. */
 export type ActivitySummary = Omit<Activity, 'coordinates' | 'recording'>;
 
+/**
+ * Sortie d'une liste : le tracé sert aux vignettes, mais l'enregistrement brut (un point
+ * par seconde, souvent plusieurs centaines de Ko) n'est lu qu'au détail d'une sortie.
+ */
+export type ActivityListItem = Omit<Activity, 'recording'>;
+
 export interface CreateActivityInput {
   clientActivityId?: string;
   playerId: string;

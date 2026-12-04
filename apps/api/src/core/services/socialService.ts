@@ -106,15 +106,23 @@ export class SocialService {
       .map((player) => ({ ...player, following: followed.has(player.id) }));
   }
 
-  /** Fil des sorties de mes amis, la plus récente en premier. */
+  /**
+   * Fil des sorties de mes amis, la plus récente en premier. Les comptes privés n'y
+   * figurent que s'ils me suivent en retour ; les joueurs bloqués n'y figurent jamais.
+   */
   async friendsFeed(playerId: string, limit = FEED_DEFAULT_LIMIT): Promise<FriendActivity[]> {
     const capped = Math.min(Math.max(1, Math.trunc(limit)), FEED_MAX_LIMIT);
-    return this.social.friendsActivities(playerId, capped);
+    const hidden = await this.hiddenFrom(playerId);
+    return this.social.friendsActivities(playerId, [...hidden], capped);
   }
 
-  /** Classement par distance sur [from, to[ entre moi et les joueurs que je suis. */
+  /**
+   * Classement par distance sur [from, to[ entre moi et les joueurs que je suis,
+   * avec les mêmes exclusions que le fil.
+   */
   async leaderboard(playerId: string, from: Date, to: Date): Promise<LeaderboardEntry[]> {
-    const rows = await this.social.friendsDistanceBetween(playerId, from, to);
+    const hidden = await this.hiddenFrom(playerId);
+    const rows = await this.social.friendsDistanceBetween(playerId, [...hidden], from, to);
     const sorted = [...rows].sort(
       (a, b) =>
         b.distanceMeters - a.distanceMeters ||

@@ -1,5 +1,6 @@
 import type {
   Activity,
+  ActivityListItem,
   ActivitySummary,
   ExternalActivityRef,
 } from '../../../core/entities/activity.js';
@@ -96,10 +97,10 @@ export class InMemoryActivityRepository implements IActivityRepository {
     return act ? structuredClone(act) : null;
   }
 
-  async findByPlayerId(playerId: string, limit = 20): Promise<Activity[]> {
+  async findByPlayerId(playerId: string, limit = 20): Promise<ActivityListItem[]> {
     return this.newestFirst((a) => a.playerId === playerId)
       .slice(0, limit)
-      .map((a) => structuredClone(a));
+      .map(({ recording: _recording, ...item }) => structuredClone(item));
   }
 
   async findSummariesBetween(

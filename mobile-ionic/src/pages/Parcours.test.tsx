@@ -1,36 +1,199 @@
-import { render, screen } from "@testing-library/react";
-import { describe, it, expect } from "vitest";
-import { IonReactRouter } from "@ionic/react-router";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Parcours from "./Parcours";
+import { apiClient } from "../services/apiClient";
+import * as geolocation from "../hooks/useGeolocationTracker";
+import type { NearbyLibraryRouteDto } from "../services/libraryRoutes";
 
-describe("Parcours Page (Bibliothèque de parcours)", () => {
-  it("renders page header and filter chips", () => {
-    render(
-      <IonReactRouter
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-      >
-        <Parcours />
-      </IonReactRouter>,
-    );
-    expect(
-      screen.getAllByText(/Bibliothèque de parcours/i).length,
-    ).toBeGreaterThan(0);
-    expect(screen.getByText("Près de moi")).toBeInTheDocument();
-    expect(screen.getByText("Course")).toBeInTheDocument();
-    expect(screen.getByText("Vélo")).toBeInTheDocument();
+vi.mock("../hooks/useGeolocationTracker", () => ({
+  useGeolocationTracker: vi.fn(),
+}));
+
+const POSITION = {
+  coords: [4.832, 45.7578] as [number, number],
+  latitude: 45.7578,
+  longitude: 4.832,
+  altitude: null,
+  speed: null,
+  accuracy: 8,
+  timestamp: 1,
+};
+
+const gps = (
+  overrides: Partial<ReturnType<typeof geolocation.useGeolocationTracker>> = {},
+) =>
+  vi.mocked(geolocation.useGeolocationTracker).mockReturnValue({
+    position: POSITION,
+    status: "tracking",
+    error: null,
+    resetSpeedHistory: vi.fn(),
+    retry: vi.fn(),
+    ...overrides,
   });
 
-  it("renders public routes with author and distance", () => {
-    render(
-      <IonReactRouter
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-      >
-        <Parcours />
-      </IonReactRouter>,
+const ROUTE: NearbyLibraryRouteDto = {
+  id: "8b7f6a2e-0000-4000-8000-000000000001",
+  activityType: "run",
+  coordinates: [
+    [4.832, 45.7578],
+    [4.838, 45.7578],
+    [4.838, 45.762],
+    [4.832, 45.7578],
+  ],
+  distanceMeters: 5230,
+  elevationGainMeters: 40,
+  medianDurationSeconds: 1800,
+  isLoop: true,
+  playerCount: 12,
+  completionCount: 30,
+  difficulty: "medium",
+  distanceFromOriginMeters: 1150,
+};
+
+function Where() {
+  const location = useLocation();
+  return (
+    <p data-testid="where">
+      {location.pathname}
+      {location.search}
+    </p>
+  );
+}
+
+function renderList(url = "/parcours") {
+  return render(
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      initialEntries={[url]}
+    >
+      <Routes>
+        <Route path="/parcours" element={<Parcours />} />
+        <Route path="/parcours/:routeId" element={<p>Fiche</p>} />
+      </Routes>
+      <Where />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => gps());
+afterEach(() => vi.restoreAllMocks());
+
+describe("Bibliothèque de parcours", () => {
+  it("cherche autour de ma position et affiche les parcours publiés", async () => {
+    const list = vi
+      .spyOn(apiClient, "getLibraryRoutes")
+      .mockResolvedValue([ROUTE]);
+    renderList();
+
+    const card = await screen.findByRole("link", { name: /Boucle de 5,2 km/ });
+    expect(list).toHaveBeenCalledWith(
+      { latitude: 45.7578, longitude: 4.832, radiusKm: 10, sport: null },
+      expect.any(AbortSignal),
     );
-    expect(screen.getByText("Boucle du parc")).toBeInTheDocument();
-    expect(screen.getByText("Le long des quais")).toBeInTheDocument();
-    expect(screen.getByText(/Publié par Léa/i)).toBeInTheDocument();
-    expect(screen.getByText(/Publié par Hugo/i)).toBeInTheDocument();
+    expect(card).toHaveTextContent("Moyen");
+    expect(card).toHaveTextContent("Course à pied • 5,2 km • 40 m D+");
+    expect(card).toHaveTextContent("Départ à 1,2 km");
+    expect(card).toHaveTextContent("12 personnes");
+    expect(card).toHaveAttribute("href", `/parcours/${ROUTE.id}`);
+    // Le GPS s'arrête une fois la position connue.
+    expect(
+      vi.mocked(geolocation.useGeolocationTracker),
+    ).toHaveBeenLastCalledWith(false);
+  });
+
+  it("filtre par sport et par rayon, filtres gardés dans l'URL", async () => {
+    const list = vi.spyOn(apiClient, "getLibraryRoutes").mockResolvedValue([]);
+    renderList();
+    await screen.findByText("Aucun parcours à moins de 10 km.");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Sport" }), {
+      target: { value: "mtb" },
+    });
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sport: "mtb", radiusKm: 10 }),
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(screen.getByRole("combobox", { name: "Sport" })).toHaveValue("mtb");
+    fireEvent.click(
+      screen.getByRole("button", { name: "25 km autour de moi" }),
+    );
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sport: "mtb", radiusKm: 25 }),
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(screen.getByTestId("where")).toHaveTextContent(
+      "/parcours?sport=mtb&rayon=25",
+    );
+    expect(
+      await screen.findByText("Aucun parcours de vtt à moins de 25 km."),
+    ).toBeInTheDocument();
+  });
+
+  it("propose tous les sports enregistrables, sans la natation", () => {
+    vi.spyOn(apiClient, "getLibraryRoutes").mockResolvedValue([]);
+    renderList();
+    const sports = screen.getByRole("combobox", { name: "Sport" });
+    expect(
+      [...sports.querySelectorAll("option")].map((o) => o.textContent),
+    ).toEqual([
+      "Tous les sports",
+      "Course",
+      "Trail",
+      "Vélo",
+      "VTT",
+      "Marche",
+      "Randonnée",
+      "Ski de fond",
+    ]);
+    expect(sports).toHaveValue("");
+  });
+
+  it("état vide : explique la règle des 3 personnes et propose un rayon plus large", async () => {
+    const list = vi.spyOn(apiClient, "getLibraryRoutes").mockResolvedValue([]);
+    renderList("/parcours?rayon=5");
+    expect(
+      await screen.findByText(/dès que 3 personnes différentes/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Chercher à 10 km" }));
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ radiusKm: 10 }),
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
+  it("localisation refusée : le dit et permet de réessayer", () => {
+    const retry = vi.fn();
+    gps({ position: null, status: "denied", retry });
+    const list = vi.spyOn(apiClient, "getLibraryRoutes");
+    renderList();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Autorisez la localisation",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(retry).toHaveBeenCalled();
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it("erreur réseau : message et nouvel essai", async () => {
+    const list = vi
+      .spyOn(apiClient, "getLibraryRoutes")
+      .mockRejectedValueOnce(new Error("Serveur indisponible"))
+      .mockResolvedValueOnce([ROUTE]);
+    renderList();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Serveur indisponible",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(
+      await screen.findByRole("link", { name: /Boucle de 5,2 km/ }),
+    ).toBeInTheDocument();
+    expect(list).toHaveBeenCalledTimes(2);
   });
 });
