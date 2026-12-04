@@ -7,7 +7,7 @@ import {
   IonIcon,
   type ActionSheetButton,
 } from "@ionic/react";
-import { menuOutline } from "ionicons/icons";
+import { ellipsisVertical } from "ionicons/icons";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToasts } from "../hooks/useToasts";
@@ -58,7 +58,10 @@ const STATUS_MESSAGES: Partial<Record<ExportState["state"], string>> = {
   failed: "Échec de l’envoi. Vous pouvez réessayer.",
 };
 
-/** Menu « burger » de l'en-tête du détail : export GPX et envoi vers Strava. */
+/**
+ * Menu « ⋮ » de l'en-tête du détail, la même icône que sur le profil d'un joueur :
+ * export GPX et envoi vers Strava.
+ */
 export default function ActivityExportMenu({
   activityId,
 }: {
@@ -190,7 +193,7 @@ function ExportMenu({ activityId }: { activityId: string }) {
         aria-label="Options d’export de la sortie"
         onClick={() => setOpen(true)}
       >
-        <IonIcon slot="icon-only" icon={menuOutline} aria-hidden="true" />
+        <IonIcon slot="icon-only" icon={ellipsisVertical} aria-hidden="true" />
       </IonButton>
       <IonActionSheet
         isOpen={open}
