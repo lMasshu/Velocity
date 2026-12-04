@@ -426,14 +426,22 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       period: z.number().int().nonnegative(),
     })).min(1).max(30),
   });
-  const raidStreams = new Set<FastifyReply['raw']>();
+  const raidStreams = new Map<FastifyReply['raw'], string>();
   const refreshRaids = () => {
-    for (const stream of raidStreams) {
+    for (const stream of raidStreams.keys()) {
       if (!stream.write('data: raids\n\n')) stream.end();
     }
   };
   const unsubscribeRaidChanges = deps.subscribeRaidChanges?.(refreshRaids);
   app.get('/api/raids/events', { preHandler: authenticate }, (req, reply) => {
+    const playerId = req.user.sub;
+    const playerStreams = [...raidStreams.values()].filter((id) => id === playerId).length;
+    if (playerStreams >= 3) {
+      return reply.code(429).send({ error: 'Trop de flux de raid ouverts pour ce compte.' });
+    }
+    if (raidStreams.size >= 256) {
+      return reply.header('Retry-After', '10').code(503).send({ error: 'Flux de raid temporairement indisponible.' });
+    }
     reply.hijack();
     for (const [name, value] of Object.entries(reply.getHeaders())) {
       if (value !== undefined) reply.raw.setHeader(name, value);
@@ -444,7 +452,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       'X-Accel-Buffering': 'no',
     });
     reply.raw.write(': connecté\n\n');
-    raidStreams.add(reply.raw);
+    raidStreams.set(reply.raw, playerId);
     const heartbeat = setInterval(() => reply.raw.write(': ping\n\n'), 20_000);
     reply.raw.on('close', () => {
       clearInterval(heartbeat);
@@ -453,7 +461,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   });
   app.addHook('preClose', async () => {
     unsubscribeRaidChanges?.();
-    for (const stream of raidStreams) stream.end();
+    for (const stream of raidStreams.keys()) stream.end();
   });
   app.get('/api/raids', { preHandler: authenticate }, async (req, reply) => {
     const query = z.object({

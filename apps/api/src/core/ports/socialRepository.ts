@@ -68,6 +68,8 @@ export interface ISocialRepository {
   follow(followerId: string, followedId: string): Promise<boolean>;
   /** Ne suit plus un joueur ; sans effet s'il n'était pas suivi. Renvoie true si un suivi a été retiré. */
   unfollow(followerId: string, followedId: string): Promise<boolean>;
+  /** Relation de suivi uniquement, sans compteurs ni bilan d'activité. */
+  followRelationship(playerId: string, peerId: string): Promise<Pick<SocialProfileDetails, 'following' | 'followsMe'>>;
   /**
    * Le bilan de la période est réservé aux joueurs qui suivent ce profil. Les nombres
    * d'abonnés et d'abonnements ne comptent pas les comptes restreints.

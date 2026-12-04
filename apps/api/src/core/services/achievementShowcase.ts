@@ -1,8 +1,4 @@
-import { achievementViews, type AchievementFacts, type ClaimReceipt } from './achievements.js';
-
-/** De la plus rare à la plus commune, comme la collection du profil. */
-const RARITIES = ['legendary', 'epic', 'rare', 'uncommon', 'common'] as const;
-type Rarity = (typeof RARITIES)[number];
+import { achievementViews, RARITIES, type AchievementFacts, type ClaimReceipt, type Rarity } from './achievements.js';
 
 /** Trophée débloqué, présenté sur le profil d'un autre joueur. */
 export interface ShowcaseTrophy {
@@ -80,13 +76,9 @@ function toShowcaseTrophy(view: View): ShowcaseTrophy {
     id: view.id,
     name: view.name,
     description: view.description,
-    rarity: isRarity(view.rarity) ? view.rarity : 'common',
+    rarity: view.rarity ?? 'common',
     sport: view.sport ?? null,
   };
-}
-
-function isRarity(value: unknown): value is Rarity {
-  return RARITIES.some((rarity) => rarity === value);
 }
 
 /** Meilleure valeur d'une mesure « en une sortie » parmi les disciplines pratiquées. */
