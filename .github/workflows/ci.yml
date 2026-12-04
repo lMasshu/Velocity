@@ -87,6 +87,9 @@ jobs:
       - name: Run API unit and integration tests
         run: npm run test
 
+      - name: Typecheck API tests
+        run: npm run typecheck:tests
+
       - name: Build API TypeScript
         run: npm run build
 

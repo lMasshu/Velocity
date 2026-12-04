@@ -79,6 +79,12 @@ it('partage les trophées et exploits d’un joueur avec ses abonnés, sans sa p
   const facts = new Map<string, AchievementFacts>();
   const app = await buildTestApp({
     achievementRepo: {
+      async readFeaturedIds() {
+        return [];
+      },
+      async saveFeaturedIds() {
+        throw new Error('non utilisé');
+      },
       async readFacts(playerId) {
         return facts.get(playerId) ?? { activityCount: 0, longestRunMeters: 0, hasAppliedRaidDamage: false };
       },
