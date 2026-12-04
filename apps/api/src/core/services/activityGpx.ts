@@ -34,7 +34,7 @@ export function activityGpx(activity: Activity): string | null {
   });
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Stride Quest" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="Velocity" xmlns="http://www.topografix.com/GPX/1/1">
 <trk>${track.join('\n')}</trk>
 </gpx>`;
 }

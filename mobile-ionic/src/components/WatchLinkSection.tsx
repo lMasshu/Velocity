@@ -40,9 +40,9 @@ function StatusMessage({ status }: { status: WatchLinkStatus | null }) {
   if (status.state === "not-linked") {
     return (
       <p>
-        Autorisez Stride Quest à lire vos séances dans {storeName(status)}.
-        Activez aussi le partage vers {storeName(status)} dans l’appli de votre
-        montre (Garmin Connect, Samsung Health…).
+        Autorisez Velocity à lire vos séances dans {storeName(status)}. Activez
+        aussi le partage vers {storeName(status)} dans l’appli de votre montre
+        (Garmin Connect, Samsung Health…).
       </p>
     );
   }
@@ -71,7 +71,7 @@ const WatchLinkSection: React.FC<WatchLinkSectionProps> = ({
         <h2 id="watch-heading">Montres connectées</h2>
         <p>
           Enregistrez avec votre montre : les séances arrivent ensuite dans
-          Stride Quest.
+          Velocity.
         </p>
       </div>
 

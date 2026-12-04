@@ -591,7 +591,7 @@ const FriendSearch: React.FC = () => {
                   id="friends-members-title"
                   icon={peopleOutline}
                   title="Membres de la communauté"
-                  subtitle="Les aventuriers inscrits sur Stride Quest"
+                  subtitle="Les aventuriers inscrits sur Velocity"
                 />
                 {members === null ? (
                   <div className="friends-search-status" role="status">

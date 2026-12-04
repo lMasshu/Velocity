@@ -255,7 +255,7 @@ export class CoachService {
    * affichés juste en dessous de son texte : il ne les réécrit pas et n'invente aucun chiffre.
    */
   buildWeeklyReportPrompt(player: Player, advice: CoachAdviceResult): OllamaChatMessage[] {
-    const systemPrompt = `Tu es le Maître de Guilde de Stride Quest, coach d'endurance.
+    const systemPrompt = `Tu es le Maître de Guilde de Velocity, coach d'endurance.
 Tu écris la phrase de contexte d'un bilan hebdomadaire : ce que montre la semaine, par rapport à la précédente et à l'objectif du joueur.
 
 RÈGLES
