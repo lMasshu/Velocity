@@ -150,9 +150,12 @@ const createActivitySchema = z.object({
   endedAt: z.string().datetime(),
   durationSeconds: z.number().nonnegative(),
   distanceMeters: z.number().nonnegative(),
-  elevationGainMeters: z.number().optional().default(0),
+  // La base refuse un dénivelé négatif (CHECK) : sans ce contrôle, l'erreur sortait en 500.
+  elevationGainMeters: z.number().nonnegative().optional().default(0),
+  // Sans enregistrement, rien d'autre ne borne le tracé ; PostGIS refuserait ensuite de le
+  // convertir en geography (suggestions, distances).
   coordinates: z
-    .array(z.tuple([z.number(), z.number()]))
+    .array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]))
     .optional()
     .default([]),
   recording: recordingSchema.optional(),
