@@ -16,7 +16,7 @@ import { formatMetricNumber } from "../services/formatMetricNumber";
 import "./AchievementsPanel.css";
 
 const trophyDescriptions: Record<string, string> = {
-  "first-activity": "Ta première activité enregistrée dans Stride Quest.",
+  "first-activity": "Ta première activité enregistrée dans Velocity.",
   "first-quest": "Ta première quête quotidienne menée à bien.",
   "first-raid-hit": "Tes premiers dégâts infligés à un boss de raid.",
 };

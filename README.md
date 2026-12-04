@@ -1,6 +1,6 @@
-# 🏃‍♂️ Stride Quest — Hybrid Sport Tracking & RPG
+# Velocity — Suivi sportif et RPG d’exploration
 
-[![Tests](https://img.shields.io/badge/tests-152%20passed-brightgreen.svg)](https://github.com/lMasshu/strave-like-rpg)
+[![CI](https://github.com/lMasshu/strave-like-rpg/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/lMasshu/strave-like-rpg/actions/workflows/ci.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8%2B-blue.svg)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19-61dafb.svg)](https://react.dev/)
 [![Ionic](https://img.shields.io/badge/Ionic%20React-9.0-3880ff.svg)](https://ionicframework.com/)
@@ -9,17 +9,21 @@
 [![Redis](https://img.shields.io/badge/Redis-7-dc382d.svg)](https://redis.io/)
 [![Capacitor](https://img.shields.io/badge/Capacitor-8.5-119eff.svg)](https://capacitorjs.com/)
 
-> **Stride Quest** est une application hybride fusionnant le **suivi d'activités sportives géolocalisées** (style Strava) et les **mécaniques de jeu vidéo de rôle et d'exploration** (RPG). L'objectif est d'encourager la pratique physique par la gamification, l'exploration du territoire et la coopération communautaire.
+![Logo Velocity : un bouclier et une lame dessinent un V en creux](mobile-ionic/public/branding/velocity-logo.svg)
+
+**Velocity** (anciennement Stride Quest) associe le **suivi d’activités sportives géolocalisées** à des quêtes, des trophées et des raids coopératifs.
 
 ---
 
-## 🌟 Les 3 Piliers du Jeu
+## Fonctionnalités
 
-| Pilier | Description | Fonctionnalités Clés |
-| :--- | :--- | :--- |
-| **A. Cœur Tracking Sportif** | Capture télémétrique en temps réel et tableau de bord de progression. | Cadence GPS 1000 ms, filtre anti-bruit (précision $\le 25$m), vitesse, dénivelé positif, calcul d'allure et tracé dynamique WebGL 60 FPS. |
-| **B. Quêtes d'Exploration** | Génération procédurale d'objectifs et de boucles sportives adaptées. | Détection de POI locaux (monuments, parcs, chemins), boucles asymétriques anti-aller-retour, compte à rebours dynamique et validation haptique. |
-| **C. Raids Communautaires** | Boss mondiaux et régionaux combattus collectivement en asynchrone. | Les kilomètres et le dénivelé enregistrés dans la zone d'influence du boss réduisent ses points de vie (HP) partagés en direct. |
+- **Suivi sportif.** Choix du sport et favoris, notamment trail, VTT et ski de fond. Carte et aperçus GPS, reprise des points collectés écran verrouillé sur Android, sauvegarde hors ligne et fiche de sortie avec statistiques et passages calculés à partir des segments horodatés. Le menu de la fiche regroupe le téléchargement GPX et l’[export vers Strava](docs/export-strava.md) après liaison du compte.
+- **Quêtes et progression.** Offres quotidiennes en UTC, objectifs adaptés au sport et gains de quête fixés au départ. Les sorties rapportent de l’XP au temps actif (2 XP par minute) et peuvent déclencher un bonus de régularité. Les accomplissements débloquent des trophées par paliers et des récompenses d’XP ; le profil peut afficher jusqu’à trois trophées en vedette.
+- **Amis et profils.** Suggestions à partir des abonnements, des zones GPS fréquentées et des amis en commun. Messagerie privée entre joueurs qui se suivent mutuellement, avec envoi par Entrée et retour à la ligne par Maj+Entrée. Les profils affichent le sport pratiqué et les exploits selon leur visibilité ; blocage et signalement sont accessibles depuis l’application.
+- **Maître de Guilde.** Le coach propose des bilans et des conseils calculés côté serveur à partir des sorties, d’un objectif libre et d’une date de course facultative.
+- **Raids coopératifs.** Les cycles nationaux et régionaux cohabitent avec les événements créés par les administrateurs. Les sorties dans la zone du boss infligent des dégâts collectifs ; les lots du worker RabbitMQ sont persistés et les reçus peuvent être rejoués.
+- **Administration.** Le tableau de bord PHP permet de gérer les raids et leurs visuels, de consulter les indicateurs et de traiter les signalements via l’API dédiée.
+- **Interface Velocity.** En-tête harmonisé, fondu entre onglets qui respecte la réduction des animations, et palettes compatibles avec le mode sombre. Le logo au V en creux se décline pour le web, la PWA et Android. Les titres utilisent Space Grotesk, les textes Inter et les chronos JetBrains Mono ; les actions de départ utilisent le vert citron sur texte bleu nuit.
 
 ---
 
@@ -29,7 +33,7 @@ L'infrastructure applicative est conçue selon une architecture distribuée à 2
 
 ```text
                ┌───────────────────────────────┐
-               │  Stride Quest (Mobile Ionic)  │
+               │     Velocity (Mobile Ionic)   │
                └──────────────┬────────────────┘
                               │ HTTPS / WSS
                               ▼
@@ -75,7 +79,7 @@ L'infrastructure applicative est conçue selon une architecture distribuée à 2
 ## 🚀 Démarrage Rapide
 
 ### Prérequis
-- **Node.js** : v20 ou supérieur (`node -v`)
+- **Node.js** : v22 récente (`node -v`)
 - **Docker & Docker Compose** : pour la base de données locale
 - **Android Studio & OpenJDK 21** : pour la compilation mobile native Android
 
@@ -85,23 +89,31 @@ git clone https://github.com/lMasshu/strave-like-rpg.git
 cd strave-like-rpg
 
 # Installer les dépendances du mobile et de l'API
-npm --prefix mobile-ionic install
-npm --prefix apps/api install
+npm --prefix mobile-ionic ci
+npm --prefix apps/api ci
 ```
 
 ### 2. Démarrer les bases de données (Docker)
 ```bash
-docker compose -f infrastructure/docker-compose.yml up -d
+docker compose -f infrastructure/docker-compose.yml up -d --wait
 ```
-*Services lancés : PostgreSQL 16 avec extension PostGIS (`localhost:5432`) et Redis 7 (`localhost:6379`).*
+La pile locale démarre PostgreSQL/PostGIS (`localhost:5432`), Redis (`localhost:6379`), RabbitMQ (`localhost:5672`) et Ollama (`localhost:11434`).
+
+Une base neuve est initialisée avec [`database/init.sql`](database/init.sql) et [`database/seed.sql`](database/seed.sql). Si le volume PostgreSQL existe déjà, appliquer les scripts applicables dans [`database/migrations/`](database/migrations/) par ordre de nom avant de relancer l’API. Les fichiers d’initialisation ne sont pas rejoués au redémarrage du conteneur.
 
 ### 3. Lancer l'API REST en développement
+
+Copier [`apps/api/.env.example`](apps/api/.env.example) vers `apps/api/.env`, renseigner `DATABASE_URL` et générer un `JWT_SECRET` local. Les paramètres Auth0 et Strava sont facultatifs selon les intégrations testées.
+
 ```bash
 npm run api:dev
 ```
 *L'API REST Fastify démarre sur `http://localhost:3000`. Diagnostic : `http://localhost:3000/health`.*
 
 ### 4. Lancer l'Application Mobile (Web Dev)
+
+Copier [`mobile-ionic/.env.example`](mobile-ionic/.env.example) vers `mobile-ionic/.env` et configurer `VITE_API_BASE_URL` (par défaut `http://localhost:3000`) ainsi que le jeton Mapbox pour la carte.
+
 ```bash
 npm run dev
 ```
@@ -150,14 +162,14 @@ ssh -N -L 8080:127.0.0.1:8080 vm1
 Le projet intègre une suite de tests unitaires et d'intégration automatisés exécutée systématiquement en Intégration Continue (CI) :
 
 ```bash
-# Lancer la suite unifiée (Mobile 141 tests + API 11 tests = 152 tests)
+# Lancer les suites Vitest du mobile et de l’API
 npm test
 
-# Lancer les linters ESLint
-npm run lint
+# Vérifier lint, types, tests et builds
+npm run check
 
-# Vérifier la compilation TypeScript de tous les projets
-npm run build && npm run api:build
+# Ajouter les intégrations PostGIS et les parcours Cypress avec API simulée
+npm run check -- --recette
 ```
 
 ---
@@ -170,16 +182,19 @@ L'application mobile se compile en binaire Android natif via **Capacitor 8** :
 # 1. Compiler les assets web
 npm run build
 
-# 2. Synchroniser le projet natif Android
-npx --prefix mobile-ionic cap sync android
+# 2. Synchroniser le projet natif Android depuis le dossier mobile
+cd mobile-ionic
+npx cap sync android
 
 # 3. Compiler l'APK Debug (via Gradle)
-cd mobile-ionic/android
+cd android
 cmd.exe /c "gradlew.bat assembleDebug"   # Sous Windows / WSL
 ./gradlew assembleDebug                 # Sous Linux natif
 ```
 *L'APK généré est disponible dans : `mobile-ionic/android/app/build/outputs/apk/debug/app-debug.apk`.*  
 Consultez le [Guide de Build Android](docs/build-android.md) pour les détails complets.
+
+Pour tester sur un téléphone connecté en USB avec l’API du PC, compiler le web avec `VITE_API_BASE_URL=http://127.0.0.1:3000`, synchroniser Capacitor avec `STRIDE_ANDROID_LOCAL_API=1`, puis utiliser `adb reverse tcp:3000 tcp:3000` et `adb install -r <chemin-vers-app-debug.apk>`.
 
 ---
 
@@ -191,6 +206,10 @@ Pour approfondir le fonctionnement du projet, consultez nos guides spécialisés
 - 👥 **[Guide des Pôles Techniques (SAE)](docs/guide-poles.md)** : Organisation, rôles (Dev, BDD, Workers, Infra) et contrats d'interfaces.
 - 🤖 **[Guide de Compilation Android](docs/build-android.md)** : Procédure pas-à-pas, configuration Java 21 et déploiement ADB.
 - 📡 **[Référence API REST & RabbitMQ](docs/api-reference.md)** : Spécification des endpoints Fastify et format des messages de file.
+- **[Export Strava](docs/export-strava.md)** : liaison OAuth, révocation et exports.
+- **[Recette raids Android et RabbitMQ](docs/recette-raid-rabbitmq-android.md)** : suivi GPS et worker de raid.
+- **[Déploiement](docs/deploiement.md)** : configuration des VM et migrations.
+- **[Identité visuelle Velocity](mobile-ionic/public/branding/)** : logo complet, icône et symboles SVG.
 - 📋 **[Directives d'Architecture & Conventions (AGENTS.md)](AGENTS.md)** : Standards de code, TypeScript strict et conventions de commit.
 
 ---

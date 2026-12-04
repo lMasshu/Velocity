@@ -499,7 +499,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return {
       service: 'stride-quest-api',
       status: 'online',
-      message: "Bienvenue sur l'API REST de Stride Quest. Pour l'application mobile, ouvrez http://localhost:5173",
+      message: "Bienvenue sur l'API REST de Velocity. Pour l'application mobile, ouvrez http://localhost:5173",
       frontendUrl: 'http://localhost:5173',
       healthcheck: '/health',
     };

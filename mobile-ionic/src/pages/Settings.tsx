@@ -92,7 +92,7 @@ const Settings: React.FC = () => {
           <header className="settings-intro">
             <span className="settings-eyebrow">Personnalisation</span>
             <h1>Paramètres</h1>
-            <p>Adaptez Stride Quest à votre style d’aventure.</p>
+            <p>Adaptez Velocity à votre style d’aventure.</p>
           </header>
 
           <Suspense fallback={sectionFallback}>

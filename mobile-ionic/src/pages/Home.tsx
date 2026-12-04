@@ -153,7 +153,7 @@ const Home: React.FC = () => {
 
   return (
     <IonPage>
-      <TopBar title="Stride Quest" />
+      <TopBar />
 
       <IonContent fullscreen className="sq-home-page-content">
         <main className="sq-home-container">

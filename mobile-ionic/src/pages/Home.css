@@ -78,8 +78,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 24px;
-  background: var(--sq-green-athletic);
-  color: var(--sq-primary-fg, #000000);
+  background: var(--sq-start-bg);
+  color: var(--sq-start-fg);
   border-radius: var(--sq-radius-xl, 20px);
   cursor: pointer;
   box-shadow: var(--sq-shadow-md);
@@ -107,20 +107,20 @@
   font-size: 1.55rem;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: var(--sq-primary-fg, #000000);
+  color: inherit;
   line-height: 1.2;
 }
 
 .sq-start-hero-sub {
   margin: 0;
   font-size: 0.92rem;
-  color: rgba(0, 0, 0, 0.72);
+  color: inherit;
   font-weight: 600;
 }
 
 .sq-start-hero-play-icon {
   font-size: 3.5rem;
-  color: var(--sq-primary-fg, #000000);
+  color: inherit;
   flex-shrink: 0;
 }
 
