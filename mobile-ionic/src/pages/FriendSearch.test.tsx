@@ -542,6 +542,30 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       expect(screen.queryByText(/Ta place/)).toBeNull();
     });
 
+    it("à égalité, les joueurs partagent la même médaille", async () => {
+      leaderboard.mockResolvedValue([
+        entry(HUGO, 42, 1),
+        entry(LEA, 42, 1),
+        entry(ME, 10, 3, true),
+      ]);
+      friends = [HUGO, LEA];
+      renderPage();
+      openActivitiesTab();
+
+      const podium = await screen.findByRole("list", {
+        name: "Podium de la semaine",
+      });
+      const steps = within(podium).getAllByRole("listitem");
+      expect(steps.map((step) => step.getAttribute("aria-label"))).toEqual([
+        "Rang 1 : Hugo_Bike, 42.0 km",
+        "Rang 1 : Lea_Trail, 42.0 km",
+        "Rang 3 : toi, 10.0 km",
+      ]);
+      expect(within(steps[0]).getByText("🥇")).toBeInTheDocument();
+      expect(within(steps[1]).getByText("🥇")).toBeInTheDocument();
+      expect(within(steps[2]).getByText("🥉")).toBeInTheDocument();
+    });
+
     it("hors du podium, ma place est affichée en dessous", async () => {
       leaderboard.mockResolvedValue([
         entry(HUGO, 42, 1),
