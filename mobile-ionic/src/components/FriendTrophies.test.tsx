@@ -107,14 +107,12 @@ describe("trophées et exploits d’un autre joueur", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
-  it("revient à l’invitation si le serveur refuse l’accès", async () => {
+  it("explique le refus du serveur sans inviter à suivre un joueur déjà suivi", async () => {
     load.mockRejectedValue(new ApiError("Réservé", 403));
     render(<FriendTrophies playerId="lea" visible />);
 
     expect(
-      await screen.findByText(
-        "Suis ce joueur pour voir ses trophées et ses exploits.",
-      ),
+      await screen.findByText("Ces trophées sont réservés à ses amis."),
     ).toBeVisible();
   });
 

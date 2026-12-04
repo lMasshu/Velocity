@@ -21,7 +21,9 @@ export interface AchievementFacts {
   consecutiveWeeks?: number;
 }
 
-type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+/** De la plus rare à la plus commune. */
+export const RARITIES = ['legendary', 'epic', 'rare', 'uncommon', 'common'] as const;
+export type Rarity = (typeof RARITIES)[number];
 type Unit = 'count' | 'meters' | 'elevation' | 'seconds' | 'days' | 'weeks' | 'sports' | 'activities';
 type Definition = {
   id: string; name: string; description: string; target: number; xpReward: number;
@@ -183,7 +185,7 @@ export function achievementViews(facts: AchievementFacts, claims: ReadonlyMap<st
     const progress = Math.min(achievementProgress(entry, facts), definition.target);
     const claim = claims.get(definition.id);
     return {
-      familyId: null as string | null, rarity: null as string | null,
+      familyId: null as string | null, rarity: null as Rarity | null,
       unit: 'count' as 'count' | 'meters',
       ...definition, progress,
       sport: 'sport' in definition ? definition.sport : definition.familyId === 'run-distance' ? 'run' : null,

@@ -156,7 +156,9 @@ export default function FriendTrophies({
 
       {!visible || state.kind === "forbidden" ? (
         <p className="friend-profile-empty">
-          Suis ce joueur pour voir ses trophées et ses exploits.
+          {visible
+            ? "Ces trophées sont réservés à ses amis."
+            : "Suis ce joueur pour voir ses trophées et ses exploits."}
         </p>
       ) : state.kind === "loading" ? (
         <TrophiesSkeleton />
