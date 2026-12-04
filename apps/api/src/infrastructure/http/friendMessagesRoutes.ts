@@ -105,7 +105,7 @@ export function registerFriendMessagesRoutes(
     const player = await findVisiblePeer(viewerId, peerId);
     if (!player) return null;
 
-    if (!canSeeActivities(player, await social.relation(viewerId, peerId))) return null;
+    if (!canSeeActivities(player, await social.followRelationship(viewerId, peerId))) return null;
 
     // La sortie doit appartenir au joueur demandé : l'identifiant d'un autre ne passe pas.
     const activity = await activities.findById(activityId);

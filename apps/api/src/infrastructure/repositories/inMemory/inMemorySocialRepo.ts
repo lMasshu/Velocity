@@ -12,7 +12,6 @@ import type {
   NearbyPlayer,
   PlayerDistance,
   SocialProfileDetails,
-  SocialRelation,
 } from '../../../core/ports/socialRepository.js';
 import { distanceMeters } from '../../../core/services/homeZone.js';
 import { canSeeActivities } from '../../../core/services/profileVisibility.js';
@@ -102,13 +101,6 @@ export class InMemorySocialRepository implements ISocialRepository {
       followerCount,
       followingCount,
       activitySummary,
-    };
-  }
-
-  async relation(playerId: string, peerId: string): Promise<SocialRelation> {
-    return {
-      following: this.isFollowing(playerId, peerId),
-      followsMe: this.isFollowing(peerId, playerId),
     };
   }
 

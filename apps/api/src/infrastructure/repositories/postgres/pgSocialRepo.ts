@@ -13,7 +13,6 @@ import type {
   NearbyPlayer,
   PlayerDistance,
   SocialProfileDetails,
-  SocialRelation,
 } from '../../../core/ports/socialRepository.js';
 import { restrictedAccountSql, visibleAccountSql } from './accountRestriction.js';
 import { isUuid } from './pgErrors.js';
@@ -146,16 +145,6 @@ export class PgSocialRepository implements ISocialRepository {
         durationSeconds: row.duration_seconds,
       } : null,
     };
-  }
-
-  async relation(playerId: string, peerId: string): Promise<SocialRelation> {
-    if (!isUuid(playerId) || !isUuid(peerId)) return { following: false, followsMe: false };
-    const { rows: [row] } = await this.pool.query<{ following: boolean; follows_me: boolean }>(
-      `SELECT EXISTS (SELECT 1 FROM follows WHERE follower_id = $1 AND followed_id = $2) AS following,
-              EXISTS (SELECT 1 FROM follows WHERE follower_id = $2 AND followed_id = $1) AS follows_me`,
-      [playerId, peerId],
-    );
-    return { following: row.following, followsMe: row.follows_me };
   }
 
   async listFollowing(playerId: string): Promise<PublicPlayer[]> {

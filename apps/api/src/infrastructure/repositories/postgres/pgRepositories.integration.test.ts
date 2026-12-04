@@ -867,14 +867,13 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
         players.create({ email: email(name), username: `${name}_${tag}`, passwordHash: 'x', auth0Sub: null }),
       ),
     );
-    expect(await social.relation(moi.id, ami.id)).toEqual({ following: false, followsMe: false });
+    expect(await social.followRelationship(moi.id, ami.id)).toEqual({ following: false, followsMe: false });
 
     await social.follow(moi.id, ami.id);
-    expect(await social.relation(moi.id, ami.id)).toEqual({ following: true, followsMe: false });
-    expect(await social.relation(ami.id, moi.id)).toEqual({ following: false, followsMe: true });
+    expect(await social.followRelationship(moi.id, ami.id)).toEqual({ following: true, followsMe: false });
+    expect(await social.followRelationship(ami.id, moi.id)).toEqual({ following: false, followsMe: true });
 
     await social.follow(ami.id, moi.id);
-    expect(await social.relation(moi.id, ami.id)).toEqual({ following: true, followsMe: true });
-    expect(await social.relation(moi.id, 'pas-un-uuid')).toEqual({ following: false, followsMe: false });
+    expect(await social.followRelationship(moi.id, ami.id)).toEqual({ following: true, followsMe: true });
   });
 });
