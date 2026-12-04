@@ -6,6 +6,7 @@ import type {
   PrivateConversation,
   PrivateMessage,
 } from '../../../core/ports/privateMessageRepository.js';
+import { visibleAccountSql } from './accountRestriction.js';
 
 interface MessageRow {
   id: string;
@@ -52,6 +53,9 @@ export class PgPrivateMessageRepository implements IPrivateMessageRepository {
             ORDER BY position DESC LIMIT 1
          ) latest ON true
         WHERE outgoing.follower_id = $1
+          -- Pair restreint : conversation masquée. Le curseur ci-dessous n'est pas filtré,
+          -- pour qu'une page commencée reste valable si ce pair est sanctionné entre-temps.
+          AND ${visibleAccountSql('peer')}
           AND ($2::uuid IS NULL OR latest.position < (
             SELECT cursor.position FROM private_messages cursor
             JOIN follows sent ON sent.follower_id = $1 AND sent.followed_id =
@@ -76,11 +80,14 @@ export class PgPrivateMessageRepository implements IPrivateMessageRepository {
 
   async countUnread(playerId: string): Promise<number> {
     const { rows } = await this.pool.query<{ count: number }>(
+      // Même filtre que la boîte de réception : la pastille égale la somme des non-lus visibles.
       `SELECT COUNT(*)::int AS count
          FROM private_messages message
          JOIN follows outgoing ON outgoing.follower_id = $1 AND outgoing.followed_id = message.sender_id
          JOIN follows incoming ON incoming.follower_id = message.sender_id AND incoming.followed_id = $1
-        WHERE message.recipient_id = $1 AND message.read_at IS NULL`,
+         JOIN players sender ON sender.id = message.sender_id
+        WHERE message.recipient_id = $1 AND message.read_at IS NULL
+          AND ${visibleAccountSql('sender')}`,
       [playerId],
     );
     return rows[0].count;

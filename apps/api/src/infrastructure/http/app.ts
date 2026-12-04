@@ -275,7 +275,7 @@ const notificationsQuerySchema = z.object({
 });
 
 const notificationReadStateSchema = z.object({
-  /** Absent = toutes les notifications du joueur. */
+  /** Absent = toutes celles que le joueur voit (auteur restreint exclu, voir INotificationRepository). */
   ids: z.array(z.uuid('Identifiant de notification invalide')).max(100).optional(),
   read: z.boolean({ error: 'read doit valoir true ou false' }),
 });
@@ -703,13 +703,15 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   app.get('/api/players/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     const player = await playerRepo.findById(id);
-    if (!player) {
+    // Compte banni ou suspendu : introuvable, exactement comme un compte inexistant.
+    if (!player || activeAccountRestriction(player)) {
       return reply.status(404).send({ error: 'Player not found' });
     }
     return toPublicPlayer(player);
   });
 
   // Photo de profil : publique comme le reste du profil (affichée dans les listes d'amis).
+  // Celle d'un compte banni ou suspendu est introuvable, comme sans photo (voir IAvatarRepository).
   app.get('/api/players/:id/avatar', async (req, reply) => {
     const { id } = req.params as { id: string };
     const avatar = await avatarService.find(id);

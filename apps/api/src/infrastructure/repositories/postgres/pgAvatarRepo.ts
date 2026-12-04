@@ -5,6 +5,7 @@ import type {
   IAvatarRepository,
   StoredAvatar,
 } from '../../../core/ports/avatarRepository.js';
+import { visibleAccountSql } from './accountRestriction.js';
 import { isUuid } from './pgErrors.js';
 
 /** Photo de profil stockée dans la table players (colonnes avatar_*). */
@@ -41,8 +42,9 @@ export class PgAvatarRepository implements IAvatarRepository {
       avatar_updated_at: Date;
     }>(
       `SELECT avatar_image, avatar_mime, avatar_updated_at
-         FROM players
-        WHERE id = $1 AND avatar_image IS NOT NULL`,
+         FROM players p
+        WHERE p.id = $1 AND p.avatar_image IS NOT NULL
+          AND ${visibleAccountSql('p')}`,
       [playerId],
     );
     const row = rows[0];

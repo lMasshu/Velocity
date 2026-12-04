@@ -6,6 +6,7 @@ import type {
   NotificationType,
   PlayerNotification,
 } from '../../../core/ports/notificationRepository.js';
+import { restrictedAccountSql } from './accountRestriction.js';
 import { isUuid } from './pgErrors.js';
 
 interface NotificationRow {
@@ -22,6 +23,21 @@ interface NotificationRow {
   actor_created_at: Date;
   actor_avatar_updated_at: Date | null;
 }
+
+/**
+ * Notification que son destinataire peut voir (alias `n`) : même règle pour la liste, la
+ * pastille et la lecture. Un suivi est masqué tant que son auteur est restreint (banni ou
+ * suspendu), sans être supprimé ; la clé étrangère garantit que cet auteur existe. Un événement
+ * de jeu n'a pas d'auteur : un `actor_id` NULL ne trouve aucun joueur, il n'est jamais masqué.
+ *
+ * Pas de jointure interne sur l'auteur, qui écarterait tous les événements de jeu, ni de
+ * `n.actor_id IS NULL OR EXISTS (auteur visible)` : sous un OR, PostgreSQL ne fait pas de
+ * semi-jointure et, pour un joueur qui a beaucoup de notifications, relit tous les joueurs
+ * visibles à chaque appel. L'anti-jointure ne lit que les comptes restreints, par l'index
+ * partiel `players_account_status_idx`, ou sonde la clé primaire avant la limite.
+ */
+const VISIBLE_NOTIFICATION_SQL = `NOT EXISTS (SELECT 1 FROM players actor
+                          WHERE actor.id = n.actor_id AND ${restrictedAccountSql('actor')})`;
 
 function toNotification(row: NotificationRow): PlayerNotification {
   const base = { id: row.id, createdAt: row.created_at, read: row.read };
@@ -79,6 +95,8 @@ export class PgNotificationRepository implements INotificationRepository {
 
   async list(recipientId: string, limit: number): Promise<PlayerNotification[]> {
     if (!isUuid(recipientId)) return [];
+    // La jointure externe ne fait que lire l'auteur d'un suivi ; le filtre, avant la limite,
+    // est celui de la pastille et de la lecture.
     const { rows } = await this.pool.query<NotificationRow>(
       `SELECT n.id, n.type, n.created_at, n.read_at IS NOT NULL AS read, n.payload,
               EXISTS (
@@ -91,6 +109,7 @@ export class PgNotificationRepository implements INotificationRepository {
          FROM notifications n
          LEFT JOIN players p ON p.id = n.actor_id
         WHERE n.player_id = $1
+          AND ${VISIBLE_NOTIFICATION_SQL}
         ORDER BY n.created_at DESC
         LIMIT $2`,
       [recipientId, limit],
@@ -100,8 +119,12 @@ export class PgNotificationRepository implements INotificationRepository {
 
   async unreadCount(recipientId: string): Promise<number> {
     if (!isUuid(recipientId)) return 0;
+    // Même filtre que la liste : la pastille ne compte pas une notification introuvable.
     const { rows } = await this.pool.query<{ count: string }>(
-      `SELECT COUNT(*) AS count FROM notifications WHERE player_id = $1 AND read_at IS NULL`,
+      `SELECT COUNT(*) AS count
+         FROM notifications n
+        WHERE n.player_id = $1 AND n.read_at IS NULL
+          AND ${VISIBLE_NOTIFICATION_SQL}`,
       [recipientId],
     );
     return Number(rows[0]?.count ?? 0);
@@ -109,21 +132,17 @@ export class PgNotificationRepository implements INotificationRepository {
 
   async setRead(recipientId: string, ids: string[] | undefined, read: boolean): Promise<void> {
     if (!isUuid(recipientId)) return;
-    // WHERE player_id = destinataire : impossible de toucher aux notifications d'un autre joueur.
-    if (ids === undefined) {
-      await this.pool.query(
-        `UPDATE notifications SET read_at = CASE WHEN $2 THEN COALESCE(read_at, now()) END
-          WHERE player_id = $1`,
-        [recipientId, read],
-      );
-      return;
-    }
-    const valid = ids.filter(isUuid);
-    if (valid.length === 0) return;
+    const valid = ids?.filter(isUuid);
+    if (valid?.length === 0) return;
+    // WHERE n.player_id = destinataire : impossible de toucher aux notifications d'un autre joueur.
+    // Même filtre que la liste : une notification masquée garde son état jusqu'à la levée de la sanction.
     await this.pool.query(
-      `UPDATE notifications SET read_at = CASE WHEN $2 THEN COALESCE(read_at, now()) END
-        WHERE player_id = $1 AND id = ANY($3::uuid[])`,
-      [recipientId, read, valid],
+      `UPDATE notifications n
+          SET read_at = CASE WHEN $2 THEN COALESCE(n.read_at, now()) END
+        WHERE n.player_id = $1
+          AND ${VISIBLE_NOTIFICATION_SQL}
+          AND ($3::uuid[] IS NULL OR n.id = ANY($3::uuid[]))`,
+      [recipientId, read, valid ?? null],
     );
   }
 }

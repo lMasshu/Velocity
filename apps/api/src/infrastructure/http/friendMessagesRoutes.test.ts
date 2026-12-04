@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  accountsBySanction,
+  HIDDEN_SANCTIONS,
+  SANCTION_KEYS,
+  sanctionFor,
+  type SanctionKey,
+} from '../../test/accountSanctions.js';
 import { buildTestApp, registerPlayer, type TestSession } from '../../test/testApp.js';
+import { InMemoryPlayerRepository } from '../repositories/inMemory/inMemoryPlayerRepo.js';
 
 const profileUrl = (session: TestSession) => `/api/friends/${session.playerId}`;
 const messagesUrl = (session: TestSession) => `${profileUrl(session)}/messages`;
@@ -278,5 +286,202 @@ describe('conversations privées entre joueurs', () => {
     const reopened = await app.inject({ url: profileUrl(bob), headers: alice.headers });
     expect(reopened.json().following).toBe(false);
     expect((await suggestions()).json().suggestions).toEqual(initial.json().suggestions);
+  });
+});
+
+describe('comptes sanctionnés : profil, trophées et conversations', () => {
+  let app: FastifyInstance;
+  let playerRepo: InMemoryPlayerRepository;
+  let alice: TestSession;
+
+  beforeEach(async () => {
+    playerRepo = new InMemoryPlayerRepository();
+    app = await buildTestApp({
+      playerRepo,
+      achievementRepo: {
+        async readFacts() {
+          return { activityCount: 0, longestRunMeters: 0, hasAppliedRaidDamage: false };
+        },
+        async readFeaturedIds() {
+          return [];
+        },
+        async saveFeaturedIds() {},
+        async listClaims() {
+          return new Map();
+        },
+        async claim() {
+          throw new Error('non utilisé');
+        },
+      },
+    });
+    alice = await registerPlayer(app, { username: 'alice_lectrice' });
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  /** Un joueur inscrit par état de modération, nommé `prefixe_cas`. */
+  const accounts = (prefix: string) =>
+    accountsBySanction((key) => registerPlayer(app, { username: `${prefix}_${key}` }));
+
+  /** Pose les sanctions après coup : suivis et messages échangés avant restent en place. */
+  const sanction = (accounts: Record<SanctionKey, TestSession>) => {
+    for (const key of SANCTION_KEYS) {
+      const { status, suspendedUntil } = sanctionFor(key);
+      playerRepo.setModerationStatus(accounts[key].playerId, status, suspendedUntil);
+    }
+  };
+
+  const get = (url: string, viewer: TestSession) => app.inject({ url, headers: viewer.headers });
+
+  async function befriend(first: TestSession, second: TestSession): Promise<void> {
+    for (const [from, to] of [[first, second], [second, first]]) {
+      const response = await app.inject({ method: 'PUT', url: profileUrl(to), headers: from.headers });
+      expect(response.statusCode).toBe(204);
+    }
+  }
+
+  /** Envoie un message et renvoie sa forme JSON, telle que l'API la sert. */
+  async function send(from: TestSession, to: TestSession, text: string) {
+    const response = await app.inject({
+      method: 'POST',
+      url: messagesUrl(to),
+      headers: from.headers,
+      payload: { text, clientMessageId: randomUUID() },
+    });
+    expect(response.statusCode).toBe(201);
+    return response.json<{ message: { id: string } }>().message;
+  }
+
+  /** Les cinq accès directs d'un lecteur à un autre joueur (`through` : repère de lecture). */
+  const directAccesses = (peerId: string, through: string) =>
+    [
+      { method: 'GET', url: `/api/friends/${peerId}` },
+      { method: 'GET', url: `/api/friends/${peerId}/achievements` },
+      { method: 'GET', url: `/api/friends/${peerId}/messages` },
+      {
+        method: 'POST',
+        url: `/api/friends/${peerId}/messages`,
+        payload: { text: 'Toujours là ?', clientMessageId: randomUUID() },
+      },
+      { method: 'PUT', url: `/api/friends/${peerId}/messages/read-state`, payload: { through } },
+    ] as const;
+
+  it('profil, trophées et conversation : 404 comme un inconnu pour un compte banni, suspendu ou bloquant', async () => {
+    const pairs = await accounts('pair');
+    const received = new Map<SanctionKey, string>();
+    for (const key of SANCTION_KEYS) {
+      await befriend(alice, pairs[key]);
+      received.set(key, (await send(pairs[key], alice, `Bonjour de ${key}`)).id);
+    }
+    sanction(pairs);
+    const bloqueur = await registerPlayer(app, { username: 'pair_bloqueur' });
+    await befriend(alice, bloqueur);
+    const blockedMessage = (await send(bloqueur, alice, 'Avant le blocage')).id;
+    const block = await app.inject({
+      method: 'POST',
+      url: `/api/players/${alice.playerId}/block`,
+      headers: bloqueur.headers,
+    });
+    expect(block.statusCode).toBe(204);
+
+    const unknownId = randomUUID();
+    const hiddenPeers = [
+      ...HIDDEN_SANCTIONS.map((key) => [key, pairs[key].playerId, received.get(key) ?? ''] as const),
+      ['bloqueur', bloqueur.playerId, blockedMessage] as const,
+    ];
+    for (const [label, peerId, through] of hiddenPeers) {
+      const unknownAccesses = directAccesses(unknownId, through);
+      for (const [index, access] of directAccesses(peerId, through).entries()) {
+        const hidden = await app.inject({ ...access, headers: alice.headers });
+        const unknown = await app.inject({ ...unknownAccesses[index], headers: alice.headers });
+        expect(unknown.statusCode).toBe(404);
+        expect([hidden.statusCode, hidden.json()], `${label} : ${access.method} ${access.url}`).toEqual([
+          404,
+          unknown.json(),
+        ]);
+      }
+    }
+
+    // Suspension échue : tout reste accessible.
+    const visible = directAccesses(pairs.echue.playerId, received.get('echue') ?? '');
+    const statuses = [];
+    for (const access of visible) {
+      statuses.push((await app.inject({ ...access, headers: alice.headers })).statusCode);
+    }
+    expect(statuses).toEqual([200, 200, 200, 201, 204]);
+  });
+
+  it('boîte de réception et pastille : conversation d’un compte sanctionné masquée, pagination intacte', async () => {
+    const pairs = await accounts('boite');
+    for (const key of SANCTION_KEYS) await befriend(alice, pairs[key]);
+    // « echue » écrit en premier : sa conversation est la plus ancienne.
+    await send(pairs.echue, alice, 'Premier message');
+    for (const key of HIDDEN_SANCTIONS) await send(pairs[key], alice, `Message de ${key}`);
+    // Première page lue avant la sanction : son repère vient de la conversation « sans_fin ».
+    const firstPage = (await get('/api/messages/inbox?limit=1', alice)).json();
+    expect(firstPage.conversations[0].peer.id).toBe(pairs.sans_fin.playerId);
+    sanction(pairs);
+
+    const inbox = (await get('/api/messages/inbox', alice)).json();
+    expect(inbox.conversations).toEqual([
+      expect.objectContaining({ peer: expect.objectContaining({ id: pairs.echue.playerId }), unreadCount: 1 }),
+    ]);
+    expect((await get('/api/messages/unread-count', alice)).json()).toEqual({ unreadCount: 1 });
+    const nextPage = (await get(`/api/messages/inbox?before=${firstPage.nextCursor}&limit=1`, alice)).json();
+    expect(nextPage).toEqual({
+      conversations: [
+        expect.objectContaining({ peer: expect.objectContaining({ id: pairs.echue.playerId }) }),
+      ],
+      nextCursor: null,
+    });
+  });
+
+  it('compteurs du profil : abonnés et abonnements sanctionnés retranchés', async () => {
+    const bob = await registerPlayer(app, { username: 'bob_compte' });
+    const proches = await accounts('proche');
+    for (const key of SANCTION_KEYS) await befriend(bob, proches[key]);
+    sanction(proches);
+
+    expect((await get(profileUrl(bob), alice)).json()).toMatchObject({
+      followerCount: 1,
+      followingCount: 1,
+    });
+  });
+
+  it('lever la sanction rend tout : suivi, notification et conversation intacts', async () => {
+    const bob = await registerPlayer(app, { username: 'bob_revient' });
+    await befriend(alice, bob);
+    const message = await send(bob, alice, 'Je reviens vite');
+    playerRepo.setModerationStatus(bob.playerId, 'banned');
+
+    expect((await get('/api/friends', alice)).json().friends).toEqual([]);
+    expect((await get('/api/messages/inbox', alice)).json().conversations).toEqual([]);
+    expect((await get('/api/messages/unread-count', alice)).json()).toEqual({ unreadCount: 0 });
+    expect((await get('/api/notifications', alice)).json()).toEqual({ unreadCount: 0, notifications: [] });
+    const refused = await app.inject({
+      method: 'POST',
+      url: messagesUrl(bob),
+      headers: alice.headers,
+      payload: { text: 'Tu es là ?', clientMessageId: randomUUID() },
+    });
+    expect(refused.statusCode).toBe(404);
+
+    playerRepo.setModerationStatus(bob.playerId, 'active');
+    expect((await get('/api/friends', alice)).json().friends.map((p: { id: string }) => p.id)).toEqual([
+      bob.playerId,
+    ]);
+    expect((await get('/api/messages/inbox', alice)).json().conversations).toEqual([
+      expect.objectContaining({ peer: expect.objectContaining({ id: bob.playerId }), lastMessage: message, unreadCount: 1 }),
+    ]);
+    expect((await get('/api/messages/unread-count', alice)).json()).toEqual({ unreadCount: 1 });
+    expect((await get('/api/notifications', alice)).json()).toMatchObject({
+      unreadCount: 1,
+      notifications: [{ actor: { id: bob.playerId } }],
+    });
+    expect((await get(profileUrl(bob), alice)).json()).toMatchObject({ following: true, followsMe: true });
+    // Le message refusé pendant le bannissement n'a pas été stocké.
+    expect((await get(messagesUrl(bob), alice)).json().messages).toEqual([message]);
   });
 });

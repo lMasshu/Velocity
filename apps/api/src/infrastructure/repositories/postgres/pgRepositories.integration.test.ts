@@ -754,7 +754,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
 
     await social.follow(moi.id, ami.id);
     [n] = await notifications.list(moi.id, 10);
-    expect(n.followingBack).toBe(true);
+    expect(n).toMatchObject({ type: 'follow', followingBack: true });
 
     await notifications.setRead(ami.id, [n.id], true); // pas le destinataire : ignoré
     expect(await notifications.unreadCount(moi.id)).toBe(1);

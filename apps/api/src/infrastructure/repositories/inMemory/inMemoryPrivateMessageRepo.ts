@@ -25,12 +25,10 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
   constructor(private readonly social: InMemorySocialRepository) {}
 
   async inbox(playerId: string, before: string | undefined, limit: number): Promise<PrivateConversation[]> {
-    const threads = await this.activeThreads(playerId);
-    const cursor = before
-      ? threads.flatMap(({ messages }) => messages).find((message) => message.id === before)?.position
-      : Infinity;
+    const cursor = before ? this.cursorPosition(playerId, before) : Infinity;
     if (cursor === undefined) return [];
 
+    const threads = await this.activeThreads(playerId);
     return threads
       .filter(({ latest }) => latest.position < cursor)
       .sort((first, second) => second.latest.position - first.latest.position)
@@ -95,6 +93,23 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
     return toMessage(message);
   }
 
+  /**
+   * Position du message repère d'une page de la boîte de réception, pris dans une conversation
+   * encore ouverte (suivi réciproque). Comme en PostgreSQL, le pair n'y est pas filtré : une
+   * page commencée reste valable s'il est sanctionné entre-temps.
+   */
+  private cursorPosition(playerId: string, messageId: string): number | undefined {
+    for (const [key, messages] of this.conversations) {
+      const message = messages.find(({ id }) => id === messageId);
+      if (!message) continue;
+      const [first, second] = key.split(':');
+      const peerId = first === playerId ? second : second === playerId ? first : null;
+      return peerId && this.allowed(playerId, peerId) ? message.position : undefined;
+    }
+    return undefined;
+  }
+
+  /** Conversations ouvertes avec un pair visible : `listFollowing` écarte les comptes restreints. */
   private async activeThreads(playerId: string) {
     const peers = await this.social.listFollowing(playerId);
     return peers.flatMap(({ id, username, avatarUrl }) => {
