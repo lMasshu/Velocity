@@ -1,11 +1,42 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { StrictMode } from "react";
+import { haversineMeters } from "../services/geo";
+import type { GeneratedQuest } from "../services/questGenerator";
 import { useActiveWorkout } from "./useActiveWorkout";
 import {
   useGeolocationTracker,
   type TrackedPosition,
 } from "./useGeolocationTracker";
+
+const LYON: [number, number] = [4.8357, 45.764];
+
+/** Quête minimale dont l'itinéraire suit `route`. */
+function questAlong(
+  route: [number, number][],
+  id = "quete-lyon",
+): GeneratedQuest {
+  return {
+    id,
+    title: "Les quais de Lyon",
+    description: "Rejoindre le pont",
+    type: "linear",
+    difficulty: "easy",
+    xpReward: 100,
+    origin: route[0],
+    destination: route[route.length - 1],
+    waypoints: route,
+    route: {
+      coordinates: route,
+      distanceKm: 0.33,
+      durationMinutes: 2,
+      elevationGain: 0,
+      elevationLoss: 0,
+      source: "mapbox",
+    },
+    createdAt: 0,
+  };
+}
 
 // Mock de useGeolocationTracker
 let mockPosition: TrackedPosition | null = null;
@@ -237,9 +268,194 @@ describe("useActiveWorkout hook", () => {
 
     expect(result.current.metrics.trackCoordinates.length).toBeGreaterThan(0);
     expect(result.current.metrics.distanceMeters).toBeGreaterThan(0);
-    expect(result.current.metrics.speedKmh).toBeGreaterThan(0);
     expect(result.current.metrics.paceState).toBe("moving");
-    expect(result.current.metrics.paceMinPerKm).toBe("5:33");
+    // L'allure varie autour de 3 m/s (5:33/km), entre 0,75 et 1,3 fois cette vitesse.
+    expect(result.current.metrics.speedKmh).toBeGreaterThanOrEqual(8.1);
+    expect(result.current.metrics.speedKmh).toBeLessThanOrEqual(14.1);
+    expect(result.current.metrics.paceMinPerKm).toMatch(/^[4-7]:[0-5]\d$/);
+  });
+
+  it("lance la simulation depuis la dernière position GPS, et non depuis Paris", () => {
+    // Comme dans l'application, la page est montée avant le premier fix.
+    const { result, rerender } = renderHook(() => useActiveWorkout());
+    act(() => result.current.startWorkout());
+    act(() => vi.advanceTimersByTime(1000));
+    mockStatus = "tracking";
+    mockPosition = {
+      coords: LYON,
+      longitude: LYON[0],
+      latitude: LYON[1],
+      altitude: 170,
+      accuracy: 5,
+      speed: 0,
+      timestamp: Date.now(),
+    };
+    rerender();
+
+    act(() => result.current.toggleSimulation());
+
+    // Jusqu'au premier point simulé, le marqueur reste sur la vraie position.
+    expect(result.current.metrics.currentPosition?.coords).toEqual(LYON);
+
+    act(() => vi.advanceTimersByTime(2000));
+
+    const position = result.current.metrics.currentPosition;
+    expect(position).not.toBeNull();
+    expect(haversineMeters(position!.coords, LYON)).toBeLessThan(20);
+    // Le premier point simulé ouvre un segment au lieu de prolonger le tracé GPS.
+    expect(result.current.metrics.trackSegments).toHaveLength(2);
+  });
+
+  it("suit l'itinéraire de la quête sans le recommencer quand on coupe puis relance la simulation", () => {
+    const arrival: [number, number] = [LYON[0], LYON[1] + 0.003];
+    // Une seule quête pour tous les rendus, comme l'état qui la porte dans Map.tsx.
+    const quest = questAlong([LYON, arrival]);
+    const { result } = renderHook(() => useActiveWorkout(quest));
+    act(() => result.current.toggleSimulation());
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(
+      haversineMeters(result.current.metrics.currentPosition!.coords, LYON),
+    ).toBeLessThan(5);
+
+    act(() => vi.advanceTimersByTime(30_000));
+    const reached = result.current.metrics.currentPosition!;
+    act(() => result.current.toggleSimulation());
+    act(() => result.current.toggleSimulation());
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(
+      haversineMeters(
+        result.current.metrics.currentPosition!.coords,
+        reached.coords,
+      ),
+    ).toBeLessThan(5);
+
+    // 333 m à 2,25 m/s au moins : arrivé avant 150 s, le coureur s'y arrête.
+    act(() => vi.advanceTimersByTime(200_000));
+
+    expect(
+      haversineMeters(result.current.metrics.currentPosition!.coords, arrival),
+    ).toBeLessThan(0.01);
+    expect(result.current.metrics.speedKmh).toBe(0);
+  });
+
+  it("continue depuis le coureur, sans saut, quand la quête se termine en pleine sortie", () => {
+    const initialProps: { activeQuest: GeneratedQuest | null } = {
+      activeQuest: questAlong([LYON, [LYON[0], LYON[1] + 0.003]]),
+    };
+    const { result, rerender } = renderHook(
+      ({ activeQuest }) => useActiveWorkout(activeQuest),
+      { initialProps },
+    );
+    act(() => result.current.toggleSimulation());
+    act(() => vi.advanceTimersByTime(20_000));
+    const reached = result.current.metrics.currentPosition!;
+
+    rerender({ activeQuest: null });
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(
+      haversineMeters(
+        result.current.metrics.currentPosition!.coords,
+        reached.coords,
+      ),
+    ).toBeLessThan(5);
+  });
+
+  it("part du début de l'itinéraire quand une autre quête est lancée", () => {
+    const bridge: [number, number] = [LYON[0] + 0.01, LYON[1]];
+    const initialProps: { activeQuest: GeneratedQuest | null } = {
+      activeQuest: questAlong([LYON, [LYON[0], LYON[1] + 0.003]]),
+    };
+    const { result, rerender } = renderHook(
+      ({ activeQuest }) => useActiveWorkout(activeQuest),
+      { initialProps },
+    );
+    act(() => result.current.toggleSimulation());
+    act(() => vi.advanceTimersByTime(20_000));
+
+    rerender({
+      activeQuest: questAlong(
+        [bridge, [bridge[0], bridge[1] + 0.003]],
+        "quete-pont",
+      ),
+    });
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(
+      haversineMeters(result.current.metrics.currentPosition!.coords, bridge),
+    ).toBeLessThan(5);
+  });
+
+  it("rattrape seconde par seconde un minuteur en retard, comme dans un onglet masqué", () => {
+    const { result } = renderHook(() => useActiveWorkout());
+    act(() => result.current.toggleSimulation());
+    act(() => vi.advanceTimersByTime(2000));
+    const before = result.current.metrics.distanceMeters;
+
+    // Masqué depuis 5 min, l'onglet ne réveille plus ses minuteurs qu'une fois par minute.
+    vi.setSystemTime(Date.now() + 59_000);
+    act(() => vi.advanceTimersByTime(1000));
+
+    // 60 s à 2,25 m/s au moins, comptées sans coupure GPS.
+    expect(result.current.metrics.distanceMeters - before).toBeGreaterThan(135);
+    expect(result.current.metrics.trackSegments).toHaveLength(1);
+  });
+
+  it("simule la vitesse du sport enregistré", () => {
+    const { result } = renderHook(() => useActiveWorkout(null, true, "bike"));
+
+    act(() => result.current.toggleSimulation());
+    act(() => vi.advanceTimersByTime(5000));
+
+    // Vélo : 6,5 m/s de base, entre 0,75 et 1,3 fois cette vitesse.
+    expect(result.current.metrics.speedKmh).toBeGreaterThanOrEqual(17.5);
+    expect(result.current.metrics.speedKmh).toBeLessThanOrEqual(30.5);
+  });
+
+  it("garde le marqueur simulé après une remise à zéro, puis en repart", () => {
+    const { result } = renderHook(() => useActiveWorkout());
+    act(() => result.current.toggleSimulation());
+    act(() => vi.advanceTimersByTime(5000));
+    const lastPosition = result.current.metrics.currentPosition!;
+
+    act(() => result.current.resetWorkout());
+
+    expect(result.current.metrics.status).toBe("idle");
+    expect(result.current.metrics.simulating).toBe(true);
+    expect(result.current.metrics.currentPosition).toEqual(lastPosition);
+
+    act(() => result.current.startWorkout());
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(
+      haversineMeters(
+        result.current.metrics.currentPosition!.coords,
+        lastPosition.coords,
+      ),
+    ).toBeLessThan(5);
+  });
+
+  it("n'avance pas pendant une pause et reprend d'un seul pas", () => {
+    const { result } = renderHook(() => useActiveWorkout());
+    act(() => result.current.toggleSimulation());
+    act(() => vi.advanceTimersByTime(3000));
+    act(() => result.current.pauseWorkout());
+    const pausedAt = result.current.metrics.currentPosition!;
+
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(result.current.metrics.currentPosition).toEqual(pausedAt);
+
+    act(() => result.current.resumeWorkout());
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(
+      haversineMeters(
+        result.current.metrics.currentPosition!.coords,
+        pausedAt.coords,
+      ),
+    ).toBeLessThan(5);
   });
 
   function receiveFix(speed: number | null, longitude = 2.3522): void {
