@@ -55,15 +55,9 @@ describe("Profile Page (Adventurer Card)", () => {
   it("ouvre la modification du profil depuis le crayon", async () => {
     renderProfile();
     openTab(/Statistiques/);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Modifier le profil" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Modifier le profil" }));
     expect(
-      await screen.findByRole(
-        "button",
-        { name: "Ajouter une photo" },
-        { timeout: 5000 },
-      ),
+      await screen.findByText("Modifier le profil", { selector: "ion-title" }),
     ).toBeInTheDocument();
   });
   let getActivities: ReturnType<typeof vi.spyOn>;
