@@ -1,4 +1,4 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { raidCycleAt, type RaidCycleScope } from '../../../core/services/raidCycle.js';
 import { regionalRaidBosses } from '../../../core/services/regionalRaidBosses.js';
 import { raidRegionGeometries } from './raidRegionGeometries.js';
@@ -41,45 +41,82 @@ export class PgRaidCycles {
         ? [previous, current] : [current])
         .map(({ opensAt, closesAt }) => ({ national: scope === 'national', opensAt, closesAt }));
     });
-    await this.pool.query(`
-      WITH created AS (
-        INSERT INTO raids (cycle_code, reward_xp, name, max_health, current_health,
-          location, territory, opens_at, expires_at,
-          boss_image, boss_image_mime, boss_image_updated_at)
-        SELECT c.code, c.reward_xp, c.name, c.max_health, c.max_health,
-          ST_PointOnSurface(c.territory), c.territory, w."opensAt", w."closesAt",
-          c.boss_image, c.boss_image_mime,
-          CASE WHEN c.boss_image IS NOT NULL THEN now() END
-        FROM raid_cycle_configs c
-        JOIN jsonb_to_recordset($1::jsonb)
-          AS w(national boolean, "opensAt" timestamptz, "closesAt" timestamptz)
-          ON w.national = (c.code = 'national')
-        WHERE NOT EXISTS (
-          SELECT FROM raids r WHERE r.cycle_code = c.code AND r.opens_at = w."opensAt"
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows: [{ opened }] } = await client.query<{ opened: string[] }>(`
+        WITH created AS (
+          INSERT INTO raids (cycle_code, reward_xp, name, max_health, current_health,
+            location, territory, opens_at, expires_at,
+            boss_image, boss_image_mime, boss_image_updated_at)
+          SELECT c.code, c.reward_xp, c.name, c.max_health, c.max_health,
+            ST_PointOnSurface(c.territory), c.territory, w."opensAt", w."closesAt",
+            c.boss_image, c.boss_image_mime,
+            CASE WHEN c.boss_image IS NOT NULL THEN now() END
+          FROM raid_cycle_configs c
+          JOIN jsonb_to_recordset($1::jsonb)
+            AS w(national boolean, "opensAt" timestamptz, "closesAt" timestamptz)
+            ON w.national = (c.code = 'national')
+          WHERE NOT EXISTS (
+            SELECT FROM raids r WHERE r.cycle_code = c.code AND r.opens_at = w."opensAt"
+          )
+          ON CONFLICT (cycle_code, opens_at) DO NOTHING
+          RETURNING id, expires_at
+        ), closing AS (
+          SELECT id FROM raids r WHERE r.status = 'active' AND (
+            (r.cycle_code IS NOT NULL AND r.expires_at <= $2::timestamptz - INTERVAL '24 hours'
+              AND NOT EXISTS (
+                SELECT FROM raid_jobs j
+                WHERE j.receipt IS NULL AND j.failed_attempts < 8
+                  AND j.received_at >= r.opens_at AND j.received_at < r.expires_at + INTERVAL '24 hours'
+              ))
+            OR (r.cycle_code IS NULL AND r.territory IS NOT NULL
+              AND r.id IN ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'bbbbbbbc-bbbb-4bbb-8bbb-bbbbbbbbbbbb')
+              AND EXISTS (SELECT FROM raid_cycle_configs WHERE code = 'national'))
+          )
+          ORDER BY id FOR UPDATE
+        ), expired AS (
+          UPDATE raids SET status = 'expired', finished_at = LEAST(expires_at, $2::timestamptz),
+            state_version = state_version + 1
+          WHERE id IN (SELECT id FROM closing)
+          RETURNING id
+        ), changed AS (
+          SELECT pg_notify('raid_changed', '')
+          WHERE EXISTS (SELECT FROM created) OR EXISTS (SELECT FROM expired)
         )
-        ON CONFLICT (cycle_code, opens_at) DO NOTHING
-        RETURNING id
-      ), closing AS (
-        SELECT id FROM raids r WHERE r.status = 'active' AND (
-          (r.cycle_code IS NOT NULL AND r.expires_at <= $2::timestamptz - INTERVAL '24 hours'
-            AND NOT EXISTS (
-              SELECT FROM raid_jobs j
-              WHERE j.receipt IS NULL AND j.failed_attempts < 8
-                AND j.received_at >= r.opens_at AND j.received_at < r.expires_at + INTERVAL '24 hours'
-            ))
-          OR (r.cycle_code IS NULL AND r.territory IS NOT NULL
-            AND r.id IN ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'bbbbbbbc-bbbb-4bbb-8bbb-bbbbbbbbbbbb')
-            AND EXISTS (SELECT FROM raid_cycle_configs WHERE code = 'national'))
-        )
-        ORDER BY id FOR UPDATE
-      ), expired AS (
-        UPDATE raids SET status = 'expired', finished_at = LEAST(expires_at, $2::timestamptz),
-          state_version = state_version + 1
-        WHERE id IN (SELECT id FROM closing)
-        RETURNING id
-      )
-      SELECT pg_notify('raid_changed', '')
-      WHERE EXISTS (SELECT FROM created) OR EXISTS (SELECT FROM expired)
-    `, [JSON.stringify(windows), at]);
+        -- Un raid recréé après sa fin (rattrapage d'un lot en retard) n'est pas annoncé.
+        SELECT ARRAY(SELECT id FROM created WHERE expires_at > now()) AS opened,
+          (SELECT count(*) FROM changed) AS changed
+      `, [JSON.stringify(windows), at]);
+      if (opened.length > 0) await announceRaids(client, opened);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
+}
+
+/**
+ * Prévient les joueurs concernés par les boss qui viennent d'apparaître : tous pour le boss
+ * national, ceux dont la dernière sortie GPS est partie de la région pour un boss régional.
+ * Requête à part, lancée seulement à l'ouverture d'un cycle : jointe à la vérification
+ * périodique, elle la rendait assez coûteuse pour déclencher la compilation JIT à chaque passage.
+ */
+async function announceRaids(client: PoolClient, raidIds: string[]): Promise<void> {
+  await client.query(`
+    INSERT INTO notifications (player_id, type, dedupe_key, payload)
+    SELECT p.id, 'raid_started', r.id::text, jsonb_build_object(
+      'raidId', r.id, 'bossName', r.name, 'national', r.cycle_code = 'national')
+    FROM raids r
+    JOIN players p ON p.account_status <> 'banned' AND (r.cycle_code = 'national' OR ST_Covers(
+      r.territory,
+      (SELECT ST_StartPoint(a.track) FROM activities a
+       WHERE a.player_id = p.id AND a.track IS NOT NULL
+       ORDER BY a.started_at DESC LIMIT 1)))
+    WHERE r.id = ANY($1::uuid[])
+    ON CONFLICT DO NOTHING
+  `, [raidIds]);
 }

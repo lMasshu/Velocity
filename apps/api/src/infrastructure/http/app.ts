@@ -65,6 +65,7 @@ import {
   NOTIFICATIONS_DEFAULT_LIMIT,
   NOTIFICATIONS_MAX_LIMIT,
   NotificationService,
+  notifyingQuestRepository,
 } from '../../core/services/notificationService.js';
 import { InMemoryEventPublisher } from '../events/inMemoryEventPublisher.js';
 import { InMemoryCoachRepository } from '../repositories/inMemory/inMemoryCoachRepo.js';
@@ -372,7 +373,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     moderationRepo,
   );
   const moderationService = new ModerationService(moderationRepo, playerRepo, notificationRepo);
-  const notificationService = new NotificationService(notificationRepo);
+  const notificationService = new NotificationService(notificationRepo, deps.achievementRepo);
   const avatarService = new AvatarService(defaultAvatarRepo(deps, playerRepo));
   const routeLibrary = new RouteLibraryService(defaultRouteLibraryRepo(deps, activityRepo));
   /**
@@ -923,15 +924,19 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     );
     return {
       unreadCount,
-      notifications: notifications.map(({ actor, ...notification }) => ({
-        ...notification,
-        actor: {
-          id: actor.id,
-          username: actor.username,
-          level: actor.level,
-          avatarUrl: actor.avatarUrl ?? null,
-        },
-      })),
+      notifications: notifications.map((notification) => {
+        if (notification.type !== 'follow') return notification;
+        const { actor, ...follow } = notification;
+        return {
+          ...follow,
+          actor: {
+            id: actor.id,
+            username: actor.username,
+            level: actor.level,
+            avatarUrl: actor.avatarUrl ?? null,
+          },
+        };
+      }),
     };
   });
 
@@ -948,8 +953,9 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return { unreadCount };
   });
 
-  const questRepo = deps.questRepo ?? new MemoryDailyQuestRepository(
-    (id, xp) => playerRepo.addExperience(id, xp),
+  const questRepo = notifyingQuestRepository(
+    deps.questRepo ?? new MemoryDailyQuestRepository((id, xp) => playerRepo.addExperience(id, xp)),
+    notificationService,
   );
 
   // 4. Activity routes (toujours rattachées au joueur du jeton, jamais à un identifiant envoyé par le client)
@@ -969,7 +975,9 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       const body = parseResult.data;
 
       try {
-        const result = await activityService.recordActivity({
+        const { result, trophies } = await notificationService.withUnlockedTrophies(
+          req.user.sub,
+          () => activityService.recordActivity({
           playerId: req.user.sub,
           clientActivityId: body.clientActivityId,
           activityType: body.activityType,
@@ -981,8 +989,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
           coordinates: body.coordinates,
           recording: body.recording,
           external: body.external,
-        });
+          }),
+        );
 
+        await notificationService.trophiesUnlocked(req.user.sub, trophies);
         await confirmImportedSwim(questRepo, result.activity, Date.now());
         await recordRoute(result.activity);
         return reply.status(201).send({

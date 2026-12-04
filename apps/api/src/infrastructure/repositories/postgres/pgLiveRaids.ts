@@ -7,6 +7,9 @@ import { PgRaidCycles, raidGraceMs } from './pgRaidCycles.js';
 import { findRaidZoneIntervals } from './pgRaidSegments.js';
 import { raidRegionGeometries } from './raidRegionGeometries.js';
 import { regionalRaidBosses } from '../../../core/services/regionalRaidBosses.js';
+import { achievements } from '../../../core/services/achievements.js';
+
+const firstRaidHit = achievements.find(({ id }) => id === 'first-raid-hit')!;
 
 const regionNames = new Map(raidRegionGeometries.map(({ code, name }) => [code, name]));
 
@@ -224,6 +227,18 @@ export class PgLiveRaids implements LiveRaidRepository {
       }
       await client.query('INSERT INTO raid_batches VALUES ($1,$2,$3,$4,$5)',
         [...key, batch.sequence, hash, { receipt, progress, last } satisfies RaidState]);
+       if (receipt.contributions.some(({ appliedDamage }) => appliedDamage > 0)) {
+         // Premiers dégâts infligés à un boss : le trophée correspondant est débloqué.
+         await client.query(`
+           INSERT INTO notifications (player_id, type, dedupe_key, payload)
+           SELECT $1, 'achievement', $2::text,
+             jsonb_build_object('trophy', jsonb_build_object('id', $2::text, 'name', $3::text))
+           WHERE NOT EXISTS (
+             SELECT FROM raid_contributions WHERE player_id = $1 AND applied_damage > 0
+           )
+           ON CONFLICT DO NOTHING
+         `, [playerId, firstRaidHit.id, firstRaidHit.name]);
+       }
        for (const contribution of receipt.contributions) {
         await client.query('INSERT INTO raid_contributions VALUES ($1,$2,$3,$4,$5,$6)',
            [...key, batch.sequence, contribution.raidId, contribution.confirmedDamage, contribution.appliedDamage]);
@@ -240,9 +255,15 @@ export class PgLiveRaids implements LiveRaidRepository {
              FROM raid_contributions c JOIN raids r ON r.id = c.raid_id
              WHERE c.raid_id = ANY($1::uuid[]) AND c.confirmed_damage > 0
              ON CONFLICT DO NOTHING
-             RETURNING player_id, xp
+             RETURNING raid_id, player_id, xp
            ), totals AS (
              SELECT player_id, SUM(xp)::integer AS xp FROM credited GROUP BY player_id
+           ), announced AS (
+             INSERT INTO notifications (player_id, type, dedupe_key, payload)
+             SELECT c.player_id, 'raid_defeated', c.raid_id::text, jsonb_build_object(
+               'raidId', c.raid_id, 'bossName', r.name, 'xp', c.xp)
+             FROM credited c JOIN raids r ON r.id = c.raid_id
+             ON CONFLICT DO NOTHING
            )
            UPDATE players p SET experience = p.experience + t.xp,
              level = ((p.experience + t.xp) / 1000) + 1

@@ -11,10 +11,11 @@ import {
 } from "@ionic/react";
 import {
   checkmarkDoneOutline,
+  flagOutline,
   flameOutline,
-  heartOutline,
   notificationsOutline,
   personAddOutline,
+  shieldCheckmarkOutline,
   trophyOutline,
 } from "ionicons/icons";
 import { useEffect, useMemo, useState } from "react";
@@ -27,9 +28,8 @@ import {
 import { formatRelativeTime } from "../services/relativeTime";
 import { useToasts } from "../hooks/useToasts";
 import ScrollRail from "../components/ScrollRail";
-import TodoPlaceholder from "../components/TodoPlaceholder";
 
-type NotificationCategory = "all" | "raids" | "succes" | "amis";
+type NotificationCategory = "all" | "raids" | "defis" | "succes" | "amis";
 
 interface CategoryTab {
   id: NotificationCategory;
@@ -39,22 +39,37 @@ interface CategoryTab {
 const CATEGORY_TABS: CategoryTab[] = [
   { id: "all", label: "Tous" },
   { id: "raids", label: "Raids" },
+  { id: "defis", label: "Défis" },
   { id: "succes", label: "Succès" },
   { id: "amis", label: "Amis" },
 ];
 
 const ICONS: Record<NotificationType, string> = {
   follow: personAddOutline,
-  kudos: heartOutline,
-  raid: flameOutline,
-  level: trophyOutline,
+  raid_started: flameOutline,
+  raid_defeated: shieldCheckmarkOutline,
+  quest_completed: flagOutline,
+  achievement: trophyOutline,
 };
 
-const CATEGORY_LABELS: Record<NotificationType, string> = {
-  raid: "Raid",
-  level: "Succès",
-  follow: "Ami",
-  kudos: "Félicitations",
+/** Catégorie (onglet de filtre) de chaque type de notification. */
+const CATEGORY_OF: Record<
+  NotificationType,
+  Exclude<NotificationCategory, "all">
+> = {
+  follow: "amis",
+  raid_started: "raids",
+  raid_defeated: "raids",
+  quest_completed: "defis",
+  achievement: "succes",
+};
+
+/** Étiquette affichée sur la carte, au singulier. */
+const CATEGORY_LABELS: Record<Exclude<NotificationCategory, "all">, string> = {
+  raids: "Raid",
+  defis: "Défi",
+  succes: "Succès",
+  amis: "Ami",
 };
 
 const Notifications: React.FC = () => {
@@ -104,40 +119,24 @@ const Notifications: React.FC = () => {
     });
   };
 
-  const matchesCategory = (
-    notification: AppNotification,
-    category: NotificationCategory,
-  ) => {
-    switch (category) {
-      case "raids":
-        return notification.type === "raid";
-      case "succes":
-        return notification.type === "level";
-      case "amis":
-        return notification.type === "follow" || notification.type === "kudos";
-      case "all":
-      default:
-        return true;
-    }
-  };
-
   const filteredNotifications = useMemo(() => {
-    return notifications.filter((n) => matchesCategory(n, activeCategory));
+    return notifications.filter(
+      (n) => activeCategory === "all" || CATEGORY_OF[n.type] === activeCategory,
+    );
   }, [notifications, activeCategory]);
 
   const unreadCountByCategory = useMemo(() => {
     const counts: Record<NotificationCategory, number> = {
       all: 0,
       raids: 0,
+      defis: 0,
       succes: 0,
       amis: 0,
     };
     for (const n of notifications) {
       if (!n.read) {
         counts.all += 1;
-        if (n.type === "raid") counts.raids += 1;
-        if (n.type === "level") counts.succes += 1;
-        if (n.type === "follow" || n.type === "kudos") counts.amis += 1;
+        counts[CATEGORY_OF[n.type]] += 1;
       }
     }
     return counts;
@@ -198,14 +197,6 @@ const Notifications: React.FC = () => {
             })}
           </ScrollRail>
 
-          {/* Seuls les suivis (« X a commencé à te suivre ») produisent des notifications pour
-              l'instant. Les autres types (défis, succès, raids, félicitations) restent à brancher :
-              table notifications (CHECK sur type), API /api/notifications et toAppNotification. */}
-          <TodoPlaceholder>
-            TODO : vérifier / mettre en place les notifications des défis,
-            succès, raids et félicitations (seules celles des amis fonctionnent)
-          </TodoPlaceholder>
-
           {/* Liste des notifications */}
           {!loaded ? (
             <p className="notif-loading" role="status">
@@ -218,7 +209,7 @@ const Notifications: React.FC = () => {
               </div>
               <p className="notif-empty">
                 {activeCategory === "all"
-                  ? "Aucune notification pour le moment. Quand quelqu'un te suivra, tu le verras ici."
+                  ? "Aucune notification pour le moment. Les raids, quêtes terminées, trophées et nouveaux abonnés s’afficheront ici."
                   : `Aucune notification dans la catégorie « ${
                       CATEGORY_TABS.find((t) => t.id === activeCategory)?.label
                     } ».`}
@@ -242,14 +233,16 @@ const Notifications: React.FC = () => {
                     }
                   }}
                 >
-                  <div className={`notif-icon-wrap type-${notification.type}`}>
+                  <div
+                    className={`notif-icon-wrap type-${CATEGORY_OF[notification.type]}`}
+                  >
                     <IonIcon icon={ICONS[notification.type]} />
                   </div>
 
                   <div className="notif-body">
                     <div className="notif-meta">
                       <span className="notif-tag">
-                        {CATEGORY_LABELS[notification.type]}
+                        {CATEGORY_LABELS[CATEGORY_OF[notification.type]]}
                       </span>
                       <time
                         className="notif-time"

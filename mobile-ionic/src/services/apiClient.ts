@@ -237,12 +237,21 @@ export interface ActivityDto {
 export type ActivitySummaryDto = Omit<ActivityDto, "coordinates" | "recording">;
 
 /** Profil public d'un autre joueur (jamais d'e-mail). */
-/** Notification reçue (pour l'instant : « X a commencé à te suivre »). */
-export interface NotificationDto {
+/** Trophée cité par une notification. */
+export interface NotifiedTrophyDto {
   id: string;
-  type: "follow";
+  name: string;
+}
+
+interface NotificationBaseDto {
+  id: string;
   createdAt: string;
   read: boolean;
+}
+
+/** « X a commencé à te suivre ». */
+export interface FollowNotificationDto extends NotificationBaseDto {
+  type: "follow";
   /** Je suis déjà l'auteur en retour. */
   followingBack: boolean;
   actor: {
@@ -252,6 +261,27 @@ export interface NotificationDto {
     avatarUrl?: string | null;
   };
 }
+
+/** Événement de jeu : sans auteur, détaillé par `data`. */
+export type GameNotificationDto = NotificationBaseDto &
+  (
+    | {
+        type: "raid_started";
+        data: { raidId: string; bossName: string; national: boolean };
+      }
+    | {
+        type: "raid_defeated";
+        data: { raidId: string; bossName: string; xp: number };
+      }
+    | {
+        type: "quest_completed";
+        data: { questId: string; xp: number; trophies: NotifiedTrophyDto[] };
+      }
+    | { type: "achievement"; data: { trophy: NotifiedTrophyDto } }
+  );
+
+/** Notification reçue : un suivi ou un événement de jeu (raid, quête, trophée). */
+export type NotificationDto = FollowNotificationDto | GameNotificationDto;
 
 export interface NotificationInboxDto {
   notifications: NotificationDto[];

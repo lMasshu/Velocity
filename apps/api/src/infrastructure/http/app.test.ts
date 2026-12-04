@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from './app.js';
+import { InMemoryActivityRepository } from '../repositories/inMemory/inMemoryActivityRepo.js';
+import { InMemoryNotificationRepository } from '../repositories/inMemory/inMemoryNotificationRepo.js';
 import { InMemoryPlayerRepository } from '../repositories/inMemory/inMemoryPlayerRepo.js';
+import { InMemorySocialRepository } from '../repositories/inMemory/inMemorySocialRepo.js';
 import type { IGoogleIdentityVerifier } from '../../core/services/authService.js';
 import {
   accountsBySanction,
@@ -1238,10 +1241,16 @@ describe('comptes sanctionnés par la modération', () => {
   const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
   let app: FastifyInstance;
   let playerRepo: InMemoryPlayerRepository;
+  let notificationRepo: InMemoryNotificationRepository;
 
   beforeAll(async () => {
     playerRepo = new InMemoryPlayerRepository();
-    app = await buildTestApp({ playerRepo });
+    // Les dépôts en mémoire que l'application créerait seule, gardés pour y déposer un
+    // événement de jeu (sans auteur), comme le font les raids, les quêtes et les trophées.
+    const activityRepo = new InMemoryActivityRepository();
+    const socialRepo = new InMemorySocialRepository(playerRepo, activityRepo);
+    notificationRepo = new InMemoryNotificationRepository(playerRepo, socialRepo);
+    app = await buildTestApp({ playerRepo, activityRepo, socialRepo, notificationRepo });
   }, 15000);
 
   afterAll(async () => {
@@ -1475,5 +1484,52 @@ describe('comptes sanctionnés par la modération', () => {
       toutlu_sans_fin: false,
     });
     expect(lifted.unreadCount).toBe(3);
+  });
+
+  it('notifications : un événement de jeu, sans auteur, n’est jamais masqué', async () => {
+    const moi = await registerPlayer(app, { username: 'jeu_moi' });
+    const banni = await registerPlayer(app, { username: 'jeu_banni' });
+    expect((await follow(banni, moi)).statusCode).toBe(204);
+    await notificationRepo.addGameEvent(
+      moi.playerId,
+      { type: 'achievement', data: { trophy: { id: 'first-activity', name: 'Premier pas' } } },
+      'first-activity',
+    );
+    playerRepo.setModerationStatus(banni.playerId, 'banned');
+
+    const inbox = (await get('/api/notifications', moi)).json();
+    expect(inbox).toEqual({
+      unreadCount: 1,
+      notifications: [
+        expect.objectContaining({
+          type: 'achievement',
+          read: false,
+          data: { trophy: { id: 'first-activity', name: 'Premier pas' } },
+        }),
+      ],
+    });
+
+    // « Tout marquer comme lu » lit l'événement de jeu, pas le suivi masqué.
+    const readAll = await app.inject({
+      method: 'PUT',
+      url: '/api/notifications/read-state',
+      headers: moi.headers,
+      payload: { read: true },
+    });
+    expect(readAll.json()).toEqual({ unreadCount: 0 });
+
+    // Sanction levée : le suivi revient non lu, l'événement de jeu reste lu.
+    playerRepo.setModerationStatus(banni.playerId, 'active');
+    const lifted = (await get('/api/notifications', moi)).json();
+    expect(
+      lifted.notifications.map((n: { type: string; read: boolean }) => [n.type, n.read]),
+    ).toEqual(
+      expect.arrayContaining([
+        ['follow', false],
+        ['achievement', true],
+      ]),
+    );
+    expect(lifted.notifications).toHaveLength(2);
+    expect(lifted.unreadCount).toBe(1);
   });
 });

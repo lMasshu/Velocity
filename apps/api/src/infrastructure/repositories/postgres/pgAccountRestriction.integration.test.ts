@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Player } from '../../../core/entities/player.js';
+import type { PlayerNotification } from '../../../core/ports/notificationRepository.js';
 import {
   accountsBySanction,
   HIDDEN_SANCTIONS,
@@ -90,6 +91,9 @@ describe.skipIf(!url)('comptes sanctionnés masqués des autres joueurs (Postgre
     );
 
   const ids = (list: { id: string }[]) => list.map((player) => player.id);
+
+  /** Auteur d'un suivi ; `null` pour un événement de jeu, qui n'en a pas. */
+  const actorId = (n: PlayerNotification) => (n.type === 'follow' ? n.actor.id : null);
 
   const sortie =(playerId: string, day: number, km: number, from?: [number, number]) =>
     activities.create({
@@ -193,9 +197,9 @@ describe.skipIf(!url)('comptes sanctionnés masqués des autres joueurs (Postgre
     await sanction(auteurs);
 
     // La plus récente (« sans_fin ») est masquée : filtrée après la limite, la page serait vide.
-    expect((await notifications.list(moi.id, 1)).map((n) => n.actor.id)).toEqual([auteurs.echue.id]);
+    expect((await notifications.list(moi.id, 1)).map(actorId)).toEqual([auteurs.echue.id]);
     // Sans limite : « banni » et « demain », plus anciennes que « echue », sont elles aussi masquées.
-    expect((await notifications.list(moi.id, 10)).map((n) => n.actor.id)).toEqual([auteurs.echue.id]);
+    expect((await notifications.list(moi.id, 10)).map(actorId)).toEqual([auteurs.echue.id]);
     expect(await notifications.unreadCount(moi.id)).toBe(1);
   });
 
@@ -217,13 +221,47 @@ describe.skipIf(!url)('comptes sanctionnés masqués des autres joueurs (Postgre
 
     await lift(auteurs);
     const levee = await notifications.list(moi.id, 10);
-    expect(Object.fromEntries(levee.map((n) => [n.actor.id, n.read]))).toEqual({
+    expect(Object.fromEntries(levee.map((n) => [actorId(n), n.read]))).toEqual({
       [auteurs.banni.id]: false,
       [auteurs.demain.id]: false,
       [auteurs.echue.id]: true,
       [auteurs.sans_fin.id]: false,
     });
     expect(await notifications.unreadCount(moi.id)).toBe(3);
+  });
+
+  it('notifications : un événement de jeu, sans auteur, n’est jamais masqué', async () => {
+    const moi = await create('ntfjeu', 'moi');
+    const banni = await create('ntfjeu', 'banni');
+    await social.follow(banni.id, moi.id);
+    await notifications.upsertFollow(moi.id, banni.id);
+    const raidId = randomUUID();
+    await notifications.addGameEvent(
+      moi.id,
+      { type: 'raid_defeated', data: { raidId, bossName: 'Golem', xp: 150 } },
+      raidId,
+    );
+    const setStatus = (status: 'active' | 'banned') =>
+      pool.query('UPDATE players SET account_status = $2, suspended_until = NULL WHERE id = $1', [banni.id, status]);
+    const inbox = async () =>
+      (await notifications.list(moi.id, 10)).map((n) => [actorId(n), n.type, n.read]);
+
+    await setStatus('banned');
+    expect(await inbox()).toEqual([[null, 'raid_defeated', false]]);
+    expect(await notifications.unreadCount(moi.id)).toBe(1);
+
+    // « Tout marquer comme lu » lit l'événement de jeu, pas le suivi masqué.
+    await notifications.setRead(moi.id, undefined, true);
+    expect(await inbox()).toEqual([[null, 'raid_defeated', true]]);
+    expect(await notifications.unreadCount(moi.id)).toBe(0);
+
+    // Sanction levée : le suivi, plus ancien, revient non lu ; l'événement de jeu reste lu.
+    await setStatus('active');
+    expect(await inbox()).toEqual([
+      [null, 'raid_defeated', true],
+      [banni.id, 'follow', false],
+    ]);
+    expect(await notifications.unreadCount(moi.id)).toBe(1);
   });
 
   it('messagerie : boîte et pastille masquent un pair sanctionné, sans casser une page commencée', async () => {
@@ -277,7 +315,7 @@ describe.skipIf(!url)('comptes sanctionnés masqués des autres joueurs (Postgre
 
     await setStatus('active');
     expect(ids(await social.listFollowing(moi.id))).toEqual([pair.id]);
-    expect((await notifications.list(moi.id, 10)).map((n) => [n.actor.id, n.read])).toEqual([[pair.id, false]]);
+    expect((await notifications.list(moi.id, 10)).map((n) => [actorId(n), n.read])).toEqual([[pair.id, false]]);
     expect(await messages.countUnread(moi.id)).toBe(1);
     expect((await messages.inbox(moi.id, undefined, 10)).map((c) => c.peer.id)).toEqual([pair.id]);
   });
