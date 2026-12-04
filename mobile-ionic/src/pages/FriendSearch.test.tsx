@@ -70,8 +70,8 @@ function openActivitiesTab() {
   fireEvent.click(screen.getByRole("tab", { name: /Activités des amis/ }));
 }
 
-function renderPage() {
-  window.history.replaceState(null, "", "/amis");
+function renderPage(path = "/amis") {
+  window.history.replaceState(null, "", path);
   return render(
     <IonReactRouter
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
@@ -430,6 +430,47 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       // Mes amis restent visibles au-dessus des onglets.
       expect(screen.getByText("Mes amis • 0")).toBeInTheDocument();
     });
+
+    it("reflète l'onglet choisi dans l'adresse", async () => {
+      renderPage();
+      await screen.findByRole("list", { name: "Membres" });
+
+      openActivitiesTab();
+      await waitFor(() =>
+        expect(window.location.search).toBe("?onglet=activites"),
+      );
+      expect(window.location.pathname).toBe("/amis");
+
+      fireEvent.click(screen.getByRole("tab", { name: /Communauté/ }));
+      await waitFor(() => expect(window.location.search).toBe(""));
+      expect(screen.getByRole("tab", { name: /Communauté/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+
+    it("rouvre Activités des amis depuis l'adresse, au retour du détail d'une sortie", async () => {
+      feed.mockResolvedValue([sortie("a-1", LEA, "run", new Date(), 10, 60)]);
+      friends = [LEA];
+      renderPage("/amis?onglet=activites");
+
+      expect(
+        screen.getByRole("tab", { name: /Activités des amis/ }),
+      ).toHaveAttribute("aria-selected", "true");
+      expect(
+        await screen.findByRole("list", { name: "Sorties de mes amis" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Membres" })).toBeNull();
+    });
+
+    it("ignore le même paramètre sur une autre page (l'onglet Amis reste monté)", () => {
+      renderPage("/profil?onglet=activites");
+
+      expect(screen.getByRole("tab", { name: /Communauté/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
   });
 
   describe("activités des amis", () => {
@@ -461,15 +502,18 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       const list = await screen.findByRole("list", {
         name: "Sorties de mes amis",
       });
-      const items = within(list).getAllByRole("listitem");
-      expect(items.map((item) => item.getAttribute("aria-label"))).toEqual([
-        "Hugo_Bike, Vélo",
-        "Lea_Trail, Course à pied",
+      expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+      // Chaque carte est un lien vers le détail de la sortie, nommé en entier.
+      const links = within(list).getAllByRole("link");
+      expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([
+        "Sortie de vélo de Hugo_Bike, 60,0 km, hier",
+        "Sortie de course à pied de Lea_Trail, 10,0 km, il y a 2 jours",
       ]);
-      expect(items[0]).toHaveTextContent("Hier · 09:00");
-      expect(items[0]).toHaveTextContent("60.0 km • 3 h 00 • 20.0 km/h");
-      expect(items[1]).toHaveTextContent("10.0 km • 1 h 00 • 6'00\"/km");
-      expect(within(items[1]).getByText(/18:30/).tagName).toBe("TIME");
+      expect(links[0]).toHaveAttribute("href", "/amis/p-hugo/activites/a-2");
+      expect(links[0]).toHaveTextContent("Hier · 09:00");
+      expect(links[0]).toHaveTextContent(/60,0 km.*3 h 00.*20,0 km\/h/);
+      expect(links[1]).toHaveTextContent(/10,0 km.*1 h 00.*6'00"\/km/);
+      expect(within(links[1]).getByText(/18:30/).tagName).toBe("TIME");
     });
 
     it("sans ami : invite à suivre des coureurs", async () => {
@@ -535,9 +579,9 @@ describe("FriendSearch : amis, communauté et recherche", () => {
           .getAllByRole("listitem")
           .map((item) => item.getAttribute("aria-label")),
       ).toEqual([
-        "Rang 1 : Hugo_Bike, 42.0 km",
-        "Rang 2 : toi, 10.0 km",
-        "Rang 3 : Lea_Trail, 5.3 km",
+        "Rang 1 : Hugo_Bike, 42,0 km",
+        "Rang 2 : toi, 10,0 km",
+        "Rang 3 : Lea_Trail, 5,3 km",
       ]);
       expect(screen.queryByText(/Ta place/)).toBeNull();
     });
@@ -557,9 +601,9 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       });
       const steps = within(podium).getAllByRole("listitem");
       expect(steps.map((step) => step.getAttribute("aria-label"))).toEqual([
-        "Rang 1 : Hugo_Bike, 42.0 km",
-        "Rang 1 : Lea_Trail, 42.0 km",
-        "Rang 3 : toi, 10.0 km",
+        "Rang 1 : Hugo_Bike, 42,0 km",
+        "Rang 1 : Lea_Trail, 42,0 km",
+        "Rang 3 : toi, 10,0 km",
       ]);
       expect(within(steps[0]).getByText("🥇")).toBeInTheDocument();
       expect(within(steps[1]).getByText("🥇")).toBeInTheDocument();
@@ -578,7 +622,7 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       openActivitiesTab();
 
       const myRank = await screen.findByText(/Ta place/);
-      expect(myRank).toHaveTextContent("Ta place : #4 sur 4 · 3.0 km");
+      expect(myRank).toHaveTextContent("Ta place : #4 sur 4 · 3,0 km");
     });
 
     it("sans ami : seul au classement, avec une invitation à suivre", async () => {

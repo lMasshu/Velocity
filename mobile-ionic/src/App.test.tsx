@@ -76,6 +76,58 @@ describe("App (connexion obligatoire)", () => {
     expect(getPlayer).toHaveBeenCalled();
   });
 
+  it("ouvre le détail de la sortie d'un ami, onglets masqués", async () => {
+    const friendId = "22222222-2222-4222-8222-222222222222";
+    const activityId = "33333333-3333-4333-8333-333333333333";
+    localStorage.setItem(TOKEN_KEY, "jeton-valide");
+    window.history.replaceState(
+      {},
+      "",
+      `/amis/${friendId}/activites/${activityId}`,
+    );
+    vi.spyOn(apiClient, "getCurrentPlayer").mockResolvedValue(TEST_PLAYER);
+    const getFriendActivity = vi
+      .spyOn(apiClient, "getFriendActivity")
+      .mockResolvedValue({
+        player: {
+          id: friendId,
+          username: "Léa",
+          level: 7,
+          experience: 4200,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          avatarUrl: null,
+        },
+        activity: {
+          id: activityId,
+          activityType: "bike",
+          startedAt: "2026-11-17T08:00:00Z",
+          endedAt: "2026-11-17T08:30:00Z",
+          durationSeconds: 1800,
+          distanceMeters: 10000,
+          elevationGainMeters: 40,
+          elapsedSeconds: 1800,
+          origin: "phone",
+          deviceName: null,
+          xpEarned: null,
+          series: [],
+        },
+      });
+
+    const { container } = render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Vélo" }, APP_BOOT),
+    ).toBeInTheDocument();
+    expect(getFriendActivity).toHaveBeenCalledWith(
+      friendId,
+      activityId,
+      expect.any(AbortSignal),
+    );
+    expect(container.querySelector("ion-tab-bar")).toHaveClass(
+      "tab-bar-hidden",
+    );
+  });
+
   it("ouvre l'Accueil après la connexion, même depuis une autre page", async () => {
     vi.spyOn(apiClient, "login").mockResolvedValue({
       token: "jeton-neuf",

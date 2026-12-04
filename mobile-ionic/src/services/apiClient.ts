@@ -1,5 +1,10 @@
 import type { ActivityRecording } from "../data/activityRecording";
-import { isActivityDetail } from "./activityDetail";
+import { isActivityDetail, isPrivacyRadius } from "./activityDetail";
+import type {
+  ActivitySeries,
+  PrivacyRadiusMeters,
+  SeriesPoint,
+} from "./activitySeries";
 import {
   isLibraryRoute,
   isNearbyLibraryRoute,
@@ -10,6 +15,7 @@ import {
 import type { PracticedSport } from "./practicedSports";
 import type { SportType } from "./activityStats";
 import type { ReportReason } from "./reportReasons";
+import { isSportType } from "./workoutSport";
 import type {
   LiveRaid,
   RaidBatch,
@@ -230,6 +236,11 @@ export interface ActivityDto {
   external?: ExternalActivityRef;
   /** XP créditée par le serveur ; absente tant que la sortie n'est pas envoyée. */
   xpEarned?: number;
+  /**
+   * Rayon (m) à masquer pour les amis autour du départ et de l'arrivée, enregistré mais
+   * pas encore appliqué (#120) ; absent tant que la sortie attend l'envoi.
+   */
+  privacyRadiusMeters?: number;
   createdAt: string;
 }
 
@@ -567,7 +578,7 @@ export interface FriendSuggestionsDto {
   hasGpsActivity: boolean;
 }
 
-/** Sortie d'un ami (sans tracé GPS). */
+/** Sortie d'un ami dans le fil, sans tracé : la carte reste à son propriétaire (#120). */
 export interface FriendActivityDto {
   id: string;
   player: PublicPlayerDto;
@@ -576,6 +587,190 @@ export interface FriendActivityDto {
   durationSeconds: number;
   distanceMeters: number;
   elevationGainMeters: number;
+}
+
+/** Provenance d'une sortie : téléphone, montre connectée ou simulation GPS. */
+export type ActivityOrigin = "phone" | "watch" | "simulation";
+
+const ACTIVITY_ORIGINS: readonly ActivityOrigin[] = [
+  "phone",
+  "watch",
+  "simulation",
+];
+
+/** Détail d'une sortie d'ami : ni tracé ni enregistrement, seulement la série, sans positions. */
+export interface FriendActivityDetailDto {
+  player: PublicPlayerDto;
+  activity: {
+    id: string;
+    activityType: SportType;
+    startedAt: string;
+    endedAt: string;
+    /** Temps actif. */
+    durationSeconds: number;
+    distanceMeters: number;
+    elevationGainMeters: number;
+    /** Temps écoulé, pauses comprises. */
+    elapsedSeconds: number;
+    origin: ActivityOrigin;
+    /** Marque de la montre, null hors montre ou si elle n'est pas reconnue. */
+    deviceName: string | null;
+    xpEarned: number | null;
+    /** Série arrondie par l'API, sans positions ; [] sans GPS. */
+    series: ActivitySeries;
+  };
+}
+
+/** Tableau à valider élément par élément (sans le `any[]` d'`Array.isArray`). */
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isDateString(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+/** Longitude et latitude dans leurs bornes. */
+function isCoordinate(longitude: unknown, latitude: unknown): boolean {
+  return (
+    isFiniteNumber(longitude) &&
+    isFiniteNumber(latitude) &&
+    Math.abs(longitude) <= 180 &&
+    Math.abs(latitude) <= 90
+  );
+}
+
+/** Sortie lisible du fil, ou null : un sport inconnu (API plus récente) est écarté. */
+function toFriendActivity(value: unknown): FriendActivityDto | null {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("id" in value) ||
+    typeof value.id !== "string" ||
+    !("player" in value) ||
+    !isPublicPlayer(value.player) ||
+    !("activityType" in value) ||
+    !isSportType(value.activityType) ||
+    !("startedAt" in value) ||
+    !isDateString(value.startedAt) ||
+    !("durationSeconds" in value) ||
+    !isNonNegativeNumber(value.durationSeconds) ||
+    !("distanceMeters" in value) ||
+    !isNonNegativeNumber(value.distanceMeters) ||
+    !("elevationGainMeters" in value) ||
+    !isNonNegativeNumber(value.elevationGainMeters)
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    player: value.player,
+    activityType: value.activityType,
+    startedAt: value.startedAt,
+    durationSeconds: value.durationSeconds,
+    distanceMeters: value.distanceMeters,
+    elevationGainMeters: value.elevationGainMeters,
+  };
+}
+
+function isActivityOrigin(value: unknown): value is ActivityOrigin {
+  return ACTIVITY_ORIGINS.some((origin) => origin === value);
+}
+
+/** Point de série : six valeurs, une position absente (deux null) ou dans ses bornes. */
+function isSeriesPoint(value: unknown): value is SeriesPoint {
+  return (
+    isUnknownArray(value) &&
+    value.length === 6 &&
+    (value[0] === null || isNonNegativeNumber(value[0])) &&
+    isNonNegativeNumber(value[1]) &&
+    (value[2] === null || isFiniteNumber(value[2])) &&
+    (value[3] === null || isNonNegativeNumber(value[3])) &&
+    ((value[4] === null && value[5] === null) ||
+      isCoordinate(value[4], value[5]))
+  );
+}
+
+/**
+ * Série lisible : le temps et la distance cumulés ne reculent jamais d'un point au
+ * suivant, d'une portion à l'autre comprise.
+ */
+function isActivitySeries(value: unknown): value is ActivitySeries {
+  if (!isUnknownArray(value)) return false;
+
+  let seconds = 0;
+  let meters = 0;
+  for (const portion of value) {
+    if (!isUnknownArray(portion)) return false;
+
+    for (const point of portion) {
+      if (!isSeriesPoint(point)) return false;
+
+      const pointSeconds = point[0];
+      const pointMeters = point[1];
+      if (pointMeters < meters) return false;
+      if (pointSeconds !== null && pointSeconds < seconds) return false;
+      meters = pointMeters;
+      seconds = pointSeconds ?? seconds;
+    }
+  }
+  return true;
+}
+
+/** Sortie partagée avec un ami : la liste blanche de l'API, série comprise. */
+function isSharedActivity(
+  value: unknown,
+): value is FriendActivityDetailDto["activity"] {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "activityType" in value &&
+    isSportType(value.activityType) &&
+    "startedAt" in value &&
+    isDateString(value.startedAt) &&
+    "endedAt" in value &&
+    isDateString(value.endedAt) &&
+    "durationSeconds" in value &&
+    isNonNegativeNumber(value.durationSeconds) &&
+    "distanceMeters" in value &&
+    isNonNegativeNumber(value.distanceMeters) &&
+    "elevationGainMeters" in value &&
+    isNonNegativeNumber(value.elevationGainMeters) &&
+    "elapsedSeconds" in value &&
+    isNonNegativeNumber(value.elapsedSeconds) &&
+    "origin" in value &&
+    isActivityOrigin(value.origin) &&
+    "deviceName" in value &&
+    (value.deviceName === null || typeof value.deviceName === "string") &&
+    "xpEarned" in value &&
+    (value.xpEarned === null || isNonNegativeNumber(value.xpEarned)) &&
+    "series" in value &&
+    isActivitySeries(value.series)
+  );
+}
+
+/** Même identifiant sans tenir compte de la casse : l'API renvoie les UUID en minuscules. */
+function isSameId(received: string, requested: string): boolean {
+  return received.toLowerCase() === requested.toLowerCase();
+}
+
+function isFriendActivityDetail(
+  value: unknown,
+): value is FriendActivityDetailDto {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "player" in value &&
+    isPublicPlayer(value.player) &&
+    "activity" in value &&
+    isSharedActivity(value.activity)
+  );
 }
 
 /** Ligne du classement de la guilde (moi + les joueurs que je suis). */
@@ -1005,6 +1200,34 @@ export class ApiClient {
   }
 
   /**
+   * Enregistre le rayon à masquer pour mes amis autour du départ et de l'arrivée d'une de
+   * mes sorties, en vue de leur carte (#120). Renvoie le rayon enregistré par l'API.
+   */
+  async updateActivityPrivacy(
+    activityId: string,
+    privacyRadiusMeters: PrivacyRadiusMeters,
+  ): Promise<{ privacyRadiusMeters: number }> {
+    const response = await this.authorizedFetch(
+      `/api/activities/${encodeURIComponent(activityId)}/privacy`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ privacyRadiusMeters }),
+      },
+    );
+    const data: unknown = await response.json();
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("privacyRadiusMeters" in data) ||
+      !isPrivacyRadius(data.privacyRadiusMeters)
+    ) {
+      throw new Error("Réglage de masquage invalide.");
+    }
+    return { privacyRadiusMeters: data.privacyRadiusMeters };
+  }
+
+  /**
    * Résumés des activités du joueur connecté commencées dans [from, to[.
    * Les bornes sont calculées par l'appli, dans le fuseau horaire du téléphone.
    */
@@ -1271,6 +1494,30 @@ export class ApiClient {
     };
   }
 
+  /**
+   * Détail d'une sortie d'un joueur dont je peux voir les activités, avec une série sans
+   * aucune position (#120). L'API répond 404 dans tous les autres cas.
+   */
+  async getFriendActivity(
+    playerId: string,
+    activityId: string,
+    signal?: AbortSignal,
+  ): Promise<FriendActivityDetailDto> {
+    const response = await this.authorizedFetch(
+      `/api/friends/${encodeURIComponent(playerId)}/activities/${encodeURIComponent(activityId)}`,
+      { method: "GET", signal },
+    );
+    const data: unknown = await response.json();
+    if (
+      !isFriendActivityDetail(data) ||
+      !isSameId(data.player.id, playerId) ||
+      !isSameId(data.activity.id, activityId)
+    ) {
+      throw new Error("Données de sortie invalides.");
+    }
+    return data;
+  }
+
   async getPrivateMessages(
     playerId: string,
     before?: string,
@@ -1407,7 +1654,10 @@ export class ApiClient {
     return data.leaderboard || [];
   }
 
-  /** Sorties des joueurs que je suis, la plus récente en premier (20 par défaut, 50 au plus). */
+  /**
+   * Sorties des joueurs que je suis, la plus récente en premier (20 par défaut, 50 au plus).
+   * Une sortie illisible est écartée sans priver le joueur du reste du fil.
+   */
   async getFriendsActivities(limit?: number): Promise<FriendActivityDto[]> {
     const params = new URLSearchParams();
     if (limit !== undefined) params.set("limit", String(limit));
@@ -1416,8 +1666,19 @@ export class ApiClient {
       `/api/friends/activities${query ? `?${query}` : ""}`,
       { method: "GET" },
     );
-    const data = (await res.json()) as { activities?: FriendActivityDto[] };
-    return data.activities || [];
+    const data: unknown = await res.json();
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("activities" in data) ||
+      !isUnknownArray(data.activities)
+    ) {
+      throw new Error("Fil d’activités invalide.");
+    }
+    return data.activities.flatMap((activity) => {
+      const valid = toFriendActivity(activity);
+      return valid ? [valid] : [];
+    });
   }
 
   async followPlayer(playerId: string): Promise<void> {

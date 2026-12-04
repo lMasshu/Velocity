@@ -61,11 +61,13 @@ describe("ProfileStatsPanel", () => {
 
     const chart = screen.getByRole("list", { name: "Distance par jour" });
     expect(within(chart).getAllByRole("listitem")).toHaveLength(7);
+    // Virgule décimale, dans le nom lu comme au-dessus de la barre.
+    const monday = within(chart).getByRole("listitem", {
+      name: "Lun : 10,4 km",
+    });
+    expect(within(monday).getByText("10,4")).toBeInTheDocument();
     expect(
-      within(chart).getByRole("listitem", { name: "Lun : 10.4 km" }),
-    ).toBeInTheDocument();
-    expect(
-      within(chart).getByRole("listitem", { name: "Mar : 5.2 km" }),
+      within(chart).getByRole("listitem", { name: "Mar : 5,2 km" }),
     ).toBeInTheDocument();
   });
 

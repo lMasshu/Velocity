@@ -9,6 +9,7 @@ import { recordingSchema } from './recordingSchema.js';
 import { ACTIVITY_TYPES } from '../../core/entities/activity.js';
 import { AntiCheatService } from '../../core/services/antiCheatService.js';
 import { activityGpx, canExportActivityGpx } from '../../core/services/activityGpx.js';
+import { PRIVACY_RADII_METERS } from '../../core/services/activitySeries.js';
 import type { StravaExports } from '../../core/ports/stravaExports.js';
 import {
   ActivityRejectedError,
@@ -167,6 +168,15 @@ const createActivitySchema = z.object({
       deviceName: z.string().trim().min(1).max(100).optional(),
     })
     .optional(),
+});
+
+const activityParamsSchema = z.object({
+  id: z.string().uuid().transform((value) => value.toLowerCase()),
+});
+
+/** Rayon à masquer autour du départ et de l'arrivée, parmi ceux proposés au joueur. */
+const activityPrivacySchema = z.strictObject({
+  privacyRadiusMeters: z.literal(PRIVACY_RADII_METERS),
 });
 
 export const MIN_PASSWORD_LENGTH = 12;
@@ -778,7 +788,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return { friends: await socialService.friends(req.user.sub) };
   });
 
-  // Fil des sorties des joueurs que je suis, la plus récente en premier (sans tracé GPS).
+  // Fil des sorties des joueurs que je suis, la plus récente en premier, sans tracé : la carte
+  // reste au propriétaire (#120).
   app.get('/api/friends/activities', { preHandler: authenticate }, async (req, reply) => {
     const parsed = feedQuerySchema.safeParse(req.query);
     if (!parsed.success) {
@@ -850,6 +861,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     socialRepo,
     privateMessageRepo,
     moderationRepo,
+    activityRepo,
     deps.achievementRepo,
   );
 
@@ -1149,6 +1161,26 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       return reply.status(404).send({ error: 'Activity not found' });
     }
     return activity;
+  });
+
+  // Rayon à masquer aux amis autour du départ et de l'arrivée d'une sortie du joueur : enregistré,
+  // mais pas encore appliqué, car les amis ne reçoivent aucune position (#120).
+  app.put('/api/activities/:id/privacy', { preHandler: authenticate }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const params = activityParamsSchema.safeParse(req.params);
+    if (!params.success) return reply.status(400).send({ error: 'Identifiant de sortie invalide.' });
+    const body = activityPrivacySchema.safeParse(req.body);
+    if (!body.success) {
+      return reply.status(400).send({
+        error: `Rayon de confidentialité invalide (${PRIVACY_RADII_METERS.join(', ')} m).`,
+      });
+    }
+
+    const { privacyRadiusMeters } = body.data;
+    // Le contrôle de propriété se fait dans l'écriture : une sortie d'un autre joueur reste introuvable.
+    const updated = await activityService.updatePrivacyRadius(req.user.sub, params.data.id, privacyRadiusMeters);
+    if (!updated) return reply.status(404).send({ error: 'Sortie introuvable.' });
+    return { privacyRadiusMeters };
   });
 
   app.get('/api/activities/:id/gpx', { preHandler: authenticate }, async (req, reply) => {

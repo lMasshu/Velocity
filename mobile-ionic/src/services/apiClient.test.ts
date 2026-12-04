@@ -485,4 +485,275 @@ describe("ApiClient", () => {
       });
     });
   });
+
+  describe("fil des activités des amis", () => {
+    const joueur = {
+      id: "44444444-4444-4444-8444-444444444444",
+      username: "Lea_Trail",
+      level: 4,
+      experience: 3000,
+      createdAt: "2026-11-01T08:00:00Z",
+      avatarUrl: null,
+    };
+    const sortie = {
+      id: "act-1",
+      player: joueur,
+      activityType: "run",
+      startedAt: "2026-11-20T07:30:00.000Z",
+      durationSeconds: 1800,
+      distanceMeters: 5000,
+      elevationGainMeters: 40,
+    };
+
+    it("garde les sorties lisibles, sans recopier de tracé", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(
+        jsonResponse(200, {
+          activities: [
+            sortie,
+            {
+              ...sortie,
+              id: "avec-vignette",
+              trace: [
+                [
+                  [2.29, 49.89],
+                  [2.3, 49.9],
+                ],
+              ],
+            },
+            { ...sortie, id: "sport-inconnu", activityType: "row" },
+            { ...sortie, id: "sans-joueur", player: null },
+            { ...sortie, id: "duree-texte", durationSeconds: "1" },
+            null,
+          ],
+        }),
+      );
+
+      const feed = await client.getFriendsActivities(10);
+
+      expect(fetchMock.mock.calls[0][0]).toBe(
+        "http://test-api:3000/api/friends/activities?limit=10",
+      );
+      expect(feed).toEqual([sortie, { ...sortie, id: "avec-vignette" }]);
+    });
+
+    it("refuse un fil illisible", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(jsonResponse(200, { activities: "?" }));
+
+      await expect(client.getFriendsActivities()).rejects.toThrow(
+        "Fil d’activités invalide.",
+      );
+    });
+  });
+
+  describe("détail d’une sortie d’ami", () => {
+    const joueur = {
+      id: "55555555-5555-4555-8555-555555555555",
+      username: "Nina",
+      level: 5,
+      experience: 4200,
+      createdAt: "2026-10-01T08:00:00Z",
+      avatarUrl: null,
+      accountVisibility: "private",
+    };
+    const sortie = {
+      id: "66666666-6666-4666-8666-666666666666",
+      activityType: "run",
+      startedAt: "2026-11-20T07:30:00.000Z",
+      endedAt: "2026-11-20T08:32:00.000Z",
+      durationSeconds: 3600,
+      distanceMeters: 10000,
+      elevationGainMeters: 120,
+      elapsedSeconds: 3720,
+      origin: "phone",
+      deviceName: null,
+      xpEarned: 50,
+      series: [
+        [
+          [0, 0, 31.2, 2.8, null, null],
+          [8, 25.1, 31.5, null, null, null],
+        ],
+        [
+          [8, 25.1, 31.5, 3.1, null, null],
+          [16, 50.1, null, 3.02, null, null],
+        ],
+      ],
+    };
+    const detail = { player: joueur, activity: sortie };
+
+    const respond = (body: unknown) => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(jsonResponse(200, body));
+    };
+
+    it("lit la sortie d’un ami et sa série sans positions", async () => {
+      respond(detail);
+      const controller = new AbortController();
+
+      const result = await client.getFriendActivity(
+        joueur.id,
+        sortie.id,
+        controller.signal,
+      );
+
+      expect(result).toEqual(detail);
+      expect(fetchMock).toHaveBeenCalledWith(
+        `http://test-api:3000/api/friends/${joueur.id}/activities/${sortie.id}`,
+        expect.objectContaining({ method: "GET", signal: controller.signal }),
+      );
+    });
+
+    it("accepte une sortie de montre sans GPS ni XP", async () => {
+      const montre = {
+        ...sortie,
+        origin: "watch",
+        deviceName: "Garmin",
+        xpEarned: null,
+        series: [],
+      };
+      respond({ player: joueur, activity: montre });
+
+      expect(await client.getFriendActivity(joueur.id, sortie.id)).toEqual({
+        player: joueur,
+        activity: montre,
+      });
+    });
+
+    const invalidSeries: [string, unknown][] = [
+      ["un point de cinq valeurs", [[[0, 0, null, null, null]]]],
+      ["une distance absente", [[[0, null, null, null, null, null]]]],
+      ["une latitude hors bornes", [[[0, 0, null, null, 2.3, 91]]]],
+      ["une position à moitié absente", [[[0, 0, null, null, 2.3, null]]]],
+      ["une vitesse négative", [[[0, 0, null, -1, null, null]]]],
+      ["une altitude en texte", [[[0, 0, "31", null, null, null]]]],
+      [
+        "un temps qui recule d’une portion à l’autre",
+        [
+          [
+            [0, 0, null, null, null, null],
+            [10, 5, null, null, null, null],
+          ],
+          [[9, 5, null, null, null, null]],
+        ],
+      ],
+      ["un temps négatif", [[[-1, 0, null, null, null, null]]]],
+      [
+        "une distance qui recule",
+        [
+          [
+            [0, 10, null, null, null, null],
+            [1, 5, null, null, null, null],
+          ],
+        ],
+      ],
+      ["une portion qui n’est pas une liste", [{}]],
+    ];
+
+    it.each(invalidSeries)("refuse une série avec %s", async (_cas, series) => {
+      respond({ player: joueur, activity: { ...sortie, series } });
+
+      await expect(
+        client.getFriendActivity(joueur.id, sortie.id),
+      ).rejects.toThrow("Données de sortie invalides.");
+    });
+
+    const invalidFields: [string, Record<string, unknown>][] = [
+      ["une autre sortie", { id: "77777777-7777-4777-8777-777777777777" }],
+      ["une origine inconnue", { origin: "tablet" }],
+      ["un sport inconnu", { activityType: "row" }],
+      ["une XP en texte", { xpEarned: "50" }],
+      ["un nom de montre illisible", { deviceName: 3 }],
+      ["une durée écoulée négative", { elapsedSeconds: -1 }],
+      ["une date de fin illisible", { endedAt: "demain" }],
+    ];
+
+    it.each(invalidFields)("refuse %s", async (_cas, fields) => {
+      respond({ player: joueur, activity: { ...sortie, ...fields } });
+
+      await expect(
+        client.getFriendActivity(joueur.id, sortie.id),
+      ).rejects.toThrow("Données de sortie invalides.");
+    });
+
+    it("accepte des identifiants demandés en majuscules : l’API les renvoie en minuscules", async () => {
+      const amie = { ...joueur, id: "a5b5c5d5-5555-4555-8555-5555555eabcd" };
+      const course = { ...sortie, id: "c6d6e6f6-6666-4666-8666-6666666fabcd" };
+      respond({ player: amie, activity: course });
+
+      const result = await client.getFriendActivity(
+        amie.id.toUpperCase(),
+        course.id.toUpperCase(),
+      );
+
+      expect(result).toEqual({ player: amie, activity: course });
+      expect(fetchMock.mock.calls[0][0]).toBe(
+        `http://test-api:3000/api/friends/${amie.id.toUpperCase()}/activities/${course.id.toUpperCase()}`,
+      );
+    });
+
+    it("refuse la sortie d’un autre joueur que celui demandé", async () => {
+      respond({ player: { ...joueur, id: "autre" }, activity: sortie });
+
+      await expect(
+        client.getFriendActivity(joueur.id, sortie.id),
+      ).rejects.toThrow("Données de sortie invalides.");
+    });
+
+    it("transmet le refus de l’API", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(
+        jsonResponse(404, { error: "Sortie introuvable." }),
+      );
+
+      await expect(
+        client.getFriendActivity(joueur.id, sortie.id),
+      ).rejects.toEqual(new ApiError("Sortie introuvable.", 404));
+    });
+  });
+
+  describe("masquage du départ et de l’arrivée", () => {
+    it("envoie le rayon choisi et renvoie celui enregistré", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(
+        jsonResponse(200, { privacyRadiusMeters: 500 }),
+      );
+
+      expect(await client.updateActivityPrivacy("act 1", 500)).toEqual({
+        privacyRadiusMeters: 500,
+      });
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe("http://test-api:3000/api/activities/act%201/privacy");
+      expect(init).toMatchObject({
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer jwt",
+        },
+      });
+      expect(JSON.parse(init.body)).toEqual({ privacyRadiusMeters: 500 });
+    });
+
+    it("refuse une réponse illisible", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(
+        jsonResponse(200, { privacyRadiusMeters: "500" }),
+      );
+
+      await expect(client.updateActivityPrivacy("act-1", 500)).rejects.toThrow(
+        "Réglage de masquage invalide.",
+      );
+    });
+
+    it("transmet le refus de l’API", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(
+        jsonResponse(404, { error: "Sortie introuvable." }),
+      );
+
+      await expect(client.updateActivityPrivacy("act-1", 200)).rejects.toEqual(
+        new ApiError("Sortie introuvable.", 404),
+      );
+    });
+  });
 });

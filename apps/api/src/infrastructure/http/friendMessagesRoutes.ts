@@ -1,10 +1,17 @@
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
 import { z } from 'zod';
+import type { Activity } from '../../core/entities/activity.js';
 import { activeAccountRestriction, toPublicPlayer, type Player } from '../../core/entities/player.js';
 import { achievementShowcase } from '../../core/services/achievementShowcase.js';
 import { readFeaturedAchievements } from '../../core/services/achievements.js';
-import { canSeeAchievements, visibleProfileDetails } from '../../core/services/profileVisibility.js';
+import { friendActivityView } from '../../core/services/friendActivityView.js';
+import {
+  canSeeAchievements,
+  canSeeActivities,
+  visibleProfileDetails,
+} from '../../core/services/profileVisibility.js';
 import type { AchievementRepository } from '../../core/ports/achievementRepository.js';
+import type { IActivityRepository } from '../../core/ports/activityRepository.js';
 import type { IModerationRepository } from '../../core/ports/moderationRepository.js';
 import type { IPlayerRepository } from '../../core/ports/playerRepository.js';
 import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
@@ -12,6 +19,7 @@ import type { ISocialRepository } from '../../core/ports/socialRepository.js';
 
 const identifier = z.string().uuid().transform((value) => value.toLowerCase());
 const paramsSchema = z.object({ id: identifier });
+const friendActivityParamsSchema = z.object({ id: identifier, activityId: identifier });
 const pageSchema = z.strictObject({
   before: identifier.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(30),
@@ -24,10 +32,18 @@ const readSchema = z.strictObject({ through: identifier });
 
 const forbidden = { error: 'Il faut vous suivre mutuellement pour discuter.' };
 const notFound = { error: 'Joueur introuvable.' };
+/** Même réponse pour tous les refus : elle ne dit pas si le joueur ou la sortie existe. */
+const activityNotFound = { error: 'Sortie introuvable.' };
 const PROFILE_ACTIVITY_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Joueur consulté, ou la réponse d'erreur à renvoyer. */
 type PeerLookup = { player: Player } | { status: 400 | 404; error: string };
+
+/** Sortie d'un ami que le lecteur a le droit de voir, avec son propriétaire. */
+interface VisibleFriendActivity {
+  player: Player;
+  activity: Activity;
+}
 
 /** Période du bilan d'activité affiché sur un profil : les 30 derniers jours. */
 function recentActivityWindow(): [from: Date, to: Date] {
@@ -42,11 +58,13 @@ export function registerFriendMessagesRoutes(
   social: ISocialRepository,
   messages: IPrivateMessageRepository,
   moderation: Pick<IModerationRepository, 'hiddenPlayerIds'>,
+  activities: Pick<IActivityRepository, 'findById'>,
   achievementRepo?: AchievementRepository,
 ): void {
   const profileUrl = '/api/friends/:id';
   const messagesUrl = '/api/friends/:id/messages';
   const achievementsUrl = '/api/friends/:id/achievements';
+  const activityUrl = '/api/friends/:id/activities/:activityId';
 
   /**
    * Joueur que `viewerId` peut voir, ou `null` s'il lui est introuvable : compte inexistant,
@@ -70,6 +88,29 @@ export function registerFriendMessagesRoutes(
     }
     const player = await findVisiblePeer(viewerId, params.data.id);
     return player ? { player } : { status: 404, ...notFound };
+  }
+
+  /**
+   * Sortie `activityId` du joueur `peerId` si le lecteur peut la voir, sinon null : sa propre
+   * sortie (lue par /api/activities/:id), joueur introuvable pour lui (inconnu, bloqué dans un
+   * sens ou l'autre, ou compte restreint par la modération), sorties réservées
+   * (canSeeActivities), sortie inconnue ou d'un autre joueur.
+   */
+  async function findVisibleFriendActivity(
+    viewerId: string,
+    peerId: string,
+    activityId: string,
+  ): Promise<VisibleFriendActivity | null> {
+    if (peerId === viewerId) return null;
+    const player = await findVisiblePeer(viewerId, peerId);
+    if (!player) return null;
+
+    if (!canSeeActivities(player, await social.followRelationship(viewerId, peerId))) return null;
+
+    // La sortie doit appartenir au joueur demandé : l'identifiant d'un autre ne passe pas.
+    const activity = await activities.findById(activityId);
+    if (!activity || activity.playerId !== peerId) return null;
+    return { player, activity };
   }
 
   app.get('/api/messages/inbox', { preHandler: authenticate }, async (req, reply) => {
@@ -134,6 +175,22 @@ export function registerFriendMessagesRoutes(
       achievementRepo.readFacts(player.id),
     ]);
     return achievementShowcase(facts, claims);
+  });
+
+  // Détail d'une sortie d'un ami : mêmes droits que le fil (canSeeActivities). Statistiques
+  // de toute la sortie, sans aucune position : la carte reste au propriétaire (#120).
+  app.get(activityUrl, { preHandler: authenticate }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const params = friendActivityParamsSchema.safeParse(req.params);
+    if (!params.success) {
+      return reply.code(400).send({ error: 'Identifiant du joueur ou de la sortie invalide.' });
+    }
+
+    const { id: peerId, activityId } = params.data;
+    const visible = await findVisibleFriendActivity(req.user.sub, peerId, activityId);
+    if (!visible) return reply.code(404).send(activityNotFound);
+
+    return { player: toPublicPlayer(visible.player), activity: friendActivityView(visible.activity) };
   });
 
   app.get(messagesUrl, { preHandler: authenticate }, async (req, reply) => {

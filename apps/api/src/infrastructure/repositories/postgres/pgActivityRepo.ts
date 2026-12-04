@@ -14,6 +14,7 @@ import {
   type IActivityRepository,
   type PersistActivity,
 } from '../../../core/ports/activityRepository.js';
+import type { PrivacyRadiusMeters } from '../../../core/services/activitySeries.js';
 import {
   ACTIVE_DAY_MIN_MINUTES,
   levelForExperience,
@@ -39,13 +40,14 @@ interface ActivityRow {
   external_id: string | null;
   external_device: string | null;
   xp_earned: number;
+  privacy_radius_meters: number;
   created_at: Date;
 }
 
 function activityColumns(recording: 'recording' | 'NULL AS recording'): string {
   return `id, player_id, activity_type, started_at, ended_at, distance_meters,
   duration_seconds, elevation_gain_meters, ST_AsGeoJSON(track) AS track, ${recording},
-  external_source, external_id, external_device, xp_earned, created_at`;
+  external_source, external_id, external_device, xp_earned, privacy_radius_meters, created_at`;
 }
 
 const COLUMNS = activityColumns('recording');
@@ -87,6 +89,7 @@ function toActivity(row: ActivityRow): Activity {
         }
       : {}),
     xpEarned: row.xp_earned,
+    privacyRadiusMeters: row.privacy_radius_meters,
     createdAt: row.created_at,
   };
 }
@@ -185,11 +188,11 @@ export class PgActivityRepository implements IActivityRepository {
          id, player_id, activity_type, started_at, ended_at, distance_meters,
          duration_seconds, elevation_gain_meters, track, recording,
          external_source, external_id, external_device, created_at,
-         xp_earned, xp_minutes, xp_weekly_bonus)
+         xp_earned, xp_minutes, xp_weekly_bonus, privacy_radius_meters)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
          CASE WHEN $9::text IS NULL THEN NULL
               ELSE ST_SetSRID(ST_GeomFromGeoJSON($9::text), 4326) END,
-         $10::jsonb, $11, $12, $13, $14, $15, $16, $17)
+         $10::jsonb, $11, $12, $13, $14, $15, $16, $17, $18)
        RETURNING ${COLUMNS}`,
       [
         activity.id,
@@ -210,6 +213,7 @@ export class PgActivityRepository implements IActivityRepository {
         xp?.xpEarned ?? 0,
         xp?.creditedMinutes ?? 0,
         xp?.weeklyBonus ?? false,
+        activity.privacyRadiusMeters,
       ],
     );
     return toActivity(rows[0]);
@@ -230,6 +234,21 @@ export class PgActivityRepository implements IActivityRepository {
       [id],
     );
     return rows[0] ? toActivity(rows[0]) : null;
+  }
+
+  async updatePrivacyRadius(
+    playerId: string,
+    activityId: string,
+    radiusMeters: PrivacyRadiusMeters,
+  ): Promise<boolean> {
+    if (!isUuid(playerId) || !isUuid(activityId)) return false;
+    // La propriété est vérifiée par le WHERE de l'écriture elle-même : rien entre lecture et écriture.
+    const { rowCount } = await this.pool.query(
+      `UPDATE activities SET privacy_radius_meters = $3
+        WHERE id = $1 AND player_id = $2`,
+      [activityId, playerId, radiusMeters],
+    );
+    return (rowCount ?? 0) > 0;
   }
 
   async findByPlayerId(playerId: string, limit = 20): Promise<ActivityListItem[]> {
@@ -255,7 +274,8 @@ export class PgActivityRepository implements IActivityRepository {
     const { rows } = await this.pool.query<ActivityRow>(
       `SELECT id, player_id, activity_type, started_at, ended_at, distance_meters,
               duration_seconds, elevation_gain_meters, NULL AS track, NULL AS recording,
-              external_source, external_id, external_device, xp_earned, created_at
+              external_source, external_id, external_device, xp_earned, privacy_radius_meters,
+              created_at
          FROM activities
         WHERE player_id = $1 AND started_at >= $2 AND started_at < $3
         ORDER BY started_at DESC, created_at DESC

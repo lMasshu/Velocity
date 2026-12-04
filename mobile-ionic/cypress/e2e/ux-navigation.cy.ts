@@ -9,6 +9,11 @@ function followNotification(index: number) {
   };
 }
 
+/** Statistiques du détail affiché : les pages Ionic quittées restent montées. */
+function statistiques() {
+  return cy.get('[aria-label="Statistiques de la sortie"]:visible');
+}
+
 describe("Navigation et contrôle utilisateur", () => {
   it("présente les quêtes quotidiennes de develop dans Défis", () => {
     visit("/defis");
@@ -83,8 +88,16 @@ describe("Navigation et contrôle utilisateur", () => {
     });
     cy.location("pathname").should("eq", "/activites/sortie-velo");
     cy.contains("h1", "Vélo").should("be.visible");
-    cy.contains("dd", "20.0 km/h").should("be.visible");
-    cy.get('svg[aria-label="Tracé de la sortie"]').should("exist");
+    statistiques()
+      .contains("dt", "Vitesse moyenne")
+      .next("dd")
+      .should("have.text", "20,0 km/h");
+    // Le propriétaire voit tout son tracé, avec son départ et son arrivée.
+    cy.get('svg[aria-label="Tracé de la sortie"]')
+      .should("be.visible")
+      .find("circle.sq-activity-trace-start, circle.sq-activity-trace-end")
+      .should("have.length", 2);
+    cy.get('[aria-label="Options d’export de la sortie"]').should("be.visible");
     cy.reload();
     cy.get('button[aria-label="Retour à l’accueil"]').click();
     cy.location("pathname").should("eq", "/accueil");
@@ -94,10 +107,22 @@ describe("Navigation et contrôle utilisateur", () => {
       scrollBehavior: "center",
     });
     cy.location("pathname").should("eq", "/activites/sortie-piscine");
-    cy.contains("h1", "Natation").should("be.visible");
-    cy.contains("dd", "750 m").should("be.visible");
-    cy.contains("Aucun tracé GPS disponible").should("exist");
+    cy.contains("h1", "Natation")
+      .should("be.visible")
+      .parent()
+      .should("contain.text", "Apple Watch");
+    statistiques()
+      .contains("dt", "Distance")
+      .next("dd")
+      .should("have.text", "750 m");
+    statistiques()
+      .contains("dt", "Allure moyenne")
+      .next("dd")
+      .should("have.text", "4'00\"/100 m");
+    statistiques().contains("dt", "Dénivelé positif").should("not.exist");
+    cy.contains("Aucun tracé GPS disponible").should("be.visible");
     cy.get("table").should("not.exist");
+    cy.get('[role="slider"]').should("not.exist");
     cy.reload();
     cy.get('button[aria-label="Retour aux activités du profil"]').click();
     cy.location("pathname").should("eq", "/profil");
@@ -107,6 +132,48 @@ describe("Navigation et contrôle utilisateur", () => {
       "true",
     );
     cy.get(".sq-profile-activity-card").should("have.length", 2);
+  });
+  it("montre au propriétaire tout le tracé de sa sortie, relié au curseur des graphiques", () => {
+    cy.viewport(390, 844);
+    // Vraie réponse de l'API (fixture) : course de 1,28 km, coupée par une pause et par
+    // une perte du GPS.
+    const sortie = "8aff8c77-f9cc-4551-b10a-87f2b3cf1bb1";
+    const sortieApi = `**/api/activities/${sortie}`;
+    cy.intercept("GET", sortieApi, { fixture: "owner-activity-detail.json" });
+    cy.intercept("GET", `${sortieApi}/strava-export`, {
+      statusCode: 422,
+      body: { error: "Tracé indisponible" },
+    });
+
+    visit(`/activites/${sortie}`);
+    cy.contains("h1", "Course à pied").should("be.visible");
+    statistiques()
+      .contains("dt", "Distance")
+      .next("dd")
+      .should("have.text", "1,28 km");
+
+    // Une suite par partie de la sortie, le départ et l'arrivée marqués. Le masquage
+    // n'est pas encore proposé (#120) : ni légende ni réglage du rayon.
+    cy.get('svg[aria-label="Tracé de la sortie"]')
+      .should("be.visible")
+      .find("polyline.sq-activity-trace-line")
+      .should("have.length", 3);
+    cy.get('svg[aria-label="Tracé de la sortie"]')
+      .find("circle.sq-activity-trace-start, circle.sq-activity-trace-end")
+      .should("have.length", 2);
+    cy.get("figure.sq-activity-detail-map figcaption").should("not.exist");
+    cy.contains("h2", "Confidentialité de la carte").should("not.exist");
+
+    // Le curseur des graphiques place un point sur la carte.
+    cy.get('[role="slider"][aria-label="Position sur la sortie"]')
+      .should("have.attr", "aria-valuetext", "Aucun point choisi")
+      .type("{end}", { scrollBehavior: "center" });
+    cy.get('[role="slider"]')
+      .invoke("attr", "aria-valuetext")
+      .should("match", /^1,28 km/);
+    cy.get('svg[aria-label="Tracé de la sortie"]')
+      .find("circle.sq-activity-trace-cursor")
+      .should("exist");
   });
   it("joue un fondu à chaque changement d’onglet et respecte la réduction des animations", () => {
     visit("/accueil");

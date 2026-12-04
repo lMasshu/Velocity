@@ -73,6 +73,14 @@ function formatDuration(totalSeconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+/** Distance de la sortie en cours, au décamètre et avec la virgule : « 1,25 ». */
+function formatLiveKilometers(distanceKm: number): string {
+  return formatMetricNumber(distanceKm, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
 // Coordonnées de repli initial si GPS indisponible (Paris Centre)
 const DEFAULT_MAP_CENTER: [number, number] = [2.3522, 48.8566];
 
@@ -1143,9 +1151,7 @@ const MapPage: React.FC = () => {
                     <RollingNumber
                       text={
                         workout.metrics.status !== "idle"
-                          ? workout.metrics.distanceKm
-                              .toFixed(2)
-                              .replace(".", ",")
+                          ? formatLiveKilometers(workout.metrics.distanceKm)
                           : "0,00"
                       }
                       direction="up"
@@ -1178,9 +1184,9 @@ const MapPage: React.FC = () => {
                 </div>
                 <div className="sq-card sq-workout-stat-card">
                   <span className="sq-workout-stat-val sq-tabular">
-                    +{estimatedXp}
+                    +{formatMetricNumber(estimatedXp)} XP
                   </span>
-                  <span className="sq-workout-stat-lbl">Points estimés</span>
+                  <span className="sq-workout-stat-lbl">XP estimée</span>
                 </div>
               </div>
 
@@ -1333,9 +1339,7 @@ const MapPage: React.FC = () => {
                         <RollingNumber
                           text={
                             workout.metrics.status !== "idle"
-                              ? workout.metrics.distanceKm
-                                  .toFixed(2)
-                                  .replace(".", ",")
+                              ? formatLiveKilometers(workout.metrics.distanceKm)
                               : "0,00"
                           }
                           direction="up"

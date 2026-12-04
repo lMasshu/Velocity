@@ -67,9 +67,14 @@ function formatTime(totalSeconds: number): string {
 import RollingNumber from "./RollingNumber";
 import { formatMetricNumber } from "../services/formatMetricNumber";
 
+/** Distance restante : « 4,80 km » au-delà du kilomètre, « 350 m » en deçà. */
 function formatDistance(meters: number): string {
   if (meters >= 1000) {
-    return `${(meters / 1000).toFixed(2)} km`;
+    const kilometers = formatMetricNumber(meters / 1000, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    return `${kilometers} km`;
   }
 
   return `${Math.round(meters)} m`;

@@ -201,6 +201,26 @@ describe("QuestRunHud integration with Geolocation & Debug Console", () => {
     expect(screen.getByTestId("debug-status")).toHaveTextContent("Actif");
   });
 
+  it("affiche la distance jusqu'à l'étape avec une virgule décimale", async () => {
+    render(<QuestRunHud quest={dummyQuest} map={null} onFinish={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(Geolocation.watchPosition).toHaveBeenCalled();
+    });
+
+    // Environ 4 795 m jusqu'à la destination de la quête.
+    act(() => {
+      watchCallback?.(
+        createMockPosition(
+          { latitude: 48.8584, longitude: 2.2945, accuracy: 5 },
+          1700000042000,
+        ),
+      );
+    });
+
+    expect(screen.getByText("4,80 km")).toBeInTheDocument();
+  });
+
   it("should cleanly stop GPS tracking and call clearWatch when the quest stops / unmounts", async () => {
     const onFinish = vi.fn();
 

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from './app.js';
@@ -602,6 +603,109 @@ describe('Fastify REST API', () => {
       }
     });
   });
+
+  describe('rayon de confidentialité d’une sortie', () => {
+    const run = {
+      activityType: 'run',
+      startedAt: '2026-11-18T07:00:00.000Z',
+      endedAt: '2026-11-18T07:30:00.000Z',
+      durationSeconds: 1800,
+      distanceMeters: 5000,
+      coordinates: [
+        [2.35, 48.85],
+        [2.36, 48.86],
+      ],
+    };
+
+    const createRun = async (session: TestSession): Promise<string> => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/activities',
+        headers: session.headers,
+        payload: run,
+      });
+      expect(response.statusCode).toBe(201);
+      return response.json().activityId;
+    };
+
+    const setPrivacy = (session: TestSession | null, id: string, payload: object) =>
+      app.inject({ method: 'PUT', url: `/api/activities/${id}/privacy`, headers: session?.headers, payload });
+
+    const readRadius = async (session: TestSession, id: string) => {
+      const response = await app.inject({ method: 'GET', url: `/api/activities/${id}`, headers: session.headers });
+      expect(response.statusCode).toBe(200);
+      return response.json().privacyRadiusMeters;
+    };
+
+    it('vaut 200 m à la création, dans le détail et l’historique du propriétaire', async () => {
+      const owner = await registerPlayer(app);
+      const id = await createRun(owner);
+
+      expect(await readRadius(owner, id)).toBe(200);
+      const list = await app.inject({ method: 'GET', url: '/api/activities/me', headers: owner.headers });
+      expect(list.json().activities[0]).toMatchObject({ id, privacyRadiusMeters: 200 });
+    });
+
+    it('exige une session', async () => {
+      const owner = await registerPlayer(app);
+      const id = await createRun(owner);
+      expect((await setPrivacy(null, id, { privacyRadiusMeters: 500 })).statusCode).toBe(401);
+    });
+
+    it('400 : identifiant invalide, corps invalide, valeur hors liste ou champ en trop', async () => {
+      const owner = await registerPlayer(app);
+      const id = await createRun(owner);
+
+      const invalidId = await setPrivacy(owner, 'pas-un-uuid', { privacyRadiusMeters: 500 });
+      expect(invalidId.statusCode).toBe(400);
+      for (const payload of [
+        {},
+        { privacyRadiusMeters: '500' },
+        { privacyRadiusMeters: null },
+        { privacyRadiusMeters: 150 },
+        { privacyRadiusMeters: -100 },
+        { privacyRadiusMeters: 2000 },
+        { privacyRadiusMeters: 500, playerId: owner.playerId },
+      ]) {
+        const response = await setPrivacy(owner, id, payload);
+        expect(response.statusCode, JSON.stringify(payload)).toBe(400);
+        expect(response.json().error).toEqual(expect.any(String));
+      }
+      expect(await readRadius(owner, id)).toBe(200);
+    });
+
+    it('404 : sortie d’un autre joueur ou inconnue, sans la modifier', async () => {
+      const owner = await registerPlayer(app);
+      const intruder = await registerPlayer(app);
+      const id = await createRun(owner);
+
+      for (const response of [
+        await setPrivacy(intruder, id, { privacyRadiusMeters: 0 }),
+        await setPrivacy(owner, randomUUID(), { privacyRadiusMeters: 0 }),
+      ]) {
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual({ error: 'Sortie introuvable.' });
+      }
+      expect(await readRadius(owner, id)).toBe(200);
+    });
+
+    it('200 : enregistre chaque rayon proposé, relu par le détail et l’historique', async () => {
+      const owner = await registerPlayer(app);
+      const id = await createRun(owner);
+
+      for (const privacyRadiusMeters of [0, 100, 500, 1000, 200]) {
+        const response = await setPrivacy(owner, id, { privacyRadiusMeters });
+        expect(response.statusCode).toBe(200);
+        expect(response.headers['cache-control']).toBe('no-store');
+        expect(response.json()).toEqual({ privacyRadiusMeters });
+        expect(await readRadius(owner, id)).toBe(privacyRadiusMeters);
+      }
+
+      expect((await setPrivacy(owner, id.toUpperCase(), { privacyRadiusMeters: 1000 })).statusCode).toBe(200);
+      const list = await app.inject({ method: 'GET', url: '/api/activities/me', headers: owner.headers });
+      expect(list.json().activities[0].privacyRadiusMeters).toBe(1000);
+    });
+  });
 });
 
 describe('connexion Google (Auth0)', () => {
@@ -706,6 +810,8 @@ describe('amis', () => {
       ['GET', '/api/friends/suggestions'],
       ['GET', '/api/friends/leaderboard'],
       ['GET', '/api/friends/activities'],
+      ['GET', `/api/friends/${randomUUID()}/activities/${randomUUID()}`],
+      ['PUT', `/api/activities/${randomUUID()}/privacy`],
       ['PUT', '/api/friends/x'],
       ['DELETE', '/api/friends/x'],
     ] as const) {
@@ -830,6 +936,36 @@ describe('amis', () => {
       rank: 1,
     });
     expect(board[0]).not.toHaveProperty('email');
+  });
+
+  it("fil d'activités : une sortie GPS arrive sans tracé ni vignette", async () => {
+    const moi = await registerPlayer(app);
+    const ami = await registerPlayer(app);
+    await app.inject({ method: 'PUT', url: `/api/friends/${ami.playerId}`, headers: moi.headers });
+    // Environ 2,6 km vers le nord-est, un point tous les 13 m.
+    const coordinates = Array.from({ length: 200 }, (_, index) => [2.3 + index * 0.0001, 49.9 + index * 0.0001]);
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/activities',
+      headers: ami.headers,
+      payload: {
+        activityType: 'run',
+        startedAt: '2026-11-18T07:00:00.000Z',
+        endedAt: '2026-11-18T07:30:00.000Z',
+        durationSeconds: 1800,
+        distanceMeters: 2600,
+        coordinates,
+      },
+    });
+    expect(created.statusCode).toBe(201);
+
+    const response = await app.inject({ method: 'GET', url: '/api/friends/activities', headers: moi.headers });
+
+    expect(response.statusCode).toBe(200);
+    const [activity] = response.json().activities;
+    expect(activity.id).toBe(created.json().activityId);
+    expect(activity).not.toHaveProperty('trace');
+    expect(activity).not.toHaveProperty('coordinates');
   });
 
   it("fil d'activités : sorties de mes amis, sans tracé, limite bornée", async () => {

@@ -1,0 +1,231 @@
+.sq-activity-charts {
+  /* Encres des graphiques, issues du thème (3 palettes, 2 modes) : altitude en neutre,
+     allure ou vitesse en accent lisible, grille et réticule discrets. */
+  --sq-chart-altitude: var(--sq-text-muted);
+  --sq-chart-effort: var(--sq-accent-text);
+  --sq-chart-grid: var(--sq-border);
+  --sq-chart-crosshair: var(--sq-text-main);
+  --sq-chart-ring: var(--sq-surface-card);
+  --sq-chart-gutter: 3rem;
+
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Lecture du curseur : hauteur réservée, rien ne saute quand elle apparaît. */
+.sq-activity-charts-readout {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.sq-activity-charts-hint {
+  margin: 0;
+  color: var(--sq-text-muted);
+  font-size: 0.85rem;
+}
+
+.sq-activity-charts-readings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+}
+
+/* La valeur d'abord, son nom ensuite. */
+.sq-activity-charts-reading {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.sq-activity-charts-reading dt {
+  color: var(--sq-text-muted);
+  font-size: 0.75rem;
+}
+
+.sq-activity-charts-reading dd {
+  margin: 0;
+  color: var(--sq-text-main);
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sq-activity-charts-plots {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.sq-activity-chart {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+}
+
+.sq-activity-chart--altitude {
+  --sq-chart-series: var(--sq-chart-altitude);
+}
+
+.sq-activity-chart--pace,
+.sq-activity-chart--speed {
+  --sq-chart-series: var(--sq-chart-effort);
+}
+
+.sq-activity-chart figcaption {
+  color: var(--sq-text-main);
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.sq-activity-chart-unit {
+  color: var(--sq-text-muted);
+  font-weight: 500;
+}
+
+.sq-activity-chart-body {
+  display: grid;
+  grid-template-columns: var(--sq-chart-gutter) minmax(0, 1fr);
+  height: clamp(88px, 26vw, 136px);
+}
+
+/* Bornes de l'axe des valeurs, en HTML : un texte n'est jamais étiré avec le tracé. */
+.sq-activity-chart-ticks {
+  position: relative;
+  color: var(--sq-text-muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.sq-activity-chart-ticks span {
+  position: absolute;
+  right: 8px;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.sq-activity-chart-plot {
+  position: relative;
+  min-width: 0;
+}
+
+.sq-activity-chart-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.sq-activity-chart-grid {
+  stroke: var(--sq-chart-grid);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.sq-activity-chart-area {
+  fill: var(--sq-chart-series);
+  fill-opacity: 0.12;
+}
+
+.sq-activity-chart-line {
+  fill: none;
+  stroke: var(--sq-chart-series);
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.sq-activity-chart-crosshair,
+.sq-activity-chart-dot {
+  position: absolute;
+  pointer-events: none;
+}
+
+.sq-activity-chart-crosshair {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--sq-chart-crosshair);
+  transform: translateX(-50%);
+}
+
+.sq-activity-chart-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sq-chart-series);
+  box-shadow: 0 0 0 2px var(--sq-chart-ring);
+  transform: translate(-50%, -50%);
+}
+
+/* Zone de lecture posée sur les courbes : cible tactile large, défilement vertical conservé. */
+.sq-activity-charts-scrubber {
+  position: absolute;
+  inset: 0 0 0 var(--sq-chart-gutter);
+  min-height: 44px;
+  border-radius: var(--sq-radius-sm, 8px);
+  cursor: crosshair;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sq-activity-charts-scrubber:focus {
+  outline: none;
+}
+
+/* Anneau de focus autour des deux graphiques, titres et graduations compris : tracé
+   autour de la seule zone des courbes, il coupait les titres « Altitude (m) » et
+   « Allure (min/km) ». */
+.sq-activity-charts-scrubber:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: -6px -6px -6px calc(-6px - var(--sq-chart-gutter));
+  border: 2px solid var(--sq-accent-text);
+  border-radius: var(--sq-radius-md, 12px);
+  pointer-events: none;
+}
+
+.sq-activity-charts-axis {
+  position: relative;
+  height: 1.25rem;
+  margin-left: var(--sq-chart-gutter);
+  color: var(--sq-text-muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sq-activity-charts-axis span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.sq-activity-charts-axis span:first-child {
+  transform: none;
+}
+
+.sq-activity-charts-axis span:last-child {
+  transform: translateX(-100%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sq-activity-chart-crosshair,
+  .sq-activity-chart-dot {
+    animation: sq-chart-cursor-in 120ms ease-out;
+  }
+}
+
+@keyframes sq-chart-cursor-in {
+  from {
+    opacity: 0;
+  }
+}
