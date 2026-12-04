@@ -1,3 +1,5 @@
+import { stubPosition } from "../support/stubPosition";
+
 function followNotification(index: number) {
   return {
     id: `suivi-${index}`,
@@ -23,6 +25,7 @@ describe("Navigation et contrôle utilisateur", () => {
     );
   });
   beforeEach(() => {
+    cy.on("window:before:load", (win) => stubPosition(win));
     cy.intercept("GET", "**/api/quests/today", { quest: null });
     cy.intercept("GET", "**/api/players/me", { fixture: "ux-player.json" });
     cy.intercept("GET", "**/api/coach/settings", {
@@ -307,10 +310,16 @@ describe("Navigation et contrôle utilisateur", () => {
   });
   it("garde Parcours et Enregistrer dans les onglets sans menu redondant", () => {
     cy.viewport(1280, 900);
+    cy.intercept("GET", "**/api/routes?*", { routes: [] }).as(
+      "parcoursProches",
+    );
     visit("/parcours");
     cy.contains("button", "Raccourcis").should("not.exist");
     cy.contains("ion-tab-button", "Parcours").should("be.visible");
     cy.contains("ion-tab-button", "Enregistrer").should("be.visible");
+    cy.wait("@parcoursProches")
+      .its("request.query")
+      .should("include", { lat: "45.7578", lng: "4.832" });
   });
   it("laisse le recentrage au-dessus du panneau des métriques", () => {
     cy.viewport(390, 844);
