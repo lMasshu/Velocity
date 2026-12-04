@@ -1311,6 +1311,7 @@ describe('photo de profil', () => {
     const image = await app.inject({ method: 'GET', url: avatarUrl });
     expect(image.statusCode).toBe(200);
     expect(image.headers['content-type']).toBe('image/png');
+    expect(image.headers['cache-control']).toBe('private, max-age=300');
     expect(image.headers['x-content-type-options']).toBe('nosniff');
     expect(image.rawPayload.equals(Buffer.from(PNG_1PX, 'base64'))).toBe(true);
 
@@ -1424,12 +1425,14 @@ describe('comptes sanctionnés par la modération', () => {
     sanction(comptes);
     const unknownProfile = await get(`/api/players/${UNKNOWN_ID}`);
     const unknownAvatar = await get(`/api/players/${UNKNOWN_ID}/avatar`);
+    expect(unknownAvatar.headers['cache-control']).toBe('no-store');
 
     for (const key of HIDDEN_SANCTIONS) {
       const profile = await get(`/api/players/${comptes[key].playerId}`);
       expect([profile.statusCode, profile.json()], key).toEqual([404, unknownProfile.json()]);
       const avatar = await get(`/api/players/${comptes[key].playerId}/avatar`);
       expect([avatar.statusCode, avatar.json()], key).toEqual([404, unknownAvatar.json()]);
+      expect(avatar.headers['cache-control'], key).toBe('no-store');
     }
     expect((await get(`/api/players/${comptes.echue.playerId}`)).json()).toMatchObject({
       username: 'public_echue',
