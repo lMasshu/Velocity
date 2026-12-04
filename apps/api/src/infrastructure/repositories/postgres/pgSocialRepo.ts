@@ -44,6 +44,18 @@ export function toPublicPlayer(row: PublicPlayerRow): PublicPlayer {
   };
 }
 
+/**
+ * Condition SQL : le joueur suivi (ligne `follow` de `follows`, profil `player`) montre ses
+ * sorties à son abonné, sauf compte privé qui ne le suit pas en retour.
+ * Même règle que `canSeeActivities` (core/services/profileVisibility.ts).
+ */
+function visibleActivitiesOfFollowed(follow: string, player: string): string {
+  return `(${player}.account_visibility <> 'private'
+           OR EXISTS (SELECT 1 FROM follows back
+                       WHERE back.follower_id = ${follow}.followed_id
+                         AND back.followed_id = ${follow}.follower_id))`;
+}
+
 /** Échappe les jokers de LIKE : « 50% » cherche littéralement « 50% ». */
 function likePattern(query: string): string {
   return `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -140,7 +152,12 @@ export class PgSocialRepository implements ISocialRepository {
     return rows.map(toPublicPlayer);
   }
 
-  async friendsDistanceBetween(playerId: string, from: Date, to: Date): Promise<PlayerDistance[]> {
+  async friendsDistanceBetween(
+    playerId: string,
+    excludeIds: string[],
+    from: Date,
+    to: Date,
+  ): Promise<PlayerDistance[]> {
     if (!isUuid(playerId)) return [];
     const { rows } = await this.pool.query<
       PublicPlayerRow & { distance_meters: string; activity_count: string }
@@ -148,7 +165,12 @@ export class PgSocialRepository implements ISocialRepository {
       `WITH members AS (
          SELECT $1::uuid AS id
          UNION
-         SELECT followed_id FROM follows WHERE follower_id = $1
+         SELECT f.followed_id
+           FROM follows f
+           JOIN players fp ON fp.id = f.followed_id
+          WHERE f.follower_id = $1
+            AND NOT (f.followed_id = ANY($4::uuid[]))
+            AND ${visibleActivitiesOfFollowed('f', 'fp')}
        )
        SELECT ${PUBLIC_COLUMNS},
               COALESCE(SUM(a.distance_meters), 0) AS distance_meters,
@@ -158,7 +180,7 @@ export class PgSocialRepository implements ISocialRepository {
          LEFT JOIN activities a
                 ON a.player_id = p.id AND a.started_at >= $2 AND a.started_at < $3
         GROUP BY p.id`,
-      [playerId, from, to],
+      [playerId, from, to, excludeIds.filter(isUuid)],
     );
     return rows.map((row) => ({
       player: toPublicPlayer(row),
@@ -167,7 +189,7 @@ export class PgSocialRepository implements ISocialRepository {
     }));
   }
 
-  async friendsActivities(playerId: string, limit: number): Promise<FriendActivity[]> {
+  async friendsActivities(playerId: string, excludeIds: string[], limit: number): Promise<FriendActivity[]> {
     if (!isUuid(playerId)) return [];
     const { rows } = await this.pool.query<
       PublicPlayerRow & {
@@ -185,9 +207,11 @@ export class PgSocialRepository implements ISocialRepository {
          JOIN activities a ON a.player_id = f.followed_id
          JOIN players p ON p.id = a.player_id
         WHERE f.follower_id = $1
+          AND NOT (f.followed_id = ANY($3::uuid[]))
+          AND ${visibleActivitiesOfFollowed('f', 'p')}
         ORDER BY a.started_at DESC, a.created_at DESC
         LIMIT $2`,
-      [playerId, limit],
+      [playerId, limit, excludeIds.filter(isUuid)],
     );
     return rows.map((row) => ({
       id: row.activity_id,
@@ -236,6 +260,8 @@ export class PgSocialRepository implements ISocialRepository {
           AND a.track && ST_Expand(c.geom, $4)
           AND ST_DWithin(ST_StartPoint(a.track)::geography, c.geom::geography, $3)
           AND NOT (a.player_id = ANY($5::uuid[]))
+          -- Compte privé : sa zone de départ et son nombre de sorties sont réservés à ses amis.
+          AND p.account_visibility <> 'private'
         GROUP BY p.id
         ORDER BY COUNT(*) DESC, lower(p.username)
         LIMIT $6`,

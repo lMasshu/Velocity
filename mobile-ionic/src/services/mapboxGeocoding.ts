@@ -66,6 +66,7 @@ interface MapboxFeature {
   properties?: {
     category?: string;
   };
+  context?: { id: string; text: string }[];
 }
 
 interface OpenMeteoGeocodingResult {
@@ -196,4 +197,34 @@ export async function searchPointsOfInterest(
       poi.name.toLowerCase().includes(lower) ||
       poi.placeName.toLowerCase().includes(lower),
   );
+}
+
+/**
+ * Nom court d'un lieu (« Quai Victor Augagneur, Lyon ») d'après ses coordonnées,
+ * sans numéro de rue. `null` sans jeton Mapbox, sans résultat ou en cas d'erreur.
+ */
+export async function reversePlaceName(
+  [longitude, latitude]: [number, number],
+  token: string | undefined,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  if (!token) return null;
+  const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${longitude},${latitude}.json?access_token=${encodeURIComponent(
+    token,
+  )}&types=poi,address,neighborhood,locality,place&language=fr&limit=1`;
+  try {
+    const response = await fetch(url, { signal });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { features?: MapboxFeature[] };
+    const feature = data.features?.[0];
+    if (!feature?.text) return null;
+    const city = feature.context?.find((item) =>
+      item.id.startsWith("place."),
+    )?.text;
+    return city && city !== feature.text
+      ? `${feature.text}, ${city}`
+      : feature.text;
+  } catch {
+    return null;
+  }
 }

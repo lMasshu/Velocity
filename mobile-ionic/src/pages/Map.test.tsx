@@ -26,6 +26,7 @@ vi.mock("../hooks/useGeolocationTracker", () => ({
     error: null,
   })),
 }));
+const mapCalls = vi.hoisted(() => ({ fitBounds: [] as unknown[][] }));
 vi.mock("mapbox-gl", () => ({
   default: {
     Map: class {
@@ -35,10 +36,18 @@ vi.mock("mapbox-gl", () => ({
       setStyle() {}
       flyTo() {}
       easeTo() {}
+      fitBounds(...args: unknown[]) {
+        mapCalls.fitBounds.push(args);
+      }
       isStyleLoaded() {
         return false;
       }
       once() {}
+    },
+    LngLatBounds: class {
+      extend() {
+        return this;
+      }
     },
     Marker: class {
       setLngLat() {
@@ -329,6 +338,51 @@ it("should automatically start workout when arriving with autoStart state from H
   );
   expect(screen.getByText("Pause")).toBeInTheDocument();
   expect(screen.getByText("Terminer")).toBeInTheDocument();
+});
+
+it("lancée depuis un parcours : vue Carte, tracé cadré et parcours masquable", async () => {
+  localStorage.clear();
+  mapCalls.fitBounds.length = 0;
+  render(
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      initialEntries={[
+        {
+          pathname: "/enregistrer",
+          state: {
+            autoStart: true,
+            sport: "trail",
+            view: "map",
+            guideRoute: {
+              id: "r1",
+              title: "Boucle de 12 km",
+              coordinates: [
+                [4.83, 45.75],
+                [4.85, 45.77],
+                [4.83, 45.75],
+              ],
+            },
+          },
+        },
+      ]}
+    >
+      <MapPage />
+    </MemoryRouter>,
+  );
+
+  const banner = await screen.findByText(/Parcours suivi/);
+  expect(banner.closest('[role="status"]')).toHaveTextContent(
+    "Boucle de 12 km",
+  );
+  expect(screen.getByText("Carte GPS")).toHaveClass("is-active");
+  expect(screen.getByText("Pause")).toBeInTheDocument();
+  expect(isWorkoutInProgress()).toBe(true);
+  expect(mapCalls.fitBounds).toHaveLength(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "Masquer le parcours" }));
+  expect(screen.queryByText(/Parcours suivi/)).not.toBeInTheDocument();
+  // La sortie continue sans le tracé.
+  expect(screen.getByText("Pause")).toBeInTheDocument();
 });
 
 it("lancée depuis le choix du sport : vue Statistiques, sport choisi et chrono démarré", async () => {

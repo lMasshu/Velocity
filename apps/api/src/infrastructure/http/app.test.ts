@@ -395,6 +395,29 @@ describe('Fastify REST API', () => {
     expect(response.json().error).toMatch(/speed|vitesse|anti-cheat/i);
   });
 
+  it.each([
+    ['un dénivelé négatif', { elevationGainMeters: -5 }],
+    ['une longitude hors bornes', { coordinates: [[200, 49.9], [2.3, 49.9]] }],
+    ['une latitude hors bornes', { coordinates: [[2.3, 49.9], [2.3, 91]] }],
+  ])('POST /api/activities refuse %s avant la base (400, pas 500)', async (_label, invalid) => {
+    const { headers } = await registerPlayer(app);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/activities',
+      headers,
+      payload: {
+        activityType: 'run',
+        startedAt: '2026-11-07T10:00:00.000Z',
+        endedAt: '2026-11-07T11:00:00.000Z',
+        durationSeconds: 3600,
+        distanceMeters: 10_000,
+        ...invalid,
+      },
+    });
+
+    expect(response.statusCode).toBe(400);
+  });
+
   describe('GET /api/activities/me/summary (statistiques par période)', () => {
     const run = (startedAt: string) => ({
       activityType: 'run',
@@ -839,6 +862,83 @@ describe('amis', () => {
       headers: moi.headers,
     });
     expect(tooMany.statusCode).toBe(400);
+  });
+
+  describe('compte privé', () => {
+    /** `prive` passe en compte privé : `abonne` le suit sans retour, `ami` est son ami réciproque. */
+    const privateAccountWithFollowers = async () => {
+      const [prive, abonne, ami] = await Promise.all([
+        registerPlayer(app),
+        registerPlayer(app),
+        registerPlayer(app),
+      ]);
+      const visibility = await app.inject({
+        method: 'PUT',
+        url: '/api/players/me/visibility',
+        headers: prive.headers,
+        payload: { accountVisibility: 'private' },
+      });
+      expect(visibility.statusCode).toBe(200);
+
+      const follow = async (from: typeof prive, to: typeof prive) => {
+        const response = await app.inject({
+          method: 'PUT',
+          url: `/api/friends/${to.playerId}`,
+          headers: from.headers,
+        });
+        expect(response.statusCode).toBe(204);
+      };
+      await follow(abonne, prive);
+      await follow(ami, prive);
+      await follow(prive, ami);
+
+      const created = await app.inject({
+        method: 'POST',
+        url: '/api/activities',
+        headers: prive.headers,
+        payload: {
+          activityType: 'run',
+          startedAt: '2026-11-17T07:00:00.000Z',
+          endedAt: '2026-11-17T08:00:00.000Z',
+          durationSeconds: 3600,
+          distanceMeters: 10_000,
+        },
+      });
+      expect(created.statusCode).toBe(201);
+      return { prive, abonne, ami, activityId: created.json().activityId as string };
+    };
+
+    it("fil d'activités : ses sorties ne vont qu'à ses amis réciproques", async () => {
+      const { abonne, ami, activityId } = await privateAccountWithFollowers();
+      const feedIds = async (viewer: typeof abonne) => {
+        const response = await app.inject({
+          method: 'GET',
+          url: '/api/friends/activities',
+          headers: viewer.headers,
+        });
+        expect(response.statusCode).toBe(200);
+        return response.json().activities.map((activity: { id: string }) => activity.id);
+      };
+
+      expect(await feedIds(abonne)).toEqual([]);
+      expect(await feedIds(ami)).toEqual([activityId]);
+    });
+
+    it("classement : il n'y figure que pour ses amis réciproques", async () => {
+      const { prive, abonne, ami } = await privateAccountWithFollowers();
+      const boardIds = async (viewer: typeof abonne) => {
+        const response = await app.inject({
+          method: 'GET',
+          url: '/api/friends/leaderboard?from=2026-11-16T00:00:00.000Z&to=2026-11-23T00:00:00.000Z',
+          headers: viewer.headers,
+        });
+        expect(response.statusCode).toBe(200);
+        return response.json().leaderboard.map((entry: { id: string }) => entry.id);
+      };
+
+      expect(await boardIds(abonne)).toEqual([abonne.playerId]);
+      expect(await boardIds(ami)).toContain(prive.playerId);
+    });
   });
 
   it('sans sortie GPS : aucune suggestion', async () => {

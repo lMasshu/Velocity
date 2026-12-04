@@ -151,7 +151,7 @@ describe('recording HTTP round-trip', () => {
       await app.close();
     }
   });
-  it('preserves the complete recording in detail and history', async () => {
+  it('garde l’enregistrement complet dans le détail, mais pas dans la liste', async () => {
     const { app, headers } = await appWithPlayer();
     try {
       const input = recordedActivity();
@@ -177,7 +177,11 @@ describe('recording HTTP round-trip', () => {
         url: '/api/activities/me',
         headers,
       });
-      expect(history.json().activities[0].recording).toEqual(input.recording);
+      // Un point par seconde : l'enregistrement brut alourdirait chaque sortie de la liste.
+      const [listed] = history.json().activities;
+      expect(listed.id).toBe(response.json().activityId);
+      expect(listed).not.toHaveProperty('recording');
+      expect(listed.coordinates).toEqual(detail.json().coordinates);
     } finally {
       await app.close();
     }
