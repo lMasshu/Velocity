@@ -17,6 +17,17 @@
 import "./commands";
 
 beforeEach(() => {
+  for (const url of [
+    "https://fonts.googleapis.com/css2?*",
+    "https://api.mapbox.com/mapbox-gl-js/**/mapbox-gl.css",
+  ]) {
+    cy.intercept("GET", url, {
+      statusCode: 200,
+      headers: { "content-type": "text/css" },
+      body: "",
+    });
+  }
+
   // Les scénarios UI munis d'un jeton factice restent isolés de l'API locale.
   cy.intercept("**/api/**", (req) => {
     if (req.headers.authorization !== "Bearer fixture") return;

@@ -256,7 +256,9 @@ describe("Découverte et conversation entre amis", () => {
   it("revient au profil puis à la recherche d’amis en gardant le pseudo saisi", () => {
     preparerConversation();
     visit("/amis");
-    cy.get("ion-searchbar input").type(peer.username);
+    cy.get('ion-searchbar input[aria-label="Rechercher un joueur"]').type(
+      peer.username,
+    );
     cy.get('[aria-label="Résultats de recherche"] a').click();
     profileButton("Discuter").click();
     cy.contains("Sortie au parc ?").should("be.visible");

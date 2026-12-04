@@ -149,14 +149,24 @@ export function registerFriendMessagesRoutes(
 
   // Trophées et exploits : mêmes contrôles que le profil, réservés aux abonnés (aux amis
   // pour un compte privé). Seuls les acquis et les records sortent, jamais la progression.
-  app.get(achievementsUrl, { preHandler: authenticate }, async (req, reply) => {
+  app.get(achievementsUrl, {
+    preHandler: authenticate,
+    config: {
+      rateLimit: {
+        hook: 'preHandler',
+        keyGenerator: (req) => req.user.sub,
+        max: 30,
+        timeWindow: '1 minute',
+      },
+    },
+  }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
     const peer = await lookUpPeer(req.user.sub, req.params);
     if ('error' in peer) return reply.code(peer.status).send({ error: peer.error });
     if (!achievementRepo) return reply.code(503).send({ error: 'Accomplissements indisponibles.' });
 
     const { player } = peer;
-    const relation = await social.profileDetails(req.user.sub, player.id, ...recentActivityWindow());
+    const relation = await social.followRelationship(req.user.sub, player.id);
     if (!canSeeAchievements(player, relation)) {
       return reply.code(403).send({ error: 'Trophées réservés aux abonnés de ce joueur.' });
     }

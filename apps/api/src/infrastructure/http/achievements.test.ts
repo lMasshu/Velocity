@@ -105,6 +105,7 @@ it('partage les trophées et exploits d’un joueur avec ses abonnés, sans sa p
     expect(shown.statusCode).toBe(200);
     expect(shown.headers['cache-control']).toBe('no-store');
     const showcase = shown.json();
+    expect(Object.keys(showcase).sort()).toEqual(['collectionSize', 'exploits', 'trophies']);
     expect(showcase.trophies.map(({ id }: { id: string }) => id)).toEqual([
       // Peu commune, puis les communes par nom : Apprenti, Le rythme, Premier pas, Régulier.
       'first-run-10k', 'first-quest', 'two-weeks', 'first-activity', 'ten-activities',
@@ -130,6 +131,7 @@ it('partage les trophées et exploits d’un joueur avec ses abonnés, sans sa p
     const block = await app.inject({ method: 'POST', url: `/api/players/${alice.playerId}/block`, headers: bob.headers });
     expect(block.statusCode).toBe(204);
     expect((await view(alice)).statusCode).toBe(404);
+    expect((await view(bob, alice)).statusCode).toBe(404);
   } finally {
     await app.close();
   }
@@ -142,6 +144,21 @@ it('signale des trophées indisponibles sans dépôt d’accomplissements', asyn
     await app.inject({ method: 'PUT', url: `/api/friends/${bob.playerId}`, headers: alice.headers });
     const response = await app.inject({ url: `/api/friends/${bob.playerId}/achievements`, headers: alice.headers });
     expect(response.statusCode).toBe(503);
+  } finally {
+    await app.close();
+  }
+});
+
+it('limite les appels à la vitrine par compte, indépendamment de l’adresse IP', async () => {
+  const app = await buildTestApp();
+  try {
+    const [alice, bob] = await Promise.all([registerPlayer(app), registerPlayer(app)]);
+    const url = `/api/friends/${bob.playerId}/achievements`;
+    for (let i = 0; i < 30; i++) {
+      expect((await app.inject({ url, headers: alice.headers })).statusCode).toBe(503);
+    }
+    expect((await app.inject({ url, headers: alice.headers })).statusCode).toBe(429);
+    expect((await app.inject({ url, headers: bob.headers })).statusCode).toBe(400);
   } finally {
     await app.close();
   }

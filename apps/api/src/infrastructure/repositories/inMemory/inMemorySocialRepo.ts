@@ -68,6 +68,13 @@ export class InMemorySocialRepository implements ISocialRepository {
     );
   }
 
+  async followRelationship(playerId: string, peerId: string): Promise<Pick<SocialProfileDetails, 'following' | 'followsMe'>> {
+    return {
+      following: this.isFollowing(playerId, peerId),
+      followsMe: this.isFollowing(peerId, playerId),
+    };
+  }
+
   async profileDetails(playerId: string, peerId: string, from: Date, to: Date): Promise<SocialProfileDetails> {
     const following = this.isFollowing(playerId, peerId);
     // Compteurs : les comptes restreints sont retranchés, comme en PostgreSQL.

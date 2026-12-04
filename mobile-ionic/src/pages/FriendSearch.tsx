@@ -230,6 +230,11 @@ const FriendSearch: React.FC = () => {
   /** Joueurs en cours de (dé)suivi : bouton désactivé le temps de la requête. */
   const [pending, setPending] = useState<Set<string>>(new Set());
   const searchbar = useRef<HTMLIonSearchbarElement>(null);
+  useEffect(() => {
+    void searchbar.current?.getInputElement().then((input) => {
+      input.setAttribute("aria-label", "Rechercher un joueur");
+    });
+  }, []);
 
   const trimmedQuery = query.trim();
 
