@@ -148,3 +148,18 @@ it('signale des trophées indisponibles sans dépôt d’accomplissements', asyn
     await app.close();
   }
 });
+
+it('limite les appels à la vitrine par compte, indépendamment de l’adresse IP', async () => {
+  const app = await buildTestApp();
+  try {
+    const [alice, bob] = await Promise.all([registerPlayer(app), registerPlayer(app)]);
+    const url = `/api/friends/${bob.playerId}/achievements`;
+    for (let i = 0; i < 30; i++) {
+      expect((await app.inject({ url, headers: alice.headers })).statusCode).toBe(503);
+    }
+    expect((await app.inject({ url, headers: alice.headers })).statusCode).toBe(429);
+    expect((await app.inject({ url, headers: bob.headers })).statusCode).toBe(400);
+  } finally {
+    await app.close();
+  }
+});

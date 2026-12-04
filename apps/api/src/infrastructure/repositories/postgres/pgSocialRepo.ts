@@ -87,6 +87,15 @@ export class PgSocialRepository implements ISocialRepository {
     return (rowCount ?? 0) > 0;
   }
 
+  async followRelationship(playerId: string, peerId: string): Promise<Pick<SocialProfileDetails, 'following' | 'followsMe'>> {
+    const { rows: [relationship] } = await this.pool.query<{ following: boolean; followsMe: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM follows WHERE follower_id = $1 AND followed_id = $2) AS following,
+              EXISTS (SELECT 1 FROM follows WHERE follower_id = $2 AND followed_id = $1) AS "followsMe"`,
+      [playerId, peerId],
+    );
+    return relationship;
+  }
+
   async profileDetails(playerId: string, peerId: string, from: Date, to: Date): Promise<SocialProfileDetails> {
     const { rows: [row] } = await this.pool.query<{
       following: boolean;

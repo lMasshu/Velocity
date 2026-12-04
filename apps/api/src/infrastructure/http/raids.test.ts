@@ -26,6 +26,13 @@ it('signale les dégâts confirmés sur le flux SSE authentifié', async () => {
     expect(stream.headers.get('content-type')).toContain('text/event-stream');
     const reader = stream.body!.pipeThrough(new TextDecoderStream()).getReader();
     expect((await reader.read()).value).toContain(': connecté');
+    const extraStreams = await Promise.all(
+      Array.from({ length: 2 }, () => fetch(`${url}/api/raids/events`, { headers, signal: controller.signal })),
+    );
+    expect(extraStreams.map(({ status }) => status)).toEqual([200, 200]);
+    const limited = await fetch(`${url}/api/raids/events`, { headers, signal: controller.signal });
+    expect(limited.statusCode).toBe(429);
+    await limited.body?.cancel();
     const response = await app.inject({
       method: 'POST', url: '/api/raids/batches', headers,
       payload: {
