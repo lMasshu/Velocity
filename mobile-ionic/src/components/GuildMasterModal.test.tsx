@@ -5,10 +5,20 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import GuildMasterModal from "./GuildMasterModal";
 import { apiClient } from "../services/apiClient";
+
+// Fenêtre rendue simplement, comme dans ReportPlayerModal.test.tsx. Une vraie IonModal
+// encore en train de s'ouvrir à la fin du dernier test se refermait après la fin du
+// fichier, quand `document` n'existait plus : la CI échouait au hasard.
+vi.mock("@ionic/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@ionic/react")>()),
+  IonModal: ({ isOpen, children }: { isOpen: boolean; children: ReactNode }) =>
+    isOpen ? <div role="dialog">{children}</div> : null,
+}));
 
 vi.mock("../services/apiClient", () => ({
   COACH_GOAL_MAX_LENGTH: 200,
@@ -107,7 +117,7 @@ describe("GuildMasterModal", () => {
       </MemoryRouter>,
     );
 
-    // IonModal sort du conteneur de rendu : on se limite au bilan de ce test.
+    // On se limite au bilan affiché par ce test.
     const pane = (await screen.findByText("Belle semaine, Arthur !")).closest(
       ".coach-report-container",
     ) as HTMLElement;

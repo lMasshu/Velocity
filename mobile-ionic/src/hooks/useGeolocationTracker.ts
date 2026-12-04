@@ -33,7 +33,7 @@ interface GeolocationTracker {
 
 /** Notification Android affichée tant qu'une sortie est suivie écran éteint. */
 export const BACKGROUND_TRACKING_NOTIFICATION = {
-  backgroundTitle: "Stride Quest — sortie en cours",
+  backgroundTitle: "Velocity — sortie en cours",
   backgroundMessage:
     "Ta position est enregistrée pendant ta sortie, même écran éteint.",
 };

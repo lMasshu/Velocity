@@ -139,12 +139,14 @@ const AuthPage: React.FC = () => {
       <IonContent fullscreen className="sq-auth-content">
         <main className="sq-auth-container">
           <header className="sq-auth-brand">
-            <span className="sq-auth-logo" aria-hidden="true">
-              ⚔️
-            </span>
-            <h1>
-              Stride <span>Quest</span>
-            </h1>
+            <img
+              className="sq-auth-logo"
+              src="/branding/velocity-icon.svg"
+              alt=""
+              width="64"
+              height="64"
+            />
+            <h1>Velocity</h1>
             <p>Transformez chaque sortie en quête épique</p>
           </header>
 

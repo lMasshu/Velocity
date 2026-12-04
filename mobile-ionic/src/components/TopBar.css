@@ -150,3 +150,14 @@
   font-weight: 500;
   line-height: 1;
 }
+.top-bar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  vertical-align: middle;
+  font-weight: 700;
+}
+
+.top-bar-brand img {
+  flex: none;
+}

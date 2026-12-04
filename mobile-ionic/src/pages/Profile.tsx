@@ -137,7 +137,7 @@ function formatApiActivityToUserActivity(activity: ActivityDto): UserActivity {
 
   return {
     id: activity.id,
-    title: titleMap[activity.activityType] || "Sortie Stride Quest",
+    title: titleMap[activity.activityType] || "Sortie Velocity",
     type: typeMap[activity.activityType] || "run",
     date: dateStr,
     distanceKm,

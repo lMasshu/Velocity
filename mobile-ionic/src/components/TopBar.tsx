@@ -25,7 +25,7 @@ interface TopBarProps {
 }
 
 const TopBar: React.FC<TopBarProps> = ({
-  title = "Stride Quest",
+  title,
   unreadCount,
   className,
   children,
@@ -52,7 +52,19 @@ const TopBar: React.FC<TopBarProps> = ({
           </IonButton>
         </IonButtons>
 
-        <IonTitle>{title}</IonTitle>
+        <IonTitle>
+          {title ?? (
+            <span className="top-bar-brand">
+              <img
+                src="/branding/velocity-icon.svg"
+                alt=""
+                width="24"
+                height="24"
+              />
+              Velocity
+            </span>
+          )}
+        </IonTitle>
 
         <IonButtons slot="end">
           <IonButton

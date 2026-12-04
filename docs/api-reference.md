@@ -175,6 +175,12 @@ Lors de la validation d'une activité par l'API REST, un événement est automat
 
 En mode worker, `POST /api/raids/batches/async` accepte le lot GPS authentifié et renvoie `202` avec `batchId` et `status`. `GET /api/raids/batches/:batchId` est limité au propriétaire et donne le reçu une fois confirmé. Un lot renvoyé avec le même contenu garde le même identifiant ; un conflit de contenu renvoie `409`. `GET /api/raids/events` signale l’invalidation d’un état ; les lectures HTTP donnent les PV et la version confirmés. RabbitMQ reçoit uniquement l’identifiant du lot. La route historique `/api/raids/batches` reste compatible avec l’ancien APK.
 
+# Fil, classement et suggestions des amis
+
+- `GET /api/friends/activities?limit=` (session requise ; 20 par défaut, 50 au plus, sinon `400`) renvoie `{ activities }` : les sorties des joueurs suivis, la plus récente en premier, sans tracé. Un compte privé n’y figure que s’il suit le lecteur en retour, et un joueur bloqué, dans un sens ou dans l’autre, n’y figure jamais. Ce filtre passe avant la limite.
+- `GET /api/friends/leaderboard?from=&to=` (session requise, période obligatoire, sinon `400`) classe le lecteur et les joueurs qu’il suit par distance sur `[from, to[`, avec les mêmes exclusions que le fil. À distance égale, le rang est partagé.
+- `GET /api/friends/suggestions` (session requise) ne propose un compte privé que s’il suit déjà le lecteur : jamais par proximité, ni par « Suivi par ».
+
 # Accomplissements du joueur
 
 - `GET /api/players/me/achievements` (session requise) renvoie `{ achievements, longestRunMeters }`. Chaque objectif inclut sa progression, son seuil, son bonus et son état (`locked`, `claimable`, `claimed`). Les paliers de course portent une famille et une rareté.

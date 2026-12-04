@@ -369,7 +369,7 @@ const MapPage: React.FC = () => {
       <div className="sq-workout-gps-alert" role="alert">
         <p>
           {gpsDenied
-            ? "Localisation refusée : autorise Stride Quest à utiliser ta position (réglages du téléphone ou du navigateur) pour enregistrer ta course."
+            ? "Localisation refusée : autorise Velocity à utiliser ta position (réglages du téléphone ou du navigateur) pour enregistrer ta course."
             : workout.metrics.gpsError}
         </p>
         <button type="button" onClick={workout.retryGps}>
@@ -1190,7 +1190,7 @@ const MapPage: React.FC = () => {
                 {workout.metrics.status === "idle" ? (
                   <button
                     type="button"
-                    className="sq-button-primary sq-workout-action-btn"
+                    className="sq-button-primary sq-button-start sq-workout-action-btn"
                     onClick={workout.startWorkout}
                     disabled={gpsDenied}
                     style={{ flex: 1 }}
@@ -1363,7 +1363,7 @@ const MapPage: React.FC = () => {
                     {workout.metrics.status === "idle" ? (
                       <button
                         type="button"
-                        className="sq-button-primary live-action-btn"
+                        className="sq-button-primary sq-button-start live-action-btn"
                         onClick={workout.startWorkout}
                         disabled={gpsDenied}
                         style={{ flex: 1 }}

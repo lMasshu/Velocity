@@ -30,25 +30,14 @@
 }
 
 .sq-auth-logo {
-  display: inline-grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  font-size: 2rem;
-  background: var(--sq-surface-card);
-  border: 1px solid var(--sq-border);
-  border-radius: 20px;
-  box-shadow: var(--sq-shadow-sm);
+  display: inline-block;
 }
 
 .sq-auth-brand h1 {
   margin: 12px 0 4px;
   font-size: 2rem;
+  font-weight: 700;
   letter-spacing: -0.03em;
-}
-
-.sq-auth-brand h1 span {
-  color: var(--sq-green-athletic);
 }
 
 .sq-auth-brand p {
