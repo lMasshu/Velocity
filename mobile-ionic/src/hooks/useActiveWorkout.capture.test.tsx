@@ -5,6 +5,7 @@ import {
   type WatchPositionCallback,
   type Position,
 } from "@capacitor/geolocation";
+import type { SportType } from "../services/activityStats";
 import { useActiveWorkout } from "./useActiveWorkout";
 
 vi.mock("@capacitor/core", () => ({
@@ -156,4 +157,33 @@ it("keeps every fix and signal interruption even when React batches native callb
     result.current.metrics.trackSegments.map((segment) => segment.length),
   ).toEqual([2, 1]);
   expect(result.current.metrics.distanceMeters).toBe(3);
+});
+
+/** Cinq points espacés de 15 m chaque seconde (54 km/h) ; renvoie la distance retenue. */
+async function rideAt54Kmh(sport?: SportType): Promise<number> {
+  const step = 15 / 111_195;
+  vi.spyOn(Date, "now").mockReturnValue(100000);
+  let callback: WatchPositionCallback | undefined;
+  vi.mocked(Geolocation.watchPosition).mockImplementation(
+    async (_options, listener) => {
+      callback = listener;
+      return "watch";
+    },
+  );
+  const { result } = renderHook(() => useActiveWorkout(null, true, sport));
+  await waitFor(() => expect(callback).toBeDefined());
+  act(() => result.current.startWorkout());
+  for (let n = 1; n <= 5; n++) {
+    vi.mocked(Date.now).mockReturnValue(100000 + n * 1000);
+    act(() => callback?.(nativeFix(100000 + n * 1000, 48 + n * step)));
+  }
+  return result.current.metrics.distanceMeters;
+}
+
+it("garde la distance d'un vélo à 54 km/h", async () => {
+  expect(await rideAt54Kmh("bike")).toBeCloseTo(60, 0);
+});
+
+it("coupe le même tracé quand le sport n'est pas précisé (course)", async () => {
+  expect(await rideAt54Kmh()).toBe(0);
 });
