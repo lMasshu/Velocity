@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   accountsBySanction,
   HIDDEN_SANCTIONS,
@@ -238,22 +238,44 @@ describe('conversations privées entre joueurs', () => {
     const firstPage = (await inbox(bob, '?limit=1')).json();
     expect(firstPage).toMatchObject({
       conversations: [{ peer: { id: camille.playerId }, lastMessage: another, unreadCount: 1 }],
-      nextCursor: another.id,
+      nextCursor: expect.any(String),
     });
-    expect((await inbox(bob, `?before=${firstPage.nextCursor}&limit=1`)).json()).toMatchObject({
+    expect(firstPage.nextCursor).not.toBe(another.id);
+    expect(firstPage.conversations[0]).not.toHaveProperty('position');
+    const nextPage = `?before=${firstPage.nextCursor}&limit=1`;
+    const previousConversation = {
       conversations: [{ peer: { id: alice.playerId }, lastMessage: second, unreadCount: 2 }],
       nextCursor: null,
-    });
+    };
+    expect((await inbox(bob, nextPage)).json()).toMatchObject(previousConversation);
+    expect((await inbox(camille, nextPage)).statusCode).toBe(400);
+    expect((await inbox(bob, `?before=${another.id}`)).statusCode).toBe(400);
+    const cursor: string = firstPage.nextCursor;
+    const changed = `${cursor.slice(0, -4)}${cursor.at(-4) === 'A' ? 'B' : 'A'}${cursor.slice(-3)}`;
+    expect((await inbox(bob, `?before=${changed}`)).statusCode).toBe(400);
+
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 25 * 60 * 60 * 1000);
+    try {
+      expect((await inbox(bob, nextPage)).statusCode).toBe(400);
+    } finally {
+      clock.mockRestore();
+    }
+
+    expect((await app.inject({
+      method: 'POST', url: `/api/players/${bob.playerId}/block`, headers: camille.headers,
+    })).statusCode).toBe(204);
+    expect((await inbox(bob, nextPage)).json()).toMatchObject(previousConversation);
     expect((await inbox(alice)).json().conversations).toHaveLength(1);
     expect((await read(camille, alice, second.id)).statusCode).toBe(403);
     expect((await read(bob, alice, another.id)).statusCode).toBe(404);
     expect((await read(bob, alice, first.id)).statusCode).toBe(204);
     expect((await read(bob, alice, first.id)).statusCode).toBe(204);
-    expect((await unread(bob)).json()).toEqual({ unreadCount: 2 });
+    expect((await unread(bob)).json()).toEqual({ unreadCount: 1 });
 
     await app.inject({ method: 'DELETE', url: profileUrl(bob), headers: alice.headers });
-    expect((await unread(bob)).json()).toEqual({ unreadCount: 1 });
-    expect((await inbox(bob)).json().conversations).toHaveLength(1);
+    expect((await unread(bob)).json()).toEqual({ unreadCount: 0 });
+    expect((await inbox(bob)).json().conversations).toHaveLength(0);
   });
 
   it('recalcule la suggestion GPS après le suivi et son retrait', async () => {

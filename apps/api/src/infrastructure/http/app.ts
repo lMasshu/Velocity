@@ -41,6 +41,7 @@ import { InMemoryAvatarRepository } from '../repositories/inMemory/inMemoryAvata
 import { InMemoryPrivateMessageRepository } from '../repositories/inMemory/inMemoryPrivateMessageRepo.js';
 import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
 import { registerFriendMessagesRoutes } from './friendMessagesRoutes.js';
+import { createInboxCursor } from './inboxCursor.js';
 import { registerAdminRoutes } from './adminRoutes.js';
 import { registerRouteLibraryRoutes } from './routeLibraryRoutes.js';
 import { RouteLibraryService } from '../../core/services/routeLibrary.js';
@@ -862,6 +863,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     privateMessageRepo,
     moderationRepo,
     activityRepo,
+    createInboxCursor(deps.jwtSecret),
     deps.achievementRepo,
   );
 
