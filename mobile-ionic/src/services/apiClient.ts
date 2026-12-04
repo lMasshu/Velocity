@@ -56,6 +56,7 @@ export interface AchievementDto {
 
 export interface FeaturedAchievement {
   id: string;
+  tierId?: string;
   name: string;
   rarity: string | null;
   description?: string;

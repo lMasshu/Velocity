@@ -210,7 +210,13 @@ export function selectFeaturedAchievements(ids: string[], views: ReturnType<type
         !top || item.target > top.target ? item : top, undefined);
     if (!best) return [];
     const name = id === 'run-distance' ? `Cap sur la distance · ${best.name}` : best.name;
-    return [{ id, name, rarity: best.rarity, description: best.description }];
+    return [{
+      id,
+      ...(best.id !== id ? { tierId: best.id } : {}),
+      name,
+      rarity: best.rarity,
+      description: best.description,
+    }];
   });
 }
 

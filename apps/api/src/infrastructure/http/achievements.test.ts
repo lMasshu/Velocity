@@ -45,6 +45,13 @@ it('garde la collection privée et rejoue un reçu sans nouveau crédit', async 
       .toEqual([{
         id: 'first-activity', name: 'Premier pas', rarity: null, description: 'Enregistrer une activité.',
       }]);
+    activityCounts.set(alice.playerId, 25);
+    expect((await save(['activity-count'])).json().featuredAchievements).toEqual([
+      expect.objectContaining({ id: 'activity-count', tierId: 'twenty-five-activities' }),
+    ]);
+    expect((await app.inject({ url: profileUrl, headers: bob.headers })).json().featuredAchievements)
+      .toEqual([expect.objectContaining({ id: 'activity-count', tierId: 'twenty-five-activities' })]);
+    activityCounts.set(alice.playerId, 1);
     const privateProfile = await app.inject({
       method: 'PUT', url: '/api/players/me/visibility', headers: alice.headers,
       payload: { accountVisibility: 'private' },
