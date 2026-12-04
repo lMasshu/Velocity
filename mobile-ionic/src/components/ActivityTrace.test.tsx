@@ -71,19 +71,19 @@ describe("ActivityTrace en portions (détail d'une sortie)", () => {
     [2.31, 49.91],
     [2.32, 49.9],
   ];
-  const hiddenStart: TracePoint[] = [
+  const beforePause: TracePoint[] = [
     [2.29, 49.895],
     [2.3, 49.9],
   ];
 
-  it("préfère les portions aux coordonnées et dessine la partie masquée en pointillés", () => {
+  it("préfère les portions aux coordonnées et trace chacune à part", () => {
     const { container } = render(
       <ActivityTrace
         coordinates={[
           [0, 0],
           [1, 1],
         ]}
-        portions={[{ points: hiddenStart, hidden: true }, { points: visible }]}
+        portions={[{ points: beforePause }, { points: visible }]}
         label="Tracé de la sortie"
       />,
     );
@@ -91,18 +91,15 @@ describe("ActivityTrace en portions (détail d'une sortie)", () => {
     expect(
       screen.getByRole("img", { name: "Tracé de la sortie" }),
     ).toBeInTheDocument();
-    expect(container.querySelectorAll(".sq-activity-trace-line")).toHaveLength(
-      2,
-    );
-    const hidden = container.querySelector(".sq-activity-trace-hidden");
-    expect(hidden?.querySelectorAll(".sq-activity-trace-outline")).toHaveLength(
-      1,
-    );
+    const lines = container.querySelectorAll(".sq-activity-trace-line");
     expect(
-      hidden
-        ?.querySelector(".sq-activity-trace-line")
-        ?.getAttribute("points")
-        ?.split(" "),
+      Array.from(
+        lines,
+        (line) => line.getAttribute("points")?.split(" ").length,
+      ),
+    ).toEqual([2, 3]);
+    expect(
+      container.querySelectorAll(".sq-activity-trace-outline"),
     ).toHaveLength(2);
   });
 
@@ -177,21 +174,6 @@ describe("ActivityTrace en portions (détail d'une sortie)", () => {
       />,
     );
     expect(container.querySelector(".sq-activity-trace-cursor")).toBeNull();
-  });
-
-  it("ne montre pas les extrémités masquées à un ami", () => {
-    const { container } = render(
-      <ActivityTrace
-        portions={[{ points: visible }]}
-        startMarker={false}
-        endMarker={false}
-        label="Tracé"
-      />,
-    );
-
-    expect(container.querySelector(".sq-activity-trace-start")).toBeNull();
-    expect(container.querySelector(".sq-activity-trace-end")).toBeNull();
-    expect(container.querySelectorAll("polyline")).toHaveLength(2);
   });
 
   it("n'affiche rien sans portion d'au moins deux points, même avec des coordonnées", () => {

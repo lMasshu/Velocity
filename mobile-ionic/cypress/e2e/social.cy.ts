@@ -70,8 +70,8 @@ function ouvrirProfilDepuisDiscussion() {
   cy.contains("h1", peer.username).should("be.visible");
 }
 
-// Sortie d'un ami : vraies réponses de l'API (fixtures friend-activit*.json), série masquée
-// à 200 m autour du départ et de l'arrivée.
+// Sortie d'un ami : vraies réponses de l'API (fixtures friend-activit*.json), sans aucune
+// position dans la série ni tracé dans le fil.
 const coureur = {
   id: "89d437fe-0f8f-4fa7-a479-902ef7ae358c",
   username: "runner_1",
@@ -100,7 +100,7 @@ function avecPseudo(fixture: unknown, username: string): object {
   return copie;
 }
 
-/** Onglet Amis : le coureur suivi et son fil de sorties, avec les vignettes de l'API. */
+/** Onglet Amis : le coureur suivi et son fil de sorties, tel que l'API le renvoie. */
 function preparerFilDesSorties(username = coureur.username) {
   cy.intercept("GET", "**/api/friends", {
     friends: [{ ...coureur, username }],
@@ -693,7 +693,7 @@ describe("Découverte et conversation entre amis", () => {
   });
 
   describe("Sorties des amis", () => {
-    it("ouvre la sortie d’un ami depuis le fil, sans son départ ni son arrivée, puis revient au fil", () => {
+    it("ouvre la sortie d’un ami depuis le fil, sans carte, puis revient au fil", () => {
       cy.viewport(390, 844);
       preparerFilDesSorties();
       cy.intercept("GET", sortieAmiApi, {
@@ -704,13 +704,9 @@ describe("Découverte et conversation entre amis", () => {
       cy.contains('[role="tab"]', "Activités des amis").click();
       verifierOngletActivites();
 
-      // Vignette du fil : le tracé masqué renvoyé par l'API, sans marqueur aux extrémités.
-      carteDeLaSortie()
-        .find('svg[aria-label="Tracé de la sortie de runner_1"]')
-        .should("be.visible")
-        .find("polyline.sq-activity-trace-line")
-        .should("have.length.at.least", 1);
-      carteDeLaSortie().find("circle").should("not.exist");
+      // Pas de vignette : l'API ne partage aucun tracé tant que le départ et l'arrivée ne
+      // sont pas protégés (#120).
+      carteDeLaSortie().should("be.visible").find("svg").should("not.exist");
       carteDeLaSortie().click({ scrollBehavior: "center" });
       cy.wait("@sortieAmi");
 
@@ -722,22 +718,11 @@ describe("Découverte et conversation entre amis", () => {
         `/amis/${coureur.id}`,
       );
 
-      // Carte de l'ami : une suite par partie visible (une pause et une coupure GPS les
-      // séparent), ni marqueur ni pointillés qui situeraient le départ ou l'arrivée.
-      cy.get('svg[aria-label="Tracé de la sortie"]')
-        .should("be.visible")
-        .find("polyline.sq-activity-trace-line")
-        .should("have.length", 3);
-      cy.get('svg[aria-label="Tracé de la sortie"]')
-        .find(
-          "circle.sq-activity-trace-start, circle.sq-activity-trace-end, g.sq-activity-trace-hidden",
-        )
-        .should("not.exist");
-      cy.contains("figcaption", "Départ et arrivée masqués").should(
-        "be.visible",
-      );
+      // Ni carte ni texte à sa place : la série de l'API n'a aucune position.
+      cy.get('svg[aria-label="Tracé de la sortie"]').should("not.exist");
+      cy.contains("Aucun tracé GPS disponible").should("not.exist");
 
-      // Les chiffres portent sur toute la sortie, partie masquée comprise.
+      // Les chiffres portent sur toute la sortie.
       statistiquesDeLaSortie()
         .contains("dt", "Distance")
         .next("dd")
@@ -761,7 +746,7 @@ describe("Découverte et conversation entre amis", () => {
         .find("tbody tr")
         .should("have.length", 2);
 
-      // Le curseur des graphiques ne place aucun point sur la carte dans la zone masquée.
+      // Les graphiques gardent leur curseur, sans point placé sur une carte.
       cy.get('[role="slider"][aria-label="Position sur la sortie"]')
         .should("have.attr", "aria-valuetext", "Aucun point choisi")
         .type("{end}", { scrollBehavior: "center" });
@@ -769,16 +754,6 @@ describe("Découverte et conversation entre amis", () => {
         .invoke("attr", "aria-valuetext")
         .should("match", /^1,28 km/);
       cy.get("circle.sq-activity-trace-cursor").should("not.exist");
-      cy.get('[role="slider"]').type(
-        "{home}{pageup}{pageup}{pageup}{pageup}{pageup}",
-        { scrollBehavior: "center" },
-      );
-      cy.get('[role="slider"]')
-        .invoke("attr", "aria-valuetext")
-        .should("match", /^0,64 km/);
-      cy.get('svg[aria-label="Tracé de la sortie"]')
-        .find("circle.sq-activity-trace-cursor")
-        .should("exist");
 
       // Ni export ni réglage : la sortie n'appartient pas au joueur connecté.
       cy.get('[aria-label="Options d’export de la sortie"]').should(

@@ -20,7 +20,7 @@ export interface SeriesRecording {
 /**
  * Point d'une série : [temps actif cumulé (s), distance cumulée (m), altitude (m),
  * vitesse (m/s), longitude, latitude]. Le temps est null pour un tracé sans horodatage ;
- * la position est null dans une zone masquée.
+ * la position est null quand elle n'est pas partagée (sortie vue par un ami).
  */
 export type SeriesPoint = [
   seconds: number | null,
@@ -34,13 +34,10 @@ export type SeriesPoint = [
 /** Une portion par segment continu : une pause ou une coupure GPS sépare deux portions. */
 export type ActivitySeries = SeriesPoint[][];
 
-/** Premier et dernier point du tracé, autour desquels la carte est masquée. */
-export interface TraceEnds {
-  start: LngLat;
-  end: LngLat;
-}
-
-/** Rayons proposés au joueur pour masquer le départ et l'arrivée d'une sortie. */
+/**
+ * Rayons proposés au joueur pour masquer le départ et l'arrivée d'une sortie. Le choix est
+ * enregistré, mais rien ne l'applique encore : aucune position n'est partagée (#120).
+ */
 export const PRIVACY_RADII_METERS = [0, 100, 200, 500, 1000] as const;
 export type PrivacyRadiusMeters = (typeof PRIVACY_RADII_METERS)[number];
 export const DEFAULT_PRIVACY_RADIUS_METERS: PrivacyRadiusMeters = 200;
@@ -134,46 +131,6 @@ export function seriesFromCoordinates(coordinates: LngLat[]): ActivitySeries {
     return [null, meters, null, null, point[0], point[1]];
   });
   return [portion];
-}
-
-/** Extrémités du tracé stocké, ou null sans tracé. */
-export function traceEnds(coordinates: LngLat[]): TraceEnds | null {
-  if (coordinates.length === 0) return null;
-  return { start: coordinates[0], end: coordinates[coordinates.length - 1] };
-}
-
-/** Vrai si le point est strictement à moins de `radiusMeters` du départ ou de l'arrivée. */
-export function isNearTraceEnds(
-  point: LngLat,
-  ends: TraceEnds,
-  radiusMeters: number,
-): boolean {
-  return (
-    pointDistance(point, ends.start) < radiusMeters ||
-    pointDistance(point, ends.end) < radiusMeters
-  );
-}
-
-/**
- * Retire les positions proches du départ et de l'arrivée : le temps, la distance,
- * l'altitude et la vitesse restent, pour que les statistiques couvrent toute la sortie.
- */
-export function maskSeries(
-  series: ActivitySeries,
-  ends: TraceEnds | null,
-  radiusMeters: number,
-): ActivitySeries {
-  if (!ends || radiusMeters <= 0) return series;
-
-  return series.map((portion) =>
-    portion.map((point): SeriesPoint => {
-      const [seconds, meters, altitude, speed, longitude, latitude] = point;
-      if (longitude === null || latitude === null) return point;
-      if (!isNearTraceEnds([longitude, latitude], ends, radiusMeters))
-        return point;
-      return [seconds, meters, altitude, speed, null, null];
-    }),
-  );
 }
 
 /** Arrondi d'envoi, fait en dernier pour ne pas cumuler les erreurs. */

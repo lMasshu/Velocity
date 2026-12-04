@@ -1,9 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { CoordinatePair } from '../../../core/entities/activity.js';
 import { DuplicateActivityError } from '../../../core/ports/activityRepository.js';
-import { distanceMeters } from '../../../core/services/homeZone.js';
 import { PlayerConflictError } from '../../../core/ports/playerRepository.js';
 import { PgActivityRepository } from './pgActivityRepo.js';
 import { PgPlayerRepository } from './pgPlayerRepo.js';
@@ -878,113 +876,5 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     await social.follow(ami.id, moi.id);
     expect(await social.relation(moi.id, ami.id)).toEqual({ following: true, followsMe: true });
     expect(await social.relation(moi.id, 'pas-un-uuid')).toEqual({ following: false, followsMe: false });
-  });
-
-  it('vignettes du fil : PostGIS masque le départ et l’arrivée au rayon de chaque sortie', async () => {
-    const [moi, ami] = await Promise.all(
-      ['trace_moi', 'trace_ami'].map((name) =>
-        players.create({ email: email(name), username: `${name}_${tag}`, passwordHash: 'x', auth0Sub: null }),
-      ),
-    );
-    await social.follow(moi.id, ami.id);
-
-    const DEPART: CoordinatePair = [2.2958, 49.8941];
-    const offset = ([longitude, latitude]: CoordinatePair, eastMeters: number, northMeters: number): CoordinatePair => [
-      longitude + eastMeters / (111_195 * Math.cos((latitude * Math.PI) / 180)),
-      latitude + northMeters / 111_195,
-    ];
-    /** Points tous les 10 m environ, en ligne droite de `from` à `to`. */
-    const leg = (from: CoordinatePair, to: CoordinatePair): CoordinatePair[] => {
-      const count = Math.ceil(distanceMeters({ longitude: from[0], latitude: from[1] }, { longitude: to[0], latitude: to[1] }) / 10);
-      return Array.from({ length: count + 1 }, (_, index): CoordinatePair => [
-        from[0] + ((to[0] - from[0]) * index) / count,
-        from[1] + ((to[1] - from[1]) * index) / count,
-      ]);
-    };
-    // Vers l'est, puis le nord, retour à 30 m du départ, puis 2,5 km vers le sud : le tracé
-    // traverse le cercle du départ dans plusieurs directions et y repasse en cours de route.
-    const east = offset(DEPART, 1500, 0);
-    const north = offset(DEPART, 1500, 1500);
-    const back = offset(DEPART, -20, 20);
-    const arrival = offset(DEPART, -20, -2500);
-    const winding = [...leg(DEPART, east), ...leg(east, north).slice(1), ...leg(north, back).slice(1), ...leg(back, arrival).slice(1)];
-
-    let day = 0;
-    const sortie = async (coordinates: CoordinatePair[], privacyRadiusMeters: number) => {
-      day += 1;
-      const created = await activities.create({
-        id: randomUUID(),
-        playerId: ami.id,
-        activityType: 'run',
-        startedAt: new Date(Date.UTC(2026, 9, day, 8)),
-        endedAt: new Date(Date.UTC(2026, 9, day, 9)),
-        durationSeconds: 3600,
-        distanceMeters: 7600,
-        elevationGainMeters: 0,
-        coordinates,
-        privacyRadiusMeters,
-        createdAt: new Date(),
-      });
-      return created.id;
-    };
-    const masked = new Map<number, string>();
-    for (const radius of [100, 200, 500, 1000]) masked.set(radius, await sortie(winding, radius));
-    const whole = await sortie(winding, 0);
-    const withoutTrack = await sortie([], 200);
-    // Tracés plats (plein est, plein nord) : avec GEOS 3.9.0, ST_Difference renvoie la ligne
-    // entière quand le masque la couvre. À 350 m, chaque point est dans l'un des deux cercles,
-    // mais aucun cercle ne couvre seul le tracé.
-    const hidden = await sortie(leg(DEPART, offset(DEPART, 150, 0)), 200);
-    const hiddenBetweenEnds = await sortie(leg(DEPART, offset(DEPART, 350, 0)), 200);
-    const hiddenDiagonal = await sortie(leg(DEPART, offset(DEPART, 100, 100)), 200);
-    const northEnd = offset(DEPART, 0, 900);
-    const straightNorth = await sortie(leg(DEPART, northEnd), 200);
-
-    const feed = await social.friendsActivities(moi.id, [], 50);
-    const traceOf = (id: string) => {
-      const item = feed.find((activity) => activity.id === id);
-      if (!item) throw new Error(`Sortie ${id} absente du fil.`);
-      return item.trace;
-    };
-    const closestTo = (trace: CoordinatePair[][], ends: CoordinatePair[]) =>
-      Math.min(
-        ...trace.flat().flatMap(([longitude, latitude]) =>
-          ends.map(([endLongitude, endLatitude]) =>
-            distanceMeters({ longitude, latitude }, { longitude: endLongitude, latitude: endLatitude }),
-          ),
-        ),
-      );
-    const closestToEnds = (trace: CoordinatePair[][]) => closestTo(trace, [DEPART, arrival]);
-    const hasFiveDecimalsAtMost = (trace: CoordinatePair[][]) =>
-      trace.flat().every((point) => point.every((value) => Number(value.toFixed(5)) === value));
-
-    for (const [radius, id] of masked) {
-      const trace = traceOf(id);
-      expect(trace, `rayon ${radius}`).not.toBeNull();
-      expect(closestToEnds(trace!), `rayon ${radius}`).toBeGreaterThanOrEqual(0.99 * radius);
-      expect(trace!.flat().length, `rayon ${radius}`).toBeLessThanOrEqual(150);
-      expect(hasFiveDecimalsAtMost(trace!), `rayon ${radius}`).toBe(true);
-    }
-    // Le retour près du départ coupe le tracé en deux parties.
-    expect(traceOf(masked.get(200)!)).toHaveLength(2);
-
-    const entire = traceOf(whole);
-    const rounded = ([longitude, latitude]: CoordinatePair) => [
-      Math.round(longitude * 1e5) / 1e5,
-      Math.round(latitude * 1e5) / 1e5,
-    ];
-    expect(entire).toHaveLength(1);
-    expect([entire![0][0], entire![0].at(-1)]).toEqual([rounded(DEPART), rounded(arrival)]);
-    expect(entire!.flat().length).toBeLessThanOrEqual(150);
-
-    expect(traceOf(withoutTrack)).toBeNull();
-    expect(traceOf(hidden)).toBeNull();
-    expect(traceOf(hiddenBetweenEnds)).toBeNull();
-    expect(traceOf(hiddenDiagonal)).toBeNull();
-
-    // Tracé plat dont seul le milieu reste visible : la différence reste exacte.
-    const northward = traceOf(straightNorth);
-    expect(northward).toHaveLength(1);
-    expect(closestTo(northward!, [DEPART, northEnd])).toBeGreaterThanOrEqual(0.99 * 200);
   });
 });

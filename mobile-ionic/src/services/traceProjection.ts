@@ -1,13 +1,9 @@
 /** Point GPS d'un tracé : [longitude, latitude]. */
 export type TracePoint = [longitude: number, latitude: number];
 
-/**
- * Morceau continu d'un tracé. `hidden` marque la partie masquée pour les amis
- * (autour du départ et de l'arrivée), que seul le propriétaire voit.
- */
+/** Morceau continu d'un tracé : une pause ou une coupure GPS en sépare deux. */
 export interface TracePortion {
   points: TracePoint[];
-  hidden?: boolean;
 }
 
 /** Point du dessin : [x, y], y vers le bas. */
@@ -15,7 +11,6 @@ export type ScreenPoint = [x: number, y: number];
 
 export interface ProjectedPortion {
   points: ScreenPoint[];
-  hidden: boolean;
 }
 
 export interface TraceProjection {
@@ -58,7 +53,6 @@ const MAX_ZOOM = 20;
 /** Portion retenue pour le dessin : points valides, au moins deux distincts. */
 interface DrawablePortion {
   points: TracePoint[];
-  hidden: boolean;
 }
 
 interface Bounds {
@@ -103,15 +97,11 @@ function drawablePortions(
       ([longitude, latitude]) =>
         longitude !== first[0] || latitude !== first[1],
     );
-    return moves ? [{ points, hidden: portion.hidden === true }] : [];
+    return moves ? [{ points }] : [];
   });
 }
 
-/**
- * Tout le tracé cadre la vue, partie masquée comprise : le propriétaire voit en entier
- * ce que ses amis ne voient pas, départ et arrivée compris. La carte d'un ami ne reçoit
- * que des parties visibles.
- */
+/** Toutes les portions cadrent la vue, départ et arrivée compris. */
 function framingPoints(portions: DrawablePortion[]): TracePoint[] {
   return portions.flatMap((portion) => portion.points);
 }
@@ -174,9 +164,9 @@ function projectWithCamera(
   maxLatitude: number,
 ): TraceProjection {
   return {
-    portions: samplePortions(portions, frame.maxPoints).map(
-      ({ points, hidden }) => ({ hidden, points: points.map(toScreen) }),
-    ),
+    portions: samplePortions(portions, frame.maxPoints).map(({ points }) => ({
+      points: points.map(toScreen),
+    })),
     project: (point) =>
       isValidPoint(point, maxLatitude) ? toScreen(point) : null,
   };

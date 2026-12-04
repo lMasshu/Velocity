@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { seriesFixtureRecording } from '../../test/recordingFixture.js';
 import type { Activity, CoordinatePair } from '../entities/activity.js';
 import fixture from './__fixtures__/activity-series.json' with { type: 'json' };
-import { friendActivityView } from './friendActivityView.js';
+import { deviceBrand, friendActivityView } from './friendActivityView.js';
 
 const recording = seriesFixtureRecording(fixture.recording);
 const coordinates = fixture.coordinates.map(([longitude, latitude]): CoordinatePair => [longitude, latitude]);
+
+/** Série attendue par un ami : celle de la fixture commune, sans aucune position. */
+const withoutPositions = (series: (number | null)[][][]) =>
+  series.map((portion) => portion.map((point) => [...point.slice(0, 4), null, null]));
 
 /** Sortie enregistrée par le téléphone sur le parcours de la fixture commune. */
 const recorded: Activity = {
@@ -20,7 +24,7 @@ const recorded: Activity = {
   coordinates,
   recording,
   xpEarned: 14,
-  privacyRadiusMeters: fixture.radiusMeters,
+  privacyRadiusMeters: 200,
   createdAt: new Date('2026-11-20T08:00:00Z'),
 };
 
@@ -54,7 +58,6 @@ describe('sortie vue par un ami', () => {
       'endedAt',
       'id',
       'origin',
-      'privacyRadiusMeters',
       'series',
       'startedAt',
       'xpEarned',
@@ -72,21 +75,24 @@ describe('sortie vue par un ami', () => {
       distanceMeters: 1279,
       elevationGainMeters: 3,
       xpEarned: 14,
-      privacyRadiusMeters: 200,
     });
   });
 
-  it('série de l’enregistrement, masquée avec le rayon de la sortie puis arrondie (fixture commune)', () => {
-    expect(friendActivityView(recorded).series).toEqual(fixture.expected.maskedSeries);
+  it('série de l’enregistrement arrondie, sans aucune position (fixture commune)', () => {
+    expect(friendActivityView(recorded).series).toEqual(withoutPositions(fixture.expected.series));
   });
 
-  it('rayon de 0 : la série garde toutes ses positions', () => {
-    expect(friendActivityView({ ...recorded, privacyRadiusMeters: 0 }).series).toEqual(fixture.expected.series);
+  it('aucune position, quel que soit le rayon choisi pour la sortie', () => {
+    for (const privacyRadiusMeters of [0, 1000]) {
+      expect(friendActivityView({ ...recorded, privacyRadiusMeters }).series).toEqual(
+        withoutPositions(fixture.expected.series),
+      );
+    }
   });
 
-  it('sans enregistrement : série du tracé, masquée elle aussi', () => {
+  it('sans enregistrement : série du tracé, sans position non plus', () => {
     const legacy: Activity = { ...recorded, recording: undefined };
-    expect(friendActivityView(legacy).series).toEqual(fixture.expected.maskedCoordinatesSeries);
+    expect(friendActivityView(legacy).series).toEqual(withoutPositions(fixture.expected.coordinatesSeries));
   });
 
   it('sans GPS : série vide', () => {
@@ -99,7 +105,7 @@ describe('sortie vue par un ami', () => {
   });
 
   it('origine : montre, simulation ou téléphone', () => {
-    expect(friendActivityView(imported)).toMatchObject({ origin: 'watch', deviceName: 'Garmin Forerunner 255' });
+    expect(friendActivityView(imported)).toMatchObject({ origin: 'watch', deviceName: 'Garmin' });
     expect(friendActivityView(recorded)).toMatchObject({ origin: 'phone', deviceName: null });
 
     const simulated: Activity = {
@@ -112,6 +118,20 @@ describe('sortie vue par un ami', () => {
       },
     };
     expect(friendActivityView(simulated).origin).toBe('simulation');
+  });
+
+  it('montre : la marque seule, jamais le nom donné à l’appareil', () => {
+    const named: Activity = { ...imported, external: { source: 'apple-health', id: 'hk-1', deviceName: 'Apple Watch de Marie' } };
+    expect(friendActivityView(named).deviceName).toBe('Apple Watch');
+    expect(JSON.stringify(friendActivityView(named))).not.toContain('Marie');
+
+    expect(deviceBrand('Garmin Forerunner 255')).toBe('Garmin');
+    expect(deviceBrand("Marie's Apple Watch")).toBe('Apple Watch');
+    expect(deviceBrand('Galaxy Watch6 Classic')).toBe('Samsung Galaxy Watch');
+    expect(deviceBrand('Pixel Watch / Fitbit')).toBe('Pixel Watch / Fitbit');
+    expect(deviceBrand('iPhone de Marie')).toBeNull();
+    expect(deviceBrand('Montre de Marie')).toBeNull();
+    expect(deviceBrand(undefined)).toBeNull();
   });
 
   it('XP inconnue : null', () => {

@@ -55,26 +55,12 @@ export function seriesEndMeters(series: ActivitySeries): number {
 // Carte
 // ---------------------------------------------------------------------------
 
-/** Ce que la légende de la carte explique du masquage. */
-export type MapLegend =
-  | { kind: "hidden-for-friends"; radiusMeters: number }
-  | { kind: "visible-to-friends" }
-  | { kind: "ends-masked" };
-
 /**
- * Bloc de la carte : le tracé, ou la raison de son absence (« masked » : le GPS existe
- * mais tout est masqué pour l'ami qui regarde).
+ * Bloc de la carte : le tracé, ou son absence. Seul le propriétaire voit la carte : ses amis
+ * ne reçoivent aucune position tant que le départ et l'arrivée ne sont pas protégés (#120).
  */
 export type TraceDisplay =
-  | {
-      kind: "map";
-      portions: TracePortion[];
-      /** Marqueurs de départ et d'arrivée, absents quand ils sont masqués. */
-      endMarkers: boolean;
-      legend: MapLegend | null;
-    }
-  | { kind: "masked" }
-  | { kind: "none" };
+  { kind: "map"; portions: TracePortion[] } | { kind: "none" };
 
 function positionOf(point: SeriesPoint | undefined): TracePoint | null {
   if (!point) return null;
@@ -82,64 +68,11 @@ function positionOf(point: SeriesPoint | undefined): TracePoint | null {
   return longitude === null || latitude === null ? null : [longitude, latitude];
 }
 
-/** Point déjà placé dans une suite, avec son état pour les amis. */
-interface PlacedPoint {
-  position: TracePoint;
-  hidden: boolean;
-}
-
 /**
- * Découpe une portion en suites visibles et masquées. Un pas est masqué dès qu'une de ses
- * extrémités l'est : les traits pleins sont exactement ce que voient les amis. Deux suites
- * voisines partagent leur point de jonction, pour un trait continu.
+ * Suites de points dont la position est connue. Une pause ou une coupure GPS sépare
+ * toujours deux suites : la carte ne les relie jamais.
  */
-function splitByVisibility(
-  portion: SeriesPoint[],
-  maskedPortion: SeriesPoint[],
-): TracePortion[] {
-  const runs: TracePortion[] = [];
-  let run: TracePortion | null = null;
-  let previous: PlacedPoint | null = null;
-
-  for (let index = 0; index < portion.length; index += 1) {
-    const position = positionOf(portion[index]);
-    if (position === null) {
-      run = null;
-      previous = null;
-      continue;
-    }
-
-    const hidden = positionOf(maskedPortion[index]) === null;
-    if (previous !== null) {
-      const stepHidden = previous.hidden || hidden;
-      if (run === null || run.hidden !== stepHidden) {
-        run = { points: [previous.position], hidden: stepHidden };
-        runs.push(run);
-      }
-      run.points.push(position);
-    }
-    previous = { position, hidden };
-  }
-
-  return runs;
-}
-
-/**
- * Carte du propriétaire : toute la sortie, la partie masquée pour ses amis en pointillés.
- * `masked` est la même série passée par `maskSeries` : un point est masqué si sa position
- * y devient nulle. Une pause ou une coupure GPS sépare toujours deux suites.
- */
-export function ownerTracePortions(
-  series: ActivitySeries,
-  masked: ActivitySeries,
-): TracePortion[] {
-  return series.flatMap((portion, index) =>
-    splitByVisibility(portion, masked[index] ?? []),
-  );
-}
-
-/** Carte d'un ami : les suites de points dont la position est connue. */
-export function friendTracePortions(series: ActivitySeries): TracePortion[] {
+export function tracePortions(series: ActivitySeries): TracePortion[] {
   const runs: TracePortion[] = [];
 
   for (const portion of series) {
@@ -169,86 +102,17 @@ export function hasDrawableTrace(portions: TracePortion[]): boolean {
   );
 }
 
-function hasMaskedPositions(series: ActivitySeries): boolean {
-  return series.some((portion) =>
-    portion.some((point) => positionOf(point) === null),
-  );
-}
-
-/** Carte du propriétaire, avec ses marqueurs : la légende dit ce que voient ses amis. */
-export function ownerTraceDisplay(
-  portions: TracePortion[],
-  radiusMeters: number,
-): TraceDisplay {
-  if (!hasDrawableTrace(portions)) return { kind: "none" };
-
-  const hasHiddenPart = portions.some((portion) => portion.hidden === true);
-  return {
-    kind: "map",
-    portions,
-    endMarkers: true,
-    legend: hasHiddenPart
-      ? { kind: "hidden-for-friends", radiusMeters }
-      : { kind: "visible-to-friends" },
-  };
-}
-
-/**
- * Carte d'une sortie refusée par le serveur : elle ne sera jamais envoyée, donc ses amis
- * ne la verront pas. Rien n'y est masqué et la légende n'a rien à expliquer.
- */
-export function unsharedTraceDisplay(series: ActivitySeries): TraceDisplay {
-  const display = ownerTraceDisplay(ownerTracePortions(series, series), 0);
-  return display.kind === "map" ? { ...display, legend: null } : display;
-}
-
-/**
- * Carte d'un ami. Avec un rayon, ni marqueur (il montrerait une fausse extrémité) ni
- * valeur du rayon : la légende dit seulement que le départ et l'arrivée sont masqués.
- */
-export function friendTraceDisplay(
-  series: ActivitySeries,
-  portions: TracePortion[],
-  radiusMeters: number,
-): TraceDisplay {
-  if (!hasDrawableTrace(portions)) {
-    return hasMaskedPositions(series) ? { kind: "masked" } : { kind: "none" };
-  }
-
-  const masksEnds = radiusMeters > 0;
-  return {
-    kind: "map",
-    portions,
-    endMarkers: !masksEnds,
-    legend: masksEnds ? { kind: "ends-masked" } : null,
-  };
-}
-
-/**
- * Rayon écrit comme dans le réglage (« 200 m », « 1 km ») ; une espace insécable garde le
- * nombre et son unité sur la même ligne.
- */
-function radiusText(meters: number): string {
-  return distanceParts(meters)
-    .map(({ text, unit }) => (unit ? text.replace(" ", "\u00a0") : text))
-    .join("");
-}
-
-/** Texte de la légende. Le rayon n'apparaît que pour le propriétaire. */
-export function mapLegendText(legend: MapLegend): string {
-  switch (legend.kind) {
-    case "hidden-for-friends":
-      return `Pointillés : masqué pour tes amis (${radiusText(legend.radiusMeters)} autour du départ et de l'arrivée)`;
-    case "visible-to-friends":
-      return "Tes amis voient tout le tracé.";
-    case "ends-masked":
-      return "Départ et arrivée masqués";
-  }
+/** Carte du propriétaire, avec son départ et son arrivée ; rien sans tracé dessinable. */
+export function traceDisplay(series: ActivitySeries): TraceDisplay {
+  const portions = tracePortions(series);
+  return hasDrawableTrace(portions)
+    ? { kind: "map", portions }
+    : { kind: "none" };
 }
 
 /**
  * Position du curseur des graphiques sur la carte : le point de la série le plus proche
- * de la distance pointée, ou null sans curseur ou si ce point est masqué.
+ * de la distance pointée, ou null sans curseur ou si ce point n'a pas de position.
  */
 export function cursorPosition(
   points: readonly SeriesPoint[],

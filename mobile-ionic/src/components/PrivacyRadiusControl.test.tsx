@@ -9,7 +9,7 @@ import type { PrivacyRadiusMeters } from "../services/activitySeries";
 
 const LEGEND = "Masquer le départ et l'arrivée";
 const HELP =
-  "Tes amis voient ta sortie sans le début ni la fin du tracé dans ce rayon. Les statistiques restent complètes.";
+  "Tes abonnés voient ta sortie sans le début ni la fin du tracé dans ce rayon. Les statistiques restent complètes.";
 const LABELS = ["Aucun", "100 m", "200 m", "500 m", "1 km"];
 
 function renderControl(props: Partial<PrivacyRadiusControlProps> = {}) {

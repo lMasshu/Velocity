@@ -3,16 +3,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PRIVACY_RADIUS_METERS,
-  isNearTraceEnds,
-  maskSeries,
   PRIVACY_RADII_METERS,
   roundSeries,
   seriesFromCoordinates,
   seriesFromRecording,
-  traceEnds,
-  type ActivitySeries,
   type SeriesRecording,
-  type TraceEnds,
 } from "./activitySeries";
 import type { LngLat } from "./geo";
 
@@ -26,15 +21,9 @@ const FIXTURE_PATH = path.resolve(
   "../../../apps/api/src/core/services/__fixtures__/activity-series.json",
 );
 
-const EXPECTED_SERIES = [
-  "series",
-  "maskedSeries",
-  "coordinatesSeries",
-  "maskedCoordinatesSeries",
-] as const;
+const EXPECTED_SERIES = ["series", "coordinatesSeries"] as const;
 
 interface SeriesFixture {
-  radiusMeters: number;
   recording: SeriesRecording;
   coordinates: LngLat[];
   expected: Record<(typeof EXPECTED_SERIES)[number], unknown[]>;
@@ -80,7 +69,6 @@ function isSeriesFixture(value: unknown): value is SeriesFixture {
   const recording = value.recording;
   const expected = value.expected;
   return (
-    isNumber(value.radiusMeters) &&
     isList(value.coordinates) &&
     value.coordinates.every(isPair) &&
     isList(recording.samples) &&
@@ -99,7 +87,6 @@ function readFixture(): SeriesFixture {
 
 const fixture = readFixture();
 const { recording, coordinates } = fixture;
-const ends = traceEnds(coordinates);
 
 describe("série d’une sortie (fixture commune avec l’API)", () => {
   it("suit les points retenus par les segments, sans compter les pauses ni les coupures", () => {
@@ -108,25 +95,10 @@ describe("série d’une sortie (fixture commune avec l’API)", () => {
     );
   });
 
-  it("masque le départ et l’arrivée sans toucher aux statistiques", () => {
-    const masked = roundSeries(
-      maskSeries(seriesFromRecording(recording), ends, fixture.radiusMeters),
-    );
-    expect(masked).toEqual(fixture.expected.maskedSeries);
-  });
-
   it("construit la série d’un tracé sans horodatage", () => {
     expect(roundSeries(seriesFromCoordinates(coordinates))).toEqual(
       fixture.expected.coordinatesSeries,
     );
-    const masked = roundSeries(
-      maskSeries(
-        seriesFromCoordinates(coordinates),
-        ends,
-        fixture.radiusMeters,
-      ),
-    );
-    expect(masked).toEqual(fixture.expected.maskedCoordinatesSeries);
   });
 });
 
@@ -145,17 +117,6 @@ describe("cas limites", () => {
     altitudeMeters: null,
     speedMetersPerSecond: null,
   });
-
-  const portion = (points: LngLat[]): ActivitySeries => [
-    points.map(([longitude, latitude], index) => [
-      index,
-      index * 10,
-      null,
-      null,
-      longitude,
-      latitude,
-    ]),
-  ];
 
   it("ignore un indice absent et un segment de moins de deux points", () => {
     const series = seriesFromRecording({
@@ -196,37 +157,5 @@ describe("cas limites", () => {
   it("un tracé de moins de deux points ne donne aucune série", () => {
     expect(seriesFromCoordinates([])).toEqual([]);
     expect(seriesFromCoordinates([[2.3, 49.9]])).toEqual([]);
-    expect(traceEnds([])).toBeNull();
-  });
-
-  it("sans rayon ou sans extrémités, rien n’est masqué", () => {
-    const series = portion([
-      [2.3, 49.9],
-      [2.31, 49.9],
-    ]);
-    const bothEnds: TraceEnds = { start: [2.3, 49.9], end: [2.31, 49.9] };
-    expect(maskSeries(series, bothEnds, 0)).toEqual(series);
-    expect(maskSeries(series, null, 200)).toEqual(series);
-  });
-
-  it("un point exactement au rayon reste visible ; en deçà, il est masqué", () => {
-    const series = portion([
-      [2.3, 49.9],
-      [2.3, 49.9009],
-    ]);
-    const sameEnds: TraceEnds = { start: [2.3, 49.9], end: [2.3, 49.9] };
-    // La distance cumulée du second point est exactement la haversine entre les deux.
-    const meters = seriesFromCoordinates([
-      [2.3, 49.9],
-      [2.3, 49.9009],
-    ])[0][1][1];
-    const masked = maskSeries(series, sameEnds, meters);
-    expect(masked[0][0].slice(4)).toEqual([null, null]);
-    expect(masked[0][1].slice(4)).toEqual([2.3, 49.9009]);
-    expect(isNearTraceEnds([2.3, 49.9009], sameEnds, meters)).toBe(false);
-    expect(maskSeries(series, sameEnds, meters + 0.01)[0][1].slice(4)).toEqual([
-      null,
-      null,
-    ]);
   });
 });

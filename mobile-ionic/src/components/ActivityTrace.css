@@ -58,15 +58,6 @@
   stroke-width: var(--sq-trace-line-width);
 }
 
-/* Partie masquée pour les amis, vue par le propriétaire : pointillés atténués. */
-.sq-activity-trace-hidden {
-  opacity: 0.75;
-}
-
-.sq-activity-trace-hidden .sq-activity-trace-line {
-  stroke-dasharray: 1 8;
-}
-
 /* Départ : point plein ; arrivée : point cerclé ; curseur des graphiques : point clair. */
 .sq-activity-trace-start,
 .sq-activity-trace-end,

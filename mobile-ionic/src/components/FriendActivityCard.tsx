@@ -1,7 +1,6 @@
-import { useId, useMemo } from "react";
+import { useId } from "react";
 import { IonIcon } from "@ionic/react";
 import { Link } from "react-router-dom";
-import ActivityTrace from "./ActivityTrace";
 import PlayerAvatar from "./PlayerAvatar";
 import type { FriendActivityDto } from "../services/apiClient";
 import { usesSpeed } from "../services/activityStats";
@@ -16,7 +15,6 @@ import {
   sportLabel,
 } from "../services/friendActivityFormat";
 import { formatRelativeTime } from "../services/relativeTime";
-import type { TracePoint } from "../services/traceProjection";
 import "./FriendActivityCard.css";
 
 export interface FriendActivityCardProps {
@@ -43,25 +41,6 @@ function accessibleName(activity: FriendActivityDto, now: Date): string {
     .join(", ");
 }
 
-/** Vrai si la partie trace un trait : au moins deux points distincts. */
-function hasDistinctPoints(points: TracePoint[]): boolean {
-  const [first] = points;
-  return points.some(
-    ([longitude, latitude]) => longitude !== first[0] || latitude !== first[1],
-  );
-}
-
-/**
- * Parties visibles du tracé, déjà masquées par l'API autour du départ et de l'arrivée.
- * Une partie sans deux points distincts ne se dessine pas : l'arrondi de la vignette
- * (5 décimales) peut confondre les points d'une partie très courte.
- */
-function drawablePortions(
-  trace: FriendActivityDto["trace"],
-): { points: TracePoint[] }[] {
-  return (trace ?? []).filter(hasDistinctPoints).map((points) => ({ points }));
-}
-
 const Stat: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <div className="friend-activity-card-stat">
     <dt>{label}</dt>
@@ -69,18 +48,16 @@ const Stat: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   </div>
 );
 
-/** Sortie d'un ami dans le fil : toute la carte mène à son détail. */
+/**
+ * Sortie d'un ami dans le fil : toute la carte mène à son détail. Pas de vignette du
+ * tracé : l'API n'en envoie pas tant que le départ et l'arrivée ne sont pas protégés (#120).
+ */
 const FriendActivityCard: React.FC<FriendActivityCardProps> = ({
   activity,
   now = new Date(),
 }) => {
   const statsId = useId();
   const { player, activityType } = activity;
-  // Même référence d'un rendu à l'autre : ActivityTrace ne reprojette pas la vignette.
-  const portions = useMemo(
-    () => drawablePortions(activity.trace),
-    [activity.trace],
-  );
   // Le dénivelé n'a pas de sens dans l'eau.
   const showElevation = activityType !== "swim";
 
@@ -144,23 +121,6 @@ const FriendActivityCard: React.FC<FriendActivityCardProps> = ({
             />
           )}
         </dl>
-
-        {portions.length > 0 ? (
-          <ActivityTrace
-            portions={portions}
-            startMarker={false}
-            endMarker={false}
-            label={`Tracé de la sortie de ${player.username}`}
-          />
-        ) : (
-          <div
-            className="friend-activity-card-no-trace"
-            role="img"
-            aria-label="Sortie sans tracé GPS"
-          >
-            <IonIcon icon={sportIcon(activityType)} aria-hidden="true" />
-          </div>
-        )}
       </Link>
     </article>
   );

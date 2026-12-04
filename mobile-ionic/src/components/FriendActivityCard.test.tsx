@@ -2,21 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import FriendActivityCard from "./FriendActivityCard";
-import ActivityTrace from "./ActivityTrace";
 import type { FriendActivityDto, PublicPlayerDto } from "../services/apiClient";
-
-// ActivityTrace dessine le tracé : ici, on vérifie seulement ce que la carte lui confie.
-vi.mock("./ActivityTrace", () => ({ default: vi.fn(() => null) }));
 
 const LEA: PublicPlayerDto = {
   id: "p-lea",
@@ -30,17 +18,6 @@ const LEA: PublicPlayerDto = {
 const NOW = new Date(2026, 10, 18, 11, 5);
 const STARTED_AT = new Date(2026, 10, 18, 9, 5).toISOString();
 
-const VISIBLE_PARTS: [number, number][][] = [
-  [
-    [2.3, 48.85],
-    [2.31, 48.86],
-  ],
-  [
-    [2.32, 48.87],
-    [2.33, 48.88],
-  ],
-];
-
 function sortie(overrides: Partial<FriendActivityDto> = {}): FriendActivityDto {
   return {
     id: "a-1",
@@ -50,7 +27,6 @@ function sortie(overrides: Partial<FriendActivityDto> = {}): FriendActivityDto {
     durationSeconds: 3600,
     distanceMeters: 10_240,
     elevationGainMeters: 120,
-    trace: VISIBLE_PARTS,
     ...overrides,
   };
 }
@@ -69,14 +45,7 @@ function renderCard(activity: FriendActivityDto = sortie()) {
   return render(cardTree(activity));
 }
 
-const traceCalls = () => vi.mocked(ActivityTrace).mock.calls;
-
 describe("FriendActivityCard", () => {
-  beforeEach(() => {
-    // Revient au tracé factice, même après un test qui branche le vrai composant.
-    vi.mocked(ActivityTrace).mockReset();
-  });
-
   describe("lien vers le détail", () => {
     it("toute la carte est un lien vers la sortie de l'ami, avec un nom complet", () => {
       renderCard();
@@ -153,7 +122,6 @@ describe("FriendActivityCard", () => {
           distanceMeters: 1000,
           durationSeconds: 1250,
           elevationGainMeters: 0,
-          trace: null,
         }),
       );
       const swim = screen.getByRole("link", {
@@ -164,82 +132,13 @@ describe("FriendActivityCard", () => {
     });
   });
 
-  describe("vignette du tracé", () => {
-    it("dessine les parties visibles, sans marquer le départ ni l'arrivée", () => {
-      renderCard();
+  it("ne dessine aucun tracé : la carte s'arrête aux mesures", () => {
+    const { container } = renderCard();
 
-      expect(traceCalls()).toHaveLength(1);
-      expect(traceCalls()[0][0]).toMatchObject({
-        portions: VISIBLE_PARTS.map((points) => ({ points })),
-        startMarker: false,
-        endMarker: false,
-      });
-    });
-
-    it("avec le vrai tracé : une image nommée, sans point de départ ni d'arrivée", async () => {
-      const actual =
-        await vi.importActual<typeof import("./ActivityTrace")>(
-          "./ActivityTrace",
-        );
-      vi.mocked(ActivityTrace).mockImplementation(actual.default);
-      renderCard();
-
-      const trace = within(screen.getByRole("link")).getByRole("img", {
-        name: "Tracé de la sortie de Lea_Trail",
-      });
-      expect(trace.querySelectorAll("polyline").length).toBeGreaterThan(0);
-      expect(trace.querySelectorAll("circle")).toHaveLength(0);
-    });
-
-    it("écarte les parties dont tous les points sont confondus", () => {
-      const immobile: [number, number][] = [
-        [2.29, 48.84],
-        [2.29, 48.84],
-      ];
-      renderCard(sortie({ trace: [immobile, ...VISIBLE_PARTS] }));
-
-      expect(traceCalls()).toHaveLength(1);
-      expect(traceCalls()[0][0].portions).toEqual(
-        VISIBLE_PARTS.map((points) => ({ points })),
-      );
-    });
-
-    it("garde les mêmes portions d'un rendu à l'autre : le tracé n'est pas reprojeté", () => {
-      const activity = sortie();
-      const { rerender } = render(cardTree(activity));
-      rerender(cardTree(activity, new Date(NOW.getTime() + 60_000)));
-
-      expect(traceCalls()).toHaveLength(2);
-      expect(traceCalls()[1][0].portions).toBe(traceCalls()[0][0].portions);
-    });
-
-    it("repli sobre sans tracé : l'icône du sport à la place de la carte", () => {
-      // Aucun tracé, aucune partie, une partie d'un seul point, ou des points confondus
-      // par l'arrondi de la vignette (5 décimales) : rien à dessiner.
-      const withoutTrace: FriendActivityDto["trace"][] = [
-        null,
-        [],
-        [[[2.3, 48.85]]],
-        [
-          [
-            [2.3, 48.85],
-            [2.3, 48.85],
-          ],
-          [[2.31, 48.86]],
-        ],
-      ];
-      for (const trace of withoutTrace) {
-        const { unmount } = renderCard(sortie({ trace }));
-
-        expect(
-          within(screen.getByRole("link")).getByRole("img", {
-            name: "Sortie sans tracé GPS",
-          }),
-        ).toBeInTheDocument();
-        expect(traceCalls()).toHaveLength(0);
-        unmount();
-      }
-    });
+    expect(
+      screen.queryByRole("img", { name: /Tracé|sans tracé/ }),
+    ).not.toBeInTheDocument();
+    expect(container.querySelector("svg polyline")).toBeNull();
   });
 
   describe("pseudo très long", () => {

@@ -80,33 +80,6 @@
   outline-offset: -1px;
 }
 
-.sq-activity-detail-legend {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--sq-text-muted);
-  font-size: 0.82rem;
-  line-height: 1.35;
-}
-
-/* Échantillon de la partie masquée, dessiné comme sur la carte : points de l'accent sur
-   le liseré foncé du tracé, atténués (mêmes teintes fixes que ActivityTrace.css). */
-.sq-activity-detail-legend-dots {
-  flex-shrink: 0;
-  width: 28px;
-  height: 8px;
-  border-radius: 4px;
-  background:
-    radial-gradient(
-        circle at center,
-        var(--sq-green-athletic, #aff33e) 2px,
-        transparent 2.5px
-      )
-      center / 9px 8px repeat-x,
-    #0f172a;
-  opacity: 0.75;
-}
-
 /* Sans carte : un encart sobre, beaucoup moins haut que la carte. Fond de carte : le
    texte secondaire n'avait que 4,34:1 sur la surface subtile en lime clair, et cette
    surface rosée passait pour une alerte en scarlet clair. */

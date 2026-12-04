@@ -32,10 +32,13 @@ const STATUS_TEXT: Record<PrivacySaveStatus, string> = {
 };
 
 /**
- * Masquage du départ et de l'arrivée d'une sortie pour les amis : cinq boutons radio
+ * Masquage du départ et de l'arrivée d'une sortie pour ses abonnés : cinq boutons radio
  * natifs (flèches du clavier comprises) présentés en contrôle segmenté. Ils restent
  * actifs pendant l'envoi pour garder le focus : `usePrivacyRadius` sérialise les
  * requêtes.
+ *
+ * Pas encore affiché : il reviendra avec la carte des abonnés, quand le départ et
+ * l'arrivée seront vraiment protégés (#120).
  */
 export default function PrivacyRadiusControl({
   value,
@@ -93,7 +96,7 @@ export default function PrivacyRadiusControl({
 
       <div className="sq-privacy-radius-footer">
         <p id={helpId} className="sq-privacy-radius-help">
-          Tes amis voient ta sortie sans le début ni la fin du tracé dans ce
+          Tes abonnés voient ta sortie sans le début ni la fin du tracé dans ce
           rayon. Les statistiques restent complètes.
         </p>
 

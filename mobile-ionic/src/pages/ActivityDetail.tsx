@@ -19,26 +19,14 @@ import ActivityDetailReport from "../components/ActivityDetailReport";
 import ActivityDetailSkeleton from "../components/ActivityDetailSkeleton";
 import ActivityExportMenu from "../components/ActivityExportMenu";
 import FriendsBackButton from "../components/FriendsBackButton";
-import PrivacyRadiusControl from "../components/PrivacyRadiusControl";
-import { usePrivacyRadius } from "../hooks/usePrivacyRadius";
 import type { ActivityDetailData } from "../services/activityDetail";
 import {
   friendOutingFacts,
-  friendTraceDisplay,
-  friendTracePortions,
   ownerOutingFacts,
   ownerRawSeries,
-  ownerTraceDisplay,
-  ownerTracePortions,
-  unsharedTraceDisplay,
+  traceDisplay,
 } from "../services/activityDetailModel";
-import {
-  DEFAULT_PRIVACY_RADIUS_METERS,
-  maskSeries,
-  roundSeries,
-  traceEnds,
-  type ActivitySeries,
-} from "../services/activitySeries";
+import { roundSeries, type ActivitySeries } from "../services/activitySeries";
 import {
   apiClient,
   ApiError,
@@ -52,7 +40,6 @@ import "./ActivityDetail.css";
 
 const SUMMARY_NOTICE =
   "Résumé enregistré sur cet appareil. Le détail complet s'affichera quand la connexion reviendra.";
-const SYNC_REQUIRED = "Disponible une fois la sortie synchronisée.";
 
 /** Série vide du résumé hors ligne : il n'a ni tracé, ni graphiques, ni passages. */
 const NO_SERIES: ActivitySeries = [];
@@ -172,9 +159,8 @@ function OwnerNotices({
 }
 
 /**
- * Détail du propriétaire : toute la carte, la partie masquée pour ses amis en
- * pointillés, et le réglage du rayon, actif une fois la sortie synchronisée. Une sortie
- * refusée n'est jamais partagée : ni pointillés ni réglage.
+ * Détail du propriétaire : toute la carte, avec son départ et son arrivée. Elle lui est
+ * réservée : ses amis ne reçoivent aucune position de la sortie (#120).
  */
 function OwnerReport({
   activity,
@@ -196,27 +182,10 @@ function OwnerReport({
   );
   // Arrondie comme celle que l'API envoie aux amis : tous lisent les mêmes chiffres.
   const series = useMemo(() => roundSeries(rawSeries), [rawSeries]);
-
-  const privacy = usePrivacyRadius(
-    activity.id,
-    activity.privacyRadiusMeters ?? DEFAULT_PRIVACY_RADIUS_METERS,
+  const trace = useMemo(
+    () => (summaryOnly ? null : traceDisplay(rawSeries)),
+    [summaryOnly, rawSeries],
   );
-  const ends = useMemo(
-    () => traceEnds(activity.coordinates),
-    [activity.coordinates],
-  );
-  // Une sortie refusée n'est jamais renvoyée : ses amis ne la verront pas.
-  const shared = !activity.syncRejection;
-  const trace = useMemo(() => {
-    if (summaryOnly) return null;
-    if (!shared) return unsharedTraceDisplay(rawSeries);
-
-    const masked = maskSeries(rawSeries, ends, privacy.value);
-    return ownerTraceDisplay(
-      ownerTracePortions(rawSeries, masked),
-      privacy.value,
-    );
-  }, [summaryOnly, shared, rawSeries, ends, privacy.value]);
 
   return (
     <ActivityDetailReport
@@ -231,16 +200,7 @@ function OwnerReport({
           onRetry={onRetry}
         />
       }
-    >
-      {shared && trace?.kind === "map" && (
-        <PrivacyRadiusControl
-          value={privacy.value}
-          status={privacy.status}
-          onSelect={privacy.select}
-          disabledReason={activity.pendingSync ? SYNC_REQUIRED : undefined}
-        />
-      )}
-    </ActivityDetailReport>
+    />
   );
 }
 
@@ -337,10 +297,8 @@ function OwnerActivityContent({
 
   if (view.status === "ready") {
     const { activity, summaryOnly, retrying = false } = view;
-    // Le rayon confirmé par le serveur réinitialise le réglage (sortie envoyée, relecture).
     return (
       <OwnerReport
-        key={`${activity.id}:${activity.privacyRadiusMeters ?? "local"}`}
         activity={activity}
         summaryOnly={summaryOnly}
         retrying={retrying}
@@ -402,25 +360,19 @@ function isUnavailable(error: unknown): boolean {
   );
 }
 
-/** Détail d'un ami : la série déjà masquée par l'API, ni export ni réglage. */
+/**
+ * Détail d'un ami : chiffres, graphiques et passages, sans carte (l'API n'envoie aucune
+ * position, #120), ni export ni réglage.
+ */
 function FriendReport({ detail }: { detail: FriendActivityDetailDto }) {
   const { player, activity } = detail;
   const facts = useMemo(() => friendOutingFacts(activity), [activity]);
-  const trace = useMemo(
-    () =>
-      friendTraceDisplay(
-        activity.series,
-        friendTracePortions(activity.series),
-        activity.privacyRadiusMeters,
-      ),
-    [activity.series, activity.privacyRadiusMeters],
-  );
 
   return (
     <ActivityDetailReport
       facts={facts}
       series={activity.series}
-      trace={trace}
+      trace={null}
       athlete={<ActivityDetailAthlete player={player} />}
     />
   );

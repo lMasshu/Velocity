@@ -4,10 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ActivityDetail from "./ActivityDetail";
 import type { ActivityRecording } from "../data/activityRecording";
 import {
-  maskSeries,
   roundSeries,
   seriesFromRecording,
-  traceEnds,
+  type SeriesPoint,
 } from "../services/activitySeries";
 import {
   apiClient,
@@ -137,7 +136,7 @@ const FRIEND: PublicPlayerDto = {
 
 const FRIEND_ACTIVITY_ID = "33333333-3333-4333-8333-333333333333";
 
-/** La même course, telle que l'API la partage : positions masquées à 200 m, XP non partagée. */
+/** La même course, telle que l'API la partage : aucune position, XP non partagée. */
 const friendDetail: FriendActivityDetailDto = {
   player: FRIEND,
   activity: {
@@ -152,9 +151,15 @@ const friendDetail: FriendActivityDetailDto = {
     origin: "phone",
     deviceName: null,
     xpEarned: null,
-    privacyRadiusMeters: 200,
-    series: roundSeries(
-      maskSeries(seriesFromRecording(recording), traceEnds(coordinates), 200),
+    series: roundSeries(seriesFromRecording(recording)).map((portion) =>
+      portion.map(([seconds, meters, altitude, speed]): SeriesPoint => [
+        seconds,
+        meters,
+        altitude,
+        speed,
+        null,
+        null,
+      ]),
     ),
   },
 };
@@ -211,9 +216,6 @@ beforeEach(() => {
   vi.spyOn(apiClient, "getActivity").mockResolvedValue(run);
   vi.spyOn(apiClient, "getStravaExport").mockResolvedValue({ state: "ready" });
   vi.spyOn(apiClient, "getFriendActivity").mockResolvedValue(friendDetail);
-  vi.spyOn(apiClient, "updateActivityPrivacy").mockImplementation(
-    async (_activityId, privacyRadiusMeters) => ({ privacyRadiusMeters }),
-  );
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -236,24 +238,15 @@ describe("sortie du joueur connecté", () => {
       screen.getAllByRole("img", { name: "Tracé de la sortie" }),
     ).toHaveLength(1);
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-    expect(
-      traceMap().querySelectorAll(
-        "g:not(.sq-activity-trace-hidden) > .sq-activity-trace-line",
-      ),
-    ).toHaveLength(2);
-    expect(
-      traceMap().querySelectorAll(
-        ".sq-activity-trace-hidden > .sq-activity-trace-line",
-      ),
-    ).toHaveLength(2);
-    // Toute la sortie tient dans le cadre : pointillés, départ et arrivée compris.
+    expect(traceMap().querySelectorAll(".sq-activity-trace-line")).toHaveLength(
+      2,
+    );
+    // Toute la sortie tient dans le cadre, départ et arrivée compris, sans légende.
     expect(isInsideTraceFrame(".sq-activity-trace-start")).toBe(true);
     expect(isInsideTraceFrame(".sq-activity-trace-end")).toBe(true);
     expect(
-      screen.getByText(
-        "Pointillés : masqué pour tes amis (200 m autour du départ et de l'arrivée)",
-      ),
-    ).toBeInTheDocument();
+      traceMap().closest("figure")?.querySelector("figcaption"),
+    ).toBeNull();
 
     expect(measure("Distance")).toBe("3,09 km");
     expect(measure("Allure moyenne")).toBe("5'49\"/km");
@@ -275,40 +268,17 @@ describe("sortie du joueur connecté", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "Meilleurs efforts" }),
     ).toBeInTheDocument();
+    // Le réglage du rayon attend la protection du départ et de l'arrivée (#120).
     expect(
-      screen.getByRole("heading", { name: "Confidentialité de la carte" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("heading", { name: "Confidentialité de la carte" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(
       await screen.findByLabelText("Options d’export de la sortie"),
     ).toBeInTheDocument();
   });
 
-  it("redessine la partie masquée et sa légende quand le rayon change", async () => {
-    renderAt("/activites/sortie-course");
-
-    fireEvent.click(await screen.findByRole("radio", { name: "500 m" }));
-    expect(apiClient.updateActivityPrivacy).toHaveBeenCalledWith(
-      "sortie-course",
-      500,
-    );
-    expect(
-      await screen.findByText(
-        "Pointillés : masqué pour tes amis (500 m autour du départ et de l'arrivée)",
-      ),
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("radio", { name: "Aucun" }));
-    expect(apiClient.updateActivityPrivacy).toHaveBeenLastCalledWith(
-      "sortie-course",
-      0,
-    );
-    expect(
-      await screen.findByText("Tes amis voient tout le tracé."),
-    ).toBeInTheDocument();
-    expect(traceMap().querySelector(".sq-activity-trace-hidden")).toBeNull();
-  });
-
-  it("suit le curseur des graphiques sur la carte, même dans la partie masquée", async () => {
+  it("suit le curseur des graphiques sur la carte", async () => {
     renderAt("/activites/sortie-course");
 
     const slider = await screen.findByRole("slider", {
@@ -322,7 +292,7 @@ describe("sortie du joueur connecté", () => {
     ).not.toBeNull();
   });
 
-  it("ouvre une sortie en attente sans réseau, sans export ni réglage actif", async () => {
+  it("ouvre une sortie en attente sans réseau, sans export", async () => {
     vi.mocked(outbox.getLocalActivity).mockResolvedValue({
       ...run,
       xpEarned: undefined,
@@ -336,15 +306,6 @@ describe("sortie du joueur connecté", () => {
     expect(notice.closest("main")).not.toBeNull();
     expect(traceMap()).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "Pointillés : masqué pour tes amis (200 m autour du départ et de l'arrivée)",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "500 m" })).toBeDisabled();
-    expect(
-      screen.getByText("Disponible une fois la sortie synchronisée."),
-    ).toBeInTheDocument();
-    expect(
       within(statsSection()).queryByText("Expérience"),
     ).not.toBeInTheDocument();
     expect(apiClient.getActivity).not.toHaveBeenCalled();
@@ -354,7 +315,7 @@ describe("sortie du joueur connecté", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("explique le refus d'une sortie, jamais envoyée : ni masquage pour les amis ni réglage", async () => {
+  it("explique le refus d'une sortie, jamais envoyée, et montre toute sa carte", async () => {
     vi.mocked(outbox.getLocalActivity).mockResolvedValue({
       ...run,
       privacyRadiusMeters: undefined,
@@ -367,16 +328,8 @@ describe("sortie du joueur connecté", () => {
         "Synchronisation refusée. Cette séance a déjà été importée.",
       ),
     ).toHaveAttribute("role", "status");
-    expect(traceMap().querySelector(".sq-activity-trace-hidden")).toBeNull();
     expect(isInsideTraceFrame(".sq-activity-trace-start")).toBe(true);
     expect(isInsideTraceFrame(".sq-activity-trace-end")).toBe(true);
-    expect(
-      traceMap().closest("figure")?.querySelector("figcaption"),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("heading", { name: "Confidentialité de la carte" }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(apiClient.getActivity).not.toHaveBeenCalled();
   });
 
@@ -574,34 +527,25 @@ describe("sortie d'un ami", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("masque le départ et l'arrivée sans jamais donner le rayon", async () => {
-    renderAt(FRIEND_PATH);
-
-    expect(
-      await screen.findByText("Départ et arrivée masqués"),
-    ).toBeInTheDocument();
-    expect(traceMap().querySelector(".sq-activity-trace-start")).toBeNull();
-    expect(traceMap().querySelector(".sq-activity-trace-end")).toBeNull();
-    expect(traceMap().querySelector(".sq-activity-trace-hidden")).toBeNull();
-    expect(document.body.textContent).not.toMatch(/200\s?m/);
-    expect(document.querySelector("[aria-label*='200']")).toBeNull();
-  });
-
-  it("n'affiche pas le curseur dans une zone masquée", async () => {
+  it("montre graphiques et passages, sans carte ni texte à sa place", async () => {
     renderAt(FRIEND_PATH);
 
     const slider = await screen.findByRole("slider", {
       name: "Position sur la sortie",
     });
     fireEvent.keyDown(slider, { key: "Home" });
-    expect(traceMap().querySelector(".sq-activity-trace-cursor")).toBeNull();
 
-    for (let step = 0; step < 5; step += 1) {
-      fireEvent.keyDown(slider, { key: "PageUp" });
-    }
     expect(
-      traceMap().querySelector(".sq-activity-trace-cursor"),
-    ).not.toBeNull();
+      screen.getByRole("heading", { level: 2, name: "Passages par kilomètre" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("img", { name: "Tracé de la sortie" }),
+    ).not.toBeInTheDocument();
+    expect(
+      document.querySelector(
+        ".sq-activity-detail-map, .sq-activity-detail-no-trace, .sq-activity-trace-cursor",
+      ),
+    ).toBeNull();
   });
 
   it("signale une sortie introuvable ou qui n'est plus partagée", async () => {

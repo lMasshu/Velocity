@@ -14,14 +14,14 @@ function eastward(count: number, start: TracePoint = [2.3, 49.9]) {
   ]);
 }
 
-const visibleLoop: TracePoint[] = [
+const loop: TracePoint[] = [
   [2.3, 49.9],
   [2.31, 49.91],
   [2.32, 49.9],
 ];
 
-/** Départ masqué, loin au sud-ouest de la partie visible. */
-const hiddenStart: TracePoint[] = [
+/** Approche avant une pause, loin au sud-ouest de la boucle. */
+const approach: TracePoint[] = [
   [2.2, 49.8],
   [2.25, 49.85],
   [2.3, 49.9],
@@ -41,16 +41,15 @@ function expectInsideFrame(
 }
 
 describe("projectPortions", () => {
-  it("cadre la vue sur tout le tracé : la partie masquée et ses extrémités restent visibles", () => {
+  it("cadre la vue sur toutes les portions, extrémités comprises", () => {
     const projection = projectPortions(
-      [{ points: hiddenStart, hidden: true }, { points: visibleLoop }],
+      [{ points: approach }, { points: loop }],
       TRACE_FRAMES.hero,
     )!;
-    const [hidden, visible] = projection.portions;
+    const [first, second] = projection.portions;
 
-    expect(hidden.hidden).toBe(true);
-    expect(visible.hidden).toBe(false);
-    expectInsideFrame([...hidden.points, ...visible.points], TRACE_FRAMES.hero);
+    expect([first.points.length, second.points.length]).toEqual([3, 3]);
+    expectInsideFrame([...first.points, ...second.points], TRACE_FRAMES.hero);
   });
 
   it("place le tracé dans le cadre, le nord en haut", () => {
@@ -95,22 +94,10 @@ describe("projectPortions", () => {
     expect(width / height).toBeCloseTo(1, 1);
   });
 
-  it("cadre sur la partie masquée quand rien n'est visible", () => {
-    const projection = projectPortions(
-      [{ points: hiddenStart, hidden: true }],
-      TRACE_FRAMES.card,
-    )!;
-
-    expectInsideFrame(projection.portions[0].points, TRACE_FRAMES.card);
-  });
-
   it("projette le curseur avec la même caméra que le tracé", () => {
-    const projection = projectPortions(
-      [{ points: visibleLoop }],
-      TRACE_FRAMES.card,
-    )!;
+    const projection = projectPortions([{ points: loop }], TRACE_FRAMES.card)!;
 
-    expect(projection.project(visibleLoop[1])).toEqual(
+    expect(projection.project(loop[1])).toEqual(
       projection.portions[0].points[1],
     );
     expect(projection.project([Number.NaN, 49.9])).toBeNull();
@@ -155,7 +142,7 @@ describe("projectPortions", () => {
 
   it("écarte les portions de moins de deux points et dessine les autres", () => {
     const projection = projectPortions(
-      [{ points: [[2.1, 49.9]] }, { points: visibleLoop }],
+      [{ points: [[2.1, 49.9]] }, { points: loop }],
       TRACE_FRAMES.card,
     )!;
 
@@ -201,20 +188,19 @@ describe("projectPortions", () => {
 });
 
 describe("projectMapPortions", () => {
-  it("cadre la caméra sur tout le tracé, partie masquée comprise", () => {
-    const withHidden = projectMapPortions(
-      [{ points: hiddenStart, hidden: true }, { points: visibleLoop }],
+  it("cadre la caméra sur toutes les portions, comme sur le tracé d'un seul tenant", () => {
+    const split = projectMapPortions(
+      [{ points: approach }, { points: loop }],
       TRACE_FRAMES.hero,
     )!;
     const wholeTrace = projectMapPortions(
-      [{ points: [...hiddenStart, ...visibleLoop] }],
+      [{ points: [...approach, ...loop] }],
       TRACE_FRAMES.hero,
     )!;
 
-    expect(withHidden.camera).toBe(wholeTrace.camera);
-    expect(withHidden.portions[0].hidden).toBe(true);
+    expect(split.camera).toBe(wholeTrace.camera);
     expectInsideFrame(
-      withHidden.portions.flatMap(({ points }) => points),
+      split.portions.flatMap(({ points }) => points),
       TRACE_FRAMES.hero,
     );
   });
@@ -232,11 +218,11 @@ describe("projectMapPortions", () => {
 
   it("projette le curseur avec la même caméra que les portions", () => {
     const projection = projectMapPortions(
-      [{ points: visibleLoop }],
+      [{ points: loop }],
       TRACE_FRAMES.card,
     )!;
 
-    expect(projection.project(visibleLoop[2])).toEqual(
+    expect(projection.project(loop[2])).toEqual(
       projection.portions[0].points[2],
     );
     expect(projection.project([2.3, 89])).toBeNull();
@@ -244,7 +230,7 @@ describe("projectMapPortions", () => {
 
   it("garde le tracé dans le cadre de la grande variante", () => {
     const projection = projectMapPortions(
-      [{ points: visibleLoop }],
+      [{ points: loop }],
       TRACE_FRAMES.hero,
     )!;
 

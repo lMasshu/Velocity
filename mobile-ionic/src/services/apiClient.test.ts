@@ -495,7 +495,7 @@ describe("ApiClient", () => {
       createdAt: "2026-11-01T08:00:00Z",
       avatarUrl: null,
     };
-    const sortieSansVignette = {
+    const sortie = {
       id: "act-1",
       player: joueur,
       activityType: "run",
@@ -504,34 +504,26 @@ describe("ApiClient", () => {
       distanceMeters: 5000,
       elevationGainMeters: 40,
     };
-    const vignette = [
-      [
-        [2.29, 49.89],
-        [2.3, 49.9],
-      ],
-    ];
 
-    it("garde les sorties lisibles avec leur vignette masquée", async () => {
+    it("garde les sorties lisibles, sans recopier de tracé", async () => {
       client.setAuthToken("jwt");
       fetchMock.mockResolvedValue(
         jsonResponse(200, {
           activities: [
-            { ...sortieSansVignette, trace: vignette },
-            { ...sortieSansVignette, id: "rien-de-visible", trace: null },
-            { ...sortieSansVignette, id: "api-ancienne" },
+            sortie,
             {
-              ...sortieSansVignette,
-              id: "vignette-illisible",
+              ...sortie,
+              id: "avec-vignette",
               trace: [
                 [
-                  [2.3, 91],
-                  [2.31, 49.9],
+                  [2.29, 49.89],
+                  [2.3, 49.9],
                 ],
               ],
             },
-            { ...sortieSansVignette, id: "sport-inconnu", activityType: "row" },
-            { ...sortieSansVignette, id: "sans-joueur", player: null },
-            { ...sortieSansVignette, id: "duree-texte", durationSeconds: "1" },
+            { ...sortie, id: "sport-inconnu", activityType: "row" },
+            { ...sortie, id: "sans-joueur", player: null },
+            { ...sortie, id: "duree-texte", durationSeconds: "1" },
             null,
           ],
         }),
@@ -542,35 +534,7 @@ describe("ApiClient", () => {
       expect(fetchMock.mock.calls[0][0]).toBe(
         "http://test-api:3000/api/friends/activities?limit=10",
       );
-      expect(feed).toEqual([
-        { ...sortieSansVignette, trace: vignette },
-        { ...sortieSansVignette, id: "rien-de-visible", trace: null },
-        { ...sortieSansVignette, id: "api-ancienne", trace: null },
-        { ...sortieSansVignette, id: "vignette-illisible", trace: null },
-      ]);
-    });
-
-    it("écarte les parties d’un seul point, et la vignette si plus rien ne reste", async () => {
-      client.setAuthToken("jwt");
-      fetchMock.mockResolvedValue(
-        jsonResponse(200, {
-          activities: [
-            {
-              ...sortieSansVignette,
-              trace: [[[2.28, 49.88]], ...vignette],
-            },
-            {
-              ...sortieSansVignette,
-              id: "points-isoles",
-              trace: [[[2.28, 49.88]], []],
-            },
-          ],
-        }),
-      );
-
-      const feed = await client.getFriendsActivities();
-
-      expect(feed.map((activity) => activity.trace)).toEqual([vignette, null]);
+      expect(feed).toEqual([sortie, { ...sortie, id: "avec-vignette" }]);
     });
 
     it("refuse un fil illisible", async () => {
@@ -605,14 +569,13 @@ describe("ApiClient", () => {
       origin: "phone",
       deviceName: null,
       xpEarned: 50,
-      privacyRadiusMeters: 200,
       series: [
         [
           [0, 0, 31.2, 2.8, null, null],
-          [8, 25.1, 31.5, null, 2.296149, 49.894125],
+          [8, 25.1, 31.5, null, null, null],
         ],
         [
-          [8, 25.1, 31.5, 3.1, 2.296149, 49.894125],
+          [8, 25.1, 31.5, 3.1, null, null],
           [16, 50.1, null, 3.02, null, null],
         ],
       ],
@@ -624,7 +587,7 @@ describe("ApiClient", () => {
       fetchMock.mockResolvedValue(jsonResponse(200, body));
     };
 
-    it("lit la sortie d’un ami et sa série masquée", async () => {
+    it("lit la sortie d’un ami et sa série sans positions", async () => {
       respond(detail);
       const controller = new AbortController();
 
@@ -645,9 +608,8 @@ describe("ApiClient", () => {
       const montre = {
         ...sortie,
         origin: "watch",
-        deviceName: "Garmin Forerunner 255",
+        deviceName: "Garmin",
         xpEarned: null,
-        privacyRadiusMeters: 0,
         series: [],
       };
       respond({ player: joueur, activity: montre });
@@ -662,7 +624,7 @@ describe("ApiClient", () => {
       ["un point de cinq valeurs", [[[0, 0, null, null, null]]]],
       ["une distance absente", [[[0, null, null, null, null, null]]]],
       ["une latitude hors bornes", [[[0, 0, null, null, 2.3, 91]]]],
-      ["une position à moitié masquée", [[[0, 0, null, null, 2.3, null]]]],
+      ["une position à moitié absente", [[[0, 0, null, null, 2.3, null]]]],
       ["une vitesse négative", [[[0, 0, null, -1, null, null]]]],
       ["une altitude en texte", [[[0, 0, "31", null, null, null]]]],
       [
@@ -701,7 +663,6 @@ describe("ApiClient", () => {
       ["une origine inconnue", { origin: "tablet" }],
       ["un sport inconnu", { activityType: "row" }],
       ["une XP en texte", { xpEarned: "50" }],
-      ["un rayon hors bornes", { privacyRadiusMeters: 1500 }],
       ["un nom de montre illisible", { deviceName: 3 }],
       ["une durée écoulée négative", { elapsedSeconds: -1 }],
       ["une date de fin illisible", { endedAt: "demain" }],

@@ -15,12 +15,7 @@ import "./ActivityTrace.css";
 export interface ActivityTraceProps {
   /** Tracé d'un seul tenant (profil, accueil, quêtes). */
   coordinates?: TracePoint[];
-  /**
-   * Portions du tracé, prioritaires sur `coordinates`. Une portion `hidden` (masquée
-   * pour les amis) est dessinée en pointillés et compte dans le cadrage, comme les
-   * autres : le propriétaire la voit en entier. Pour un trait continu, elle peut
-   * partager son point de jonction avec la portion visible voisine.
-   */
+  /** Portions du tracé, prioritaires sur `coordinates` : une pause en sépare deux. */
   portions?: TracePortion[];
   label: string;
   className?: string;
@@ -28,10 +23,6 @@ export interface ActivityTraceProps {
   variant?: TraceVariant;
   /** Position pointée sur les graphiques, projetée avec la même caméra que le tracé. */
   cursor?: TracePoint | null;
-  /** Faux quand le départ est masqué : un ami ne doit pas voir une fausse extrémité. */
-  startMarker?: boolean;
-  /** Faux quand l'arrivée est masquée. */
-  endMarker?: boolean;
 }
 
 /** Rayons en unités du cadre (640 de large) : environ 8 et 10 px sur une carte de téléphone. */
@@ -51,18 +42,10 @@ const toPolyline = (points: ScreenPoint[]) =>
   points.map(([x, y]) => `${x},${y}`).join(" ");
 
 /** Liserés d'abord, traits ensuite : là où le tracé se croise, le trait reste net. */
-function PortionLines({
-  portions,
-  hidden,
-}: {
-  portions: ProjectedPortion[];
-  hidden: boolean;
-}) {
-  if (portions.length === 0) return null;
-
+function PortionLines({ portions }: { portions: ProjectedPortion[] }) {
   const lines = portions.map((portion) => toPolyline(portion.points));
   return (
-    <g className={hidden ? "sq-activity-trace-hidden" : undefined}>
+    <>
       {lines.map((line, index) => (
         <polyline
           key={`liseré-${index}`}
@@ -77,7 +60,7 @@ function PortionLines({
           points={line}
         />
       ))}
-    </g>
+    </>
   );
 }
 
@@ -89,8 +72,6 @@ const ActivityTrace: React.FC<ActivityTraceProps> = ({
   className = "",
   variant = "card",
   cursor = null,
-  startMarker = true,
-  endMarker = true,
 }) => {
   const { resolvedMapTheme } = useThemeMode();
   const [failedUrl, setFailedUrl] = useState<string>();
@@ -154,30 +135,19 @@ const ActivityTrace: React.FC<ActivityTraceProps> = ({
         role="img"
         aria-label={label}
       >
-        <PortionLines
-          portions={drawn.filter((portion) => portion.hidden)}
-          hidden
+        <PortionLines portions={drawn} />
+        <circle
+          className="sq-activity-trace-start"
+          cx={start[0]}
+          cy={start[1]}
+          r={MARKER_RADIUS}
         />
-        <PortionLines
-          portions={drawn.filter((portion) => !portion.hidden)}
-          hidden={false}
+        <circle
+          className="sq-activity-trace-end"
+          cx={end[0]}
+          cy={end[1]}
+          r={MARKER_RADIUS}
         />
-        {startMarker && (
-          <circle
-            className="sq-activity-trace-start"
-            cx={start[0]}
-            cy={start[1]}
-            r={MARKER_RADIUS}
-          />
-        )}
-        {endMarker && (
-          <circle
-            className="sq-activity-trace-end"
-            cx={end[0]}
-            cy={end[1]}
-            r={MARKER_RADIUS}
-          />
-        )}
         {cursorPoint && (
           <circle
             className="sq-activity-trace-cursor"

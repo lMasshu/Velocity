@@ -578,7 +578,7 @@ export interface FriendSuggestionsDto {
   hasGpsActivity: boolean;
 }
 
-/** Sortie d'un ami, sans tracé brut : sa vignette est masquée autour du départ et de l'arrivée. */
+/** Sortie d'un ami dans le fil, sans tracé : la carte reste à son propriétaire (#120). */
 export interface FriendActivityDto {
   id: string;
   player: PublicPlayerDto;
@@ -587,8 +587,6 @@ export interface FriendActivityDto {
   durationSeconds: number;
   distanceMeters: number;
   elevationGainMeters: number;
-  /** Parties visibles du tracé, de deux points au moins ; null sans rien à dessiner. */
-  trace: [longitude: number, latitude: number][][] | null;
 }
 
 /** Provenance d'une sortie : téléphone, montre connectée ou simulation GPS. */
@@ -600,7 +598,7 @@ const ACTIVITY_ORIGINS: readonly ActivityOrigin[] = [
   "simulation",
 ];
 
-/** Détail d'une sortie d'ami : ni tracé brut ni enregistrement, seulement la série masquée. */
+/** Détail d'une sortie d'ami : ni tracé ni enregistrement, seulement la série, sans positions. */
 export interface FriendActivityDetailDto {
   player: PublicPlayerDto;
   activity: {
@@ -615,12 +613,10 @@ export interface FriendActivityDetailDto {
     /** Temps écoulé, pauses comprises. */
     elapsedSeconds: number;
     origin: ActivityOrigin;
-    /** Nom de la montre, null hors montre ou s'il est inconnu. */
+    /** Marque de la montre, null hors montre ou si elle n'est pas reconnue. */
     deviceName: string | null;
     xpEarned: number | null;
-    /** Rayon masqué autour du départ et de l'arrivée, choisi par le joueur. */
-    privacyRadiusMeters: number;
-    /** Série masquée puis arrondie par l'API ; [] sans GPS. */
+    /** Série arrondie par l'API, sans positions ; [] sans GPS. */
     series: ActivitySeries;
   };
 }
@@ -646,29 +642,6 @@ function isCoordinate(longitude: unknown, latitude: unknown): boolean {
     Math.abs(longitude) <= 180 &&
     Math.abs(latitude) <= 90
   );
-}
-
-function isTracePoint(value: unknown): value is [number, number] {
-  return (
-    isUnknownArray(value) &&
-    value.length === 2 &&
-    isCoordinate(value[0], value[1])
-  );
-}
-
-/**
- * Vignette du fil : les parties de moins de deux points ne se dessinent pas. Une vignette
- * illisible, ou absente d'une API plus ancienne, laisse la sortie sans tracé.
- */
-function toFeedTrace(value: unknown): FriendActivityDto["trace"] {
-  if (!isUnknownArray(value)) return null;
-
-  const parts: [number, number][][] = [];
-  for (const part of value) {
-    if (!isUnknownArray(part) || !part.every(isTracePoint)) return null;
-    if (part.length >= 2) parts.push(part);
-  }
-  return parts.length > 0 ? parts : null;
 }
 
 /** Sortie lisible du fil, ou null : un sport inconnu (API plus récente) est écarté. */
@@ -701,7 +674,6 @@ function toFriendActivity(value: unknown): FriendActivityDto | null {
     durationSeconds: value.durationSeconds,
     distanceMeters: value.distanceMeters,
     elevationGainMeters: value.elevationGainMeters,
-    trace: toFeedTrace("trace" in value ? value.trace : null),
   };
 }
 
@@ -709,7 +681,7 @@ function isActivityOrigin(value: unknown): value is ActivityOrigin {
   return ACTIVITY_ORIGINS.some((origin) => origin === value);
 }
 
-/** Point de série : six valeurs, une position masquée (deux null) ou dans ses bornes. */
+/** Point de série : six valeurs, une position absente (deux null) ou dans ses bornes. */
 function isSeriesPoint(value: unknown): value is SeriesPoint {
   return (
     isUnknownArray(value) &&
@@ -778,8 +750,6 @@ function isSharedActivity(
     (value.deviceName === null || typeof value.deviceName === "string") &&
     "xpEarned" in value &&
     (value.xpEarned === null || isNonNegativeNumber(value.xpEarned)) &&
-    "privacyRadiusMeters" in value &&
-    isPrivacyRadius(value.privacyRadiusMeters) &&
     "series" in value &&
     isActivitySeries(value.series)
   );

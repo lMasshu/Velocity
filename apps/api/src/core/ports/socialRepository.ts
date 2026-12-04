@@ -1,4 +1,4 @@
-import type { ActivityType, CoordinatePair } from '../entities/activity.js';
+import type { ActivityType } from '../entities/activity.js';
 import type { PublicPlayer } from '../entities/player.js';
 
 /** Point de départ d'une sortie (seules les sorties avec tracé GPS en ont un). */
@@ -31,10 +31,7 @@ export interface PlayerDistance {
   activityCount: number;
 }
 
-/**
- * Sortie d'un ami dans le fil. Le tracé brut reste réservé à son propriétaire : seule une
- * vignette en sort, sans le départ ni l'arrivée (rayon de confidentialité de la sortie).
- */
+/** Sortie d'un ami, sans tracé GPS (donnée personnelle réservée à son propriétaire). */
 export interface FriendActivity {
   id: string;
   player: PublicPlayer;
@@ -43,11 +40,6 @@ export interface FriendActivity {
   durationSeconds: number;
   distanceMeters: number;
   elevationGainMeters: number;
-  /**
-   * Parties visibles du tracé, simplifiées pour une vignette (150 points au plus, 5 décimales) ;
-   * null sans tracé ou si tout est masqué.
-   */
-  trace: CoordinatePair[][] | null;
 }
 
 export interface SocialProfileDetails {

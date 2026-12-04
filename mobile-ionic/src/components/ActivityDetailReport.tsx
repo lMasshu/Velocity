@@ -10,7 +10,6 @@ import {
   formatArrivalMoment,
   formatStartMoment,
   hasChartValues,
-  mapLegendText,
   seriesEndMeters,
   type OutingFacts,
   type TraceDisplay,
@@ -22,21 +21,17 @@ import "./ActivityDetailReport.css";
 
 const TRACE_LABEL = "Tracé de la sortie";
 const NO_TRACE_TEXT = "Aucun tracé GPS disponible pour cette sortie.";
-const MASKED_TRACE_TEXT =
-  "Tracé masqué pour préserver la confidentialité du départ et de l'arrivée.";
 
 export interface ActivityDetailReportProps {
   facts: OutingFacts;
   /** Série analysée (déjà arrondie) : chiffres, graphiques et curseur de la carte. */
   series: ActivitySeries;
-  /** Bloc de la carte ; null pour ne pas l'afficher (résumé hors ligne). */
+  /** Bloc de la carte ; null pour ne pas l'afficher (sortie d'un ami, résumé hors ligne). */
   trace: TraceDisplay | null;
   /** Avant le titre : l'auteur de la sortie, quand elle est à un ami. */
   athlete?: ReactNode;
   /** Bandeaux d'état, sous le titre. */
   notices?: ReactNode;
-  /** En dernier : le réglage de confidentialité du propriétaire. */
-  children?: ReactNode;
 }
 
 /** Sport, départ en toutes lettres, arrivée et provenance. */
@@ -62,7 +57,7 @@ function OutingHeading({ facts }: { facts: OutingFacts }) {
   );
 }
 
-/** Grande carte et sa légende, ou la raison de son absence. */
+/** Grande carte, ou la raison de son absence. */
 function TraceFigure({
   trace,
   cursor,
@@ -71,14 +66,9 @@ function TraceFigure({
   cursor: TracePoint | null;
 }) {
   if (trace.kind !== "map") {
-    return (
-      <p className="sq-activity-detail-no-trace">
-        {trace.kind === "masked" ? MASKED_TRACE_TEXT : NO_TRACE_TEXT}
-      </p>
-    );
+    return <p className="sq-activity-detail-no-trace">{NO_TRACE_TEXT}</p>;
   }
 
-  const { legend } = trace;
   return (
     <figure className="sq-activity-detail-map">
       <ActivityTrace
@@ -86,21 +76,8 @@ function TraceFigure({
         className="sq-activity-detail-trace"
         portions={trace.portions}
         cursor={cursor}
-        startMarker={trace.endMarkers}
-        endMarker={trace.endMarkers}
         label={TRACE_LABEL}
       />
-      {legend && (
-        <figcaption className="sq-activity-detail-legend">
-          {legend.kind === "hidden-for-friends" && (
-            <span
-              className="sq-activity-detail-legend-dots"
-              aria-hidden="true"
-            />
-          )}
-          <span>{mapLegendText(legend)}</span>
-        </figcaption>
-      )}
     </figure>
   );
 }
@@ -116,7 +93,6 @@ export default function ActivityDetailReport({
   trace,
   athlete,
   notices,
-  children,
 }: ActivityDetailReportProps) {
   const { activityType } = facts;
   const [cursorMeters, setCursorMeters] = useState<number | null>(null);
@@ -166,7 +142,6 @@ export default function ActivityDetailReport({
         efforts={analysis.bestEfforts}
         activityType={activityType}
       />
-      {children}
     </div>
   );
 }

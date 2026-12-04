@@ -11,7 +11,6 @@ import {
 import { buildTestApp, registerPlayer, type TestSession } from '../../test/testApp.js';
 import type { CoordinatePair } from '../../core/entities/activity.js';
 import fixture from '../../core/services/__fixtures__/activity-series.json' with { type: 'json' };
-import { distanceMeters } from '../../core/services/homeZone.js';
 import { seriesFixtureRecording } from '../../test/recordingFixture.js';
 import { InMemoryActivityRepository } from '../repositories/inMemory/inMemoryActivityRepo.js';
 import { InMemoryModerationRepository } from '../repositories/inMemory/inMemoryModerationRepo.js';
@@ -496,6 +495,10 @@ describe('comptes sanctionnés : profil, trophées et conversations', () => {
 describe('détail d’une sortie d’un ami', () => {
   const recording = seriesFixtureRecording(fixture.recording);
   const coordinates = fixture.coordinates.map(([longitude, latitude]): CoordinatePair => [longitude, latitude]);
+
+  /** Série attendue par un ami : celle de la fixture commune, sans aucune position. */
+  const withoutPositions = (series: (number | null)[][][]) =>
+    series.map((portion) => portion.map((point) => [...point.slice(0, 4), null, null]));
   const notFound = { error: 'Sortie introuvable.' };
 
   let app: FastifyInstance;
@@ -574,20 +577,6 @@ describe('détail d’une sortie d’un ami', () => {
       payload: { accountVisibility },
     });
 
-  /** Plus courte distance (haversine) entre une position de la série et le départ ou l'arrivée du tracé. */
-  function closestPositionToEnds(series: (number | null)[][][]): number {
-    const start = coordinates[0];
-    const end = coordinates[coordinates.length - 1];
-    const distances = series.flat().flatMap(([, , , , longitude, latitude]) =>
-      longitude === null || latitude === null
-        ? []
-        : [start, end].map(([endLongitude, endLatitude]) =>
-            distanceMeters({ longitude, latitude }, { longitude: endLongitude, latitude: endLatitude }),
-          ),
-    );
-    return Math.min(...distances);
-  }
-
   it('exige une session', async () => {
     expect((await detail(null, owner.playerId, activityId)).statusCode).toBe(401);
   });
@@ -597,7 +586,7 @@ describe('détail d’une sortie d’un ami', () => {
     expect((await detail(friend, owner.playerId, 'pas-un-uuid')).statusCode).toBe(400);
   });
 
-  it('renvoie la sortie d’un ami en liste blanche, sans position près du départ ni de l’arrivée', async () => {
+  it('renvoie la sortie d’un ami en liste blanche, sans aucune position', async () => {
     const response = await detail(friend, owner.playerId, activityId);
 
     expect(response.statusCode).toBe(200);
@@ -624,7 +613,6 @@ describe('détail d’une sortie d’un ami', () => {
       'endedAt',
       'id',
       'origin',
-      'privacyRadiusMeters',
       'series',
       'startedAt',
       'xpEarned',
@@ -641,31 +629,21 @@ describe('détail d’une sortie d’un ami', () => {
       origin: 'phone',
       deviceName: null,
       xpEarned: 14,
-      privacyRadiusMeters: 200,
     });
 
-    // Positions masquées autour du départ et de l'arrivée, statistiques de toute la sortie.
-    expect(body.activity.series).toEqual(fixture.expected.maskedSeries);
-    expect(closestPositionToEnds(body.activity.series)).toBeGreaterThanOrEqual(0.99 * 200);
-    expect(body.activity.series.at(-1).at(-1).slice(0, 4)).toEqual(fixture.expected.series.at(-1)!.at(-1)!.slice(0, 4));
+    // Temps, distance, altitude et vitesse de toute la sortie, mais aucune position.
+    expect(body.activity.series).toEqual(withoutPositions(fixture.expected.series));
+    expect(response.body).not.toContain(String(coordinates[0][0]));
   });
 
-  it('rayon de 0 : l’ami reçoit toutes les positions', async () => {
-    expect((await setPrivacy(owner, activityId, 0)).statusCode).toBe(200);
+  it('aucune position, quel que soit le rayon choisi par le propriétaire', async () => {
+    for (const privacyRadiusMeters of [0, 1000]) {
+      expect((await setPrivacy(owner, activityId, privacyRadiusMeters)).statusCode).toBe(200);
 
-    const response = await detail(friend, owner.playerId, activityId);
+      const { activity } = (await detail(friend, owner.playerId, activityId)).json();
 
-    expect(response.statusCode).toBe(200);
-    expect(response.json().activity).toMatchObject({ privacyRadiusMeters: 0, series: fixture.expected.series });
-  });
-
-  it('applique le rayon choisi par le propriétaire', async () => {
-    expect((await setPrivacy(owner, activityId, 500)).statusCode).toBe(200);
-
-    const { activity } = (await detail(friend, owner.playerId, activityId)).json();
-
-    expect(activity.privacyRadiusMeters).toBe(500);
-    expect(closestPositionToEnds(activity.series)).toBeGreaterThanOrEqual(0.99 * 500);
+      expect(activity.series).toEqual(withoutPositions(fixture.expected.series));
+    }
   });
 
   it('compte privé : la sortie est réservée à ses amis réciproques', async () => {
@@ -758,7 +736,7 @@ describe('détail d’une sortie d’un ami', () => {
     expect(expired.json().player.id).toBe(owners.echue.playerId);
   });
 
-  it('séance de montre sans GPS : série vide et nom de la montre, sans son identifiant', async () => {
+  it('séance de montre sans GPS : série vide et marque de la montre, sans son identifiant', async () => {
     const imported = await app.inject({
       method: 'POST',
       url: '/api/activities',
@@ -779,11 +757,11 @@ describe('détail d’une sortie d’un ami', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json().activity).toMatchObject({
       origin: 'watch',
-      deviceName: 'Garmin Edge 540',
+      deviceName: 'Garmin',
       elapsedSeconds: 3720,
-      privacyRadiusMeters: 200,
       series: [],
     });
     expect(response.body).not.toContain('hc-secret-42');
+    expect(response.body).not.toContain('Edge 540');
   });
 });

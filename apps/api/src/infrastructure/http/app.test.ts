@@ -7,7 +7,6 @@ import { InMemoryNotificationRepository } from '../repositories/inMemory/inMemor
 import { InMemoryPlayerRepository } from '../repositories/inMemory/inMemoryPlayerRepo.js';
 import { InMemorySocialRepository } from '../repositories/inMemory/inMemorySocialRepo.js';
 import type { IGoogleIdentityVerifier } from '../../core/services/authService.js';
-import { distanceMeters } from '../../core/services/homeZone.js';
 import {
   accountsBySanction,
   HIDDEN_SANCTIONS,
@@ -939,70 +938,37 @@ describe('amis', () => {
     expect(board[0]).not.toHaveProperty('email');
   });
 
-  it("fil d'activités : vignette sans le départ ni l'arrivée, au rayon de chaque sortie", async () => {
+  it("fil d'activités : une sortie GPS arrive sans tracé ni vignette", async () => {
     const moi = await registerPlayer(app);
     const ami = await registerPlayer(app);
     await app.inject({ method: 'PUT', url: `/api/friends/${ami.playerId}`, headers: moi.headers });
     // Environ 2,6 km vers le nord-est, un point tous les 13 m.
     const coordinates = Array.from({ length: 200 }, (_, index) => [2.3 + index * 0.0001, 49.9 + index * 0.0001]);
-    const start = coordinates[0];
-    const end = coordinates[coordinates.length - 1];
-    const post = async (payload: object) => {
-      const response = await app.inject({ method: 'POST', url: '/api/activities', headers: ami.headers, payload });
-      expect(response.statusCode).toBe(201);
-      return response.json().activityId as string;
-    };
-    const withTrack = await post({
-      activityType: 'run',
-      startedAt: '2026-11-18T07:00:00.000Z',
-      endedAt: '2026-11-18T07:30:00.000Z',
-      durationSeconds: 1800,
-      distanceMeters: 2600,
-      coordinates,
-    });
-    const withoutTrack = await post({
-      activityType: 'run',
-      startedAt: '2026-11-17T07:00:00.000Z',
-      endedAt: '2026-11-17T07:30:00.000Z',
-      durationSeconds: 1800,
-      distanceMeters: 5000,
-    });
-    const feedTraces = async () => {
-      const response = await app.inject({ method: 'GET', url: '/api/friends/activities', headers: moi.headers });
-      expect(response.statusCode).toBe(200);
-      const traces = new Map<string, number[][][] | null>();
-      for (const activity of response.json().activities) traces.set(activity.id, activity.trace);
-      return traces;
-    };
-    const closestToEnds = (trace: number[][][]) =>
-      Math.min(
-        ...trace.flat().flatMap(([longitude, latitude]) =>
-          [start, end].map(([endLongitude, endLatitude]) =>
-            distanceMeters({ longitude, latitude }, { longitude: endLongitude, latitude: endLatitude }),
-          ),
-        ),
-      );
-
-    const masked = (await feedTraces()).get(withTrack);
-    expect(masked).not.toBeNull();
-    expect(masked!.flat().length).toBeLessThanOrEqual(150);
-    expect(closestToEnds(masked!)).toBeGreaterThanOrEqual(0.99 * 200);
-    expect((await feedTraces()).get(withoutTrack)).toBeNull();
-
-    // Rayon de 0 : le tracé entier, du départ à l'arrivée.
-    const privacy = await app.inject({
-      method: 'PUT',
-      url: `/api/activities/${withTrack}/privacy`,
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/activities',
       headers: ami.headers,
-      payload: { privacyRadiusMeters: 0 },
+      payload: {
+        activityType: 'run',
+        startedAt: '2026-11-18T07:00:00.000Z',
+        endedAt: '2026-11-18T07:30:00.000Z',
+        durationSeconds: 1800,
+        distanceMeters: 2600,
+        coordinates,
+      },
     });
-    expect(privacy.statusCode).toBe(200);
-    const whole = (await feedTraces()).get(withTrack)!;
-    expect(whole).toHaveLength(1);
-    expect([whole[0][0], whole[0].at(-1)]).toEqual([start, end].map(([lng, lat]) => [Math.round(lng * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5]));
+    expect(created.statusCode).toBe(201);
+
+    const response = await app.inject({ method: 'GET', url: '/api/friends/activities', headers: moi.headers });
+
+    expect(response.statusCode).toBe(200);
+    const [activity] = response.json().activities;
+    expect(activity.id).toBe(created.json().activityId);
+    expect(activity).not.toHaveProperty('trace');
+    expect(activity).not.toHaveProperty('coordinates');
   });
 
-  it("fil d'activités : sorties de mes amis, sans tracé brut, limite bornée", async () => {
+  it("fil d'activités : sorties de mes amis, sans tracé, limite bornée", async () => {
     const moi = await registerPlayer(app);
     const ami = await registerPlayer(app);
     await app.inject({ method: 'PUT', url: `/api/friends/${ami.playerId}`, headers: moi.headers });

@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { ActivityDetailData } from "./activityDetail";
 import { analyzeSeries, type ActivityAnalysis } from "./activityAnalysis";
 import {
-  maskSeries,
   roundSeries,
   seriesFromCoordinates,
   seriesFromRecording,
-  traceEnds,
   type ActivitySeries,
   type SeriesPoint,
 } from "./activitySeries";
@@ -17,20 +15,16 @@ import {
   formatArrivalMoment,
   formatStartMoment,
   friendOutingFacts,
-  friendTraceDisplay,
-  friendTracePortions,
   hasChartValues,
   hasDrawableTrace,
-  mapLegendText,
   measureText,
   ownerOutingFacts,
   ownerRawSeries,
-  ownerTraceDisplay,
-  ownerTracePortions,
   primaryMeasures,
   secondaryMeasures,
   seriesEndMeters,
-  unsharedTraceDisplay,
+  traceDisplay,
+  tracePortions,
   type OutingFacts,
 } from "./activityDetailModel";
 import type { FriendActivityDetailDto } from "./apiClient";
@@ -42,7 +36,7 @@ function pointAt(meters: number, longitude: number): SeriesPoint {
   return [meters / 3, meters, 30, 3, longitude, 49];
 }
 
-/** Le même point, masqué pour les amis. */
+/** Le même point sans position, comme un ami le reçoit. */
 function hide(point: SeriesPoint): SeriesPoint {
   return [point[0], point[1], point[2], point[3], null, null];
 }
@@ -131,7 +125,6 @@ const friendActivity: FriendActivityDetailDto["activity"] = {
   origin: "phone",
   deviceName: null,
   xpEarned: 14,
-  privacyRadiusMeters: 200,
   series: [],
 };
 
@@ -170,8 +163,8 @@ describe("série du propriétaire", () => {
       sample.latitude,
     ]);
     const raw = ownerRawSeries({ ...ownerActivity, recording, coordinates });
-    const sharedWithFriends = roundSeries(
-      maskSeries(raw, traceEnds(coordinates), 200),
+    const sharedWithFriends = roundSeries(raw).map((portion) =>
+      portion.map(hide),
     );
 
     expect(analyzeSeries(roundSeries(raw), "run")).toEqual(
@@ -186,127 +179,32 @@ describe("série du propriétaire", () => {
 });
 
 describe("carte du propriétaire", () => {
-  it("met en pointillés ce que ses amis ne voient pas, jonctions partagées", () => {
-    const masked = line.map((point, index) =>
-      index <= 1 || index >= 5 ? hide(point) : point,
-    );
-
-    expect(ownerTracePortions([line], [masked])).toEqual([
-      { points: positions.slice(0, 3), hidden: true },
-      { points: positions.slice(2, 5), hidden: false },
-      { points: positions.slice(4), hidden: true },
-    ]);
-  });
-
   it("ne relie jamais deux portions séparées par une pause", () => {
-    const series = [line.slice(0, 3), line.slice(3)];
-
-    expect(ownerTracePortions(series, series)).toEqual([
-      { points: positions.slice(0, 3), hidden: false },
-      { points: positions.slice(3), hidden: false },
+    expect(tracePortions([line.slice(0, 3), line.slice(3)])).toEqual([
+      { points: positions.slice(0, 3) },
+      { points: positions.slice(3) },
     ]);
   });
 
-  it("laisse tout le tracé visible avec un rayon de 0 ou sans extrémités", () => {
-    const ends = traceEnds(positions);
-
-    for (const masked of [
-      maskSeries([line], ends, 0),
-      maskSeries([line], null, 200),
-    ]) {
-      expect(ownerTracePortions([line], masked)).toEqual([
-        { points: positions, hidden: false },
-      ]);
-    }
-  });
-
-  it("masque aussi un tracé seul, sans horodatage", () => {
-    const coordinates = Array.from(
-      { length: 12 },
-      (_, index): [number, number] => [2 + index * 0.001, 49],
-    );
-    const series = seriesFromCoordinates(coordinates);
-    const masked = maskSeries(series, traceEnds(coordinates), 150);
-    const portions = ownerTracePortions(series, masked);
-
-    expect(portions.map((portion) => portion.hidden)).toEqual([
-      true,
-      false,
-      true,
-    ]);
-    expect(portions[0].points[0]).toEqual(coordinates[0]);
-    expect(portions[2].points.at(-1)).toEqual(coordinates.at(-1));
-  });
-
-  it("affiche la carte avec ses marqueurs et la légende du masquage", () => {
-    const masked = line.map((point, index) =>
-      index === 0 ? hide(point) : point,
-    );
-    const hiddenPart = ownerTracePortions([line], [masked]);
-    const allVisible = ownerTracePortions([line], [line]);
-
-    expect(ownerTraceDisplay(hiddenPart, 500)).toEqual({
-      kind: "map",
-      portions: hiddenPart,
-      endMarkers: true,
-      legend: { kind: "hidden-for-friends", radiusMeters: 500 },
-    });
-    expect(ownerTraceDisplay(allVisible, 0)).toMatchObject({
-      kind: "map",
-      legend: { kind: "visible-to-friends" },
-    });
-    expect(ownerTraceDisplay([], 200)).toEqual({ kind: "none" });
-  });
-
-  it("montre en entier une sortie refusée, sans légende pour des amis qui ne la verront pas", () => {
-    expect(unsharedTraceDisplay([line])).toEqual({
-      kind: "map",
-      portions: [{ points: positions, hidden: false }],
-      endMarkers: true,
-      legend: null,
-    });
-    expect(unsharedTraceDisplay([])).toEqual({ kind: "none" });
-  });
-});
-
-describe("carte d'un ami", () => {
   it("ne dessine que les suites de positions connues", () => {
     const series: ActivitySeries = [
       [hide(line[0]), line[1], line[2], hide(line[3]), line[4], hide(line[5])],
       [line[5], line[6]],
     ];
 
-    expect(friendTracePortions(series)).toEqual([
+    expect(tracePortions(series)).toEqual([
       { points: positions.slice(1, 3) },
       { points: positions.slice(5) },
     ]);
   });
 
-  it("masque départ et arrivée sans marqueur ni rayon affiché", () => {
-    const series = [line];
-    const portions = friendTracePortions(series);
-
-    expect(friendTraceDisplay(series, portions, 200)).toEqual({
+  it("affiche tout le tracé, ou rien sans position dessinable", () => {
+    expect(traceDisplay([line])).toEqual({
       kind: "map",
-      portions,
-      endMarkers: false,
-      legend: { kind: "ends-masked" },
+      portions: [{ points: positions }],
     });
-    expect(friendTraceDisplay(series, portions, 0)).toEqual({
-      kind: "map",
-      portions,
-      endMarkers: true,
-      legend: null,
-    });
-  });
-
-  it("distingue un tracé entièrement masqué d'une sortie sans GPS", () => {
-    const hiddenSeries = [line.map(hide)];
-
-    expect(
-      friendTraceDisplay(hiddenSeries, friendTracePortions(hiddenSeries), 1000),
-    ).toEqual({ kind: "masked" });
-    expect(friendTraceDisplay([], [], 200)).toEqual({ kind: "none" });
+    expect(traceDisplay([])).toEqual({ kind: "none" });
+    expect(traceDisplay([line.map(hide)])).toEqual({ kind: "none" });
   });
 });
 
@@ -327,7 +225,7 @@ describe("curseur de la carte", () => {
     expect(cursorPosition(line, 10_000)).toEqual(positions[6]);
   });
 
-  it("disparaît sans distance, sans point ou dans une zone masquée", () => {
+  it("disparaît sans distance, sans point ou sans position", () => {
     const masked = line.map((point, index) =>
       index < 3 ? hide(point) : point,
     );
@@ -336,27 +234,6 @@ describe("curseur de la carte", () => {
     expect(cursorPosition([], 100)).toBeNull();
     expect(cursorPosition(masked, 180)).toBeNull();
     expect(cursorPosition(masked, 320)).toEqual(positions[3]);
-  });
-});
-
-describe("légende de la carte", () => {
-  it("donne le rayon au propriétaire seulement, écrit comme dans le réglage", () => {
-    expect(
-      mapLegendText({ kind: "hidden-for-friends", radiusMeters: 200 }),
-    ).toBe(
-      "Pointillés : masqué pour tes amis (200\u00a0m autour du départ et de l'arrivée)",
-    );
-    expect(
-      mapLegendText({ kind: "hidden-for-friends", radiusMeters: 1000 }),
-    ).toBe(
-      "Pointillés : masqué pour tes amis (1\u00a0km autour du départ et de l'arrivée)",
-    );
-    expect(mapLegendText({ kind: "visible-to-friends" })).toBe(
-      "Tes amis voient tout le tracé.",
-    );
-    expect(mapLegendText({ kind: "ends-masked" })).toBe(
-      "Départ et arrivée masqués",
-    );
   });
 });
 

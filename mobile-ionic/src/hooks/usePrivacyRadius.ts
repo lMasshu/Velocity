@@ -84,6 +84,9 @@ function settle(
  * suite ; les requêtes partent une à une, et un échec ramène la dernière valeur
  * confirmée par le serveur. Après le démontage, le dernier choix est encore envoyé, sans
  * plus toucher à l'état. Une autre sortie repart de sa valeur initiale.
+ *
+ * Pas encore utilisé, comme `PrivacyRadiusControl` : le réglage reviendra avec la carte
+ * des abonnés (#120).
  */
 export function usePrivacyRadius(
   activityId: string,

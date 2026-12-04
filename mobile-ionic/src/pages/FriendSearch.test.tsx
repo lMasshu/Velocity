@@ -64,7 +64,6 @@ const sortie = (
   durationSeconds: minutes * 60,
   distanceMeters: km * 1000,
   elevationGainMeters: 0,
-  trace: null,
 });
 
 function openActivitiesTab() {

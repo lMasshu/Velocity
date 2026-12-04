@@ -152,18 +152,6 @@
   white-space: nowrap;
 }
 
-/* Sans tracé GPS (natation en bassin, séance de montre) : bandeau sobre avec l'icône du sport. */
-.friend-activity-card-no-trace {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 64px;
-  border-radius: var(--sq-radius-md, 12px);
-  background: var(--sq-surface-card-subtle);
-  color: var(--sq-text-muted);
-  font-size: 1.6rem;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .friend-activity-card-link {
     transition: none;

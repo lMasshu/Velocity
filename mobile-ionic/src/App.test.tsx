@@ -109,7 +109,6 @@ describe("App (connexion obligatoire)", () => {
           origin: "phone",
           deviceName: null,
           xpEarned: null,
-          privacyRadiusMeters: 200,
           series: [],
         },
       });
