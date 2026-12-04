@@ -209,16 +209,6 @@ export const DEMO_USER_PROFILE: UserProfile = {
   },
 };
 
-export interface PublicRoute {
-  id: string;
-  title: string;
-  distanceKm: number;
-  elevationMeters: number;
-  proximityKm: number;
-  author: string;
-  type: "run" | "cycle" | "walk";
-}
-
 export interface FriendActivityItem {
   id: string;
   friendName: string;
@@ -242,36 +232,6 @@ export interface WeeklyDistanceBar {
   km: number;
   isCurrent?: boolean;
 }
-
-export const DEMO_PUBLIC_ROUTES: PublicRoute[] = [
-  {
-    id: "r1",
-    title: "Boucle du parc",
-    distanceKm: 5.2,
-    elevationMeters: 40,
-    proximityKm: 1.1,
-    author: "Léa",
-    type: "run",
-  },
-  {
-    id: "r2",
-    title: "Le long des quais",
-    distanceKm: 8.7,
-    elevationMeters: 15,
-    proximityKm: 2.3,
-    author: "Hugo",
-    type: "run",
-  },
-  {
-    id: "r3",
-    title: "Montée de la colline",
-    distanceKm: 12.4,
-    elevationMeters: 220,
-    proximityKm: 3.8,
-    author: "Sarah",
-    type: "cycle",
-  },
-];
 
 export const DEMO_FRIEND_ACTIVITIES: FriendActivityItem[] = [
   {

@@ -307,6 +307,71 @@ describe("ApiClient", () => {
     });
   });
 
+  describe("bibliothèque de parcours", () => {
+    const route = {
+      id: "44444444-4444-4444-8444-444444444444",
+      activityType: "run",
+      coordinates: [
+        [4.83, 45.75],
+        [4.84, 45.76],
+      ],
+      distanceMeters: 5000,
+      elevationGainMeters: 40,
+      medianDurationSeconds: 1800,
+      isLoop: true,
+      playerCount: 3,
+      completionCount: 4,
+      difficulty: "easy",
+      distanceFromOriginMeters: 900,
+    };
+
+    it("envoie position, rayon et sport, et écarte un parcours incomplet", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(
+        jsonResponse(200, { routes: [route, { ...route, id: 3 }] }),
+      );
+
+      const routes = await client.getLibraryRoutes({
+        latitude: 45.75,
+        longitude: 4.83,
+        radiusKm: 25,
+        sport: "mtb",
+      });
+
+      expect(routes).toEqual([route]);
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toMatch(
+        /\/api\/routes\?lat=45\.75&lng=4\.83&radiusKm=25&sport=mtb$/,
+      );
+      expect(init.headers.Authorization).toBe("Bearer jwt");
+    });
+
+    it("sans sport, n'envoie pas de filtre ; fiche invalide refusée", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValueOnce(jsonResponse(200, { routes: [] }));
+      await client.getLibraryRoutes({
+        latitude: 45.75,
+        longitude: 4.83,
+        radiusKm: 10,
+        sport: null,
+      });
+      expect(fetchMock.mock.calls[0][0]).not.toContain("sport=");
+
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse(200, { ...route, id: "autre" }),
+      );
+      await expect(client.getLibraryRoute(route.id)).rejects.toThrow(
+        "Données de parcours invalides.",
+      );
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse(404, { error: "Parcours introuvable." }),
+      );
+      await expect(client.getLibraryRoute(route.id)).rejects.toMatchObject({
+        status: 404,
+      });
+    });
+  });
+
   describe("profil d'un joueur", () => {
     const joueur = {
       id: "33333333-3333-4333-8333-333333333333",
