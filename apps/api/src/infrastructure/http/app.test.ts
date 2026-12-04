@@ -395,6 +395,29 @@ describe('Fastify REST API', () => {
     expect(response.json().error).toMatch(/speed|vitesse|anti-cheat/i);
   });
 
+  it.each([
+    ['un dénivelé négatif', { elevationGainMeters: -5 }],
+    ['une longitude hors bornes', { coordinates: [[200, 49.9], [2.3, 49.9]] }],
+    ['une latitude hors bornes', { coordinates: [[2.3, 49.9], [2.3, 91]] }],
+  ])('POST /api/activities refuse %s avant la base (400, pas 500)', async (_label, invalid) => {
+    const { headers } = await registerPlayer(app);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/activities',
+      headers,
+      payload: {
+        activityType: 'run',
+        startedAt: '2026-11-07T10:00:00.000Z',
+        endedAt: '2026-11-07T11:00:00.000Z',
+        durationSeconds: 3600,
+        distanceMeters: 10_000,
+        ...invalid,
+      },
+    });
+
+    expect(response.statusCode).toBe(400);
+  });
+
   describe('GET /api/activities/me/summary (statistiques par période)', () => {
     const run = (startedAt: string) => ({
       activityType: 'run',

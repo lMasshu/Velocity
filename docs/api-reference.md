@@ -84,7 +84,8 @@ Enregistre une activité terminée, vérifie l'anti-triche, calcule l'XP gagné,
   - `activityType` : `'walk' | 'run' | 'bike' | 'hike'` (obligatoire).
   - `startedAt` / `endedAt` : chaîne ISO-8601 valide.
   - `durationSeconds` / `distanceMeters` : entiers positifs ou nuls.
-  - `coordinates` : tableau de paires `[longitude, latitude]`.
+  - `elevationGainMeters` : positif ou nul (0 par défaut).
+  - `coordinates` : tableau de paires `[longitude, latitude]`, longitude entre -180 et 180, latitude entre -90 et 90. Une valeur hors bornes donne `400`, comme un dénivelé négatif.
 
 - **Réponse en cas de succès (201 Created)** :
   ```json
