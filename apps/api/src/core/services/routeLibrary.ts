@@ -47,6 +47,8 @@ export const ROUTE_LIST_LIMIT = 50;
 export const ROUTE_MAX_POINTS = 400;
 /** Points comparés au plus par tracé : au-delà, le calcul coûte sans gagner en précision. */
 const COMPARED_POINTS = 500;
+/** Évaluations de distance cumulées sur toutes les passes de Douglas-Peucker. */
+const SIMPLIFICATION_BUDGET = 500_000;
 
 export function isLibrarySport(type: ActivityType): type is LibrarySport {
   return type !== 'swim';
@@ -129,13 +131,19 @@ export function hausdorffMeters(a: CoordinatePair[], b: CoordinatePair[]): numbe
 }
 
 /** Douglas-Peucker : garde les points qui s'écartent de plus de `tolerance` mètres. */
-function douglasPeucker(points: Point[], tolerance: number): number[] {
+function douglasPeucker(
+  points: Point[],
+  tolerance: number,
+  budget: { remaining: number },
+): number[] | null {
   const keep = new Uint8Array(points.length);
   keep[0] = 1;
   keep[points.length - 1] = 1;
   const stack: [number, number][] = [[0, points.length - 1]];
   while (stack.length > 0) {
     const [first, last] = stack.pop()!;
+    budget.remaining -= last - first - 1;
+    if (budget.remaining < 0) return null;
     let farthest = -1;
     let farthestDistance = tolerance;
     for (let i = first + 1; i < last; i++) {
@@ -153,18 +161,44 @@ function douglasPeucker(points: Point[], tolerance: number): number[] {
   return points.flatMap((_, i) => (keep[i] ? [i] : []));
 }
 
-/** Tracé allégé (5 m de tolérance, plus si nécessaire) d'au plus ROUTE_MAX_POINTS points. */
+/** En un passage, conserve les bornes et le point le plus saillant de chaque intervalle. */
+function simplifyByIntervals(points: Point[]): number[] {
+  const intervals = Math.floor((ROUTE_MAX_POINTS - 1) / 2);
+  if (points.length <= ROUTE_MAX_POINTS) return points.map((_, i) => i);
+
+  const kept = [0];
+  const end = points.length - 1;
+  for (let interval = 0; interval < intervals; interval++) {
+    const first = Math.floor((interval * end) / intervals);
+    const last = Math.floor(((interval + 1) * end) / intervals);
+    let farthest = first;
+    let farthestDistance = 5;
+    for (let i = first + 1; i < last; i++) {
+      const distance = segmentDistance(points[i], points[first], points[last]);
+      if (distance > farthestDistance) {
+        farthest = i;
+        farthestDistance = distance;
+      }
+    }
+    if (farthest !== first) kept.push(farthest);
+    kept.push(last);
+  }
+  return kept;
+}
+
+/** Tracé allégé d'au plus ROUTE_MAX_POINTS points, avec un repli linéaire si le budget est épuisé. */
 export function simplifyTrack(coordinates: CoordinatePair[]): CoordinatePair[] {
   if (coordinates.length <= 2) return coordinates;
   const project = projector(coordinates[0][1]);
   const points = coordinates.map(project);
+  const budget = { remaining: SIMPLIFICATION_BUDGET };
   let tolerance = 5;
-  let kept = douglasPeucker(points, tolerance);
-  while (kept.length > ROUTE_MAX_POINTS) {
+  let kept = douglasPeucker(points, tolerance, budget);
+  while (kept && kept.length > ROUTE_MAX_POINTS) {
     tolerance *= 2;
-    kept = douglasPeucker(points, tolerance);
+    kept = douglasPeucker(points, tolerance, budget);
   }
-  return kept.map((i) => coordinates[i]);
+  return (kept ?? simplifyByIntervals(points)).map((i) => coordinates[i]);
 }
 
 export function isLoop(coordinates: CoordinatePair[]): boolean {
