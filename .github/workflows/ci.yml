@@ -1,7 +1,11 @@
 name: Continuous Integration
 
+# Une seule exécution par commit : pull_request vérifie les PR, push vérifie develop,
+# dont la CI verte déclenche le déploiement (deploy.yml). Lancer aussi push sur les
+# branches de PR doublait les minutes Actions consommées, sans rien vérifier de plus.
 on:
   push:
+    branches: [develop]
   pull_request:
 
 permissions:
