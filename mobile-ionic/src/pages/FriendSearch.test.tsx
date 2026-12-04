@@ -153,17 +153,18 @@ describe("FriendSearch : amis, communauté et recherche", () => {
     it("reprend la barre commune des onglets, avec la recherche en dessous", async () => {
       renderPage();
 
-      expect(
-        await screen.findByText("Amis", { selector: "ion-title" }),
-      ).toBeInTheDocument();
-      for (const label of [
-        "Messages",
-        "Paramètres",
-        "Notifications",
-        "Mon Profil",
-      ]) {
-        expect(screen.getByLabelText(label)).toBeInTheDocument();
-      }
+      const title = await screen.findByText("Amis", { selector: "ion-title" });
+      const toolbar = title.closest("ion-toolbar");
+      const links = Array.from(
+        toolbar?.querySelectorAll("ion-button") ?? [],
+        (button) => button.getAttribute("router-link"),
+      );
+      expect(links).toEqual([
+        "/messages",
+        "/parametres",
+        "/notifications",
+        "/profil",
+      ]);
       expect(screen.getByTestId("friends-searchbar")).toBeInTheDocument();
     });
   });
