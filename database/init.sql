@@ -337,11 +337,28 @@ CREATE TABLE IF NOT EXISTS player_reports (
 CREATE INDEX IF NOT EXISTS player_reports_open_idx ON player_reports (created_at) WHERE status = 'open';
 
 -- Administration : rôles, journal d'audit de modération et rejets AntiCheatService
-CREATE INDEX IF NOT EXISTS players_role_admin_idx
-    ON players (id) WHERE role = 'admin';
+-- Sur une base existante, la migration 021 ajoute les colonnes manquantes
+-- et crée leurs index après init.sql.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_attribute
+        WHERE attrelid = 'players'::regclass
+          AND attname = 'role' AND NOT attisdropped
+    ) THEN
+        CREATE INDEX IF NOT EXISTS players_role_admin_idx
+            ON players (id) WHERE role = 'admin';
+    END IF;
 
-CREATE INDEX IF NOT EXISTS players_account_status_idx
-    ON players (account_status) WHERE account_status <> 'active';
+    IF EXISTS (
+        SELECT 1 FROM pg_attribute
+        WHERE attrelid = 'players'::regclass
+          AND attname = 'account_status' AND NOT attisdropped
+    ) THEN
+        CREATE INDEX IF NOT EXISTS players_account_status_idx
+            ON players (account_status) WHERE account_status <> 'active';
+    END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS admin_audit_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
