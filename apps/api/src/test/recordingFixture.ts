@@ -1,4 +1,31 @@
 import type { CreateActivityInput } from '../core/entities/activity.js';
+import type { ActivityRecording } from '../core/entities/activityRecording.js';
+import { recordingSchema } from '../infrastructure/http/recordingSchema.js';
+
+/**
+ * Enregistrement complet bâti sur la fixture commune de la série (échantillons et segments,
+ * lus tels quels dans le JSON) : départ une seconde avant le premier échantillon, arrivée
+ * une seconde après le dernier. Le schéma de l'API vérifie la forme des données lues.
+ */
+export function seriesFixtureRecording(fixture: {
+  samples: { timestampMs: number }[];
+  segments: unknown[];
+}): ActivityRecording {
+  const startMs = fixture.samples[0].timestampMs - 1000;
+  const finishMs = fixture.samples[fixture.samples.length - 1].timestampMs + 1000;
+  return recordingSchema.parse({
+    version: 1,
+    requestedIntervalMs: 1000,
+    samples: fixture.samples,
+    segments: fixture.segments,
+    events: [
+      { type: 'start', timestampMs: startMs },
+      { type: 'finish', timestampMs: finishMs },
+    ],
+    elapsedDurationMs: finishMs - startMs,
+    activeDurationMs: finishMs - startMs,
+  });
+}
 
 export function recordedActivity(): CreateActivityInput {
   return {

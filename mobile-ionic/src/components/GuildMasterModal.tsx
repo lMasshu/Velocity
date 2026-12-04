@@ -21,12 +21,21 @@ import {
 } from "ionicons/icons";
 import { useNavigate } from "react-router-dom";
 import { apiClient, CoachWeeklyReportDto } from "../services/apiClient";
+import { formatMetricNumber } from "../services/formatMetricNumber";
 import CoachGoalForm from "./CoachGoalForm";
 import "./GuildMasterModal.css";
 
 export interface GuildMasterModalProps {
   isOpen: boolean;
   onClose: () => void;
+}
+
+/** Distance de la semaine en km, à une décimale et avec la virgule : « 18,5 ». */
+function formatWeekKilometers(meters: number): string {
+  return formatMetricNumber(meters / 1000, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
 }
 
 function formatDurationMinutes(seconds: number): string {
@@ -171,7 +180,7 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
               <div className="coach-metrics-grid">
                 <div className="coach-metric-card">
                   <span className="coach-metric-val">
-                    {(report.summary.totalDistanceMeters / 1000).toFixed(1)}{" "}
+                    {formatWeekKilometers(report.summary.totalDistanceMeters)}{" "}
                     <small>km</small>
                   </span>
                   <span className="coach-metric-label">Distance</span>

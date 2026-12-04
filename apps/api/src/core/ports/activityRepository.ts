@@ -5,6 +5,7 @@ import type {
   ExternalActivityRef,
 } from '../entities/activity.js';
 import type { Player } from '../entities/player.js';
+import type { PrivacyRadiusMeters } from '../services/activitySeries.js';
 import type { ActivityXp, XpContext } from '../services/xpRules.js';
 
 /**
@@ -55,4 +56,14 @@ export interface IActivityRepository {
     playerId: string,
     ref: ExternalActivityRef,
   ): Promise<Activity | null>;
+  /**
+   * Change le rayon de confidentialité d'une sortie, seulement si elle appartient au joueur :
+   * la propriété est vérifiée dans la même opération que l'écriture.
+   * @returns false si la sortie est introuvable ou appartient à un autre joueur
+   */
+  updatePrivacyRadius(
+    playerId: string,
+    activityId: string,
+    radiusMeters: PrivacyRadiusMeters,
+  ): Promise<boolean>;
 }

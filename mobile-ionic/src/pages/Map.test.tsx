@@ -16,6 +16,7 @@ const render = (ui: ReactNode) =>
 import { apiClient } from "../services/apiClient";
 import type { ActivitySaveResult } from "../services/apiClient";
 import * as geolocation from "../hooks/useGeolocationTracker";
+import type { TrackedPosition } from "../hooks/useGeolocationTracker";
 import * as dailyQuestRoutes from "../services/dailyQuestRoutes";
 import { isWorkoutInProgress } from "../hooks/useWorkoutInProgress";
 
@@ -270,8 +271,58 @@ it("should switch to Statistiques screen and show workout metrics", () => {
   expect(screen.getByText("Rythme réel")).toBeInTheDocument();
   expect(screen.getByText("Distance")).toBeInTheDocument();
   // XP affichée comme une estimation : le serveur fixe la valeur définitive.
-  expect(screen.getByText("Points estimés")).toBeInTheDocument();
+  expect(screen.getByText("XP estimée")).toBeInTheDocument();
   expect(screen.getByText("Démarrer la course")).toBeInTheDocument();
+});
+
+it("affiche la distance parcourue avec une virgule décimale et l'XP estimée en XP", () => {
+  let emitPosition: ((position: TrackedPosition) => void) | undefined;
+  vi.mocked(geolocation.useGeolocationTracker).mockImplementation(
+    (_enabled, onPosition) => {
+      emitPosition = onPosition;
+      return {
+        position: null,
+        status: "tracking",
+        error: null,
+        resetSpeedHistory: vi.fn(),
+        retry: vi.fn(),
+      };
+    },
+  );
+  render(
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <MapPage />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByText("Statistiques"));
+  fireEvent.click(screen.getByText("Démarrer la course"));
+
+  // Trois positions précises, toutes les 4 s, à 40 m l'une de l'autre : 80 m parcourus.
+  [49, 49.00036, 49.00072].forEach((latitude, index) => {
+    const timestamp = 101_000 + index * 4000;
+    vi.mocked(Date.now).mockReturnValue(timestamp);
+    act(() =>
+      emitPosition?.({
+        coords: [2, latitude],
+        latitude,
+        longitude: 2,
+        altitude: null,
+        speed: null,
+        accuracy: 5,
+        timestamp,
+      }),
+    );
+  });
+
+  expect(screen.getByText("0,08")).toBeInTheDocument();
+  const xpCard = screen
+    .getByText("XP estimée")
+    .closest(".sq-workout-stat-card");
+  expect(xpCard?.querySelector(".sq-workout-stat-val")).toHaveTextContent(
+    /^\+\d+ XP$/,
+  );
 });
 
 it("should toggle to recording when clicking Démarrer", () => {

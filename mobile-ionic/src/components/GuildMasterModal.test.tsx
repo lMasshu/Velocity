@@ -74,7 +74,7 @@ describe("GuildMasterModal", () => {
     });
 
     expect(screen.getByText("Semaine 47 • 2026")).toBeInTheDocument();
-    expect(screen.getByText("18.5")).toBeInTheDocument();
+    expect(screen.getByText("18,5")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Choisir un objectif" }),
     ).toBeInTheDocument();

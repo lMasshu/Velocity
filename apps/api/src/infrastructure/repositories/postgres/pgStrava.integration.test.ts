@@ -57,6 +57,7 @@ describe.skipIf(!database)('Strava PostgreSQL', () => {
         id: randomUUID(),
         playerId: player.id,
         elevationGainMeters: 1,
+        privacyRadiusMeters: 200,
         createdAt: new Date(),
       });
       const activity = await storeCourse();

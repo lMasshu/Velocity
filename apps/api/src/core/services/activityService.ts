@@ -18,6 +18,7 @@ import type { IPlayerRepository } from '../ports/playerRepository.js';
 import type { IEventPublisher } from '../ports/eventPublisher.js';
 import type { IActivityRejectionLogger } from '../ports/adminRepository.js';
 import type { AntiCheatService } from './antiCheatService.js';
+import { DEFAULT_PRIVACY_RADIUS_METERS, type PrivacyRadiusMeters } from './activitySeries.js';
 import { computeActivityXp } from './xpRules.js';
 
 /**
@@ -128,6 +129,8 @@ export class ActivityService {
       coordinates: input.coordinates,
       ...(input.recording ? { recording: input.recording } : {}),
       ...(input.external ? { external: input.external } : {}),
+      // Téléphone ou montre : le départ et l'arrivée sont masqués aux amis jusqu'à un autre choix.
+      privacyRadiusMeters: DEFAULT_PRIVACY_RADIUS_METERS,
       createdAt: new Date(),
     };
 
@@ -212,5 +215,17 @@ export class ActivityService {
    */
   async getActivityById(id: string): Promise<Activity | null> {
     return this.activityRepo.findById(id);
+  }
+
+  /**
+   * Change le rayon masqué autour du départ et de l'arrivée d'une sortie du joueur.
+   * @returns false si la sortie est introuvable ou appartient à un autre joueur
+   */
+  async updatePrivacyRadius(
+    playerId: string,
+    activityId: string,
+    radiusMeters: PrivacyRadiusMeters,
+  ): Promise<boolean> {
+    return this.activityRepo.updatePrivacyRadius(playerId, activityId, radiusMeters);
   }
 }

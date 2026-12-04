@@ -29,6 +29,7 @@ interface ApiActivity {
   distanceMeters: number;
   durationSeconds: number;
   coordinates: [number, number][];
+  privacyRadiusMeters: number;
 }
 
 function createAccount(): Cypress.Chainable<Session> {
@@ -228,6 +229,17 @@ function openHistory(session: Session) {
   cy.contains("[role=tab]", /Activités/, { timeout: 20_000 }).click();
 }
 
+/** Bouton radio du masquage du départ et de l'arrivée, par son libellé (« 500 m »). */
+function privacyRadiusOption(
+  label: string,
+  options: Partial<Cypress.Timeoutable> = {},
+) {
+  return cy
+    .contains("fieldset", "Masquer le départ et l'arrivée", options)
+    .contains("label", label)
+    .find("input[type=radio]");
+}
+
 describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)", () => {
   beforeEach(() => {
     cy.viewport(390, 844);
@@ -361,6 +373,25 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
       cy.contains("dt", "Temps en pause")
         .next("dd")
         .should("not.have.text", "0 min 00 s");
+
+      // Masquage du départ et de l'arrivée pour les amis : l'API garde le rayon choisi.
+      cy.contains("figcaption", "masqué pour tes amis (200 m autour").should(
+        "be.visible",
+      );
+      privacyRadiusOption("200 m").should("be.checked");
+      privacyRadiusOption("500 m").check({ scrollBehavior: "center" });
+      cy.contains("[role=status]", "Réglage enregistré.").should("be.visible");
+      cy.reload();
+      privacyRadiusOption("500 m", { timeout: 20_000 }).should("be.checked");
+      cy.contains("figcaption", "masqué pour tes amis (500 m autour").should(
+        "be.visible",
+      );
+      expectApiActivities(session, 1).then(([activity]) => {
+        expect(activity.privacyRadiusMeters, "rayon de masquage (m)").to.equal(
+          500,
+        );
+      });
+
       cy.get('button[aria-label="Retour aux activités du profil"]').click();
       cy.location("pathname").should("eq", "/profil");
 
@@ -404,6 +435,11 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
         "be.visible",
       );
       cy.get('svg[aria-label="Tracé de la sortie"]').should("exist");
+      // Les amis ne voient pas une sortie en attente : son masquage se règle après l'envoi.
+      cy.contains("Disponible une fois la sortie synchronisée.")
+        .scrollIntoView()
+        .should("be.visible");
+      privacyRadiusOption("500 m").should("be.disabled");
       cy.get('button[aria-label="Retour aux activités du profil"]').click();
       cy.location("pathname").should("eq", "/profil");
       cy.intercept("POST", "**/api/activities", (req) => req.continue()).as(

@@ -136,7 +136,7 @@ describe("Accueil", () => {
     expect(to).toEqual(new Date(2026, 11, 7));
   });
 
-  it("montre la vraie dernière sortie : sport, points, tracé, temps et vitesse", async () => {
+  it("montre la vraie dernière sortie : sport, XP, tracé, temps et vitesse", async () => {
     getActivities.mockResolvedValue([
       activity({
         id: "ancienne",
@@ -157,14 +157,15 @@ describe("Accueil", () => {
     expect(
       within(last).getByText("Dernière sortie • Vélo"),
     ).toBeInTheDocument();
-    expect(within(last).getByText("+23 pts")).toBeInTheDocument();
+    expect(within(last).getByText("+23 XP")).toBeInTheDocument();
+    expect(within(last).queryByText(/pts/)).not.toBeInTheDocument();
     expect(within(last).getByText("Aujourd'hui · 08:00")).toBeInTheDocument();
     expect(
       within(last).getByRole("img", { name: /Tracé de la dernière sortie/ }),
     ).toBeInTheDocument();
     expect(within(last).getByText("5 km")).toBeInTheDocument();
     expect(within(last).getByText("15 min")).toBeInTheDocument();
-    expect(within(last).getByText("20.0 km/h")).toBeInTheDocument();
+    expect(within(last).getByText("20,0 km/h")).toBeInTheDocument();
     expect(within(last).getByText("Vitesse moy.")).toBeInTheDocument();
   });
 

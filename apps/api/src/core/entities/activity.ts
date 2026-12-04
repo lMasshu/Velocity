@@ -64,6 +64,11 @@ export interface Activity {
   external?: ExternalActivityRef;
   /** XP créditée au joueur pour cette sortie (fixée à l'enregistrement). */
   xpEarned?: number;
+  /**
+   * Rayon (m) autour du départ et de l'arrivée retiré de la carte vue par les amis ;
+   * 0 = rien de masqué. Choisi par le propriétaire, 200 m à la création.
+   */
+  privacyRadiusMeters: number;
   createdAt: Date;
 }
 

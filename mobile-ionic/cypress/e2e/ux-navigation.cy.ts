@@ -9,6 +9,19 @@ function followNotification(index: number) {
   };
 }
 
+/** Statistiques du détail affiché : les pages Ionic quittées restent montées. */
+function statistiques() {
+  return cy.get('[aria-label="Statistiques de la sortie"]:visible');
+}
+
+/** Bouton radio du masquage du départ et de l'arrivée, par son libellé (« 500 m »). */
+function optionRayon(libelle: string) {
+  return cy
+    .contains("fieldset", "Masquer le départ et l'arrivée")
+    .contains("label", libelle)
+    .find('input[type="radio"]');
+}
+
 describe("Navigation et contrôle utilisateur", () => {
   it("présente les quêtes quotidiennes de develop dans Défis", () => {
     visit("/defis");
@@ -83,8 +96,21 @@ describe("Navigation et contrôle utilisateur", () => {
     });
     cy.location("pathname").should("eq", "/activites/sortie-velo");
     cy.contains("h1", "Vélo").should("be.visible");
-    cy.contains("dd", "20.0 km/h").should("be.visible");
-    cy.get('svg[aria-label="Tracé de la sortie"]').should("exist");
+    statistiques()
+      .contains("dt", "Vitesse moyenne")
+      .next("dd")
+      .should("have.text", "20,0 km/h");
+    // Le propriétaire voit tout son tracé, ses extrémités et, en pointillés, la partie
+    // masquée pour ses amis (rayon par défaut).
+    cy.get('svg[aria-label="Tracé de la sortie"]')
+      .should("be.visible")
+      .find("circle.sq-activity-trace-start, circle.sq-activity-trace-end")
+      .should("have.length", 2);
+    cy.contains("figcaption", "masqué pour tes amis (200 m autour").should(
+      "be.visible",
+    );
+    optionRayon("200 m").should("be.checked");
+    cy.get('[aria-label="Options d’export de la sortie"]').should("be.visible");
     cy.reload();
     cy.get('button[aria-label="Retour à l’accueil"]').click();
     cy.location("pathname").should("eq", "/accueil");
@@ -94,10 +120,24 @@ describe("Navigation et contrôle utilisateur", () => {
       scrollBehavior: "center",
     });
     cy.location("pathname").should("eq", "/activites/sortie-piscine");
-    cy.contains("h1", "Natation").should("be.visible");
-    cy.contains("dd", "750 m").should("be.visible");
-    cy.contains("Aucun tracé GPS disponible").should("exist");
+    cy.contains("h1", "Natation")
+      .should("be.visible")
+      .parent()
+      .should("contain.text", "Apple Watch");
+    statistiques()
+      .contains("dt", "Distance")
+      .next("dd")
+      .should("have.text", "750 m");
+    statistiques()
+      .contains("dt", "Allure moyenne")
+      .next("dd")
+      .should("have.text", "4'00\"/100 m");
+    statistiques().contains("dt", "Dénivelé positif").should("not.exist");
+    cy.contains("Aucun tracé GPS disponible").should("be.visible");
     cy.get("table").should("not.exist");
+    cy.get('[role="slider"]').should("not.exist");
+    // Sans carte, il n'y a rien à masquer.
+    cy.contains("h2", "Confidentialité de la carte").should("not.exist");
     cy.reload();
     cy.get('button[aria-label="Retour aux activités du profil"]').click();
     cy.location("pathname").should("eq", "/profil");
@@ -107,6 +147,59 @@ describe("Navigation et contrôle utilisateur", () => {
       "true",
     );
     cy.get(".sq-profile-activity-card").should("have.length", 2);
+  });
+  it("règle le masquage du départ et de l’arrivée, puis revient au rayon enregistré après un échec", () => {
+    cy.viewport(390, 844);
+    // Vraie réponse de l'API (fixture) : course de 1,28 km, rayon par défaut de 200 m.
+    const sortie = "8aff8c77-f9cc-4551-b10a-87f2b3cf1bb1";
+    const sortieApi = `**/api/activities/${sortie}`;
+    cy.intercept("GET", sortieApi, { fixture: "owner-activity-detail.json" });
+    cy.intercept("GET", `${sortieApi}/strava-export`, {
+      statusCode: 422,
+      body: { error: "Tracé indisponible" },
+    });
+    cy.intercept("PUT", `${sortieApi}/privacy`, {
+      privacyRadiusMeters: 500,
+    }).as("rayon");
+
+    visit(`/activites/${sortie}`);
+    cy.contains("h1", "Course à pied").should("be.visible");
+    // Une suite en pointillés à chaque bout : ce que les amis ne verront pas.
+    cy.get('svg[aria-label="Tracé de la sortie"]')
+      .find("g.sq-activity-trace-hidden polyline.sq-activity-trace-line")
+      .should("have.length", 2);
+    cy.contains("figcaption", "masqué pour tes amis (200 m autour").should(
+      "be.visible",
+    );
+    optionRayon("200 m").should("be.checked");
+
+    optionRayon("500 m").check({ scrollBehavior: "center" });
+    cy.wait("@rayon")
+      .its("request.body")
+      .should("deep.equal", { privacyRadiusMeters: 500 });
+    cy.contains('[role="status"]', "Réglage enregistré.").should("be.visible");
+    optionRayon("500 m").should("be.checked");
+    cy.contains("figcaption", "masqué pour tes amis (500 m autour").should(
+      "be.visible",
+    );
+
+    cy.intercept(
+      { method: "PUT", url: `${sortieApi}/privacy`, times: 1 },
+      { statusCode: 500, body: { error: "Erreur interne du serveur" } },
+    ).as("rayonEnPanne");
+    optionRayon("1 km").check({ scrollBehavior: "center" });
+    cy.wait("@rayonEnPanne")
+      .its("request.body")
+      .should("deep.equal", { privacyRadiusMeters: 1000 });
+    cy.contains(
+      '[role="alert"]',
+      "Le réglage n'a pas pu être enregistré. Réessaie.",
+    ).should("be.visible");
+    optionRayon("500 m").should("be.checked");
+    optionRayon("1 km").should("not.be.checked");
+    cy.contains("figcaption", "masqué pour tes amis (500 m autour").should(
+      "be.visible",
+    );
   });
   it("joue un fondu à chaque changement d’onglet et respecte la réduction des animations", () => {
     visit("/accueil");

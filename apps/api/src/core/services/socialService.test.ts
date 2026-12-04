@@ -41,6 +41,7 @@ describe('SocialService', () => {
       distanceMeters: 10_000,
       elevationGainMeters: 0,
       coordinates: from ? [from, [from[0] + 0.001, from[1]]] : [],
+      privacyRadiusMeters: 200,
       createdAt: new Date(),
     });
 

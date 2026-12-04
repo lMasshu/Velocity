@@ -1,0 +1,117 @@
+/* ==========================================================================
+   Statistiques d'une sortie : la distance en tête, l'allure (ou la vitesse) et le
+   temps actif en grands chiffres, puis les mesures secondaires sur deux colonnes.
+   Surface, bordure, rayon et ombre viennent de .sq-card.
+   ========================================================================== */
+
+.sq-activity-detail-stats {
+  padding: clamp(16px, 4.5vw, 24px);
+}
+
+/* Six colonnes : la distance en occupe six, les autres mesures trois (deux par ligne).
+   Sans écart de colonne, le filet sous les grands chiffres reste continu. */
+.sq-activity-detail-metrics {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 16px 0;
+  margin: 0;
+}
+
+.sq-activity-detail-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-inline-end: 12px;
+}
+
+.sq-activity-detail-metric dt {
+  color: var(--sq-text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+/* Les valeurs s'alignent en bas de leur ligne, même si un libellé passe sur deux lignes. */
+.sq-activity-detail-metric dd {
+  margin: auto 0 0;
+  color: var(--sq-text-main);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.sq-activity-detail-unit {
+  color: var(--sq-text-muted);
+  font-size: 0.6em;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* Distance : le chiffre de tête, seul sur sa ligne. */
+.sq-activity-detail-metric--lead {
+  grid-column: span 6;
+}
+
+.sq-activity-detail-metric--lead dd {
+  font-size: clamp(2.1rem, 10vw, 2.6rem);
+  letter-spacing: -0.03em;
+}
+
+.sq-activity-detail-metric--lead .sq-activity-detail-unit {
+  font-size: 0.5em;
+}
+
+/* Allure (ou vitesse) et temps actif, soulignés d'un filet. */
+.sq-activity-detail-metric--primary {
+  grid-column: span 3;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--sq-border);
+}
+
+.sq-activity-detail-metric--primary dd {
+  font-size: clamp(1.25rem, 5.6vw, 1.6rem);
+}
+
+.sq-activity-detail-metric--secondary {
+  grid-column: span 3;
+}
+
+.sq-activity-detail-metric--secondary dd {
+  font-size: 1.02rem;
+  font-weight: 650;
+}
+
+.sq-activity-detail-metric--secondary .sq-activity-detail-unit {
+  font-size: 0.82em;
+}
+
+/* Expérience : récompense de jeu, en or lisible dans les deux modes. */
+.sq-activity-detail-metric--reward dd,
+.sq-activity-detail-metric--reward .sq-activity-detail-unit {
+  color: var(--sq-gold-rpg-text);
+}
+
+/* Écran large : les trois grands chiffres sur une ligne, trois mesures par ligne. */
+@media (min-width: 560px) {
+  .sq-activity-detail-metric--lead,
+  .sq-activity-detail-metric--primary,
+  .sq-activity-detail-metric--secondary {
+    grid-column: span 2;
+  }
+
+  .sq-activity-detail-metric--lead {
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--sq-border);
+  }
+
+  .sq-activity-detail-metric--lead dd,
+  .sq-activity-detail-metric--primary dd {
+    font-size: 1.9rem;
+  }
+
+  .sq-activity-detail-metric--lead .sq-activity-detail-unit {
+    font-size: 0.6em;
+  }
+}

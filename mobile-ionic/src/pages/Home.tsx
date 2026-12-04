@@ -297,7 +297,7 @@ const Home: React.FC = () => {
                   // XP fixée par le serveur à l'enregistrement de la sortie.
                   lastActivity.xpEarned !== undefined && (
                     <span className="sq-last-activity-pts">
-                      +{formatMetricNumber(lastActivity.xpEarned)} pts
+                      +{formatMetricNumber(lastActivity.xpEarned)} XP
                     </span>
                   )
                 )}

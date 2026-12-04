@@ -159,6 +159,13 @@ function activitySource(
   };
 }
 
+/** Onglet demandé par l'état de navigation (écran Enregistrer), lu sans présumer de sa forme. */
+function requestedProfileTab(state: unknown): unknown {
+  return typeof state === "object" && state !== null && "profileTab" in state
+    ? state.profileTab
+    : undefined;
+}
+
 /** Plus récente en premier (l'API trie déjà ; on ne dépend pas de cet ordre). */
 function newestFirst(activities: ActivityDto[]): ActivityDto[] {
   return [...activities].sort(
@@ -175,18 +182,20 @@ const Profile: React.FC = () => {
   const [friendsCount, setFriendsCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<ProfileTabId>("stats");
-  // Arrivée depuis l'enregistrement d'une sortie : on ouvre directement l'historique.
+  // Arrivée depuis l'enregistrement d'une sortie, ou retour de son détail : on ouvre
+  // directement l'historique. La page reste montée sur les autres routes, et l'onglet
+  // Amis utilise aussi « ?onglet=activites » : seule « /profil » applique la demande.
   const location = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
-    const requested = (location.state as { profileTab?: unknown } | null)
-      ?.profileTab;
+    if (location.pathname !== "/profil") return;
+
     if (
-      requested === "activities" ||
+      requestedProfileTab(location.state) === "activities" ||
       new URLSearchParams(location.search).get("onglet") === "activites"
     )
       setActiveTab("activities");
-  }, [location.key, location.search, location.state]);
+  }, [location.key, location.pathname, location.search, location.state]);
   const [statsPeriod, setStatsPeriod] = useState<StatsPeriod>("week");
   const [periodActivities, setPeriodActivities] = useState<
     ActivitySummaryDto[]

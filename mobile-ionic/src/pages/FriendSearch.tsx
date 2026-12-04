@@ -23,22 +23,16 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link, useMatch } from "react-router-dom";
+import { Link, useLocation, useMatch, useNavigate } from "react-router-dom";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
 import { panelId, tabId } from "../components/profileTabIds";
-import QuestTracePreview from "../components/QuestTracePreview";
+import FriendActivityCard from "../components/FriendActivityCard";
 import PlayerAvatar from "../components/PlayerAvatar";
 import TopBar from "../components/TopBar";
 import FriendSuggestions from "../components/FriendSuggestions";
 import FriendsSectionHeading from "../components/FriendsSectionHeading";
 import { periodRange } from "../services/activityStats";
-import {
-  formatDistanceKm,
-  formatDuration,
-  formatPaceOrSpeed,
-  formatStartedAt,
-  sportLabel,
-} from "../services/friendActivityFormat";
+import { formatDistanceKm } from "../services/friendActivityFormat";
 import {
   apiClient,
   FriendActivityDto,
@@ -67,16 +61,18 @@ const FRIENDS_TABS: ProfileTab<FriendsTabId>[] = [
   { id: "activities", label: "Activités des amis", icon: pulseOutline },
 ];
 
+/** Adresse de chaque onglet : le détail d'une sortie revient sur « ?onglet=activites ». */
+const TAB_PATHS: Record<FriendsTabId, string> = {
+  community: "/amis",
+  activities: "/amis?onglet=activites",
+};
+
 /** Médailles du podium, par rang (1er, 2e, 3e). */
 const PODIUM_STYLES = [
   { medal: "🥇", className: "podium-gold" },
   { medal: "🥈", className: "podium-silver" },
   { medal: "🥉", className: "podium-bronze" },
 ];
-
-function formatKm(distanceMeters: number): string {
-  return (Math.round(distanceMeters / 100) / 10).toFixed(1);
-}
 
 const xpFormat = new Intl.NumberFormat("fr-FR");
 
@@ -205,8 +201,17 @@ const PlayerCard: React.FC<PlayerCardProps> = ({
 
 const FriendSearch: React.FC = () => {
   const active = Boolean(useMatch("/amis"));
+  const location = useLocation();
+  const navigate = useNavigate();
+  // La page reste montée sur les autres routes : seule « /amis?onglet=activites »
+  // demande l'onglet des activités (le profil utilise le même paramètre).
+  const activitiesRequested =
+    active &&
+    new URLSearchParams(location.search).get("onglet") === "activites";
   const [query, setQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<FriendsTabId>("community");
+  const [activeTab, setActiveTab] = useState<FriendsTabId>(
+    activitiesRequested ? "activities" : "community",
+  );
   const [friends, setFriends] = useState<PublicPlayerDto[]>([]);
   const [showAllFriends, setShowAllFriends] = useState(false);
   const [suggestions, setSuggestions] = useState<FriendSuggestionsDto | null>(
@@ -227,6 +232,17 @@ const FriendSearch: React.FC = () => {
   const searchbar = useRef<HTMLIonSearchbarElement>(null);
 
   const trimmedQuery = query.trim();
+
+  // Retour du détail d'une sortie d'ami : l'adresse rouvre l'onglet des activités.
+  useEffect(() => {
+    if (activitiesRequested) setActiveTab("activities");
+  }, [activitiesRequested]);
+
+  /** Change d'onglet et le reflète dans l'adresse, sans nouvelle entrée d'historique. */
+  const selectTab = (tab: FriendsTabId) => {
+    setActiveTab(tab);
+    if (active) navigate(TAB_PATHS[tab], { replace: true });
+  };
 
   const followedIds = useMemo(
     () => new Set(friends.map((friend) => friend.id)),
@@ -375,6 +391,9 @@ const FriendSearch: React.FC = () => {
     onToggle: () => void toggleFollow(player),
   });
 
+  /** Même instant de référence pour toutes les dates du fil. */
+  const now = new Date();
+
   const podium = (leaderboard ?? []).slice(0, 3);
   const me = leaderboard?.find((entry) => entry.isMe);
   const meOffPodium = me !== undefined && !podium.includes(me);
@@ -388,7 +407,7 @@ const FriendSearch: React.FC = () => {
         key={entry.id}
         className={`guild-podium-step ${style.className}${entry.isMe ? " is-me" : ""}`}
         role="listitem"
-        aria-label={`Rang ${entry.rank} : ${entry.isMe ? "toi" : entry.username}, ${formatKm(entry.distanceMeters)} km`}
+        aria-label={`Rang ${entry.rank} : ${entry.isMe ? "toi" : entry.username}, ${formatDistanceKm(entry.distanceMeters)}`}
       >
         <div className="guild-podium-medal" aria-hidden="true">
           {style.medal}
@@ -405,7 +424,7 @@ const FriendSearch: React.FC = () => {
           {entry.isMe ? "Toi" : entry.username}
         </span>
         <span className="guild-podium-score" aria-hidden="true">
-          {formatKm(entry.distanceMeters)} km
+          {formatDistanceKm(entry.distanceMeters)}
         </span>
         <span className="guild-podium-level" aria-hidden="true">
           Niv. {entry.level}
@@ -567,7 +586,7 @@ const FriendSearch: React.FC = () => {
           <ProfileTabs
             tabs={FRIENDS_TABS}
             activeTab={activeTab}
-            onChange={setActiveTab}
+            onChange={selectTab}
             idPrefix={TABS_PREFIX}
             label="Sections de la page Amis"
           />
@@ -673,7 +692,8 @@ const FriendSearch: React.FC = () => {
                     {meOffPodium && (
                       <p className="guild-my-rank">
                         Ta place : <strong>#{me.rank}</strong> sur{" "}
-                        {leaderboard.length} · {formatKm(me.distanceMeters)} km
+                        {leaderboard.length} ·{" "}
+                        {formatDistanceKm(me.distanceMeters)}
                       </p>
                     )}
                     {friends.length === 0 && (
@@ -713,45 +733,9 @@ const FriendSearch: React.FC = () => {
                     aria-label="Sorties de mes amis"
                   >
                     {feed.map((activity) => (
-                      <article
-                        key={activity.id}
-                        className="sq-card friends-activity-item"
-                        role="listitem"
-                        aria-label={`${activity.player.username}, ${sportLabel(activity.activityType)}`}
-                      >
-                        <div className="friends-activity-trace-col">
-                          <QuestTracePreview
-                            distanceKm={
-                              Math.round(activity.distanceMeters / 100) / 10
-                            }
-                            elevationMeters={Math.round(
-                              activity.elevationGainMeters,
-                            )}
-                            className="friends-activity-mini-trace"
-                          />
-                        </div>
-                        <div className="friends-activity-info-col">
-                          <h3 className="friends-activity-title">
-                            {activity.player.username} •{" "}
-                            {sportLabel(activity.activityType)}
-                          </h3>
-                          <time
-                            className="friends-activity-time"
-                            dateTime={activity.startedAt}
-                          >
-                            {formatStartedAt(activity.startedAt, new Date())}
-                          </time>
-                          <p className="friends-activity-stats">
-                            {formatDistanceKm(activity.distanceMeters)} •{" "}
-                            {formatDuration(activity.durationSeconds)} •{" "}
-                            {formatPaceOrSpeed(
-                              activity.activityType,
-                              activity.distanceMeters,
-                              activity.durationSeconds,
-                            )}
-                          </p>
-                        </div>
-                      </article>
+                      <div key={activity.id} role="listitem">
+                        <FriendActivityCard activity={activity} now={now} />
+                      </div>
                     ))}
                   </div>
                 )}

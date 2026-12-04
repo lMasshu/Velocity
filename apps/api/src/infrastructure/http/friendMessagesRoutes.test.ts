@@ -9,7 +9,14 @@ import {
   type SanctionKey,
 } from '../../test/accountSanctions.js';
 import { buildTestApp, registerPlayer, type TestSession } from '../../test/testApp.js';
+import type { CoordinatePair } from '../../core/entities/activity.js';
+import fixture from '../../core/services/__fixtures__/activity-series.json' with { type: 'json' };
+import { distanceMeters } from '../../core/services/homeZone.js';
+import { seriesFixtureRecording } from '../../test/recordingFixture.js';
+import { InMemoryActivityRepository } from '../repositories/inMemory/inMemoryActivityRepo.js';
+import { InMemoryModerationRepository } from '../repositories/inMemory/inMemoryModerationRepo.js';
 import { InMemoryPlayerRepository } from '../repositories/inMemory/inMemoryPlayerRepo.js';
+import { InMemorySocialRepository } from '../repositories/inMemory/inMemorySocialRepo.js';
 
 const profileUrl = (session: TestSession) => `/api/friends/${session.playerId}`;
 const messagesUrl = (session: TestSession) => `${profileUrl(session)}/messages`;
@@ -483,5 +490,300 @@ describe('comptes sanctionnés : profil, trophées et conversations', () => {
     expect((await get(profileUrl(bob), alice)).json()).toMatchObject({ following: true, followsMe: true });
     // Le message refusé pendant le bannissement n'a pas été stocké.
     expect((await get(messagesUrl(bob), alice)).json().messages).toEqual([message]);
+  });
+});
+
+describe('détail d’une sortie d’un ami', () => {
+  const recording = seriesFixtureRecording(fixture.recording);
+  const coordinates = fixture.coordinates.map(([longitude, latitude]): CoordinatePair => [longitude, latitude]);
+  const notFound = { error: 'Sortie introuvable.' };
+
+  let app: FastifyInstance;
+  let playerRepo: InMemoryPlayerRepository;
+  let activityRepo: InMemoryActivityRepository;
+  let socialRepo: InMemorySocialRepository;
+  /** Propriétaire de la sortie (compte public au départ). */
+  let owner: TestSession;
+  /** Ami réciproque du propriétaire. */
+  let friend: TestSession;
+  /** Ne suit personne. */
+  let stranger: TestSession;
+  let activityId: string;
+
+  beforeEach(async () => {
+    playerRepo = new InMemoryPlayerRepository();
+    activityRepo = new InMemoryActivityRepository();
+    socialRepo = new InMemorySocialRepository(playerRepo, activityRepo);
+    const moderationRepo = new InMemoryModerationRepository(playerRepo, socialRepo);
+    app = await buildTestApp({ playerRepo, activityRepo, socialRepo, moderationRepo });
+    [owner, friend, stranger] = await Promise.all([
+      registerPlayer(app),
+      registerPlayer(app),
+      registerPlayer(app),
+    ]);
+    await follow(friend, owner);
+    await follow(owner, friend);
+    activityId = await storeFixtureRun(owner);
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  async function follow(from: TestSession, to: TestSession): Promise<void> {
+    const response = await app.inject({ method: 'PUT', url: `/api/friends/${to.playerId}`, headers: from.headers });
+    expect(response.statusCode).toBe(204);
+  }
+
+  /** Sortie du parcours de la fixture commune, enregistrée par le téléphone (rayon par défaut). */
+  async function storeFixtureRun(session: TestSession): Promise<string> {
+    const activity = await activityRepo.create({
+      id: randomUUID(),
+      playerId: session.playerId,
+      activityType: 'run',
+      startedAt: new Date(recording.events[0].timestampMs),
+      endedAt: new Date(recording.events[recording.events.length - 1].timestampMs),
+      durationSeconds: 408,
+      distanceMeters: 1279,
+      elevationGainMeters: 3,
+      coordinates,
+      recording,
+      xpEarned: 14,
+      privacyRadiusMeters: 200,
+      createdAt: new Date(),
+    });
+    return activity.id;
+  }
+
+  const detail = (viewer: TestSession | null, playerId: string, id: string) =>
+    app.inject({ url: `/api/friends/${playerId}/activities/${id}`, headers: viewer?.headers });
+
+  const setPrivacy = (session: TestSession, id: string, privacyRadiusMeters: number) =>
+    app.inject({
+      method: 'PUT',
+      url: `/api/activities/${id}/privacy`,
+      headers: session.headers,
+      payload: { privacyRadiusMeters },
+    });
+
+  const setVisibility = (session: TestSession, accountVisibility: 'public' | 'private') =>
+    app.inject({
+      method: 'PUT',
+      url: '/api/players/me/visibility',
+      headers: session.headers,
+      payload: { accountVisibility },
+    });
+
+  /** Plus courte distance (haversine) entre une position de la série et le départ ou l'arrivée du tracé. */
+  function closestPositionToEnds(series: (number | null)[][][]): number {
+    const start = coordinates[0];
+    const end = coordinates[coordinates.length - 1];
+    const distances = series.flat().flatMap(([, , , , longitude, latitude]) =>
+      longitude === null || latitude === null
+        ? []
+        : [start, end].map(([endLongitude, endLatitude]) =>
+            distanceMeters({ longitude, latitude }, { longitude: endLongitude, latitude: endLatitude }),
+          ),
+    );
+    return Math.min(...distances);
+  }
+
+  it('exige une session', async () => {
+    expect((await detail(null, owner.playerId, activityId)).statusCode).toBe(401);
+  });
+
+  it('400 pour un identifiant de joueur ou de sortie invalide', async () => {
+    expect((await detail(friend, 'pas-un-uuid', activityId)).statusCode).toBe(400);
+    expect((await detail(friend, owner.playerId, 'pas-un-uuid')).statusCode).toBe(400);
+  });
+
+  it('renvoie la sortie d’un ami en liste blanche, sans position près du départ ni de l’arrivée', async () => {
+    const response = await detail(friend, owner.playerId, activityId);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    const body = response.json();
+    expect(Object.keys(body).sort()).toEqual(['activity', 'player']);
+    expect(Object.keys(body.player).sort()).toEqual([
+      'accountVisibility',
+      'avatarUrl',
+      'createdAt',
+      'experience',
+      'id',
+      'level',
+      'practicedSport',
+      'username',
+    ]);
+    expect(Object.keys(body.activity).sort()).toEqual([
+      'activityType',
+      'deviceName',
+      'distanceMeters',
+      'durationSeconds',
+      'elapsedSeconds',
+      'elevationGainMeters',
+      'endedAt',
+      'id',
+      'origin',
+      'privacyRadiusMeters',
+      'series',
+      'startedAt',
+      'xpEarned',
+    ]);
+    expect(body.player.id).toBe(owner.playerId);
+    expect(body.activity).toMatchObject({
+      id: activityId,
+      activityType: 'run',
+      startedAt: new Date(recording.events[0].timestampMs).toISOString(),
+      durationSeconds: 408,
+      distanceMeters: 1279,
+      elevationGainMeters: 3,
+      elapsedSeconds: recording.elapsedDurationMs / 1000,
+      origin: 'phone',
+      deviceName: null,
+      xpEarned: 14,
+      privacyRadiusMeters: 200,
+    });
+
+    // Positions masquées autour du départ et de l'arrivée, statistiques de toute la sortie.
+    expect(body.activity.series).toEqual(fixture.expected.maskedSeries);
+    expect(closestPositionToEnds(body.activity.series)).toBeGreaterThanOrEqual(0.99 * 200);
+    expect(body.activity.series.at(-1).at(-1).slice(0, 4)).toEqual(fixture.expected.series.at(-1)!.at(-1)!.slice(0, 4));
+  });
+
+  it('rayon de 0 : l’ami reçoit toutes les positions', async () => {
+    expect((await setPrivacy(owner, activityId, 0)).statusCode).toBe(200);
+
+    const response = await detail(friend, owner.playerId, activityId);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().activity).toMatchObject({ privacyRadiusMeters: 0, series: fixture.expected.series });
+  });
+
+  it('applique le rayon choisi par le propriétaire', async () => {
+    expect((await setPrivacy(owner, activityId, 500)).statusCode).toBe(200);
+
+    const { activity } = (await detail(friend, owner.playerId, activityId)).json();
+
+    expect(activity.privacyRadiusMeters).toBe(500);
+    expect(closestPositionToEnds(activity.series)).toBeGreaterThanOrEqual(0.99 * 500);
+  });
+
+  it('compte privé : la sortie est réservée à ses amis réciproques', async () => {
+    await follow(stranger, owner);
+    expect((await setVisibility(owner, 'private')).statusCode).toBe(200);
+
+    expect((await detail(friend, owner.playerId, activityId)).statusCode).toBe(200);
+    const follower = await detail(stranger, owner.playerId, activityId);
+    expect(follower.statusCode).toBe(404);
+    expect(follower.json()).toEqual(notFound);
+  });
+
+  it('même 404 pour chaque refus, sans dire si la sortie existe', async () => {
+    const third = await registerPlayer(app);
+    await follow(friend, third);
+    await follow(third, friend);
+    const thirdActivityId = await storeFixtureRun(third);
+
+    const refusals = [
+      // Sa propre sortie se lit par /api/activities/:id.
+      await detail(owner, owner.playerId, activityId),
+      await detail(friend, randomUUID(), activityId),
+      // Compte public, mais lecteur non abonné.
+      await detail(stranger, owner.playerId, activityId),
+      // Sortie d'un autre ami demandée sous l'identifiant du propriétaire.
+      await detail(friend, owner.playerId, thirdActivityId),
+      await detail(friend, owner.playerId, randomUUID()),
+    ];
+
+    for (const response of refusals) {
+      expect(response.statusCode).toBe(404);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.json()).toEqual(notFound);
+    }
+    // Contrôle : la sortie du troisième joueur reste lisible sous son propre identifiant.
+    expect((await detail(friend, third.playerId, thirdActivityId)).statusCode).toBe(200);
+  });
+
+  it('bloqué dans un sens ou dans l’autre : 404, même si un suivi subsiste', async () => {
+    const restoreFriendship = async () => {
+      await socialRepo.follow(friend.playerId, owner.playerId);
+      await socialRepo.follow(owner.playerId, friend.playerId);
+    };
+    const block = (from: TestSession, to: TestSession) =>
+      app.inject({ method: 'POST', url: `/api/players/${to.playerId}/block`, headers: from.headers });
+    const unblock = (from: TestSession, to: TestSession) =>
+      app.inject({ method: 'DELETE', url: `/api/players/${to.playerId}/block`, headers: from.headers });
+
+    for (const [blocker, blocked] of [
+      [owner, friend],
+      [friend, owner],
+    ]) {
+      expect((await block(blocker, blocked)).statusCode).toBe(204);
+      // Le blocage retire les suivis ; on les rétablit pour ne tester que le blocage.
+      await restoreFriendship();
+
+      const response = await detail(friend, owner.playerId, activityId);
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toEqual(notFound);
+
+      expect((await unblock(blocker, blocked)).statusCode).toBe(204);
+    }
+    expect((await detail(friend, owner.playerId, activityId)).statusCode).toBe(200);
+  });
+
+  it('compte banni ou suspendu : même 404 qu’un joueur inconnu, suspension échue lisible', async () => {
+    // Un propriétaire par état de modération, ami réciproque du lecteur, avec une sortie.
+    const owners = await accountsBySanction((key) => registerPlayer(app, { username: `sortie_${key}` }));
+    const activityIds = new Map<SanctionKey, string>();
+    for (const key of SANCTION_KEYS) {
+      await follow(friend, owners[key]);
+      await follow(owners[key], friend);
+      activityIds.set(key, await storeFixtureRun(owners[key]));
+    }
+    // Sanctions posées après coup : suivis et sorties restent en place.
+    for (const key of SANCTION_KEYS) {
+      const { status, suspendedUntil } = sanctionFor(key);
+      playerRepo.setModerationStatus(owners[key].playerId, status, suspendedUntil);
+    }
+
+    const unknown = await detail(friend, randomUUID(), activityId);
+    expect(unknown.statusCode).toBe(404);
+    for (const key of HIDDEN_SANCTIONS) {
+      const hidden = await detail(friend, owners[key].playerId, activityIds.get(key) ?? '');
+      expect([hidden.statusCode, hidden.json()], key).toEqual([404, unknown.json()]);
+      expect(hidden.headers['cache-control']).toBe('no-store');
+    }
+    const expired = await detail(friend, owners.echue.playerId, activityIds.get('echue') ?? '');
+    expect(expired.statusCode).toBe(200);
+    expect(expired.json().player.id).toBe(owners.echue.playerId);
+  });
+
+  it('séance de montre sans GPS : série vide et nom de la montre, sans son identifiant', async () => {
+    const imported = await app.inject({
+      method: 'POST',
+      url: '/api/activities',
+      headers: owner.headers,
+      payload: {
+        activityType: 'bike',
+        startedAt: '2026-11-21T07:00:00.000Z',
+        endedAt: '2026-11-21T08:02:00.000Z',
+        durationSeconds: 3600,
+        distanceMeters: 30_000,
+        external: { source: 'health-connect', id: 'hc-secret-42', deviceName: 'Garmin Edge 540' },
+      },
+    });
+    expect(imported.statusCode).toBe(201);
+
+    const response = await detail(friend, owner.playerId, imported.json().activityId);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().activity).toMatchObject({
+      origin: 'watch',
+      deviceName: 'Garmin Edge 540',
+      elapsedSeconds: 3720,
+      privacyRadiusMeters: 200,
+      series: [],
+    });
+    expect(response.body).not.toContain('hc-secret-42');
   });
 });

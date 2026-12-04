@@ -1,32 +1,5 @@
 import { expect, it } from "vitest";
-import { analyzeRecording, isActivityDetail } from "./activityDetail";
-
-it("interpole le premier kilomètre et le dernier passage sans relier deux segments séparés", () => {
-  const sample = (longitude: number, timestampMs: number) => ({
-    longitude,
-    latitude: 0,
-    timestampMs,
-    source: "gps" as const,
-  });
-  const { tracks, splits, measurements } = analyzeRecording({
-    samples: [
-      { ...sample(0, 0), altitudeMeters: -12, speedMetersPerSecond: null },
-      sample(0.006, 60000),
-      { ...sample(1, 3600000), altitudeMeters: 24, speedMetersPerSecond: 4.2 },
-      sample(1.006, 3660000),
-    ],
-    segments: [{ sampleIndices: [0, 1] }, { sampleIndices: [2, 3] }],
-    activeDurationMs: 120000,
-    elapsedDurationMs: 3660000,
-  });
-  expect(tracks).toHaveLength(2);
-  expect(measurements).toEqual({ lowest: -12, highest: 24, fastest: 4.2 });
-  expect(splits).toHaveLength(2);
-  expect(splits[0].meters).toBe(1000);
-  expect(splits[0].seconds).toBeCloseTo(89.93, 1);
-  expect(splits[1].meters).toBeCloseTo(334.34, 1);
-  expect(splits[0].seconds + splits[1].seconds).toBeCloseTo(120);
-});
+import { isActivityDetail } from "./activityDetail";
 
 it("refuse les coordonnées et les index de relevés invalides reçus de l’API", () => {
   const activity = {
@@ -56,4 +29,26 @@ it("refuse les coordonnées et les index de relevés invalides reçus de l’API
       },
     }),
   ).toBe(false);
+});
+
+it("accepte le rayon de masquage d’une sortie envoyée, absent tant qu’elle attend l’envoi", () => {
+  const activity = {
+    id: "id",
+    playerId: "joueur",
+    activityType: "run",
+    startedAt: "2026-11-17",
+    endedAt: "2026-11-17",
+    distanceMeters: 0,
+    durationSeconds: 0,
+    elevationGainMeters: 0,
+    coordinates: [],
+  };
+  expect(isActivityDetail(activity)).toBe(true);
+  expect(isActivityDetail({ ...activity, privacyRadiusMeters: 0 })).toBe(true);
+  expect(isActivityDetail({ ...activity, privacyRadiusMeters: 1000 })).toBe(
+    true,
+  );
+  for (const privacyRadiusMeters of [-1, 1001, 12.5, "200", null]) {
+    expect(isActivityDetail({ ...activity, privacyRadiusMeters })).toBe(false);
+  }
 });

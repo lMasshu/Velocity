@@ -4,7 +4,6 @@ import type {
   RecordedSample,
   TrackSegment,
 } from "../data/activityRecording";
-import { haversineMeters, type LngLat } from "./geo";
 import { SPORTS } from "./activityStats";
 
 type Sample = Pick<
@@ -32,6 +31,7 @@ export type ActivityDetailData = Pick<
   | "coordinates"
   | "pendingSync"
   | "syncRejection"
+  | "privacyRadiusMeters"
 > & {
   recording?: Recording;
   external?: { deviceName?: string };
@@ -48,6 +48,19 @@ const date = (value: unknown) =>
   typeof value === "string" && Number.isFinite(Date.parse(value));
 const position = (lng: unknown, lat: unknown) =>
   finite(lng) && finite(lat) && Math.abs(lng) <= 180 && Math.abs(lat) <= 90;
+
+/** Borne de la contrainte `privacy_radius_meters` de la table `activities`. */
+const MAX_PRIVACY_RADIUS_METERS = 1000;
+
+/** Rayon de masquage lisible : un entier de 0 à 1000 m. */
+export function isPrivacyRadius(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= MAX_PRIVACY_RADIUS_METERS
+  );
+}
 
 function isRecording(value: unknown): value is Recording {
   if (
@@ -100,6 +113,8 @@ export function isActivityDetail(value: unknown): value is ActivityDetailData {
       typeof value.pendingSync === "boolean") &&
     (value.syncRejection === undefined ||
       typeof value.syncRejection === "string") &&
+    (value.privacyRadiusMeters === undefined ||
+      isPrivacyRadius(value.privacyRadiusMeters)) &&
     Array.isArray(value.coordinates) &&
     value.coordinates.every(
       (point: unknown) => Array.isArray(point) && position(point[0], point[1]),
@@ -110,67 +125,4 @@ export function isActivityDetail(value: unknown): value is ActivityDetailData {
         (value.external.deviceName === undefined ||
           typeof value.external.deviceName === "string")))
   );
-}
-
-/** Une interruption du GPS ou une pause sépare les tracés et ne compte dans aucun passage. */
-export function analyzeRecording(recording: Recording | undefined) {
-  const tracks: LngLat[][] = [];
-  const splits: { meters: number; seconds: number }[] = [];
-  const measurements: { lowest?: number; highest?: number; fastest?: number } =
-    {};
-  let meters = 0;
-  let seconds = 0;
-  if (!recording) return { tracks, splits, measurements };
-  for (const segment of recording.segments) {
-    if (segment.sampleIndices.length < 2) continue;
-    const track: LngLat[] = [];
-    let previous: Sample | undefined;
-    for (const index of segment.sampleIndices) {
-      const sample = recording.samples[index];
-      if (sample.altitudeMeters != null) {
-        measurements.lowest = Math.min(
-          measurements.lowest ?? sample.altitudeMeters,
-          sample.altitudeMeters,
-        );
-        measurements.highest = Math.max(
-          measurements.highest ?? sample.altitudeMeters,
-          sample.altitudeMeters,
-        );
-      }
-      if (sample.speedMetersPerSecond != null) {
-        measurements.fastest = Math.max(
-          measurements.fastest ?? 0,
-          sample.speedMetersPerSecond,
-        );
-      }
-      const point: LngLat = [sample.longitude, sample.latitude];
-      track.push(point);
-      if (previous) {
-        const distance = haversineMeters(
-          [previous.longitude, previous.latitude],
-          point,
-        );
-        const duration = (sample.timestampMs - previous.timestampMs) / 1000;
-        if (duration > 0 && distance > 0) {
-          let remaining = distance;
-          while (meters + remaining >= 1000) {
-            const toBoundary = 1000 - meters;
-            splits.push({
-              meters: 1000,
-              seconds: seconds + (duration * toBoundary) / distance,
-            });
-            remaining -= toBoundary;
-            meters = 0;
-            seconds = 0;
-          }
-          meters += remaining;
-          seconds += (duration * remaining) / distance;
-        }
-      }
-      previous = sample;
-    }
-    tracks.push(track);
-  }
-  if (meters >= 0.5) splits.push({ meters, seconds });
-  return { tracks, splits, measurements };
 }

@@ -128,17 +128,27 @@ Renvoie l'historique des dernières sorties enregistrées du joueur connecté.
         "durationSeconds": 1800,
         "elevationGainMeters": 45,
         "coordinates": [[2.3522, 48.8566], [2.3530, 48.8575]],
+        "privacyRadiusMeters": 200,
         "createdAt": "2026-11-09T09:30:05.000Z"
       }
     ]
   }
   ```
 - La liste garde le tracé (`coordinates`) mais jamais l'enregistrement brut (`recording`, un point par seconde) : il n'est renvoyé que par `GET /api/activities/:id`.
+- `privacyRadiusMeters` : rayon, en mètres, masqué aux amis autour du départ et de l'arrivée de la sortie (`0`, `100`, `200`, `500` ou `1000` ; `0` ne masque rien). Une nouvelle sortie, séance de montre comprise, part avec `200`. Le champ figure aussi dans `GET /api/activities/:id` et `GET /api/activities/me/summary`.
 
 #### `GET /api/activities/:id`
 Récupère le détail complet d'une activité spécifique par son identifiant.
 - **Paramètres d'URL** : `:id` (UUID)
-- **Réponse (200 OK)** : objet `Activity`, avec son enregistrement brut (`recording`) quand elle en a un, ce qui est le cas d'une sortie enregistrée par le téléphone.
+- **Réponse (200 OK)** : objet `Activity`, `privacyRadiusMeters` compris, avec son enregistrement brut (`recording`) quand elle en a un, ce qui est le cas d'une sortie enregistrée par le téléphone. Le propriétaire reçoit toujours le tracé entier.
+
+#### `PUT /api/activities/:id/privacy`
+Change le rayon masqué aux amis autour du départ et de l'arrivée d'une sortie du joueur connecté.
+- **Paramètres d'URL** : `:id` (UUID)
+- **Corps de la requête (JSON)** : `{ "privacyRadiusMeters": 500 }`, avec `0`, `100`, `200`, `500` ou `1000`. Aucun autre champ n'est accepté.
+- **Réponse (200 OK)** : `{ "privacyRadiusMeters": 500 }`. Le détail et les vignettes vus par les amis appliquent le nouveau rayon dès la requête suivante.
+- **Erreurs** : `401` sans session ; `400` pour un identifiant ou un rayon invalide ; `404` `{ "error": "Sortie introuvable." }` pour une sortie inconnue comme pour celle d'un autre joueur.
+- La réponse porte `Cache-Control: no-store`.
 
 ---
 
@@ -180,10 +190,11 @@ En mode worker, `POST /api/raids/batches/async` accepte le lot GPS authentifié 
 
 # Fil, classement et suggestions des amis
 
-- `GET /api/friends/activities?limit=` (session requise ; 20 par défaut, 50 au plus, sinon `400`) renvoie `{ activities }` : les sorties des joueurs suivis, la plus récente en premier, sans tracé. Un compte privé n’y figure que s’il suit le lecteur en retour, et un joueur bloqué, dans un sens ou dans l’autre, n’y figure jamais. Ce filtre passe avant la limite.
+- `GET /api/friends/activities?limit=` (session requise ; 20 par défaut, 50 au plus, sinon `400`) renvoie `{ activities }` : les sorties des joueurs suivis, la plus récente en premier. Le tracé brut n’y figure pas : chaque sortie porte `trace`, une vignette `[longitude, latitude][][]` faite des parties visibles du tracé, une fois retirés le départ et l’arrivée dans le rayon choisi pour cette sortie (`privacyRadiusMeters`), puis simplifiée (150 points au plus au total, 5 décimales). `trace` vaut `null` sans tracé GPS ou si rien ne reste visible. Un compte privé n’y figure que s’il suit le lecteur en retour, et un joueur bloqué, dans un sens ou dans l’autre, n’y figure jamais. Ce filtre passe avant la limite.
+- `GET /api/friends/:id/activities/:activityId` (session requise) renvoie `{ player, activity }` : le joueur public, avec les mêmes champs que les listes de joueurs, et le détail d’une de ses sorties. Les droits sont ceux du fil : abonné du joueur, ami réciproque si son compte est privé, et aucun blocage dans un sens ou dans l’autre. `activity` contient `id`, `activityType`, `startedAt`, `endedAt`, `durationSeconds`, `distanceMeters`, `elevationGainMeters`, `elapsedSeconds` (durée totale, pauses comprises), `origin` (`phone`, `watch` ou `simulation`), `deviceName` (montre d’origine ou `null`), `xpEarned` (`null` si inconnu), `privacyRadiusMeters` et `series`. `series` découpe la sortie en portions, séparées par une pause ou une coupure GPS ; chaque point vaut `[secondes actives cumulées, mètres cumulés, altitude, vitesse en m/s, longitude, latitude]`, avec `null` pour une valeur inconnue (le temps d’un tracé sans horodatage, par exemple). Les positions sont arrondies à 6 décimales, le temps, la distance et l’altitude au dixième, la vitesse au centième. À moins de `privacyRadiusMeters` du premier ou du dernier point du tracé, longitude et latitude valent `null`, mais le temps, la distance, l’altitude et la vitesse restent : statistiques et graphiques couvrent toute la sortie. Une sortie sans GPS donne `series: []`. Ni le tracé brut, ni l’enregistrement, ni la référence externe d’une séance importée ne sont renvoyés. Un identifiant invalide donne `400`. Son propre identifiant (lire `GET /api/activities/:id`), un joueur inconnu, banni, suspendu (sanction en cours), bloqué ou dont les sorties ne sont pas visibles, une sortie inconnue ou appartenant à un autre joueur donnent tous `404` avec le même corps `{ "error": "Sortie introuvable." }`. La réponse porte `Cache-Control: no-store`.
 - `GET /api/friends/leaderboard?from=&to=` (session requise, période obligatoire, sinon `400`) classe le lecteur et les joueurs qu’il suit par distance sur `[from, to[`, avec les mêmes exclusions que le fil. À distance égale, le rang est partagé.
 - `GET /api/friends/suggestions` (session requise) ne propose un compte privé que s’il suit déjà le lecteur : jamais par proximité, ni par « Suivi par ».
-- Un compte banni ou suspendu n’apparaît plus pour les autres joueurs : ni dans ces listes, ni dans la recherche, les abonnés, abonnements et compteurs, les notifications de suivi (celles de jeu, sans auteur, restent visibles : voir Notifications) ou la boîte de réception (`GET /api/messages/inbox`). Le filtre passe avant la limite et rien n’est supprimé : tout revient à la levée de la sanction. `GET /api/friends/:id` et les routes de conversation (`/api/friends/:id/messages` et son `read-state`) répondent `404`, comme pour un joueur inconnu ou bloqué.
+- Un compte banni ou suspendu n’apparaît plus pour les autres joueurs : ni dans ces listes, ni dans la recherche, les abonnés, abonnements et compteurs, les notifications de suivi (celles de jeu, sans auteur, restent visibles : voir Notifications) ou la boîte de réception (`GET /api/messages/inbox`). Le filtre passe avant la limite et rien n’est supprimé : tout revient à la levée de la sanction. `GET /api/friends/:id`, le détail d’une de ses sorties (`GET /api/friends/:id/activities/:activityId`, avec son propre corps `{ "error": "Sortie introuvable." }`) et les routes de conversation (`/api/friends/:id/messages` et son `read-state`) répondent `404`, comme pour un joueur inconnu ou bloqué.
 
 # Accomplissements du joueur
 

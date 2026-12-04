@@ -1,4 +1,6 @@
 import type { Pool } from 'pg';
+import { z } from 'zod';
+import type { CoordinatePair } from '../../../core/entities/activity.js';
 import {
   avatarPath,
   type AccountVisibility,
@@ -13,7 +15,9 @@ import type {
   NearbyPlayer,
   PlayerDistance,
   SocialProfileDetails,
+  SocialRelation,
 } from '../../../core/ports/socialRepository.js';
+import { traceThumbnail } from '../../../core/services/activitySeries.js';
 import { restrictedAccountSql, visibleAccountSql } from './accountRestriction.js';
 import { isUuid } from './pgErrors.js';
 
@@ -64,6 +68,90 @@ function likePattern(query: string): string {
 
 /** Un degré de latitude ≈ 111 km : marge du pré-filtre par boîte englobante (index GiST). */
 const METERS_PER_DEGREE = 111_000;
+
+/**
+ * Marge du masque des vignettes. Le tampon PostGIS est un polygone à 32 côtés inscrit dans
+ * le cercle (0,5 % plus proche au milieu d'un côté), la haversine des tests et du mobile
+ * compte sur une sphère (jusqu'à 0,3 % de moins que l'ellipsoïde) et l'arrondi à 5 décimales
+ * déplace un point de 0,7 m au plus. Avec 1 % de plus, aucune position d'une vignette n'est
+ * à moins de 99 % du rayon, même à 100 m.
+ */
+const TRACE_MASK_MARGIN = 1.01;
+
+/** Tolérance de simplification, en part de la plus grande dimension du tracé. */
+const TRACE_SIMPLIFY_FRACTION = 1 / 200;
+
+/**
+ * Vignette d'une sortie du fil (`feed.activity_id`), calculée après la limite du fil pour
+ * ne traiter que les sorties renvoyées. Le départ et l'arrivée sont retirés du tracé réel
+ * (ST_Difference) avant la simplification : la coupe suit le vrai parcours, et seule la
+ * partie visible est simplifiée.
+ *
+ * Un tracé entièrement couvert par le masque ne passe pas par ST_Difference : avec GEOS 3.9.0
+ * (celui de l'image postgis/postgis:16-3.4), la différence d'une ligne parfaitement
+ * horizontale ou verticale couverte par le masque renvoie la ligne entière.
+ * $4 : marge du masque, $5 : part de l'emprise servant de tolérance.
+ */
+const TRACE_THUMBNAIL_SQL = `(
+  SELECT ST_AsGeoJSON(ST_Simplify(
+           CASE WHEN t.privacy_radius_meters = 0 THEN t.track
+                WHEN ST_CoveredBy(t.track, ends.mask) THEN NULL
+                ELSE ST_Difference(t.track, ends.mask)
+           END,
+           GREATEST(ST_XMax(t.track) - ST_XMin(t.track), ST_YMax(t.track) - ST_YMin(t.track)) * $5::float8),
+         5)
+    FROM activities t
+   CROSS JOIN LATERAL (
+     SELECT ST_Union(
+              ST_Buffer(ST_StartPoint(t.track)::geography, t.privacy_radius_meters * $4::float8)::geometry,
+              ST_Buffer(ST_EndPoint(t.track)::geography, t.privacy_radius_meters * $4::float8)::geometry) AS mask
+   ) ends
+   WHERE t.id = feed.activity_id AND t.track IS NOT NULL)`;
+
+const geoJsonLine = z.array(z.tuple([z.number(), z.number()]));
+const lineStringSchema = z.object({ type: z.literal('LineString'), coordinates: geoJsonLine });
+const multiLineStringSchema = z.object({ type: z.literal('MultiLineString'), coordinates: z.array(geoJsonLine) });
+
+/** Ce que ST_AsGeoJSON peut rendre pour un tracé découpé : lignes, collection, ou géométrie vide. */
+const traceGeoJsonSchema = z.discriminatedUnion('type', [
+  lineStringSchema,
+  multiLineStringSchema,
+  z.object({
+    type: z.literal('GeometryCollection'),
+    geometries: z.array(z.discriminatedUnion('type', [lineStringSchema, multiLineStringSchema])),
+  }),
+]);
+
+type TraceGeoJson = z.infer<typeof traceGeoJsonSchema>;
+
+function lineParts(geometry: TraceGeoJson): CoordinatePair[][] {
+  switch (geometry.type) {
+    case 'LineString':
+      return [geometry.coordinates];
+    case 'MultiLineString':
+      return geometry.coordinates;
+    case 'GeometryCollection':
+      return geometry.geometries.flatMap(lineParts);
+  }
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Vignette lue en base, validée avant usage. Une géométrie inattendue donne une sortie sans
+ * vignette plutôt qu'un fil en erreur : c'est la variante la plus sûre pour la vie privée.
+ */
+export function traceFromGeoJson(geoJson: string | null): CoordinatePair[][] | null {
+  if (geoJson === null) return null;
+  const parsed = traceGeoJsonSchema.safeParse(parseJson(geoJson));
+  return parsed.success ? traceThumbnail(lineParts(parsed.data)) : null;
+}
 
 export class PgSocialRepository implements ISocialRepository {
   constructor(private readonly pool: Pool) {}
@@ -136,6 +224,16 @@ export class PgSocialRepository implements ISocialRepository {
         durationSeconds: row.duration_seconds,
       } : null,
     };
+  }
+
+  async relation(playerId: string, peerId: string): Promise<SocialRelation> {
+    if (!isUuid(playerId) || !isUuid(peerId)) return { following: false, followsMe: false };
+    const { rows: [row] } = await this.pool.query<{ following: boolean; follows_me: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM follows WHERE follower_id = $1 AND followed_id = $2) AS following,
+              EXISTS (SELECT 1 FROM follows WHERE follower_id = $2 AND followed_id = $1) AS follows_me`,
+      [playerId, peerId],
+    );
+    return { following: row.following, followsMe: row.follows_me };
   }
 
   async listFollowing(playerId: string): Promise<PublicPlayer[]> {
@@ -213,20 +311,25 @@ export class PgSocialRepository implements ISocialRepository {
         duration_seconds: number;
         distance_meters: number;
         elevation_gain_meters: number;
+        trace: string | null;
       }
     >(
-      `SELECT a.id AS activity_id, a.activity_type, a.started_at, a.duration_seconds,
-              a.distance_meters, a.elevation_gain_meters, ${PUBLIC_COLUMNS}
-         FROM follows f
-         JOIN activities a ON a.player_id = f.followed_id
-         JOIN players p ON p.id = a.player_id
-        WHERE f.follower_id = $1
-          AND NOT (f.followed_id = ANY($3::uuid[]))
-          AND ${visibleActivitiesOfFollowed('f', 'p')}
-          AND ${visibleAccountSql('p')}
-        ORDER BY a.started_at DESC, a.created_at DESC
-        LIMIT $2`,
-      [playerId, limit, excludeIds.filter(isUuid)],
+      `SELECT feed.*, ${TRACE_THUMBNAIL_SQL} AS trace
+         FROM (
+           SELECT a.id AS activity_id, a.activity_type, a.started_at, a.created_at AS activity_created_at,
+                  a.duration_seconds, a.distance_meters, a.elevation_gain_meters, ${PUBLIC_COLUMNS}
+             FROM follows f
+             JOIN activities a ON a.player_id = f.followed_id
+             JOIN players p ON p.id = a.player_id
+            WHERE f.follower_id = $1
+              AND NOT (f.followed_id = ANY($3::uuid[]))
+              AND ${visibleActivitiesOfFollowed('f', 'p')}
+              AND ${visibleAccountSql('p')}
+            ORDER BY a.started_at DESC, a.created_at DESC
+            LIMIT $2
+         ) feed
+        ORDER BY feed.started_at DESC, feed.activity_created_at DESC`,
+      [playerId, limit, excludeIds.filter(isUuid), TRACE_MASK_MARGIN, TRACE_SIMPLIFY_FRACTION],
     );
     return rows.map((row) => ({
       id: row.activity_id,
@@ -236,6 +339,7 @@ export class PgSocialRepository implements ISocialRepository {
       durationSeconds: row.duration_seconds,
       distanceMeters: row.distance_meters,
       elevationGainMeters: row.elevation_gain_meters,
+      trace: traceFromGeoJson(row.trace),
     }));
   }
 

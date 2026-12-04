@@ -258,6 +258,20 @@ const AppTabs: React.FC = () => {
           path="/amis/:playerId/messages"
           element={<FriendProfile conversation />}
         />
+        <Route
+          path="/amis/:playerId/activites/:activityId"
+          element={
+            <IonPage>
+              <Suspense
+                fallback={
+                  <PageSkeleton insidePage label="Chargement de la sortie" />
+                }
+              >
+                <ActivityDetail />
+              </Suspense>
+            </IonPage>
+          }
+        />
         <Route path="/profil" element={<Profile />} />
         <Route
           path="/activites/:activityId"

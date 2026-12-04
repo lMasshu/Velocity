@@ -12,7 +12,9 @@ import type {
   NearbyPlayer,
   PlayerDistance,
   SocialProfileDetails,
+  SocialRelation,
 } from '../../../core/ports/socialRepository.js';
+import { traceThumbnail, visibleTraceParts } from '../../../core/services/activitySeries.js';
 import { distanceMeters } from '../../../core/services/homeZone.js';
 import { canSeeActivities } from '../../../core/services/profileVisibility.js';
 import type { InMemoryActivityRepository } from './inMemoryActivityRepo.js';
@@ -94,6 +96,13 @@ export class InMemorySocialRepository implements ISocialRepository {
       followerCount,
       followingCount,
       activitySummary,
+    };
+  }
+
+  async relation(playerId: string, peerId: string): Promise<SocialRelation> {
+    return {
+      following: this.isFollowing(playerId, peerId),
+      followsMe: this.isFollowing(peerId, playerId),
     };
   }
 
@@ -179,6 +188,8 @@ export class InMemorySocialRepository implements ISocialRepository {
         durationSeconds: a.durationSeconds,
         distanceMeters: a.distanceMeters,
         elevationGainMeters: a.elevationGainMeters,
+        // Même vignette que PostgreSQL : départ et arrivée retirés, puis décimation.
+        trace: traceThumbnail(visibleTraceParts(a.coordinates, a.privacyRadiusMeters)),
       }));
   }
 

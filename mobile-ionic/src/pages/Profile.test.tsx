@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { IonReactRouter } from "@ionic/react-router";
+import { useLocation, useNavigate } from "react-router-dom";
 import Profile from "./Profile";
 import { apiClient, ActivityDto } from "../services/apiClient";
 import * as workoutOutbox from "../services/workoutOutbox";
@@ -36,6 +37,18 @@ function renderProfile(auth = fakeAuth()) {
 
 function openTab(name: RegExp) {
   fireEvent.click(screen.getByRole("tab", { name }));
+}
+
+/** Ouvre le fil des amis sans démonter le profil, comme le font les onglets Ionic. */
+function FriendsFeedLink() {
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  return (
+    <button type="button" onClick={() => navigate("/amis?onglet=activites")}>
+      Fil des amis ({pathname}
+      {search})
+    </button>
+  );
 }
 
 describe("Profile Page (Adventurer Card)", () => {
@@ -85,6 +98,8 @@ describe("Profile Page (Adventurer Card)", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    // Une adresse laissée par un test ne doit pas choisir l'onglet du suivant.
+    window.history.replaceState(null, "", "/");
   });
 
   it("affiche le refus et son motif dans l’historique sans promettre d’XP", async () => {
@@ -242,6 +257,47 @@ describe("Profile Page (Adventurer Card)", () => {
       ),
     );
     window.history.replaceState(null, "", "/");
+  });
+
+  it("rouvre l'historique depuis « /profil?onglet=activites », au retour du détail d'une sortie", async () => {
+    window.history.replaceState(null, "", "/profil?onglet=activites");
+    renderProfile();
+
+    expect(screen.getByRole("tab", { name: /Activités/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await waitFor(() => expect(getSummaries).toHaveBeenCalled());
+  });
+
+  it("ignore le même paramètre sur une autre route (la page Profil reste montée)", async () => {
+    window.history.replaceState(null, "", "/profil");
+    render(
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        {withAuth(
+          <>
+            <Profile />
+            <FriendsFeedLink />
+          </>,
+        )}
+      </IonReactRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^Fil des amis/ }));
+
+    // L'onglet Amis utilise aussi « ?onglet=activites » : le profil garde son onglet.
+    expect(
+      await screen.findByRole("button", {
+        name: "Fil des amis (/amis?onglet=activites)",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Statistiques/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await waitFor(() => expect(getSummaries).toHaveBeenCalled());
   });
 
   it("organise le profil en trois onglets sous la fiche, Statistiques par défaut", async () => {

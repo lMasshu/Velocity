@@ -98,6 +98,8 @@ CREATE TABLE IF NOT EXISTS activities (
     xp_minutes NUMERIC(8, 2) NOT NULL DEFAULT 0 CHECK (xp_minutes >= 0),
     -- Sortie qui a déclenché le bonus de régularité de sa semaine
     xp_weekly_bonus BOOLEAN NOT NULL DEFAULT FALSE,
+    -- Rayon masqué aux amis autour du départ et de l'arrivée (0 = rien), choisi par sortie
+    privacy_radius_meters SMALLINT NOT NULL DEFAULT 200 CHECK (privacy_radius_meters BETWEEN 0 AND 1000),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CHECK (ended_at IS NULL OR ended_at >= started_at),
     CHECK ((external_source IS NULL) = (external_id IS NULL))

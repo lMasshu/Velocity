@@ -1,4 +1,4 @@
-import type { ActivityType } from '../entities/activity.js';
+import type { ActivityType, CoordinatePair } from '../entities/activity.js';
 import type { PublicPlayer } from '../entities/player.js';
 
 /** Point de départ d'une sortie (seules les sorties avec tracé GPS en ont un). */
@@ -31,7 +31,10 @@ export interface PlayerDistance {
   activityCount: number;
 }
 
-/** Sortie d'un ami, sans tracé GPS (donnée personnelle réservée à son propriétaire). */
+/**
+ * Sortie d'un ami dans le fil. Le tracé brut reste réservé à son propriétaire : seule une
+ * vignette en sort, sans le départ ni l'arrivée (rayon de confidentialité de la sortie).
+ */
 export interface FriendActivity {
   id: string;
   player: PublicPlayer;
@@ -40,6 +43,11 @@ export interface FriendActivity {
   durationSeconds: number;
   distanceMeters: number;
   elevationGainMeters: number;
+  /**
+   * Parties visibles du tracé, simplifiées pour une vignette (150 points au plus, 5 décimales) ;
+   * null sans tracé ou si tout est masqué.
+   */
+  trace: CoordinatePair[][] | null;
 }
 
 export interface SocialProfileDetails {
@@ -53,6 +61,9 @@ export interface SocialProfileDetails {
     durationSeconds: number;
   } | null;
 }
+
+/** État du suivi entre un joueur et son pair : `following` (il le suit), `followsMe` (suivi en retour). */
+export type SocialRelation = Pick<SocialProfileDetails, 'following' | 'followsMe'>;
 
 /**
  * Suivis et listes de joueurs vues par un autre joueur.
@@ -73,6 +84,11 @@ export interface ISocialRepository {
    * d'abonnés et d'abonnements ne comptent pas les comptes restreints.
    */
   profileDetails(playerId: string, peerId: string, from: Date, to: Date): Promise<SocialProfileDetails>;
+  /**
+   * Relation de suivi seule, sans compteurs ni bilan : lecture légère pour un contrôle d'accès.
+   * Elle ignore la modération : l'appelant vérifie d'abord que le pair lui est visible.
+   */
+  relation(playerId: string, peerId: string): Promise<SocialRelation>;
   /** Joueurs suivis visibles (sans compte restreint), par pseudo. */
   listFollowing(playerId: string): Promise<PublicPlayer[]>;
   /**
