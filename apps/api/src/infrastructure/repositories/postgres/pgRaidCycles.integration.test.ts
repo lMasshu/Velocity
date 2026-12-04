@@ -7,6 +7,7 @@ import { PgRaidCycles } from './pgRaidCycles.js';
 import { PgLiveRaids } from './pgLiveRaids.js';
 import { PgRaidQueue } from './pgRaidQueue.js';
 import { PgAdminRepository } from './pgAdminRepo.js';
+import { PgNotificationRepository } from './pgNotificationRepo.js';
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -131,6 +132,95 @@ describe.skipIf(!url)('cycles de raid PostGIS', () => {
         status: 'confirmed',
         receipt: { contributions: expect.arrayContaining([expect.objectContaining({ raidId: historicalRaid.rows[0].id })]) },
       });
+    } finally {
+      await pool.end();
+      await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+      await admin.end();
+    }
+  }, 20_000);
+
+  it('annonce chaque boss aux joueurs de son territoire et sa défaite à ceux qui ont contribué', async () => {
+    const schema = `raid_notices_${randomUUID().replaceAll('-', '')}`;
+    const admin = new pg.Pool({ connectionString: url });
+    const pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema},public` });
+    try {
+      await admin.query(`CREATE SCHEMA ${schema}`);
+      await pool.query(await readFile(new URL('../../../../../../database/init.sql', import.meta.url), 'utf8'));
+      const cycles = new PgRaidCycles(pool);
+      await cycles.installDefaults();
+      const { rows: players } = await pool.query<{ id: string; username: string }>(`
+        INSERT INTO players (username, email, password_hash, account_status) VALUES
+          ('parisien', 'p@test.example', 'hash', 'active'),
+          ('breton', 'b@test.example', 'hash', 'active'),
+          ('sans_gps', 's@test.example', 'hash', 'active'),
+          ('banni', 'x@test.example', 'hash', 'banned')
+        RETURNING id, username`);
+      const id = (name: string) => players.find(({ username }) => username === name)!.id;
+      const run = (player: string, startedAt: string, longitude: number, latitude: number) => pool.query(`
+        INSERT INTO activities (player_id, activity_type, started_at, duration_seconds, distance_meters, track)
+        VALUES ($1, 'run', $2, 600, 1000, ST_SetSRID(ST_MakeLine(
+          ST_MakePoint($3, $4), ST_MakePoint($3 + 0.001, $4)), 4326))`,
+      [id(player), startedAt, longitude, latitude]);
+      await run('parisien', '2026-11-01T08:00:00Z', 2.3522, 48.8566);
+      // Seule la dernière sortie compte : le joueur parti de Paris court désormais à Rennes.
+      await run('breton', '2026-10-01T08:00:00Z', 2.3522, 48.8566);
+      await run('breton', '2026-11-01T08:00:00Z', -1.68, 48.111);
+      await run('banni', '2026-11-01T08:00:00Z', 2.3522, 48.8566);
+
+      const now = new Date();
+      await Promise.all([cycles.reconcile(now), cycles.reconcile(now)]);
+      await cycles.reconcile(now);
+      const notices = async (type: string) => (await pool.query<{ username: string; boss: string; national: boolean }>(`
+        SELECT p.username, n.payload->>'bossName' AS boss, (n.payload->>'national')::boolean AS national
+        FROM notifications n JOIN players p ON p.id = n.player_id
+        WHERE n.type = $1 ORDER BY p.username, national`, [type])).rows;
+      const national = (await pool.query<{ name: string }>(
+        `SELECT name FROM raids WHERE cycle_code = 'national' AND expires_at > $1`, [now])).rows[0].name;
+      const regional = async (code: string) => (await pool.query<{ name: string }>(
+        `SELECT name FROM raids WHERE cycle_code = $1 AND expires_at > $2`, [code, now])).rows[0].name;
+      expect(await notices('raid_started')).toEqual([
+        { username: 'breton', boss: await regional('53'), national: false },
+        { username: 'breton', boss: national, national: true },
+        { username: 'parisien', boss: await regional('11'), national: false },
+        { username: 'parisien', boss: national, national: true },
+        { username: 'sans_gps', boss: national, national: true },
+      ]);
+
+      await pool.query(`UPDATE raids SET current_health = 1
+        WHERE cycle_code = 'national' AND opens_at <= $1 AND expires_at > $1`, [now]);
+      const sample = { latitude: 48.8566, accuracyM: 4, period: 0 };
+      const batch = (recordingId: string) => ({
+        recordingId, sequence: 0, sport: 'run' as const,
+        samples: [
+          { ...sample, longitude: 2.3522, recordedAt: new Date(+now - 20_000).toISOString() },
+          { ...sample, longitude: 2.3526, recordedAt: new Date(+now - 10_000).toISOString() },
+        ],
+      });
+      const repo = new PgLiveRaids(pool);
+      const first = batch(randomUUID());
+      await repo.confirm(id('parisien'), first, now);
+      await repo.confirm(id('parisien'), first, now);
+      await repo.confirm(id('parisien'), batch(randomUUID()), now);
+      const { rows: won } = await pool.query(`
+        SELECT player_id, payload FROM notifications WHERE type = 'raid_defeated'`);
+      expect(won).toEqual([{
+        player_id: id('parisien'),
+        payload: { raidId: expect.any(String), bossName: national, xp: 500 },
+      }]);
+      const { rows: trophies } = await pool.query(`
+        SELECT player_id, payload FROM notifications WHERE type = 'achievement'`);
+      expect(trophies).toEqual([{
+        player_id: id('parisien'),
+        payload: { trophy: { id: 'first-raid-hit', name: 'Au combat !' } },
+      }]);
+      const inbox = await new PgNotificationRepository(pool).list(id('parisien'), 10);
+      expect(inbox.map(({ type }) => type).sort()).toEqual(
+        ['achievement', 'raid_defeated', 'raid_started', 'raid_started'],
+      );
+      expect(inbox.find(({ type }) => type === 'raid_defeated')).toMatchObject({
+        read: false, data: { bossName: national, xp: 500 },
+      });
+      expect(inbox[0]).not.toHaveProperty('actor');
     } finally {
       await pool.end();
       await admin.query(`DROP SCHEMA ${schema} CASCADE`);
