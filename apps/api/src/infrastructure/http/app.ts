@@ -735,12 +735,12 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     const { id } = req.params as { id: string };
     const avatar = await avatarService.find(id);
     if (!avatar) {
-      return reply.status(404).send({ error: 'Pas de photo de profil' });
+      return reply.header('Cache-Control', 'no-store').status(404).send({ error: 'Pas de photo de profil' });
     }
-    // L'URL change à chaque nouvelle photo (?v=…) : le cache ne montre jamais l'ancienne.
+    // L'URL change pour une nouvelle photo ; une sanction, elle, ne change pas l'URL.
     return reply
       .header('Content-Type', avatar.mime)
-      .header('Cache-Control', 'public, max-age=86400')
+      .header('Cache-Control', 'private, max-age=300')
       .header('X-Content-Type-Options', 'nosniff')
       .header('Content-Security-Policy', "default-src 'none'")
       .send(avatar.bytes);
