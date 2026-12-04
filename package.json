@@ -12,6 +12,7 @@
     "api:dev": "npm --prefix apps/api run dev",
     "api:build": "npm --prefix apps/api run build",
     "api:test": "npm --prefix apps/api run test",
+    "api:typecheck": "npm --prefix apps/api run typecheck",
     "lint": "npm --prefix mobile-ionic run lint"
   },
   "repository": {

@@ -120,7 +120,7 @@ describe('blocages et signalements', () => {
   });
 
   it('enregistre un signalement avec son motif et son message', async () => {
-    const report = (payload: unknown, target = bob) =>
+    const report = (payload: object, target = bob) =>
       app.inject({
         method: 'POST',
         url: `/api/players/${target.playerId}/reports`,

@@ -214,6 +214,8 @@ async function verifier(recette) {
     '--',
     '--run',
   ]);
+  // Le build de l'API exclut les tests : ce typage les vérifie, comme Vitest les compile.
+  await npm('typage des tests API', ['run', 'api:typecheck']);
 
   if (recette) {
     await verifierApiAvecPostgis();

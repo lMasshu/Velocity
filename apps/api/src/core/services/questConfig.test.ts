@@ -4,7 +4,10 @@ import { dailyQuestOffers } from './questConfig.js';
 describe('daily quest offers', () => {
   it('rotates all three difficulties across the three quest types', () => {
     const days = ['2026-12-02', '2026-12-03', '2026-12-04'];
-    expect(days.map(day => dailyQuestOffers(day, 1, 'run').map(offer => offer.difficulty))).toEqual([
+    // L'offre de nage n'a pas de difficulté : elle donnerait null.
+    const difficulties = (day: string) =>
+      dailyQuestOffers(day, 1, 'run').map(offer => ('difficulty' in offer ? offer.difficulty : null));
+    expect(days.map(difficulties)).toEqual([
       ['hard', 'easy', 'medium'],
       ['easy', 'medium', 'hard'],
       ['medium', 'hard', 'easy'],

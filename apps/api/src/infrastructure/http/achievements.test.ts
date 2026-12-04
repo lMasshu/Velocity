@@ -88,6 +88,12 @@ it('partage les trophées et exploits d’un joueur avec ses abonnés, sans sa p
       async claim() {
         throw new Error('non utilisé');
       },
+      async readFeaturedIds() {
+        throw new Error('non utilisé');
+      },
+      async saveFeaturedIds() {
+        throw new Error('non utilisé');
+      },
     },
   });
   try {

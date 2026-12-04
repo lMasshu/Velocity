@@ -76,6 +76,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Le build exclut les tests : ce typage les vérifie, dans le mode de modules de Vitest.
+      - name: Typecheck API tests
+        run: npm run typecheck
+
       - name: Initialize PostGIS schema
         run: docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U stride -d stride_test < ../../database/init.sql
 
