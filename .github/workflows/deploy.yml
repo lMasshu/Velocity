@@ -5,7 +5,7 @@ name: Deploy recette (VM IUT)
 # en connexion SORTANTE vers GitHub. Rien n'est ouvert vers l'extérieur.
 on:
   # Déploiement auto : après une CI verte sur develop (branche par défaut).
-  # Les autres branches passent la CI mais ne sont jamais déployées.
+  # Les autres branches ne passent la CI que par leur PR et ne sont jamais déployées.
   workflow_run:
     workflows: ["Continuous Integration"]
     types: [completed]
