@@ -20,9 +20,12 @@ it('isolates saved data, returned data and subsequent readers', async () => {
   expect(detail.startedAt.getTime()).toBe(100000);
   detail.recording!.events[0].timestampMs = 1;
   const list = await repo.findByPlayerId(input.playerId);
-  expect(list[0].recording!.events[0].timestampMs).toBe(100000);
-  list[0].recording!.samples.length = 0;
-  expect((await repo.findById(input.id))!.recording!.samples).toHaveLength(4);
+  expect(list[0]).not.toHaveProperty('recording');
+  list[0].coordinates.length = 0;
+  const stored = (await repo.findById(input.id))!;
+  expect(stored.coordinates).toHaveLength(3);
+  expect(stored.recording!.events[0].timestampMs).toBe(100000);
+  expect(stored.recording!.samples).toHaveLength(4);
 });
 
 it('retrouve une séance importée par sa référence externe, pour ce joueur uniquement', async () => {

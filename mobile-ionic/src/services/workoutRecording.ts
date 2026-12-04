@@ -5,6 +5,7 @@ import type {
   TrackSegment,
 } from "../data/activityRecording";
 import type { WorkoutStatus } from "../hooks/useActiveWorkout";
+import type { SportType } from "./activityStats";
 import { haversineMeters } from "./geo";
 
 export interface WorkoutRecordingState {
@@ -28,9 +29,39 @@ export interface RecordingSnapshot {
 
 export type RecordingAction =
   | { type: RecordingEvent["type"]; timestampMs: number }
-  | { type: "sample"; sample: RecordedSample; receivedAtMs: number }
+  | {
+      type: "sample";
+      sample: RecordedSample;
+      receivedAtMs: number;
+      /** Seuil de saut GPS du sport enregistré (voir `maxTrackSpeedMetersPerSecond`). */
+      maxTrackSpeedMetersPerSecond?: number;
+    }
   | { type: "signalLost" }
   | { type: "reset" };
+
+/** Seuil de saut GPS quand le sport n'est pas précisé : celui de la course à pied. */
+const DEFAULT_MAX_TRACK_SPEED_METERS_PER_SECOND = 12;
+
+/**
+ * Au-delà de cette vitesse entre deux points, l'écart est un saut GPS : le tracé est coupé
+ * au lieu d'ajouter la distance. À pied, 12 m/s (43 km/h). Le vélo, le VTT et le ski de
+ * fond suivent les plafonds de l'anti-triche du serveur (`MAX_SPEED_KMH` : 90 et 60 km/h),
+ * sinon une portion rapide, une descente par exemple, perdrait sa distance.
+ */
+const MAX_TRACK_SPEED_METERS_PER_SECOND: Record<SportType, number> = {
+  walk: DEFAULT_MAX_TRACK_SPEED_METERS_PER_SECOND,
+  run: DEFAULT_MAX_TRACK_SPEED_METERS_PER_SECOND,
+  trail: DEFAULT_MAX_TRACK_SPEED_METERS_PER_SECOND,
+  hike: DEFAULT_MAX_TRACK_SPEED_METERS_PER_SECOND,
+  swim: DEFAULT_MAX_TRACK_SPEED_METERS_PER_SECOND,
+  bike: 25,
+  mtb: 25,
+  "cross-country-ski": 17,
+};
+
+export function maxTrackSpeedMetersPerSecond(sport: SportType): number {
+  return MAX_TRACK_SPEED_METERS_PER_SECOND[sport];
+}
 
 export function createRecordingState(): WorkoutRecordingState {
   return {
@@ -188,7 +219,10 @@ export function reduceRecording(
         coordinate(point),
       );
       const seconds = (point.timestampMs - lastTrackSample.timestampMs) / 1000;
-      if (delta / seconds > 12) {
+      const maxSpeed =
+        action.maxTrackSpeedMetersPerSecond ??
+        DEFAULT_MAX_TRACK_SPEED_METERS_PER_SECOND;
+      if (delta / seconds > maxSpeed) {
         pendingReason = "gps-gap";
         lastTrackSample = null;
         lastAltitudeMeters = null;

@@ -733,15 +733,17 @@
    ========================================================================== */
 
 /* Ordre visuel 2 – 1 – 3 ; le DOM reste 1 – 2 – 3 pour les lecteurs d'écran */
-.guild-podium .podium-silver {
-  order: 1;
-}
-
-.guild-podium .podium-gold {
+/* Ordre visuel 2 – 1 – 3 selon la place dans la liste et non selon la médaille :
+   des joueurs à égalité partagent la même médaille. */
+.guild-podium .guild-podium-step:nth-child(1) {
   order: 2;
 }
 
-.guild-podium .podium-bronze {
+.guild-podium .guild-podium-step:nth-child(2) {
+  order: 1;
+}
+
+.guild-podium .guild-podium-step:nth-child(3) {
   order: 3;
 }
 

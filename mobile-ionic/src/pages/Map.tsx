@@ -35,7 +35,7 @@ import { sportLabel } from "../services/friendActivityFormat";
 import { estimateOutingXp } from "../services/xpRules";
 import { levelProgress } from "../services/playerLevel";
 import { setWorkoutInProgress } from "../hooks/useWorkoutInProgress";
-import type { WorkoutLaunchState } from "./SportSelection";
+import type { GuideRoute, WorkoutLaunchState } from "./SportSelection";
 import {
   GeneratedQuest,
   generateRandomQuest,
@@ -164,10 +164,22 @@ const MapPage: React.FC = () => {
 
   // Quêtes procédurales & défis
   const [activeQuest, setActiveQuest] = useState<GeneratedQuest | null>(null);
+  // Parcours de la bibliothèque suivi pendant la sortie (tracé affiché sur la carte).
+  const [guideRoute, setGuideRoute] = useState<GuideRoute | null>(null);
   const [resumedFixes, setResumedFixes] = useState<DailyQuestFix[]>([]);
 
+  // Sport de la sortie : il fixe aussi le seuil de saut GPS de l'enregistrement.
+  const [sport, setSport] = useState<SportType>(readLastSport);
+  const changeSport = useCallback((next: SportType) => {
+    setSport(next);
+    saveLastSport(next);
+  }, []);
+  const recordedSport = activeQuest
+    ? (activeQuest.attempt?.sport ?? "run")
+    : sport;
+
   // État de course & Télémétrie unifiée (avec quête ou libre)
-  const workout = useActiveWorkout(activeQuest, pageActive);
+  const workout = useActiveWorkout(activeQuest, pageActive, recordedSport);
   const latestWorkoutRef = useRef(workout);
   latestWorkoutRef.current = workout;
   const workoutSegmentsRef = useRef(workout.metrics.trackSegments);
@@ -179,11 +191,6 @@ const MapPage: React.FC = () => {
   const savingRef = useRef(false);
   const accountPlayer = useContext(AuthContext)?.player;
   const playerId = accountPlayer?.id;
-  const [sport, setSport] = useState<SportType>(readLastSport);
-  const changeSport = useCallback((next: SportType) => {
-    setSport(next);
-    saveLastSport(next);
-  }, []);
   const [raidTarget, setRaidTarget] = useState<string | null>(null);
   const [raidPending, setRaidPending] = useState(false);
   const liveRaids = useRaidFeed(playerId, false, pageActive)?.active;
@@ -198,9 +205,6 @@ const MapPage: React.FC = () => {
     writing?: boolean;
     last?: RaidSample;
   }>(null);
-  const recordedSport = activeQuest
-    ? (activeQuest.attempt?.sport ?? "run")
-    : sport;
   // Les raids ne connaissent que course, vélo et natation : le trail et le ski de fond
   // comptent comme une course, le VTT comme du vélo.
   const raidSport: RaidSport | null =
@@ -403,6 +407,7 @@ const MapPage: React.FC = () => {
           latestWorkoutRef.current.resetWorkout();
           setWorkoutSegment("map");
           finishRequestedAtRef.current = null;
+          setGuideRoute(null);
         }
         // La sortie apparaît en haut de l'historique (y compris hors ligne, en attente de synchronisation).
         navigate("/profil", { state: { profileTab: "activities" } });
@@ -459,6 +464,12 @@ const MapPage: React.FC = () => {
     if (workout.metrics.status === "idle" && !activeQuest) {
       if (isRecordableSport(state.sport)) changeSport(state.sport);
       if (state.view === "stats") setWorkoutSegment("stats");
+      if (state.view === "map") setWorkoutSegment("map");
+      const guide = state.guideRoute;
+      if (guide && guide.coordinates.length >= 2) {
+        currentCoordsRef.current = guide.coordinates;
+        setGuideRoute(guide);
+      }
       workout.startWorkout();
     }
     // Demande consommée : un retour arrière ne doit pas relancer une sortie.
@@ -816,9 +827,38 @@ const MapPage: React.FC = () => {
     }
   };
 
+  // Tracé du parcours suivi, cadré sur la carte à son lancement ; effacé à la fin
+  // de la sortie (enregistrée ou supprimée) ou quand le joueur le masque.
+  const guideShownRef = useRef(false);
+  useEffect(() => {
+    const map = mapInstance.current;
+    if (!guideRoute) {
+      if (guideShownRef.current) {
+        guideShownRef.current = false;
+        currentCoordsRef.current = [];
+        renderRouteOnMap([]);
+      }
+      return;
+    }
+    guideShownRef.current = true;
+    if (!map) return;
+    renderRouteOnMap(guideRoute.coordinates);
+    const [first] = guideRoute.coordinates;
+    const bounds = new mapboxgl.LngLatBounds(first, first);
+    for (const coord of guideRoute.coordinates) bounds.extend(coord);
+    map.fitBounds(bounds, {
+      padding: { top: 120, bottom: 200, left: 50, right: 50 },
+      maxZoom: 16,
+      duration: 1200,
+    });
+  }, [guideRoute, renderRouteOnMap]);
+
   // Acceptation d'une quête générée
   const handleAcceptQuest = useCallback(
     (quest: GeneratedQuest) => {
+      // Le tracé de la quête remplace celui du parcours : rien à effacer ensuite.
+      guideShownRef.current = false;
+      setGuideRoute(null);
       setActiveQuest(quest);
       currentCoordsRef.current = quest.route.coordinates;
 
@@ -993,6 +1033,25 @@ const MapPage: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {/* Parcours de la bibliothèque suivi pendant la sortie */}
+          {guideRoute && workoutSegment === "map" && (
+            <div className="map-selected-poi-banner" role="status">
+              <div className="selected-poi-text">
+                <span className="selected-poi-badge">🧭 Parcours suivi</span>
+                <strong>{guideRoute.title}</strong>
+              </div>
+              <button
+                type="button"
+                className="clear-pill-btn"
+                onClick={() => setGuideRoute(null)}
+                aria-label="Masquer le parcours"
+                title="Masquer le parcours"
+              >
+                <IonIcon icon={closeCircleOutline} />
+              </button>
+            </div>
+          )}
 
           {/* Fiche Point d'Intérêt sélectionné */}
           {selectedPoi && workoutSegment === "map" && (
@@ -1427,6 +1486,7 @@ const MapPage: React.FC = () => {
                 finishRequestedAtRef.current = null;
                 setWorkoutSegment("map");
                 workout.resetWorkout();
+                setGuideRoute(null);
               },
             },
           ]}

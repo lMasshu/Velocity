@@ -1,0 +1,67 @@
+import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
+import { z } from 'zod';
+import { ACTIVITY_TYPES } from '../../core/entities/activity.js';
+import {
+  isLibrarySport,
+  ROUTE_DEFAULT_RADIUS_KM,
+  ROUTE_RADIUS_KM,
+  type PublishedRoute,
+  type RouteLibraryService,
+} from '../../core/services/routeLibrary.js';
+
+const listQuery = z.object({
+  lat: z.coerce.number().min(-90).max(90),
+  lng: z.coerce.number().min(-180).max(180),
+  radiusKm: z.coerce
+    .number()
+    .refine((value) => (ROUTE_RADIUS_KM as readonly number[]).includes(value))
+    .default(ROUTE_DEFAULT_RADIUS_KM),
+  sport: z.enum(ACTIVITY_TYPES).refine(isLibrarySport).optional(),
+});
+const routeParams = z.object({ id: z.string().uuid() });
+
+/** Liste blanche : aucun champ ajouté plus tard au cœur n'est exposé par accident. */
+function routeResponse(route: PublishedRoute) {
+  return {
+    id: route.id,
+    activityType: route.activityType,
+    coordinates: route.coordinates,
+    distanceMeters: route.distanceMeters,
+    elevationGainMeters: route.elevationGainMeters,
+    medianDurationSeconds: route.medianDurationSeconds,
+    isLoop: route.isLoop,
+    playerCount: route.playerCount,
+    completionCount: route.completionCount,
+    difficulty: route.difficulty,
+  };
+}
+
+export function registerRouteLibraryRoutes(
+  app: FastifyInstance,
+  authenticate: preHandlerHookHandler,
+  routeLibrary: RouteLibraryService,
+): void {
+  app.get('/api/routes', { preHandler: authenticate }, async (req, reply) => {
+    const parsed = listQuery.safeParse(req.query);
+    if (!parsed.success) return reply.status(400).send({ error: 'Position, rayon ou sport invalide.' });
+    const { lat, lng, radiusKm, sport } = parsed.data;
+    const routes = await routeLibrary.listNearby({
+      origin: { latitude: lat, longitude: lng },
+      radiusKm,
+      sport: sport && isLibrarySport(sport) ? sport : null,
+    });
+    return {
+      routes: routes.map((route) => ({
+        ...routeResponse(route),
+        distanceFromOriginMeters: route.distanceFromOriginMeters,
+      })),
+    };
+  });
+
+  app.get('/api/routes/:id', { preHandler: authenticate }, async (req, reply) => {
+    const parsed = routeParams.safeParse(req.params);
+    const route = parsed.success ? await routeLibrary.getRoute(parsed.data.id) : null;
+    if (!route) return reply.status(404).send({ error: 'Parcours introuvable.' });
+    return routeResponse(route);
+  });
+}
