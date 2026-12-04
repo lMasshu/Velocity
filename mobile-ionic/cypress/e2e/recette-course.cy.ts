@@ -125,10 +125,16 @@ function visitAs(
   path: string,
   permission: "granted" | "denied" = "granted",
 ) {
+  // Installé à chaque chargement, et pas dans onBeforeLoad qui ne vaut que pour cette visite :
+  // un cy.reload() demanderait sinon la vraie position, et Chrome garderait le refus pour les
+  // specs suivantes. cy.then l'inscrit à sa place dans la file des commandes, pour qu'un
+  // visitAs écrit plus loin dans le test ne s'applique pas dès cette visite.
+  cy.then(() => {
+    cy.on("window:before:load", (win) => installFakeGps(win, permission));
+  });
   cy.visit(path, {
     onBeforeLoad(win) {
       win.localStorage.setItem("stride_session_token", session.token);
-      installFakeGps(win, permission);
     },
   });
 }

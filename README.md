@@ -97,7 +97,7 @@ npm --prefix apps/api ci
 ```bash
 docker compose -f infrastructure/docker-compose.yml up -d --wait
 ```
-La pile locale démarre PostgreSQL/PostGIS (`localhost:5432`), Redis (`localhost:6379`), RabbitMQ (`localhost:5672`) et Ollama (`localhost:11434`).
+La pile locale démarre PostgreSQL/PostGIS (`localhost:5432`), Redis (`localhost:6379`), RabbitMQ (`localhost:5672`) et Ollama (`localhost:11434`). Ces ports ne sont publiés que sur `127.0.0.1`, pas sur le réseau. Avec Docker Engine sous Linux, cette protection demande la version 28.3.3 ou plus récente : avant la 28.0.0, un poste du même réseau local peut joindre ces ports en routant vers les conteneurs, et de la 28.2.0 à la 28.3.2, un rechargement de firewalld rouvre cet accès ([documentation Docker](https://docs.docker.com/engine/network/port-publishing/), [CVE-2025-54388](https://github.com/moby/moby/security/advisories/GHSA-x4rx-4gw3-53p4)). Après une mise à jour de leur publication, relancer la même commande : elle recrée les conteneurs concernés.
 
 Une base neuve est initialisée avec [`database/init.sql`](database/init.sql) et [`database/seed.sql`](database/seed.sql). Si le volume PostgreSQL existe déjà, appliquer les scripts applicables dans [`database/migrations/`](database/migrations/) par ordre de nom avant de relancer l’API. Les fichiers d’initialisation ne sont pas rejoués au redémarrage du conteneur.
 
