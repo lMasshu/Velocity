@@ -17,12 +17,24 @@ import {
 import { RECORDING_PATH } from "../hooks/useWorkoutInProgress";
 import "./SportSelection.css";
 
-/** Demande transmise à la page d'enregistrement par « Lancer l'activité ». */
+/** Parcours de la bibliothèque affiché sur la carte pendant la sortie. */
+export interface GuideRoute {
+  id: string;
+  title: string;
+  /** Tracé [longitude, latitude]. */
+  coordinates: [number, number][];
+}
+
+/**
+ * Demande transmise à la page d'enregistrement par « Lancer l'activité »
+ * (choix du sport) ou « Lancer l'activité sur ce parcours » (bibliothèque).
+ */
 export interface WorkoutLaunchState {
   autoStart: true;
   sport: SportType;
-  /** Vue affichée au démarrage. */
-  view: "stats";
+  /** Vue affichée au démarrage : la carte pour suivre un parcours. */
+  view: "stats" | "map";
+  guideRoute?: GuideRoute;
 }
 
 /** Historique pris en compte pour les sports les plus pratiqués. */
