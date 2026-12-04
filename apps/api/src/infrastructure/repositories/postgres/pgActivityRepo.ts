@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
 import type {
   Activity,
+  ActivityListItem,
   ActivitySummary,
   ActivityType,
   CoordinatePair,
@@ -41,9 +42,16 @@ interface ActivityRow {
   created_at: Date;
 }
 
-const COLUMNS = `id, player_id, activity_type, started_at, ended_at, distance_meters,
-  duration_seconds, elevation_gain_meters, ST_AsGeoJSON(track) AS track, recording,
+function activityColumns(recording: 'recording' | 'NULL AS recording'): string {
+  return `id, player_id, activity_type, started_at, ended_at, distance_meters,
+  duration_seconds, elevation_gain_meters, ST_AsGeoJSON(track) AS track, ${recording},
   external_source, external_id, external_device, xp_earned, created_at`;
+}
+
+const COLUMNS = activityColumns('recording');
+
+/** Une liste garde le tracé (vignettes) et laisse l'enregistrement brut au détail. */
+const LIST_COLUMNS = activityColumns('NULL AS recording');
 
 /** Un LineString PostGIS exige au moins deux points ; sinon pas de tracé. */
 export function toLineStringGeoJson(coordinates: CoordinatePair[]): string | null {
@@ -224,10 +232,10 @@ export class PgActivityRepository implements IActivityRepository {
     return rows[0] ? toActivity(rows[0]) : null;
   }
 
-  async findByPlayerId(playerId: string, limit = 20): Promise<Activity[]> {
+  async findByPlayerId(playerId: string, limit = 20): Promise<ActivityListItem[]> {
     if (!isUuid(playerId)) return [];
     const { rows } = await this.pool.query<ActivityRow>(
-      `SELECT ${COLUMNS} FROM activities
+      `SELECT ${LIST_COLUMNS} FROM activities
         WHERE player_id = $1
         ORDER BY started_at DESC, created_at DESC
         LIMIT $2`,

@@ -1,5 +1,6 @@
 import type {
   Activity,
+  ActivityListItem,
   ActivitySummary,
   ExternalActivityRef,
 } from '../entities/activity.js';
@@ -37,7 +38,8 @@ export interface IActivityRepository {
   /** @throws DuplicateActivityError si la même séance de montre est déjà enregistrée pour ce joueur */
   create(activity: Activity): Promise<Activity>;
   findById(id: string): Promise<Activity | null>;
-  findByPlayerId(playerId: string, limit?: number): Promise<Activity[]>;
+  /** Sorties récentes du joueur, sans l'enregistrement brut : `findById` le relit au détail. */
+  findByPlayerId(playerId: string, limit?: number): Promise<ActivityListItem[]>;
   /**
    * Résumés des activités commencées dans [from, to[, plus récentes d'abord.
    * Sert aux statistiques par période (semaine, mois, année).
