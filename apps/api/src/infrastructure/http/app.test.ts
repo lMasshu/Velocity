@@ -246,6 +246,26 @@ describe('Fastify REST API', () => {
     expect(listRes.json().activities[0].xpEarned).toBe(60);
   });
 
+  it('borne les coordonnées d’une sortie sans enregistrement à 100 000 points', async () => {
+    const { headers } = await registerPlayer(app);
+    const save = (length: number) => app.inject({
+      method: 'POST',
+      url: '/api/activities',
+      headers,
+      payload: {
+        activityType: 'run',
+        startedAt: '2026-11-07T10:00:00.000Z',
+        endedAt: '2026-11-07T10:30:00.000Z',
+        durationSeconds: 1800,
+        distanceMeters: 900,
+        coordinates: Array.from({ length }, (_, i) => [2.3522 + i * 0.0000001, 48.8566]),
+      },
+    });
+
+    expect((await save(100_000)).statusCode).toBe(201);
+    expect((await save(100_001)).statusCode).toBe(400);
+  });
+
   it('enregistre le sport pratiqué, visible sur le profil public, et refuse un sport inconnu', async () => {
     const moi = await registerPlayer(app);
     const autre = await registerPlayer(app);
