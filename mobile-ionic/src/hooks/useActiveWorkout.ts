@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
-import { pointAlongRoute, calculateBearing } from "../services/geo";
+import { calculateBearing } from "../services/geo";
+import {
+  advanceGpsSimulation,
+  createGpsSimulationCourse,
+  DEFAULT_SIMULATION_ORIGIN,
+  type GpsSimulationCourse,
+} from "../services/gpsSimulation";
 import type { GeneratedQuest } from "../services/questGenerator";
 import { getLivePace, type LivePaceState } from "../services/livePace";
 import type { SportType } from "../services/activityStats";
@@ -59,7 +65,23 @@ export interface ActiveWorkoutController {
   retryGps: () => void;
 }
 
-const SIMULATION_SPEED_MS = 3;
+/** Précision annoncée par la simulation : celle d'un bon fix en extérieur. */
+const SIMULATED_ACCURACY_METERS = 4;
+
+/** Un point simulé par seconde, bien sous la coupure GPS de l'enregistrement (5 s). */
+const SIMULATION_STEP_MS = 1000;
+
+/**
+ * Retard que la simulation rattrape point par point. Au-delà, l'ordinateur était en
+ * veille : un seul point arrive, que l'enregistrement traite comme une coupure GPS.
+ */
+const MAX_SIMULATION_CATCH_UP_MS = 15 * 60 * 1000;
+
+/** Tracé simulé en cours et distance déjà parcourue dessus. */
+interface SimulationProgress {
+  course: GpsSimulationCourse;
+  distanceMeters: number;
+}
 
 /** Actual measurements and lifecycle events are the source of truth, not timer ticks. */
 export function useActiveWorkout(
@@ -76,9 +98,9 @@ export function useActiveWorkout(
   const [simulating, setSimulating] = useState(false);
   const [simulatedPosition, setSimulatedPosition] =
     useState<TrackedPosition | null>(null);
-  const simulationOriginRef = useRef<[number, number]>([2.3522, 48.8566]);
-  const simulationStepRef = useRef(0);
-  const simulatedDistanceRef = useRef(0);
+  const simulatedPositionRef = useRef<TrackedPosition | null>(null);
+  // Créé au premier point simulé, puis remis à null pour repartir d'un nouveau tracé.
+  const simulationRef = useRef<SimulationProgress | null>(null);
   const status = session.status;
 
   const apply = useCallback((action: RecordingAction): void => {
@@ -139,12 +161,24 @@ export function useActiveWorkout(
     status === "recording" || status === "paused",
   );
   const { resetSpeedHistory } = tracker;
-  const currentPosition = simulating ? simulatedPosition : tracker.position;
+  // Jusqu'au premier point simulé, le marqueur reste sur la dernière vraie position,
+  // d'où la simulation partira.
+  const currentPosition = simulating
+    ? (simulatedPosition ?? tracker.position)
+    : tracker.position;
 
+  // Dernière vraie position : une simulation lancée depuis le GPS part de là.
+  const trackerPositionRef = useRef(tracker.position);
   useEffect(() => {
-    simulatedDistanceRef.current = 0;
-    simulationStepRef.current = 0;
-  }, [activeQuest?.id]);
+    trackerPositionRef.current = tracker.position;
+  }, [tracker.position]);
+
+  // Une autre quête ou un autre sport : la simulation repart d'un nouveau tracé. Une
+  // quête part du début de son itinéraire ; sans quête, la boucle part de l'endroit où
+  // se trouve le coureur, sans le ramener à son ancien départ.
+  useEffect(() => {
+    simulationRef.current = null;
+  }, [activeQuest?.id, sport]);
 
   useEffect(() => {
     if (status !== "recording") return;
@@ -185,46 +219,61 @@ export function useActiveWorkout(
 
   useEffect(() => {
     if (status !== "recording" || !simulating) return;
-    const timer = window.setInterval(() => {
-      const step = ++simulationStepRef.current;
-      const previous = sessionRef.current.lastTrackSample;
-      let coords: [number, number];
-      if (activeQuest && activeQuest.route.coordinates.length > 1) {
-        simulatedDistanceRef.current += SIMULATION_SPEED_MS;
-        coords =
-          pointAlongRoute(
-            activeQuest.route.coordinates,
-            simulatedDistanceRef.current,
-          ) ??
-          activeQuest.route.coordinates[
-            activeQuest.route.coordinates.length - 1
-          ];
-      } else {
-        // A physical-size synthetic step (3 m), not the old ~15 m step at 3 m/s.
-        coords = [
-          simulationOriginRef.current[0],
-          simulationOriginRef.current[1] +
-            (step * SIMULATION_SPEED_MS) / 111195,
-        ];
-      }
-      const position: TrackedPosition = {
-        coords,
-        longitude: coords[0],
-        latitude: coords[1],
-        altitude: 40 + Math.sin(step * 0.1) * 5,
-        speed: SIMULATION_SPEED_MS,
-        speedSource: "native",
-        accuracy: 4,
-        heading: previous
-          ? calculateBearing([previous.longitude, previous.latitude], coords)
-          : 0,
-        altitudeAccuracy: 1,
-        timestamp: Date.now(),
+    // Repart de maintenant à chaque reprise : la pause ne fait pas avancer le coureur.
+    let lastTickMs = Date.now();
+
+    const emitSimulatedFix = (
+      timestampMs: number,
+      elapsedSeconds: number,
+      receivedAtMs: number,
+    ): void => {
+      const progress = simulationRef.current ?? {
+        course: createGpsSimulationCourse({
+          sport,
+          origin:
+            simulatedPositionRef.current?.coords ??
+            trackerPositionRef.current?.coords ??
+            DEFAULT_SIMULATION_ORIGIN,
+          route: activeQuest?.route.coordinates,
+          seed: timestampMs,
+        }),
+        distanceMeters: 0,
       };
-      setSimulatedPosition(position);
+      const fix = advanceGpsSimulation(
+        progress.course,
+        progress.distanceMeters,
+        elapsedSeconds,
+      );
+      simulationRef.current = {
+        ...progress,
+        distanceMeters: fix.distanceMeters,
+      };
+
+      // Arrêté à l'arrivée d'une quête, le coureur garde son cap.
+      const previous = simulatedPositionRef.current;
+      const moved =
+        previous !== null &&
+        (previous.longitude !== fix.coords[0] ||
+          previous.latitude !== fix.coords[1]);
+      const position: TrackedPosition = {
+        coords: fix.coords,
+        longitude: fix.coords[0],
+        latitude: fix.coords[1],
+        altitude: fix.altitudeMeters,
+        speed: fix.speedMetersPerSecond,
+        speedSource: "native",
+        accuracy: SIMULATED_ACCURACY_METERS,
+        heading: moved
+          ? calculateBearing(previous.coords, fix.coords)
+          : (previous?.heading ?? 0),
+        altitudeAccuracy: 1,
+        timestamp: timestampMs,
+      };
+      simulatedPositionRef.current = position;
       apply({
         type: "sample",
-        receivedAtMs: Date.now(),
+        receivedAtMs,
+        maxTrackSpeedMetersPerSecond: maxTrackSpeed,
         sample: {
           latitude: position.latitude,
           longitude: position.longitude,
@@ -236,15 +285,37 @@ export function useActiveWorkout(
           source: "simulation",
         },
       });
-    }, 1000);
+    };
+
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      const elapsedMs = now - lastTickMs;
+      if (elapsedMs <= 0) return;
+
+      // Un onglet masqué ne réveille ce minuteur qu'une fois par minute. Un seul grand pas
+      // serait lu comme une coupure GPS : on rattrape le retard seconde par seconde.
+      const steps =
+        elapsedMs > MAX_SIMULATION_CATCH_UP_MS
+          ? 1
+          : Math.max(1, Math.round(elapsedMs / SIMULATION_STEP_MS));
+      for (let step = 1; step <= steps; step += 1) {
+        emitSimulatedFix(
+          lastTickMs + Math.round((elapsedMs * step) / steps),
+          elapsedMs / steps / 1000,
+          now,
+        );
+      }
+      lastTickMs = now;
+      setSimulatedPosition(simulatedPositionRef.current);
+    }, SIMULATION_STEP_MS);
     return () => window.clearInterval(timer);
-  }, [status, simulating, activeQuest, apply]);
+  }, [status, simulating, activeQuest, sport, apply, maxTrackSpeed]);
 
   const startWorkout = useCallback((): void => {
     resetSpeedHistory?.();
-    if (tracker.position) simulationOriginRef.current = tracker.position.coords;
+    simulationRef.current = null;
     apply({ type: "start", timestampMs: Date.now() });
-  }, [apply, tracker.position, resetSpeedHistory]);
+  }, [apply, resetSpeedHistory]);
   const pauseWorkout = useCallback(
     (timestampMs = Date.now()): void => apply({ type: "pause", timestampMs }),
     [apply],
@@ -273,12 +344,20 @@ export function useActiveWorkout(
   );
   const resetWorkout = useCallback((): void => {
     apply({ type: "reset" });
-    setSimulatedPosition(null);
-    simulationStepRef.current = 0;
-    simulatedDistanceRef.current = 0;
+    // La simulation reste active : son marqueur reste sur la carte, et la prochaine
+    // sortie simulée repart de là (ou du début de l'itinéraire d'une quête).
+    simulationRef.current = null;
   }, [apply]);
   const toggleSimulation = useCallback((): void => {
     resetSpeedHistory?.();
+    // La boucle libre repart de la position du coureur ; l'itinéraire d'une quête
+    // reprend là où il en était, sans refaire son début.
+    if (simulationRef.current?.course.loops) simulationRef.current = null;
+    if (simulating) {
+      // Le GPS reprend la main : la prochaine boucle partira de la vraie position.
+      simulatedPositionRef.current = null;
+      setSimulatedPosition(null);
+    }
     setSimulating(!simulating);
     if (!simulating && sessionRef.current.status === "idle")
       apply({ type: "start", timestampMs: Date.now() });
