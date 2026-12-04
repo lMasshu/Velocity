@@ -17,6 +17,7 @@ import {
   type ActivityXp,
   type XpContext,
 } from '../../../core/services/xpRules.js';
+import { recordedActivity } from '../../../test/recordingFixture.js';
 
 /** Barème fixe pour les tests qui ne portent que sur la transaction. */
 const fixedXp = (xpEarned: number) => (): ActivityXp => ({
@@ -412,7 +413,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     expect(await repo.get(player.id, next.day)).toEqual(next);
   });
 
-  it('stocke le tracé en PostGIS et refuse une séance de montre déjà importée', async () => {
+  it('stocke le tracé en PostGIS, refuse une séance de montre déjà importée et liste sans l’enregistrement brut', async () => {
     const player = await players.create({
       email: email('run'),
       username: `run_${tag}`,
@@ -430,6 +431,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       createdAt: new Date(),
     };
 
+    const { recording } = recordedActivity();
     const withTrack = await activities.create({
       ...base,
       id: randomUUID(),
@@ -437,6 +439,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
         [2.35, 48.85],
         [2.36, 48.86],
       ],
+      recording,
     });
     expect(withTrack.coordinates).toEqual([
       [2.35, 48.85],
@@ -466,6 +469,10 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     const history = await activities.findByPlayerId(player.id);
     // Séance montre du 17/11 avant la course téléphone du 16/11.
     expect(history.map((a) => a.id)).toEqual([imported.id, withTrack.id]);
+    // La liste garde le tracé (vignettes), pas l'enregistrement brut, relu par le détail.
+    expect(history[1]).not.toHaveProperty('recording');
+    expect(history[1].coordinates).toEqual(withTrack.coordinates);
+    expect((await activities.findById(withTrack.id))?.recording).toEqual(recording);
     expect(await activities.findById('pas-un-uuid')).toBeNull();
 
     const summaries = await activities.findSummariesBetween(

@@ -131,11 +131,12 @@ Renvoie l'historique des dernières sorties enregistrées du joueur connecté.
     ]
   }
   ```
+- La liste garde le tracé (`coordinates`) mais jamais l'enregistrement brut (`recording`, un point par seconde) : il n'est renvoyé que par `GET /api/activities/:id`.
 
 #### `GET /api/activities/:id`
 Récupère le détail complet d'une activité spécifique par son identifiant.
 - **Paramètres d'URL** : `:id` (UUID)
-- **Réponse (200 OK)** : objet `Activity`.
+- **Réponse (200 OK)** : objet `Activity`, avec son enregistrement brut (`recording`) quand elle en a un, ce qui est le cas d'une sortie enregistrée par le téléphone.
 
 ---
 
