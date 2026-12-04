@@ -237,8 +237,8 @@ export interface ActivityDto {
   /** XP créditée par le serveur ; absente tant que la sortie n'est pas envoyée. */
   xpEarned?: number;
   /**
-   * Rayon (m) masqué pour les amis autour du départ et de l'arrivée ; absent tant que
-   * la sortie attend l'envoi.
+   * Rayon (m) à masquer pour les amis autour du départ et de l'arrivée, enregistré mais
+   * pas encore appliqué (#120) ; absent tant que la sortie attend l'envoi.
    */
   privacyRadiusMeters?: number;
   createdAt: string;
@@ -1200,8 +1200,8 @@ export class ApiClient {
   }
 
   /**
-   * Règle, pour mes amis, le masquage du départ et de l'arrivée d'une de mes sorties.
-   * Renvoie le rayon enregistré par l'API.
+   * Enregistre le rayon à masquer pour mes amis autour du départ et de l'arrivée d'une de
+   * mes sorties, en vue de leur carte (#120). Renvoie le rayon enregistré par l'API.
    */
   async updateActivityPrivacy(
     activityId: string,
@@ -1495,8 +1495,8 @@ export class ApiClient {
   }
 
   /**
-   * Détail d'une sortie d'un joueur dont je peux voir les activités, série masquée autour
-   * du départ et de l'arrivée. L'API répond 404 dans tous les autres cas.
+   * Détail d'une sortie d'un joueur dont je peux voir les activités, avec une série sans
+   * aucune position (#120). L'API répond 404 dans tous les autres cas.
    */
   async getFriendActivity(
     playerId: string,

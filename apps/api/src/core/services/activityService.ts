@@ -129,7 +129,7 @@ export class ActivityService {
       coordinates: input.coordinates,
       ...(input.recording ? { recording: input.recording } : {}),
       ...(input.external ? { external: input.external } : {}),
-      // Téléphone ou montre : le départ et l'arrivée sont masqués aux amis jusqu'à un autre choix.
+      // Téléphone ou montre : rayon par défaut, gardé pour la future carte des amis (#120).
       privacyRadiusMeters: DEFAULT_PRIVACY_RADIUS_METERS,
       createdAt: new Date(),
     };
@@ -218,7 +218,8 @@ export class ActivityService {
   }
 
   /**
-   * Change le rayon masqué autour du départ et de l'arrivée d'une sortie du joueur.
+   * Change le rayon à masquer autour du départ et de l'arrivée d'une sortie du joueur.
+   * Il est enregistré, mais pas encore appliqué : les amis ne reçoivent aucune position (#120).
    * @returns false si la sortie est introuvable ou appartient à un autre joueur
    */
   async updatePrivacyRadius(

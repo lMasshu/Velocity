@@ -174,7 +174,7 @@ const activityParamsSchema = z.object({
   id: z.string().uuid().transform((value) => value.toLowerCase()),
 });
 
-/** Rayon masqué autour du départ et de l'arrivée, parmi ceux proposés au joueur. */
+/** Rayon à masquer autour du départ et de l'arrivée, parmi ceux proposés au joueur. */
 const activityPrivacySchema = z.strictObject({
   privacyRadiusMeters: z.literal(PRIVACY_RADII_METERS),
 });
@@ -788,8 +788,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return { friends: await socialService.friends(req.user.sub) };
   });
 
-  // Fil des sorties des joueurs que je suis, la plus récente en premier. Chaque sortie porte
-  // une vignette de son tracé masquée autour du départ et de l'arrivée, jamais le tracé brut.
+  // Fil des sorties des joueurs que je suis, la plus récente en premier, sans tracé : la carte
+  // reste au propriétaire (#120).
   app.get('/api/friends/activities', { preHandler: authenticate }, async (req, reply) => {
     const parsed = feedQuerySchema.safeParse(req.query);
     if (!parsed.success) {
@@ -1163,7 +1163,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return activity;
   });
 
-  // Rayon masqué aux amis autour du départ et de l'arrivée d'une sortie du joueur.
+  // Rayon à masquer aux amis autour du départ et de l'arrivée d'une sortie du joueur : enregistré,
+  // mais pas encore appliqué, car les amis ne reçoivent aucune position (#120).
   app.put('/api/activities/:id/privacy', { preHandler: authenticate }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
     const params = activityParamsSchema.safeParse(req.params);

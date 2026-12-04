@@ -178,7 +178,7 @@ export function registerFriendMessagesRoutes(
   });
 
   // Détail d'une sortie d'un ami : mêmes droits que le fil (canSeeActivities). Statistiques
-  // de toute la sortie, sans positions autour du départ ni de l'arrivée.
+  // de toute la sortie, sans aucune position : la carte reste au propriétaire (#120).
   app.get(activityUrl, { preHandler: authenticate }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
     const params = friendActivityParamsSchema.safeParse(req.params);

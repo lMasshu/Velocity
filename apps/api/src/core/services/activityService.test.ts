@@ -152,7 +152,7 @@ describe('ActivityService', () => {
     // Verify activity persisted
     expect(activityRepo.create).toHaveBeenCalledOnce();
     expect(result.activity.id).toBeDefined();
-    // Départ et arrivée masqués aux amis par défaut.
+    // Rayon par défaut, gardé pour la future carte des amis (#120).
     expect(result.activity.privacyRadiusMeters).toBe(200);
 
     // Verify player updated
