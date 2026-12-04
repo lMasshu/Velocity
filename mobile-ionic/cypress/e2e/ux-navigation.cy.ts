@@ -175,45 +175,29 @@ describe("Navigation et contrôle utilisateur", () => {
       .find("circle.sq-activity-trace-cursor")
       .should("exist");
   });
-  it("joue un fondu à chaque changement d’onglet et respecte la réduction des animations", () => {
+  it("change d’onglet sans faire clignoter le contenu de la page", () => {
     visit("/accueil");
-    let mouvementReduit = false;
-    cy.window().then((win) => {
-      const media = win.matchMedia.bind(win);
-      cy.stub(win, "matchMedia").callsFake((query: string) =>
-        media(
-          query === "(prefers-reduced-motion: reduce)"
-            ? mouvementReduit
-              ? "(min-width: 0px)"
-              : "(max-width: 0px)"
-            : query,
-        ),
-      );
-    });
     cy.get("ion-router-outlet").then(($conteneur) => {
       cy.spy($conteneur[0], "animate").as("fondu");
     });
     const destinations = [
-      ["parcours", "/parcours"],
-      ["enregistrer", "/enregistrer/sport"],
-      ["defis", "/defis"],
-      ["amis", "/amis"],
-      ["accueil", "/accueil"],
-      ["parcours", "/parcours"],
+      ["parcours", "/parcours", "Parcours"],
+      ["enregistrer", "/enregistrer/sport", "Nouvelle activité"],
+      ["defis", "/defis", "Défis"],
+      ["amis", "/amis", "Amis"],
+      ["accueil", "/accueil", "Velocity"],
+      ["parcours", "/parcours", "Parcours"],
     ];
-    destinations.forEach(([onglet, chemin], index) => {
+    for (const [onglet, chemin, titre] of destinations) {
       cy.get(`ion-tab-button[tab="${onglet}"]`).click();
       cy.location("pathname").should("eq", chemin);
-      cy.get("@fondu").should("have.callCount", index + 1);
-    });
-    cy.get('ion-tab-button[tab="parcours"]').click();
-    cy.get("@fondu").should("have.callCount", destinations.length);
-    cy.then(() => {
-      mouvementReduit = true;
-    });
-    cy.get('ion-tab-button[tab="accueil"]').click();
-    cy.location("pathname").should("eq", "/accueil");
-    cy.get("@fondu").should("have.callCount", destinations.length);
+      cy.get("ion-router-outlet > .ion-page").should(($pages) => {
+        const $visible = $pages.filter(":visible");
+        expect($visible).to.have.length(1);
+        expect($visible.find("ion-title")).to.have.text(titre);
+      });
+      cy.get("@fondu").should("not.have.been.called");
+    }
   });
   it("centre le titre entre les actions et mémorise le mode choisi dans les paramètres", () => {
     visit("/accueil");
