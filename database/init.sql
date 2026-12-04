@@ -156,7 +156,7 @@ CREATE TABLE IF NOT EXISTS follows (
 -- « Qui me suit ? » (la clé primaire couvre déjà « qui je suis »)
 CREATE INDEX IF NOT EXISTS follows_followed_id_idx ON follows (followed_id);
 
--- 8. Notifications des joueurs (pour l'instant : « X a commencé à te suivre »)
+-- 8. Notifications des joueurs (« X a commencé à te suivre » ; événements de jeu au point 10)
 CREATE TABLE IF NOT EXISTS notifications (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     -- Destinataire
@@ -452,3 +452,24 @@ CREATE TABLE IF NOT EXISTS library_route_completions (
 );
 
 CREATE INDEX IF NOT EXISTS library_route_completions_route_idx ON library_route_completions (route_id);
+
+-- 10. Notifications de jeu : raids, quêtes et trophées, en plus des suivis
+-- Seul un suivi a un auteur : les événements de jeu n'en ont pas.
+ALTER TABLE notifications ALTER COLUMN actor_id DROP NOT NULL;
+-- Détails affichés (nom du boss, XP gagnée, trophées…)
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS payload JSONB NOT NULL DEFAULT '{}'::jsonb;
+-- Identifiant de l'événement (raid, quête, trophée) : un événement rejoué ne notifie qu'une fois.
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS dedupe_key TEXT;
+
+ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
+ALTER TABLE notifications ADD CONSTRAINT notifications_type_check CHECK (type IN (
+    'follow', 'raid_started', 'raid_defeated', 'quest_completed', 'achievement'
+));
+ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_actor_check;
+ALTER TABLE notifications ADD CONSTRAINT notifications_actor_check CHECK (
+    (type = 'follow') = (actor_id IS NOT NULL)
+    AND (type = 'follow') = (dedupe_key IS NULL)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS notifications_event_uniq
+    ON notifications (player_id, type, dedupe_key) WHERE dedupe_key IS NOT NULL;

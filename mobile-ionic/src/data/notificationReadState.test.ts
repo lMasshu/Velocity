@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import type { NotificationDto } from "../services/apiClient";
+import type {
+  FollowNotificationDto,
+  NotificationDto,
+} from "../services/apiClient";
 import {
   createNotificationReadState,
   NotificationApi,
@@ -10,7 +13,7 @@ const dto = (
   id: string,
   read = false,
   actorId = `p-${id}`,
-): NotificationDto => ({
+): FollowNotificationDto => ({
   id,
   type: "follow",
   createdAt: "2026-11-30T10:00:00.000Z",
@@ -140,5 +143,21 @@ describe("magasin de notifications", () => {
       createdAt: "2026-11-30T10:00:00.000Z",
       actor: { id: "p-a", username: "joueur_a" },
     });
+  });
+
+  it("convertit les événements de jeu sans auteur et écarte les notifications incomplètes", () => {
+    const trophy: NotificationDto = {
+      id: "t",
+      type: "achievement",
+      createdAt: "2026-11-30T10:00:00.000Z",
+      read: false,
+      data: { trophy: { id: "first-activity", name: "Premier pas" } },
+    };
+    const converted = toAppNotification(trophy);
+    expect(converted).toMatchObject({ id: "t", type: "achievement" });
+    expect(converted).not.toHaveProperty("actor");
+    expect(
+      toAppNotification({ ...trophy, data: {} } as unknown as NotificationDto),
+    ).toBeNull();
   });
 });
