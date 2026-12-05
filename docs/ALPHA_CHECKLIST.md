@@ -136,6 +136,18 @@ Sous Chrome, `ux-navigation.cy.ts` vérifie le centrage du titre d’accueil à 
 
 Recette sur l’instance IUT à valider après publication de la version. Travail local de @lMasshu avec Codex (GPT-6).
 
+### Notifications push Android
+
+- [x] **Tests ciblés sur PostgreSQL/PostGIS avec transport FCM simulé.** Ciblage message et défi collectif, préférence désactivée avant envoi, deux installations, dédoublonnage concurrent, changement de compte, ouverture refusée après retrait du suivi et annonce quotidienne unique avec reprise après abandon. Migration `028_android_push.sql` appliquée à une base jetable au schéma de `317c304` et rejouée sur le schéma neuf.
+- [x] **Tests frontend simulés.** Permission refusée, changement de compte pendant la demande Android et deux touchers successifs pendant une résolution ; aucune demande Android sur le web.
+- [x] **Formatage et `npm run check` sous Node 22.** Tests unitaires et builds réussis ; un avertissement ESLint préexistant dans `TrophyMedal.tsx`.
+- [ ] **Recette navigateur complète.** `npm run check -- --recette` : 917 tests frontend, 524 tests API avec PostGIS et les deux builds réussis ; 34 scénarios Cypress réussis et un délai de chargement dépassé dans `ux-parcours.cy.ts` (« ne remplace pas une navigation effectuée pendant la transition »). Relance isolée de cette spec : 4 scénarios sur 4 réussis sous Chrome.
+- [x] **APK debug compilé** après synchronisation Capacitor avec JDK 21 et SDK Android 36. Un premier APK sans configuration Firebase a servi à la recette locale ; un second APK, avec `google-services.json`, `VITE_API_BASE_URL=https://10.1.136.55` et sans `STRIDE_ANDROID_LOCAL_API`, contient bien l’URL IUT dans ses chunks `apiClient` (13,3 Mo).
+- [ ] **Recette FCM sur Android physique à deux comptes.** Sur un Samsung Galaxy A23 5G (`SM-A236B`, Android 14), alerte système réelle confirmée par ADB et bonne conversation au toucher confirmée sur le téléphone. Avec l’option activée, l’alerte « Nouveau message de… » a été confirmée par ADB. L’activation de Messages a été vérifiée sur le WebView après ajout de `PATCH` aux méthodes CORS. Restent à recetter : conversation déjà ouverte, arrière-plan et retrait des récents, confidentialité sur écran verrouillé, permission refusée puis rétablie, déconnexion, défis du jour et défis collectifs.
+- [ ] **Recette push IUT.** Configuration Compose vérifiée localement avec et sans FCM ; script de migration VM1 vérifié sur PostGIS jetable, y compris les migrations `028` et `029` et les droits de `stride_app`. La clé, l’accès HTTPS sortant depuis VM1 et la remise sur l’APK IUT n’ont pas été vérifiés sur la VM : l’APK IUT a été construit localement et son URL contrôlée, mais aucun test réseau IUT n’a pu être lancé, la VM et son runner GitHub étant inaccessibles depuis le poste.
+
+**Fait par : @lMasshu** · **IA / modèles : GPT-6.2 Sol, puis DeepSeek V4.1 Flash Free (OpenCode)**. Voir le [guide Android](build-android.md#notifications-push-android-fcm).
+
 ### 6. Valider la version candidate
 
 - [ ] **À faire — Exécuter la CI et la recette complète sur le même commit.**

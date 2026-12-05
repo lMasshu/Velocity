@@ -9,6 +9,7 @@ import {
   RegisterDto,
 } from "../services/apiClient";
 import { AuthContext, AuthContextValue, AuthStatus } from "./authContext";
+import { disarmPush, isAndroidPush } from "../services/androidPush";
 import {
   clearSessionToken,
   readSessionToken,
@@ -47,12 +48,26 @@ function AuthProvider({
   const [player, setPlayer] = useState<PlayerProfileDto | null>(null);
   const googleAvailable = isAuth0Configured();
 
-  const endSession = useCallback(() => {
-    clearSessionToken();
-    client.setAuthToken(undefined);
-    setPlayer(null);
-    setStatus("anonymous");
-  }, [client]);
+  const endSession = useCallback(
+    (pushDisarmed = false) => {
+      if (!pushDisarmed) void disarmPush().catch(() => undefined);
+      clearSessionToken();
+      client.setAuthToken(undefined);
+      setPlayer(null);
+      setStatus("anonymous");
+    },
+    [client],
+  );
+
+  useEffect(() => {
+    if (!isAndroidPush() || status !== "anonymous") return;
+    const retry = () => {
+      void disarmPush().catch(() => undefined);
+    };
+    retry();
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [status]);
 
   const startSession = useCallback(
     (session: AuthSession) => {
@@ -134,13 +149,19 @@ function AuthProvider({
   }, [client, getIdTokenClaims, googleAvailable, loginWithPopup, startSession]);
 
   const logout = useCallback(() => {
-    endSession();
-    if (googleAvailable) {
-      // Efface aussi le cache local Auth0, sans quitter l'appli.
-      void Promise.resolve(auth0Logout({ openUrl: false })).catch(
-        () => undefined,
-      );
-    }
+    const finish = () => {
+      endSession(isAndroidPush());
+      if (googleAvailable) {
+        void Promise.resolve(auth0Logout({ openUrl: false })).catch(
+          () => undefined,
+        );
+      }
+    };
+    if (isAndroidPush())
+      void disarmPush()
+        .catch(() => undefined)
+        .then(finish);
+    else finish();
   }, [auth0Logout, endSession, googleAvailable]);
 
   const refreshPlayer = useCallback(async () => {

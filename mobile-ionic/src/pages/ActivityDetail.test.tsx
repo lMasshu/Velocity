@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ActivityDetail from "./ActivityDetail";
@@ -594,9 +594,17 @@ describe("sortie d'un ami", () => {
     ).toBeInTheDocument();
     expect(apiClient.getFriendActivity).toHaveBeenCalledTimes(2);
 
-    window.dispatchEvent(new Event("online"));
+    // Laisse React poser l'écouteur « online » de l'état d'erreur avant de le solliciter.
+    await act(async () => {});
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Course à pied" }),
+      await screen.findByRole(
+        "heading",
+        { level: 1, name: "Course à pied" },
+        { timeout: 3000 },
+      ),
     ).toBeInTheDocument();
     expect(apiClient.getFriendActivity).toHaveBeenCalledTimes(3);
   });

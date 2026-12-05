@@ -15,6 +15,7 @@ import {
   send as sendIcon,
 } from "ionicons/icons";
 import { useMessageUnread } from "../data/messageUnread";
+import { pushMessageEvent, type PushMessage } from "../services/androidPush";
 import {
   ApiError,
   apiClient,
@@ -81,6 +82,7 @@ export default function FriendConversation({
   const [paging, setPaging] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
   const readRequest = useRef<AbortController | null>(null);
+  const pushRefreshPending = useRef(false);
   const sendRequest = useRef<AbortController | null>(null);
   const readMarker = useRef<AbortController | null>(null);
   const lastRead = useRef<string | null>(null);
@@ -132,6 +134,10 @@ export default function FriendConversation({
         if (readRequest.current === controller) {
           readRequest.current = null;
           if (before) setPaging(false);
+          if (pushRefreshPending.current) {
+            pushRefreshPending.current = false;
+            void load();
+          }
         }
       }
     },
@@ -142,14 +148,26 @@ export default function FriendConversation({
     const refresh = () => {
       if (!document.hidden) void load();
     };
+    const pushRefresh = (event: Event) => {
+      if (
+        document.hidden ||
+        (event as CustomEvent<PushMessage>).detail.peerId !== peer.id
+      )
+        return;
+      if (readRequest.current) pushRefreshPending.current = true;
+      else void load();
+    };
     void load();
     const timer = window.setInterval(refresh, REFRESH_MS);
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("online", refresh);
+    window.addEventListener(pushMessageEvent, pushRefresh);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("online", refresh);
+      window.removeEventListener(pushMessageEvent, pushRefresh);
+      pushRefreshPending.current = false;
       readRequest.current?.abort();
       readRequest.current = null;
       sendRequest.current?.abort();
@@ -157,7 +175,7 @@ export default function FriendConversation({
       readMarker.current?.abort();
       readMarker.current = null;
     };
-  }, [load]);
+  }, [load, peer.id]);
 
   const latestId = page?.messages.at(-1)?.id;
   useLayoutEffect(() => {

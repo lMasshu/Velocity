@@ -414,6 +414,31 @@ Prérequis : être sur le réseau IUT ou le VPN IUT, et avoir installé `ca.crt`
 `npm run build`, `npx cap sync android` et un build *debug* dans Android Studio (voir `docs/build-android.md`).
 Les builds debug font confiance aux CA utilisateur (`res/xml/network_security_config.xml`), les builds release non.
 
+### Notifications push Android (FCM)
+
+Le projet Firebase doit être le même côté API et dans le `google-services.json` de l’APK. Le JSON **du compte de service** reste sur VM1 : Docker monte `/opt/stride-quest/firebase` en lecture seule, uniquement dans le conteneur API. Laisser `FCM_PROJECT_ID` vide pour déployer sans push.
+
+1. Depuis le PC sur le réseau de l’IUT ou son VPN, transférer la clé de recette dans un dossier SSH privé. Adapter le chemin local au fichier téléchargé depuis Firebase **Comptes de service** :
+
+   ```powershell
+   ssh vm1 "umask 077; mkdir -p ~/.stride-secrets; chmod 700 ~/.stride-secrets"
+   scp "$env:LOCALAPPDATA\StrideQuest\firebase-admin.json" vm1:.stride-secrets/service-account.json
+   ```
+
+2. Sur VM1, installer le fichier en lecture seule pour le groupe `1000` (`node` dans le conteneur API) :
+
+   ```bash
+   sudo install -d -o root -g 1000 -m 0750 /opt/stride-quest/firebase
+   sudo install -o root -g 1000 -m 0640 "$HOME/.stride-secrets/service-account.json" /opt/stride-quest/firebase/service-account.json
+   rm -- "$HOME/.stride-secrets/service-account.json"
+   sudoedit /opt/stride-quest/.env
+   ```
+
+   Renseigner `FCM_PROJECT_ID` avec l’identifiant du projet (par exemple `velocity-60893`), sans écrire le contenu de la clé dans `.env`. Le rôle Firebase du compte de service doit autoriser l’envoi FCM ; le conteneur API doit pouvoir joindre `oauth2.googleapis.com` et `fcm.googleapis.com` en HTTPS sortant. Aucun port entrant supplémentaire n’est requis.
+
+3. Après fusion de la PR sur `develop`, laisser le workflow **Deploy recette (VM IUT)** appliquer `028_android_push.sql` et `029_push_message_sender.sql` avant de redémarrer les services. Si seule la configuration de VM1 change, relancer le workflow manuellement sur un commit de `develop` dont la CI a réussi. Le contrôle `/health` du workflow ne valide pas FCM.
+4. Construire un APK debug avec `VITE_API_BASE_URL=https://10.1.136.55`, `google-services.json` dans `mobile-ionic/android/app/` et `STRIDE_ANDROID_LOCAL_API` non défini. Se déconnecter de l’APK USB local avant de le remplacer. Installer la CA de l’IUT sur le téléphone, rejoindre le réseau ou le VPN IUT, puis activer **Messages** dans l’APK IUT et faire le test à deux comptes du [guide Android](build-android.md#notifications-push-android-fcm).
+
 ### Carte Mapbox et connexion Google (optionnelles)
 
 Sans ces valeurs, l'appli fonctionne : la carte passe en mode libre (OpenStreetMap / CARTO) et le

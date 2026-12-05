@@ -80,6 +80,7 @@ import { RAID_RECEIPT } from "./services/workoutOutbox";
 import { useNotificationPolling } from "./data/notificationReadState";
 import MessageUnreadProvider from "./data/MessageUnreadProvider";
 import MessageArrivalNotice from "./components/MessageArrivalNotice";
+import AndroidPushBridge from "./components/AndroidPushBridge";
 import { formatChallengePoints } from "./services/collectiveChallenge";
 
 setupIonicReact();
@@ -397,6 +398,7 @@ export const AuthGate: React.FC = () => {
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       >
         <MessageUnreadProvider key={player?.id}>
+          {player && <AndroidPushBridge playerId={player.id} />}
           <MessageArrivalNotice />
           <AppTabs />
         </MessageUnreadProvider>

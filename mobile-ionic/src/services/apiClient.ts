@@ -1768,6 +1768,72 @@ export class ApiClient {
     return data.unreadCount ?? 0;
   }
 
+  async pushPreferences(
+    changes?: Partial<import("./androidPush").PushPreferences>,
+  ): Promise<import("./androidPush").PushPreferences> {
+    const res = await this.authorizedFetch(
+      "/api/push/preferences",
+      changes
+        ? {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(changes),
+          }
+        : {},
+    );
+    return res.json();
+  }
+
+  async associatePush(
+    installationId: string,
+    input: {
+      token: string;
+      secret: string;
+      channels: import("./androidPush").PushCategory[];
+      bindingId: string | null;
+      nextBindingId: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<{ bindingId: string }> {
+    const deadline = AbortSignal.timeout(10_000);
+    const res = await this.authorizedFetch(
+      `/api/push/installations/${encodeURIComponent(installationId)}`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+        signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+      },
+    );
+    return res.json();
+  }
+
+  async revokePush(
+    installationId: string,
+    secret: string,
+    bindingId: string,
+    replacementId: string,
+  ): Promise<void> {
+    const res = await fetch(
+      `${this.baseUrl}/api/push/installations/${encodeURIComponent(installationId)}/revoke`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ secret, bindingId, replacementId }),
+        signal: AbortSignal.timeout(8_000),
+      },
+    );
+    if (!res.ok) throw await this.toError(res);
+  }
+
+  async pushTarget(eventId: string, signal: AbortSignal): Promise<unknown> {
+    const res = await this.authorizedFetch(
+      `/api/push/events/${encodeURIComponent(eventId)}/target`,
+      { signal },
+    );
+    return res.json();
+  }
+
   private async authRequest(path: string, body: unknown): Promise<AuthSession> {
     const res = await fetch(`${this.baseUrl}${path}`, {
       method: "POST",
@@ -1783,12 +1849,14 @@ export class ApiClient {
     init: RequestInit & { headers?: Record<string, string> },
   ): Promise<Response> {
     const headers: Record<string, string> = { ...init.headers };
-    if (this.authToken) headers.Authorization = `Bearer ${this.authToken}`;
+    const token = this.authToken;
+    if (token) headers.Authorization = `Bearer ${token}`;
 
     const res = await fetch(`${this.baseUrl}${path}`, { ...init, headers });
     if (res.ok) return res;
 
-    if (res.status === 401) this.unauthorizedHandler?.();
+    if (res.status === 401 && this.authToken === token)
+      this.unauthorizedHandler?.();
     throw await this.toError(res);
   }
 

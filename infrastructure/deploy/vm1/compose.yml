@@ -62,6 +62,11 @@ services:
       DATABASE_URL: postgres://stride_app:${APP_DB_PASSWORD:?}@${DB_HOST:?}:5432/${POSTGRES_DB:?}
       AMQP_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672
       RAID_WORKER_ENABLED: ${RAID_WORKER_ENABLED:-false}
+      FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/stride-quest/firebase/service-account.json
+    volumes:
+      # Répertoire hôte dédié, monté uniquement dans l’API ; peut rester vide si FCM est désactivé.
+      - /opt/stride-quest/firebase:/run/stride-quest/firebase:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s

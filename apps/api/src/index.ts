@@ -21,6 +21,8 @@ import { PgStravaConnection } from './infrastructure/repositories/postgres/pgStr
 import { PgStravaExports } from './infrastructure/repositories/postgres/pgStravaExports.js';
 import { PgRouteLibraryRepository } from './infrastructure/repositories/postgres/pgRouteLibraryRepo.js';
 import { RouteLibraryService } from './core/services/routeLibrary.js';
+import { PgPushRepository } from './infrastructure/repositories/postgres/pgPushRepo.js';
+import { firebasePushTransport } from './infrastructure/push/firebasePushTransport.js';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -39,6 +41,7 @@ function jwtSecret(): string {
 
 async function storage(): Promise<
   Pick<AppDependencies, 'achievementRepo' | 'adminRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'routeLibraryRepo' | 'strava'> & {
+    pushRepo?: PgPushRepository;
     stravaExports?: PgStravaExports;
     close?: () => Promise<void>;
   }
@@ -79,6 +82,7 @@ async function storage(): Promise<
       })
     : undefined;
   return {
+    pushRepo: process.env.FCM_PROJECT_ID ? new PgPushRepository(pool) : undefined,
     strava,
     stravaExports: strava ? new PgStravaExports(pool, activityRepo, strava) : undefined,
     playerRepo: new PgPlayerRepository(pool),
@@ -159,6 +163,31 @@ async function main() {
     ...repos,
   });
   if (close) app.addHook('onClose', close);
+  if (repos.pushRepo && process.env.FCM_PROJECT_ID) {
+    const push = repos.pushRepo;
+    const transport = firebasePushTransport(process.env.FCM_PROJECT_ID);
+    let delivery: Promise<void> | undefined;
+    let scheduling: Promise<void> | undefined;
+    const schedule = () => {
+      scheduling ??= push.scheduleQuests()
+        .catch(() => { app.log.error('Échec de la planification des défis Android'); })
+        .finally(() => { scheduling = undefined; });
+    };
+    const questTimer = setInterval(schedule, 300_000);
+    const deliveryTimer = setInterval(() => {
+      delivery ??= push.dispatch(transport)
+        .catch(() => { app.log.error('Échec du traitement des notifications Android'); })
+        .finally(() => { delivery = undefined; });
+    }, 3_000);
+    questTimer.unref();
+    deliveryTimer.unref();
+    schedule();
+    app.addHook('preClose', async () => {
+      clearInterval(questTimer);
+      clearInterval(deliveryTimer);
+      await Promise.all([delivery, scheduling]);
+    });
+  }
   if (repos.stravaExports) {
     const exports = repos.stravaExports;
     let running: Promise<void> | undefined;
