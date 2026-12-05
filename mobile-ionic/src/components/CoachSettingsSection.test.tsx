@@ -15,7 +15,11 @@ describe("Coach settings loading and disclosure", () => {
       }),
     );
     const { container } = render(<CoachSettingsSection />);
-    expect(screen.getByText("Maître de Guilde (Coach IA)")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Coach IA" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Activer le Coach IA")).toBeInTheDocument();
+    expect(screen.queryByText(/Maître|Guilde/)).not.toBeInTheDocument();
     expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
     finish({ coachEnabled: true, ...NO_GOAL });
     await waitFor(() =>
@@ -111,7 +115,7 @@ describe("Coach settings loading and disclosure", () => {
       ...NO_GOAL,
     });
     vi.spyOn(apiClient, "updateCoachSettings").mockRejectedValue(
-      new Error("Le Maître de Guilde ne donne pas d'avis médical."),
+      new Error("Le Coach IA ne donne pas d'avis médical."),
     );
     render(<CoachSettingsSection />);
     await openGoal();

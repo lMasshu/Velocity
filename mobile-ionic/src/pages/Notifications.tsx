@@ -36,10 +36,12 @@ interface CategoryTab {
   label: string;
 }
 
+// Noms complets des deux sections de l'onglet Défis : le rail des filtres défile
+// horizontalement, une forme courte (« Collectifs », « Du jour ») serait ambiguë.
 const CATEGORY_TABS: CategoryTab[] = [
   { id: "all", label: "Tous" },
-  { id: "raids", label: "Raids" },
-  { id: "defis", label: "Défis" },
+  { id: "raids", label: "Défis collectifs" },
+  { id: "defis", label: "Défis du jour" },
   { id: "succes", label: "Succès" },
   { id: "amis", label: "Amis" },
 ];
@@ -66,8 +68,8 @@ const CATEGORY_OF: Record<
 
 /** Étiquette affichée sur la carte, au singulier. */
 const CATEGORY_LABELS: Record<Exclude<NotificationCategory, "all">, string> = {
-  raids: "Raid",
-  defis: "Défi",
+  raids: "Défi collectif",
+  defis: "Défi du jour",
   succes: "Succès",
   amis: "Ami",
 };
@@ -209,7 +211,7 @@ const Notifications: React.FC = () => {
               </div>
               <p className="notif-empty">
                 {activeCategory === "all"
-                  ? "Aucune notification pour le moment. Les raids, quêtes terminées, trophées et nouveaux abonnés s’afficheront ici."
+                  ? "Aucune notification pour le moment. Les défis collectifs, défis du jour réussis, trophées et nouveaux abonnés s’afficheront ici."
                   : `Aucune notification dans la catégorie « ${
                       CATEGORY_TABS.find((t) => t.id === activeCategory)?.label
                     } ».`}

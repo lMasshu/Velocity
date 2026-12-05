@@ -1,5 +1,12 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import React, { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import React, {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useState,
+} from "react";
 import { IonModal, IonToolbar, IonTitle } from "@ionic/react";
 import { pencilOutline } from "ionicons/icons";
 import {
@@ -32,6 +39,7 @@ import {
   watchOutline,
 } from "ionicons/icons";
 import { useAuth } from "../auth/authContext";
+import AbbreviatedText from "../components/AbbreviatedText";
 import TopBar from "../components/TopBar";
 import FeaturedAchievements from "../components/FeaturedAchievements";
 import ErrorBoundary from "../components/ErrorBoundary";
@@ -39,7 +47,13 @@ import { historyOutline } from "../components/customIcons";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
 import PlayerAvatar from "../components/PlayerAvatar";
 import ActivityTrace from "../components/ActivityTrace";
-import { levelProgress, XP_PER_LEVEL } from "../services/playerLevel";
+import {
+  levelPointsText,
+  levelProgress,
+  nextLevelText,
+  XP_PER_LEVEL,
+} from "../services/playerLevel";
+import { formatProgressPoints } from "../services/progressPoints";
 import {
   periodRange,
   practicedSports,
@@ -111,7 +125,7 @@ function formatApiActivityToUserActivity(activity: ActivityDto): UserActivity {
     trail: "Sortie trail",
     bike: "Sortie vélo",
     mtb: "Sortie VTT",
-    hike: "Quête d'exploration",
+    hike: "Sortie randonnée",
     swim: "Natation",
     "cross-country-ski": "Ski de fond",
   };
@@ -341,6 +355,10 @@ const Profile: React.FC = () => {
     loadProfileData();
   });
 
+  // Chaque lien de l'historique est nommé par aria-label, qui remplace son contenu :
+  // le gain en toutes lettres lui est associé en description, par un identifiant unique.
+  const activityPointsIdPrefix = useId();
+
   // Pour l'instant, niveau, XP, statistiques et historique restent les valeurs de
   // démo tant qu'aucune vraie sortie n'existe ; seule l'identité vient du compte connecté.
   const accountPlayer = apiPlayer ?? player;
@@ -365,6 +383,11 @@ const Profile: React.FC = () => {
     pendingSync: activity.pendingSync,
     syncRejection: activity.syncRejection,
     coordinates: activity.coordinates,
+    // Gain affiché seulement pour une sortie enregistrée par le serveur.
+    pointsId:
+      activity.syncRejection || activity.pendingSync
+        ? undefined
+        : `${activityPointsIdPrefix}-${activity.id}`,
   }));
 
   const displayName = accountPlayer?.username ?? DEMO_USER_PROFILE.username;
@@ -377,10 +400,10 @@ const Profile: React.FC = () => {
       <IonContent fullscreen className="sq-profile-page-content">
         <ErrorBoundary fallbackTitle="Erreur d'affichage du profil">
           <main className="sq-profile-container">
-            {/* En-tête Aventurier */}
+            {/* En-tête du profil */}
             <header
               className="sq-card sq-profile-hero"
-              aria-label="Fiche de l'aventurier"
+              aria-label="Fiche de profil"
             >
               <div className="sq-profile-avatar-row">
                 <div className="sq-profile-avatar-container">
@@ -433,20 +456,21 @@ const Profile: React.FC = () => {
                     >
                       <IonIcon slot="start" icon={peopleOutline} />
                       <span>
-                        {friendsCount} compagnon{friendsCount > 1 ? "s" : ""}
+                        {friendsCount} ami{friendsCount > 1 ? "s" : ""}
                       </span>
                     </IonButton>
                   </div>
                 </div>
               </div>
 
-              {/* Jauge d'XP et progression */}
+              {/* Jauge des points de progression */}
               <div className="sq-profile-xp-section">
                 <div className="sq-profile-xp-header">
-                  <span className="sq-profile-xp-label">Progression XP</span>
+                  <span className="sq-profile-xp-label">
+                    Points de progression
+                  </span>
                   <span className="sq-profile-xp-val sq-tabular">
-                    {formatMetricNumber(progress.xpInLevel)} /{" "}
-                    {formatMetricNumber(XP_PER_LEVEL)} XP
+                    <AbbreviatedText {...levelPointsText(progress)} />
                   </span>
                 </div>
                 <div className="sq-progress">
@@ -463,8 +487,7 @@ const Profile: React.FC = () => {
                 <div className="sq-profile-xp-sub">
                   <span>{progress.percent}% complété</span>
                   <span>
-                    {formatMetricNumber(progress.xpToNextLevel)} XP avant le
-                    rang {profile.level + 1}
+                    <AbbreviatedText {...nextLevelText(progress)} />
                   </span>
                 </div>
               </div>
@@ -591,7 +614,7 @@ const Profile: React.FC = () => {
                         Historique des sorties
                       </h2>
                       <p className="sq-profile-section-sub">
-                        Vos récentes expéditions et quêtes
+                        Vos dernières sorties
                       </p>
                     </div>
 
@@ -646,6 +669,7 @@ const Profile: React.FC = () => {
                           className="sq-card sq-profile-activity-card"
                           to={`/activites/${encodeURIComponent(activity.id)}`}
                           aria-label={`Ouvrir le détail de la sortie « ${activity.title} » du ${activity.date}`}
+                          aria-describedby={activity.pointsId}
                         >
                           <div className="sq-activity-card-header">
                             <div className="sq-activity-type-icon">
@@ -665,8 +689,20 @@ const Profile: React.FC = () => {
                                     En attente de synchronisation
                                   </span>
                                 ) : (
-                                  <span className="sq-activity-xp sq-tabular">
-                                    +{formatMetricNumber(activity.xpEarned)} XP
+                                  <span
+                                    className="sq-activity-xp sq-tabular"
+                                    id={activity.pointsId}
+                                  >
+                                    <AbbreviatedText
+                                      short={formatProgressPoints(
+                                        activity.xpEarned,
+                                        { form: "short", signed: true },
+                                      )}
+                                      long={formatProgressPoints(
+                                        activity.xpEarned,
+                                        { signed: true },
+                                      )}
+                                    />
                                   </span>
                                 )}
                               </div>

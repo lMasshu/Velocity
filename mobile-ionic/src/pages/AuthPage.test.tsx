@@ -62,6 +62,15 @@ describe("AuthPage", () => {
     expect(google).not.toHaveTextContent(/\w/);
   });
 
+  it("présente une promesse sportive, sans vocabulaire de jeu de rôle", () => {
+    renderPage();
+
+    expect(
+      screen.getByText("Chaque sortie vous fait progresser"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/quête|épique/i)).toBeNull();
+  });
+
   it("connecte avec l'e-mail nettoyé et le mot de passe", async () => {
     const auth = renderPage();
     fill("E-mail", "  lucas@stridequest.dev ");

@@ -19,6 +19,7 @@ import {
   formatElevationMeters,
   formatPaceOrSpeed,
 } from "./friendActivityFormat";
+import { formatProgressPoints } from "./progressPoints";
 import type { TracePoint, TracePortion } from "./traceProjection";
 
 /**
@@ -231,11 +232,14 @@ export interface DetailMeasure {
   label: string;
   /** Mis bout à bout, les morceaux donnent le texte de la mesure : « 10 km ». */
   parts: MeasurePart[];
-  /** Récompense de jeu (XP) : texte doré. */
+  /** Récompense (points de progression) : texte doré. */
   reward?: boolean;
 }
 
 const PACE_OR_SPEED_UNITS = [" km/h", "/100 m", "/km"];
+
+/** Unités de la forme courte des points de progression, précédées d'une espace insécable. */
+const PROGRESS_POINT_UNITS = ["\u00a0pts", "\u00a0pt"];
 
 const valuePart = (text: string): MeasurePart => ({ text, unit: false });
 const unitPart = (text: string): MeasurePart => ({ text, unit: true });
@@ -418,16 +422,21 @@ function topSpeedMeasures(
   ];
 }
 
+/**
+ * Points de progression gagnés : « +14 pts ». Le libellé de la mesure donne la forme
+ * longue, lue juste avant la valeur par les lecteurs d'écran.
+ */
 function rewardMeasures(facts: OutingFacts): DetailMeasure[] {
   if (facts.xpEarned === null) return [];
 
+  const points = formatProgressPoints(facts.xpEarned, {
+    form: "short",
+    signed: true,
+  });
   return [
     {
-      label: "Expérience",
-      parts: [
-        valuePart(`+${formatMetricNumber(facts.xpEarned)}`),
-        unitPart(" XP"),
-      ],
+      label: "Points de progression",
+      parts: splitUnit(points, PROGRESS_POINT_UNITS),
       reward: true,
     },
   ];

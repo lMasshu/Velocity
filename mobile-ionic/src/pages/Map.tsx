@@ -11,10 +11,16 @@ import {
 } from "ionicons/icons";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import AbbreviatedText from "../components/AbbreviatedText";
 import RollingNumber from "../components/RollingNumber";
 import WorkoutMapHud from "../components/WorkoutMapHud";
 import { useToasts } from "../hooks/useToasts";
 import { formatMetricNumber } from "../services/formatMetricNumber";
+import { formatProgressPoints } from "../services/progressPoints";
+import {
+  collectiveChallengeStatus,
+  estimatedContributionStatus,
+} from "../services/collectiveChallenge";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { PoiResult } from "../services/mapboxGeocoding";
@@ -306,7 +312,8 @@ const MapPage: React.FC = () => {
       .catch(() => {
         recording.writing = false;
         showToast({
-          message: "La contribution au raid n’a pas pu être enregistrée.",
+          message:
+            "La contribution au défi collectif n’a pas pu être enregistrée.",
           tone: "error",
         });
         window.setTimeout(() => {
@@ -354,7 +361,8 @@ const MapPage: React.FC = () => {
   }, []);
 
   const speedDisplay = usesSpeed(recordedSport);
-  // Estimation (barème au temps actif) ; le serveur fixe l'XP définitive à l'enregistrement.
+  // Estimation (barème au temps actif) ; le serveur fixe les points de progression
+  // définitifs à l'enregistrement.
   const estimatedXp =
     status === "idle"
       ? 0
@@ -405,7 +413,7 @@ const MapPage: React.FC = () => {
         } else {
           const result = await apiClient.saveActivity(payload);
           showToast({
-            message: `Sortie enregistrée sur l'API ! +${formatMetricNumber(result.xpEarned)} XP.`,
+            message: `Sortie enregistrée ! ${formatProgressPoints(result.xpEarned, { signed: true })}.`,
             tone: "success",
           });
         }
@@ -1010,14 +1018,13 @@ const MapPage: React.FC = () => {
                 ?.filter((raid) => raid.id === raidTarget)
                 .map((raid) => (
                   <div key={raid.id} role="status">
-                    {raid.name} · {raid.currentHealth}/{raid.maxHealth} PV ·{" "}
-                    {raid.personalDamage} dégâts confirmés
+                    {collectiveChallengeStatus(raid)}
                   </div>
                 ))}
             {status === "recording" && raidSport && offline && (
               <div role="status">
                 {liveRaids?.length
-                  ? `≈ ${Math.floor(raidEstimate)} dégâts estimés · En attente de validation`
+                  ? estimatedContributionStatus(raidEstimate)
                   : "Vérification à la reconnexion"}
               </div>
             )}
@@ -1184,9 +1191,17 @@ const MapPage: React.FC = () => {
                 </div>
                 <div className="sq-card sq-workout-stat-card">
                   <span className="sq-workout-stat-val sq-tabular">
-                    +{formatMetricNumber(estimatedXp)} XP
+                    <AbbreviatedText
+                      short={formatProgressPoints(estimatedXp, {
+                        form: "short",
+                        signed: true,
+                      })}
+                      long={formatProgressPoints(estimatedXp, { signed: true })}
+                    />
                   </span>
-                  <span className="sq-workout-stat-lbl">XP estimée</span>
+                  <span className="sq-workout-stat-lbl">
+                    Progression estimée
+                  </span>
                 </div>
               </div>
 
@@ -1433,7 +1448,7 @@ const MapPage: React.FC = () => {
             setWorkoutFinishedModal(false);
           }}
           header="Terminer la sortie ?"
-          subHeader={`${formatMetricNumber(workout.metrics.distanceKm, { maximumFractionDigits: 2 })} km parcourus • ≈ +${formatMetricNumber(estimatedXp)} XP`}
+          subHeader={`${formatMetricNumber(workout.metrics.distanceKm, { maximumFractionDigits: 2 })} km parcourus • ≈ ${formatProgressPoints(estimatedXp, { signed: true })}`}
           message={`Temps total : ${formatDuration(workout.metrics.elapsedSeconds)} • ${
             speedDisplay
               ? `Vitesse : ${paceToSpeedKmh(workout.metrics.paceMinPerKm)} km/h`

@@ -92,7 +92,7 @@ const Settings: React.FC = () => {
           <header className="settings-intro">
             <span className="settings-eyebrow">Personnalisation</span>
             <h1>Paramètres</h1>
-            <p>Adaptez Velocity à votre style d’aventure.</p>
+            <p>Adaptez Velocity à votre pratique sportive.</p>
           </header>
 
           <Suspense fallback={sectionFallback}>
@@ -109,7 +109,7 @@ const Settings: React.FC = () => {
             {/* Comptes bloqués : la liste et le bouton « Débloquer » */}
             <BlockedPlayersSection key={`bloques-${player?.id ?? "anonyme"}`} />
 
-            {/* Configuration du Maître de Guilde (Coach IA) */}
+            {/* Configuration du Coach IA */}
             <CoachSettingsSection />
           </Suspense>
           <StravaSettingsSection />

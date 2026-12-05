@@ -737,10 +737,11 @@ describe("Découverte et conversation entre amis", () => {
         .contains("dt", "Temps en pause")
         .next("dd")
         .should("have.text", "2 min 04 s");
+      // Forme courte à l'écran : le libellé donne la forme longue aux lecteurs d'écran.
       statistiquesDeLaSortie()
-        .contains("dt", "Expérience")
+        .contains("dt", "Points de progression")
         .next("dd")
-        .should("have.text", "+14 XP");
+        .should("have.text", "+14\u00a0pts");
       cy.contains("h2", "Passages par kilomètre")
         .scrollIntoView()
         .should("be.visible");

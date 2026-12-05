@@ -136,7 +136,7 @@ const FRIEND: PublicPlayerDto = {
 
 const FRIEND_ACTIVITY_ID = "33333333-3333-4333-8333-333333333333";
 
-/** La même course, telle que l'API la partage : aucune position, XP non partagée. */
+/** La même course, telle que l'API la partage : aucune position, points de progression non partagés. */
 const friendDetail: FriendActivityDetailDto = {
   player: FRIEND,
   activity: {
@@ -198,6 +198,9 @@ function measure(label: string): string | null | undefined {
 
 const traceMap = () => screen.getByRole("img", { name: "Tracé de la sortie" });
 
+/** Espace insécable (U+00A0) entre les points et leur unité, comme l'affiche le détail. */
+const NBSP = "\u00a0";
+
 /** Vrai si le marqueur existe et que son centre tient dans le cadre du dessin (viewBox). */
 function isInsideTraceFrame(selector: string): boolean {
   const marker = traceMap().querySelector(selector);
@@ -257,7 +260,7 @@ describe("sortie du joueur connecté", () => {
     expect(measure("Temps en pause")).toBe("2 min 10 s");
     expect(measure("Altitude minimale")).toBe("30 m");
     expect(measure("Altitude maximale")).toBe("54 m");
-    expect(measure("Expérience")).toBe("+31 XP");
+    expect(measure("Points de progression")).toBe(`+31${NBSP}pts`);
 
     expect(
       screen.getByRole("heading", { level: 2, name: "Profil de la sortie" }),
@@ -305,8 +308,12 @@ describe("sortie du joueur connecté", () => {
     expect(notice).toHaveAttribute("role", "status");
     expect(notice.closest("main")).not.toBeNull();
     expect(traceMap()).toBeInTheDocument();
+    // Ni la tuile des points de progression, ni l'ancien libellé « Expérience ».
     expect(
-      within(statsSection()).queryByText("Expérience"),
+      within(statsSection()).queryByText("Points de progression"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(statsSection()).queryByText(/Expérience|\bXP\b/),
     ).not.toBeInTheDocument();
     expect(apiClient.getActivity).not.toHaveBeenCalled();
     expect(apiClient.getStravaExport).not.toHaveBeenCalled();
@@ -371,7 +378,7 @@ describe("sortie du joueur connecté", () => {
       await screen.findByRole("img", { name: "Tracé de la sortie" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Résumé enregistré/)).not.toBeInTheDocument();
-    expect(measure("Expérience")).toBe("+31 XP");
+    expect(measure("Points de progression")).toBe(`+31${NBSP}pts`);
   });
 
   it("ne présente pas un ancien résumé après un refus du serveur", async () => {
@@ -513,8 +520,12 @@ describe("sortie d'un ami", () => {
     expect(screen.getByText("Téléphone")).toBeInTheDocument();
     expect(measure("Temps en pause")).toBe("2 min 10 s");
     expect(measure("Altitude maximale")).toBe("54 m");
+    // Ni la tuile des points de progression, ni l'ancien libellé « Expérience ».
     expect(
-      within(statsSection()).queryByText("Expérience"),
+      within(statsSection()).queryByText("Points de progression"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(statsSection()).queryByText(/Expérience|\bXP\b/),
     ).not.toBeInTheDocument();
 
     expect(apiClient.getActivity).not.toHaveBeenCalled();

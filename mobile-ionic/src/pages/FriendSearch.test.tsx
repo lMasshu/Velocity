@@ -213,9 +213,7 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       typeSearch("InconnuXYZ");
 
       expect(
-        await screen.findByText(
-          "Aucun aventurier ne correspond à « InconnuXYZ ».",
-        ),
+        await screen.findByText("Aucun membre ne correspond à « InconnuXYZ »."),
       ).toBeInTheDocument();
     });
 
@@ -296,7 +294,7 @@ describe("FriendSearch : amis, communauté et recherche", () => {
   });
 
   describe("spécialité", () => {
-    it("remplace l'XP par le sport pratiqué, et garde l'XP à défaut", async () => {
+    it("remplace les points de progression par le sport pratiqué, et les garde à défaut", async () => {
       registered = [
         { ...HUGO, practicedSport: "mtb", accountVisibility: "private" },
         TEST,
@@ -308,7 +306,8 @@ describe("FriendSearch : amis, communauté et recherche", () => {
         name: "Hugo_Bike",
       });
       expect(hugo).toHaveTextContent("Sport pratiqué : VTT, niveau 7");
-      expect(hugo).not.toHaveTextContent("XP");
+      // Ni points de progression (forme courte ou longue), ni ancien « XP ».
+      expect(hugo).not.toHaveTextContent(/\bpts?\b|points de progression|XP/);
       // Le lien garde son nom ; la spécialité et le compte privé sont lus en
       // description (l'espace avant la virgule vient de la frontière du span masqué).
       expect(
@@ -318,10 +317,18 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       );
 
       const test = within(members).getByRole("listitem", { name: "test" });
-      expect(test).toHaveTextContent("Niveau 8 · 7 000 XP");
+      // À l'écran, la forme courte tient sur une ligne ; les lecteurs d'écran
+      // entendent la forme longue, pas « pts » épelé.
+      expect(within(test).getByText("Niveau 8 · 7 000 pts")).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      );
+      expect(test).not.toHaveTextContent("XP");
       expect(
         within(test).getByRole("link", { name: "Voir le profil de test" }),
-      ).toHaveAccessibleDescription(/^Niveau\s8 · 7\s000\sXP$/);
+      ).toHaveAccessibleDescription(
+        /^Niveau\s8 · 7\s000\spoints de progression$/,
+      );
     });
 
     it("affiche le sport du joueur suggéré sous son pseudo", async () => {
@@ -414,14 +421,17 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       expect(
         await screen.findByRole("list", { name: "Membres" }),
       ).toBeInTheDocument();
-      expect(screen.queryByText("Classement de la Guilde")).toBeNull();
+      expect(
+        screen.queryByRole("heading", { name: "Classement entre amis" }),
+      ).toBeNull();
+      expect(screen.queryByText(/Guilde/i)).toBeNull();
       expect(screen.queryByText("Activités de mes amis")).toBeNull();
 
       fireEvent.click(screen.getByRole("tab", { name: /Activités des amis/ }));
 
-      // Classement de la guilde en haut de l'onglet, avant le fil d'activités.
+      // Classement entre amis en haut de l'onglet, avant le fil d'activités.
       const guild = screen.getByRole("heading", {
-        name: "Classement de la Guilde",
+        name: "Classement entre amis",
       });
       const feed = screen.getByText("Activités de mes amis");
       expect(
@@ -549,7 +559,7 @@ describe("FriendSearch : amis, communauté et recherche", () => {
     });
   });
 
-  describe("classement de la guilde", () => {
+  describe("classement entre amis", () => {
     it("demande la semaine en cours (lundi → lundi suivant)", async () => {
       renderPage();
       await waitFor(() => expect(leaderboard).toHaveBeenCalled());
@@ -752,6 +762,9 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       renderPage();
       expect(
         await screen.findByText(/Enregistre une sortie GPS/),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("Trouve des membres près de toi"),
       ).toBeInTheDocument();
       expect(
         screen.getByRole("link", { name: "Enregistrer une sortie" }),

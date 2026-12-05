@@ -6,10 +6,14 @@ import { InMemoryPlayerRepository } from '../../infrastructure/repositories/inMe
 import { InMemorySocialRepository } from '../../infrastructure/repositories/inMemory/inMemorySocialRepo.js';
 import { accountsBySanction, SANCTION_KEYS, sanctionFor } from '../../test/accountSanctions.js';
 import type { AchievementRepository } from '../ports/achievementRepository.js';
-import type { PlayerNotification } from '../ports/notificationRepository.js';
+import type { GameNotification, PlayerNotification } from '../ports/notificationRepository.js';
 import type { AchievementFacts } from './achievements.js';
 import { MemoryDailyQuestRepository, newDailyQuest } from './dailyQuest.js';
-import { NotificationService, notifyingQuestRepository } from './notificationService.js';
+import {
+  NotificationService,
+  notifyingQuestRepository,
+  withCurrentTrophyNames,
+} from './notificationService.js';
 import { SocialService } from './socialService.js';
 
 /** Pseudo de l'auteur d'un suivi ; `null` pour un événement de jeu, qui n'en a pas. */
@@ -176,7 +180,7 @@ describe('notifications de suivi', () => {
     await social.follow(banni.id, test.id);
     await notificationRepo.addGameEvent(
       test.id,
-      { type: 'raid_defeated', data: { raidId: 'raid-1', bossName: 'Golem', xp: 150 } },
+      { type: 'raid_defeated', data: { raidId: 'raid-1', bossName: 'Bretagne', xp: 150 } },
       'raid-1',
     );
     players.setModerationStatus(banni.id, 'banned');
@@ -240,7 +244,7 @@ describe('notifications de jeu', () => {
     rewardXp,
   });
 
-  it('annonce une quête terminée avec son XP et le trophée qu’elle débloque', async () => {
+  it('annonce un défi du jour réussi avec ses points et le trophée qu’il débloque', async () => {
     const memory = new MemoryDailyQuestRepository(async () => {
       facts.questsCompleted = 1;
     });
@@ -249,7 +253,7 @@ describe('notifications de jeu', () => {
     await quests.start(playerId, quest);
 
     expect(await quests.finish(playerId, quest, 'completed', Date.now())).toBe(true);
-    // Rejouée (preuve renvoyée deux fois) : la quête n'est ni recréditée ni renotifiée.
+    // Preuve renvoyée deux fois : le défi n'est ni recrédité ni renotifié.
     expect(await quests.finish(playerId, quest, 'completed', Date.now())).toBe(false);
 
     const inbox = await notifications.inbox(playerId);
@@ -261,13 +265,13 @@ describe('notifications de jeu', () => {
         data: {
           questId: quest.id,
           xp: 120,
-          trophies: [{ id: 'first-quest', name: 'Apprenti aventurier' }],
+          trophies: [{ id: 'first-quest', name: 'Premier défi du jour' }],
         },
       }),
     ]);
   });
 
-  it('ne notifie pas une quête abandonnée, ni de trophée déjà atteint', async () => {
+  it('ne notifie pas un défi du jour abandonné, ni de trophée déjà atteint', async () => {
     facts.questsCompleted = 5;
     const quests = notifyingQuestRepository(new MemoryDailyQuestRepository(), notifications);
     const abandoned = questOf(80);
@@ -306,5 +310,155 @@ describe('notifications de jeu', () => {
     );
     await expect(failing.withUnlockedTrophies(playerId, async () => 42))
       .resolves.toEqual({ result: 42, trophies: [] });
+  });
+
+  it('montre le nom actuel des trophées notifiés avant leur renommage', async () => {
+    await notificationRepo.addGameEvent(
+      playerId,
+      { type: 'achievement', data: { trophy: { id: 'first-raid-hit', name: 'Au combat !' } } },
+      'first-raid-hit',
+    );
+    await notificationRepo.addGameEvent(
+      playerId,
+      {
+        type: 'quest_completed',
+        data: {
+          questId: 'defi-1',
+          xp: 120,
+          trophies: [
+            { id: 'first-quest', name: 'Apprenti aventurier' },
+            { id: 'trophee-retire', name: 'Ancien trophée' },
+          ],
+        },
+      },
+      'defi-1',
+    );
+
+    const inbox = await notifications.inbox(playerId);
+    expect(inbox.notifications).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        type: 'achievement',
+        data: { trophy: { id: 'first-raid-hit', name: 'Première contribution collective' } },
+      }),
+      expect.objectContaining({
+        type: 'quest_completed',
+        data: {
+          questId: 'defi-1',
+          xp: 120,
+          trophies: [
+            { id: 'first-quest', name: 'Premier défi du jour' },
+            { id: 'trophee-retire', name: 'Ancien trophée' },
+          ],
+        },
+      }),
+    ]));
+    expect(inbox.notifications).toHaveLength(2);
+  });
+});
+
+describe('withCurrentTrophyNames', () => {
+  const stored = { id: 'notification-1', createdAt: new Date('2026-12-01T08:00:00Z'), read: false };
+
+  it('remplace chaque nom stocké par le nom du catalogue, ancien 20 km compris, sans modifier l’original', () => {
+    const notification: PlayerNotification = {
+      ...stored,
+      type: 'quest_completed',
+      data: {
+        questId: 'defi-1',
+        xp: 80,
+        trophies: [
+          { id: 'quests-10', name: 'Habitué des quêtes' },
+          { id: 'first-run-20k', name: '20 kilomètres' },
+          { id: 'trophee-retire', name: 'Ancien trophée' },
+        ],
+      },
+    };
+    const original = structuredClone(notification);
+
+    expect(withCurrentTrophyNames(notification)).toEqual({
+      ...stored,
+      type: 'quest_completed',
+      data: {
+        questId: 'defi-1',
+        xp: 80,
+        trophies: [
+          { id: 'quests-10', name: '10 défis du jour réussis' },
+          { id: 'first-run-20k', name: '20 km' },
+          { id: 'trophee-retire', name: 'Ancien trophée' },
+        ],
+      },
+    });
+    expect(notification).toEqual(original);
+  });
+
+  it('renomme le trophée d’une notification « Trophée débloqué »', () => {
+    expect(withCurrentTrophyNames({
+      ...stored,
+      type: 'achievement',
+      data: { trophy: { id: 'first-quest', name: 'Apprenti aventurier' } },
+    })).toEqual({
+      ...stored,
+      type: 'achievement',
+      data: { trophy: { id: 'first-quest', name: 'Premier défi du jour' } },
+    });
+  });
+
+  it('rend telles quelles les notifications sans trophée et celles dont le contenu est incomplet', async () => {
+    const victory: PlayerNotification = {
+      ...stored,
+      type: 'raid_defeated',
+      data: { raidId: 'raid-1', bossName: 'Bretagne', xp: 150 },
+    };
+    expect(withCurrentTrophyNames(victory)).toBe(victory);
+
+    // Contenu JSONB lu sans validation : une ligne ancienne ou abîmée n'interrompt pas la liste.
+    for (const data of [{ questId: 'defi-1', xp: 80 }, null]) {
+      const incomplete = { ...stored, type: 'quest_completed', data } as unknown as PlayerNotification;
+      expect(withCurrentTrophyNames(incomplete)).toBe(incomplete);
+    }
+    for (const data of [{}, { trophy: 'x' }, { trophy: { id: 7, name: 'Ancien trophée' } }]) {
+      const withoutTrophy = { ...stored, type: 'achievement', data } as unknown as PlayerNotification;
+      expect(withCurrentTrophyNames(withoutTrophy)).toBe(withoutTrophy);
+    }
+
+    // Un élément qui n'est pas un objet avec un `id` chaîne reste tel quel, sans faire échouer
+    // toute la boîte de réception : la liste et la pastille partent dans la même réponse.
+    const players = new InMemoryPlayerRepository();
+    const repo = new InMemoryNotificationRepository(
+      players,
+      new InMemorySocialRepository(players, new InMemoryActivityRepository()),
+    );
+    const damaged = {
+      type: 'quest_completed',
+      data: { questId: 'defi-2', xp: 80, trophies: [null, 42, 'x', {}] },
+    } as unknown as GameNotification;
+    await repo.addGameEvent('joueur-1', damaged, 'defi-2');
+
+    await expect(new NotificationService(repo).inbox('joueur-1')).resolves.toEqual({
+      notifications: [expect.objectContaining(damaged)],
+      unreadCount: 1,
+    });
+  });
+
+  it('renomme les trophées valides d’une liste qui contient aussi des éléments abîmés', () => {
+    const mixed = {
+      ...stored,
+      type: 'quest_completed',
+      data: {
+        questId: 'defi-3',
+        xp: 80,
+        trophies: [null, { id: 'first-quest', name: 'Apprenti aventurier' }, 42],
+      },
+    } as unknown as PlayerNotification;
+
+    expect(withCurrentTrophyNames(mixed)).toEqual({
+      ...stored,
+      type: 'quest_completed',
+      data: {
+        questId: 'defi-3',
+        xp: 80,
+        trophies: [null, { id: 'first-quest', name: 'Premier défi du jour' }, 42],
+      },
+    });
   });
 });

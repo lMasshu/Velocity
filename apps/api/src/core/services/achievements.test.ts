@@ -1,6 +1,15 @@
 ﻿import { expect, it } from 'vitest';
-import type { AchievementFacts } from './achievements.js';
-import { achievements, achievementViews } from './achievements.js';
+import type { AchievementFacts, ClaimReceipt } from './achievements.js';
+import { achievements, achievementViews, currentAchievementName } from './achievements.js';
+
+/** Reçu de l'ancien palier du 20 km : `achievementViews` n'affiche ce trophée qu'avec lui. */
+const firstRun20kClaim = new Map<string, ClaimReceipt>([['first-run-20k', {
+  achievementId: 'first-run-20k', xpAwarded: 200, claimedAt: new Date('2026-03-01T12:00Z'),
+}]]);
+
+/** Mots de jeu de rôle bannis des trophées (#149), en mots entiers et sans tenir compte de la casse. */
+const rpgWords = ['XP', 'quête', 'quêtes', 'raid', 'raids', 'boss', 'aventurier', 'aventuriers', 'guilde', 'guildes'];
+const rpgVocabulary = new RegExp(`(?<![\\p{L}\\p{N}])(?:${rpgWords.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
 
 it.each([
   ['bike-total', [75000, 500000, 2500000]],
@@ -63,7 +72,7 @@ it('débloque les paliers de natation selon la séance et les jours nagés', () 
     .map(({ id }) => id)).toEqual(['first-swim', 'swim-400m', 'swim-1000m', 'swim-20min']);
 });
 
-it('débloque les trophées de quête selon le total, la difficulté et la série', () => {
+it('débloque les trophées des défis du jour selon le total, la difficulté et la série', () => {
   const views = achievementViews({
     activityCount: 0, longestRunMeters: 0, hasAppliedRaidDamage: false,
     questsCompleted: 30, questsByDifficulty: { easy: 10, medium: 10, hard: 10 }, questStreak: 3,
@@ -77,9 +86,48 @@ it('débloque les trophées de quête selon le total, la difficulté et la séri
 it('conserve un reçu du 20 km sans le transformer en semi-marathon', () => {
   const views = achievementViews({
     activityCount: 1, longestRunMeters: 20000, hasAppliedRaidDamage: false,
-  }, new Map([['first-run-20k', {
-    achievementId: 'first-run-20k', xpAwarded: 200, claimedAt: new Date('2026-03-01T12:00Z'),
-  }]]));
+  }, firstRun20kClaim);
   expect(views.find(({ id }) => id === 'first-run-20k')?.status).toBe('claimed');
   expect(views.find(({ id }) => id === 'first-run-half-marathon')?.status).toBe('locked');
+});
+
+it.each([
+  ['Apprenti aventurier', true],
+  ['Terminer une quête quotidienne.', true],
+  ['Habitué des quêtes', true],
+  ['Infliger des dégâts à un boss.', true],
+  ['Récupère son XP dans ton profil.', true],
+  ['Classement de la Guilde', true],
+  ['Premières bosses', false],
+  ['Un raidillon avant l’arrivée', false],
+  ['Une enquête de terrain', false],
+])('repère le vocabulaire de jeu de rôle en mots entiers : « %s »', (text, found) => {
+  expect(rpgVocabulary.test(text)).toBe(found);
+});
+
+it('nomme et décrit chaque trophée sans vocabulaire de jeu de rôle, ancien 20 km compris', () => {
+  const views = achievementViews({
+    activityCount: 0, longestRunMeters: 0, hasAppliedRaidDamage: false,
+  }, firstRun20kClaim);
+  expect(views).toHaveLength(achievements.length + 1);
+
+  const flagged = views.flatMap(({ id, name, description }) =>
+    [name, description].filter((text) => rpgVocabulary.test(text)).map((text) => `${id} : ${text}`));
+  expect(flagged).toEqual([]);
+});
+
+it('précise que les paliers VTT distance et dénivelé se jouent en une sortie', () => {
+  const tiers = achievements.filter(({ familyId }) => familyId === 'mtb-distance-climb');
+  expect(tiers.map(({ name, description }) => [name, description])).toEqual([
+    ['Première singletrack', 'Faire au moins 15 km avec plus de 150 m de D+ en une sortie VTT.'],
+    ['Pilote des sentiers', 'Faire au moins 20 km avec plus de 250 m de D+ en une sortie VTT.'],
+    ['Pilote tout-terrain', 'Faire au moins 25 km avec plus de 350 m de D+ en une sortie VTT.'],
+  ]);
+});
+
+it('donne le nom actuel d’un trophée, ancien 20 km compris, et rien pour un identifiant inconnu', () => {
+  expect(currentAchievementName('first-quest')).toBe('Premier défi du jour');
+  expect(currentAchievementName('first-raid-hit')).toBe('Première contribution collective');
+  expect(currentAchievementName('first-run-20k')).toBe('20 km');
+  expect(currentAchievementName('trophee-retire')).toBeUndefined();
 });

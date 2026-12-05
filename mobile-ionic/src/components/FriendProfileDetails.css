@@ -1,4 +1,4 @@
-/* Profil public d'un joueur : même langage que la fiche d'aventurier (Profile.css),
+/* Profil public d'un joueur : même langage que la fiche de profil (Profile.css),
    uniquement avec des jetons du design system pour suivre la palette et le mode.
    Les grilles bornent leur colonne (minmax(0, 1fr)) : sinon un badge ou un pseudo
    sans espace élargit la colonne et la carte déborde de l'écran à 320 px. */

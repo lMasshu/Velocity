@@ -1,31 +1,47 @@
 import React from "react";
 import { IonIcon } from "@ionic/react";
-import { flameOutline, locationOutline, timeOutline } from "ionicons/icons";
+import {
+  checkmarkCircleOutline,
+  peopleOutline,
+  personOutline,
+  timeOutline,
+} from "ionicons/icons";
+import type { LiveRaid } from "../data/liveRaid";
+import {
+  collectiveChallengeScope,
+  collectiveChallengeScopeLabel,
+  collectiveProgress,
+  collectiveProgressLabel,
+  collectiveProgressValueText,
+  formatChallengePoints,
+} from "../services/collectiveChallenge";
+import { formatMetricNumber } from "../services/formatMetricNumber";
 import "./RaidBossBanner.css";
 
+/** Carte d'un défi collectif : objectif commun, progression et contribution. */
 export interface RaidBossBannerProps {
+  /** Nom du défi : territoire (« France », « Bretagne ») ou événement. */
   name: string;
+  /** Contribution du joueur, déjà rédigée (« Ta contribution : 1 234 points »). */
   location: string;
+  /** Points restant à atteindre (`currentHealth`). */
   currentHp: number;
+  /** Objectif commun (`maxHealth`). */
   maxHp: number;
+  /** Échéance ou résultat (« Fin dans 3 j 4 h »). */
   endsIn: string;
-  tier?: string;
+  /** Statut du serveur : seul `completed` affiche l'objectif atteint. */
+  status: LiveRaid["status"];
+  /** Portée du défi : elle fixe le badge et la couleur de la carte. */
+  scope?: LiveRaid["scope"];
   sensitivities?: string;
-  description?: string;
+  /** Image téléversée par l'administration : la carte n'embarque aucune illustration. */
   imageUrl?: string;
-  regionCode?: string | null;
-  onJoinRaid?: () => void;
   className?: string;
 }
 
-const regionalArtwork = import.meta.glob<string>(
-  "../assets/raid-region-*.jpg",
-  {
-    eager: true,
-    query: "?url",
-    import: "default",
-  },
-);
+/** Espace insécable entre le nombre et « % ». */
+const NBSP = "\u00a0";
 
 const RaidBossBanner: React.FC<RaidBossBannerProps> = ({
   name,
@@ -33,51 +49,52 @@ const RaidBossBanner: React.FC<RaidBossBannerProps> = ({
   currentHp,
   maxHp,
   endsIn,
-  tier = "Raid Régional",
+  status,
+  scope,
   sensitivities,
-  description,
   imageUrl,
-  regionCode,
-  onJoinRaid,
   className = "",
 }) => {
-  const percentage =
-    maxHp > 0
-      ? Math.max(0, Math.min(100, Math.round((currentHp / maxHp) * 100)))
-      : 0;
-  const percentageText = `${percentage}%`;
-  const artworkClass =
-    name === "Dragon des forêts" ? "sq-raid-boss-card--forest-dragon" : "";
-  const image =
-    imageUrl ??
-    (regionCode
-      ? regionalArtwork[`../assets/raid-region-${regionCode}.jpg`]
-      : undefined);
+  const progress = collectiveProgress({
+    maxHealth: maxHp,
+    currentHealth: currentHp,
+    status,
+  });
+  const percentage = `${formatMetricNumber(progress.percent)}${NBSP}%`;
 
   return (
     <div
       className={[
         "sq-card sq-raid-boss-card",
-        artworkClass,
-        (image || artworkClass) && "sq-raid-boss-card--illustrated",
+        `sq-raid-boss-card--${collectiveChallengeScope({ scope })}`,
+        imageUrl && "sq-raid-boss-card--illustrated",
         className,
       ]
         .filter(Boolean)
         .join(" ")}
       style={
-        image
-          ? ({ "--raid-artwork": `url("${image}")` } as React.CSSProperties)
+        imageUrl
+          ? ({ "--raid-artwork": `url("${imageUrl}")` } as React.CSSProperties)
           : undefined
       }
     >
       <div className="sq-raid-boss-header">
-        <div className="sq-raid-boss-meta">
-          <span className="sq-badge sq-badge-danger">
-            <IonIcon icon={flameOutline} />
-            {tier}
+        {!imageUrl && (
+          <span className="sq-raid-boss-emblem" aria-hidden="true">
+            <IonIcon
+              icon={progress.completed ? checkmarkCircleOutline : peopleOutline}
+            />
           </span>
-          <span className="sq-badge sq-badge-muted">
-            <IonIcon icon={timeOutline} />
+        )}
+        <div className="sq-raid-boss-meta">
+          <span className="sq-badge sq-raid-boss-scope">
+            {collectiveChallengeScopeLabel({ scope })}
+          </span>
+          <span className="sq-badge sq-badge-muted sq-raid-boss-deadline">
+            <IonIcon
+              icon={progress.completed ? checkmarkCircleOutline : timeOutline}
+              aria-hidden="true"
+            />
             {endsIn}
           </span>
         </div>
@@ -85,48 +102,47 @@ const RaidBossBanner: React.FC<RaidBossBannerProps> = ({
 
       <div className="sq-raid-boss-identity">
         <h3 className="sq-raid-boss-title">{name}</h3>
-        <p className="sq-raid-boss-location">
-          <IonIcon icon={locationOutline} />
-          <span>{location}</span>
+        <p className="sq-raid-boss-goal">
+          Objectif commun : {formatChallengePoints(progress.target)}
         </p>
-        {description && <p>{description}</p>}
         {sensitivities && <p>{sensitivities}</p>}
       </div>
 
       <div className="sq-raid-boss-hp-section">
         <div className="sq-raid-boss-hp-info">
-          <span className="sq-raid-hp-label">Points de Vie Globaux</span>
-          <span className="sq-raid-hp-percent sq-tabular">
-            {percentageText}
-          </span>
+          <span className="sq-raid-hp-label">Progression collective</span>
+          <span className="sq-raid-hp-percent sq-tabular">{percentage}</span>
         </div>
 
-        <div className="sq-progress">
+        {/* Le rôle va sur la piste, comme sur l'accueil : à 0 %, le remplissage
+            n'a aucune largeur et un lecteur d'écran pourrait l'ignorer. */}
+        <div
+          className="sq-progress"
+          role="progressbar"
+          aria-label={collectiveProgressLabel({ name })}
+          aria-valuenow={progress.percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuetext={collectiveProgressValueText(progress)}
+        >
           <div
             className="sq-progress-bar sq-progress-raid"
-            style={{ width: `${percentage}%` }}
-            role="progressbar"
-            aria-valuenow={percentage}
-            aria-valuemin={0}
-            aria-valuemax={100}
+            style={{ width: `${progress.percent}%` }}
           />
         </div>
 
         <div className="sq-raid-boss-hp-details sq-tabular">
-          <span>{currentHp.toLocaleString("fr-FR")} PV</span>
-          <span>Max {maxHp.toLocaleString("fr-FR")} PV</span>
+          <span>
+            {formatMetricNumber(progress.reached, { maximumFractionDigits: 0 })}{" "}
+            / {formatChallengePoints(progress.target)}
+          </span>
         </div>
       </div>
 
-      {onJoinRaid && (
-        <button
-          type="button"
-          className="sq-button-primary sq-raid-boss-cta"
-          onClick={onJoinRaid}
-        >
-          Participer au Raid
-        </button>
-      )}
+      <p className="sq-raid-boss-location">
+        <IonIcon icon={personOutline} aria-hidden="true" />
+        <span>{location}</span>
+      </p>
     </div>
   );
 };

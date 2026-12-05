@@ -7,6 +7,7 @@ import {
 } from "./mapboxDirections";
 import { searchPointsOfInterest } from "./mapboxGeocoding";
 import { haversineMeters } from "./geo";
+import { formatMetricNumber } from "./formatMetricNumber";
 
 type RoutedQuestType = "loop" | "poi" | "linear";
 export type QuestType = RoutedQuestType | "distance";
@@ -48,73 +49,25 @@ export interface QuestGeneratorOptions {
   mapInstance?: mapboxgl.Map | null;
 }
 
-// Banques de noms et histoires RPG pour la génération procédurale
-const LORE_TEMPLATES: Record<
-  RoutedQuestType,
-  { prefixes: string[]; themes: string[]; actions: string[] }
-> = {
+// Consignes sportives des défis générés, sans récit : le titre décrit le parcours.
+const LORE_TEMPLATES: Record<RoutedQuestType, { actions: string[] }> = {
   loop: {
-    prefixes: [
-      "La Ronde",
-      "La Patrouille",
-      "Le Circuit",
-      "L'Entraînement",
-      "La Veille",
-    ],
-    themes: [
-      "des Guetteurs",
-      "des Arpenteurs",
-      "du Soleil Couchant",
-      "des Vents Vives",
-      "des Sentinelles",
-      "des Brumes",
-    ],
     actions: [
-      "Patrouillez les environs pour sécuriser le périmètre et affûter votre endurance.",
-      "Complétez ce circuit circulaire pour fortifier votre lien avec la cité.",
-      "Une boucle tactique pour tester votre cadence et votre sens du repérage.",
+      "Passez par chaque étape et revenez à votre point de départ.",
+      "Bouclez le circuit à votre rythme, sans faire demi-tour.",
+      "Suivez la boucle jusqu'au bout pour revenir au départ.",
     ],
   },
   poi: {
-    prefixes: [
-      "Pèlerinage vers",
-      "Infiltration à",
-      "Reconnaissance de",
-      "Les Mystères de",
-      "Visite de",
-    ],
-    themes: [
-      "l'Ancien Sanctuaire",
-      "la Tour Céleste",
-      "l'Édifice Sacré",
-      "la Fontaine de Mana",
-      "la Clairière Paisible",
-    ],
     actions: [
-      "Rendez-vous à ce haut lieu d'intérêt pour débloquer ses secrets ancestraux.",
-      "Explorez ce point stratégique et faites résonner votre présence.",
-      "Un trésor de savoir vous attend auprès de cet édifice remarquable.",
+      "Rejoignez ce lieu d'intérêt en suivant le tracé proposé.",
+      "Rendez-vous à ce point de repère à votre rythme.",
     ],
   },
   linear: {
-    prefixes: [
-      "L'Expédition",
-      "La Chevauchée",
-      "L'Échappée",
-      "La Traversée",
-      "La Quête",
-    ],
-    themes: [
-      "vers l'Inconnu",
-      "des Terres Libres",
-      "du Voyageur Solitaire",
-      "de l'Aventure",
-      "des Horizons Lointains",
-    ],
     actions: [
-      "Progressez d'un point à un autre en franchissant chaque étape avec détermination.",
-      "Suivez ce cap audacieux et conquérez ce nouvel axe du monde.",
-      "Une route directe vers l'aventure pour dépasser vos limites quotidiennes.",
+      "Allez d'un point à l'autre en suivant le tracé proposé.",
+      "Suivez l'itinéraire jusqu'à l'arrivée à votre rythme.",
     ],
   },
 };
@@ -565,7 +518,7 @@ const POI_EXPLORATION_CATEGORIES = [
     prefix: "Hommage au",
     fallback: "Monument des Pionniers",
     category: "🏛️ Monument",
-    action: "Rejoignez ce haut lieu mémoriel pour accomplir votre quête.",
+    action: "Rejoignez ce haut lieu mémoriel pour valider votre défi.",
   },
 ];
 
@@ -872,11 +825,18 @@ export class QuestPoiUnavailableError extends Error {
   }
 }
 
+/** Distance d'un titre de défi, au dixième de kilomètre : « 5,2 km ». */
+function formatTitleDistance(distanceKm: number): string {
+  return `${formatMetricNumber(distanceKm, { maximumFractionDigits: 1 })} km`;
+}
+
 /**
- * Génère un titre et une description RPG dynamique
+ * Titre et consigne d'un défi généré, sportifs et neutres : « Boucle de 5,2 km »,
+ * « Cap sur : Parc de la Hotoie ». Le titre décrit le parcours, sans récit.
  */
 function createQuestLore(
   type: RoutedQuestType,
+  distanceKm: number,
   poiName?: string,
   poiCategory?: string,
   customAction?: string,
@@ -885,26 +845,17 @@ function createQuestLore(
   const action =
     customAction ||
     loreConfig.actions[Math.floor(Math.random() * loreConfig.actions.length)];
+  const distance = formatTitleDistance(distanceKm);
 
-  let title = "";
-  if (type === "poi" && poiName) {
-    title = `Cap sur : ${poiName}`;
-  } else if (type === "loop" && poiName) {
-    const prefixes = [
-      "Circuit Découverte du",
-      "Boucle du",
-      "La Ronde du",
-      "Sentier du",
-    ];
-    title = `${prefixes[Math.floor(Math.random() * prefixes.length)]} ${poiName.replace(/^(le|la|les|l'|du|de la|des)\s+/i, "")}`;
+  let title: string;
+  if (type === "poi") {
+    title = poiName ? `Cap sur : ${poiName}` : `Lieu d’intérêt à ${distance}`;
+  } else if (type === "loop") {
+    title = poiName
+      ? `Boucle de ${distance} via ${poiName}`
+      : `Boucle de ${distance}`;
   } else {
-    const prefix =
-      loreConfig.prefixes[
-        Math.floor(Math.random() * loreConfig.prefixes.length)
-      ];
-    const theme =
-      loreConfig.themes[Math.floor(Math.random() * loreConfig.themes.length)];
-    title = `${prefix} ${theme}`;
+    title = `Parcours de ${distance}`;
   }
 
   return { title, description: action };
@@ -927,8 +878,8 @@ export async function generateRandomQuest(
   if (options.preferredType === "distance") {
     return {
       id: globalThis.crypto.randomUUID(),
-      title: "Défi de distance",
-      description: `Parcourez ${targetDistanceKm} km en choisissant votre chemin.`,
+      title: "Distance libre",
+      description: `Parcourez ${formatMetricNumber(targetDistanceKm)} km en choisissant votre chemin.`,
       type: "distance",
       difficulty:
         options.dailyReward?.difficulty ??
@@ -1144,7 +1095,9 @@ export async function generateRandomQuest(
     computeQuestXp(route.distanceKm, route.elevationGain, questType);
   const lore = createQuestLore(
     questType,
-    targetPoiName,
+    route.distanceKm,
+    // Une boucle ne cite un lieu que si son tracé y passe vraiment.
+    questType === "loop" && !isPoiLoop ? undefined : targetPoiName,
     poiCategory,
     customPoiAction,
   );

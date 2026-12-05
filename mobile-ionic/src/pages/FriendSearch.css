@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Page Recherche d'Amis & Classement de Guilde - Stride Quest Design System
+   Page Recherche d'Amis & Classement entre amis - Stride Quest Design System
    ========================================================================== */
 
 .friends-page-content {
@@ -143,7 +143,7 @@
 }
 
 /* ==========================================================================
-   Encart Classement de la Guilde (Podium)
+   Encart Classement entre amis (Podium)
    ========================================================================== */
 
 .guild-leaderboard-card {
@@ -688,7 +688,7 @@
 }
 
 /* ==========================================================================
-   Classement de la guilde (moi + mes amis)
+   Classement entre amis (moi + mes amis)
    ========================================================================== */
 
 /* Ordre visuel 2 – 1 – 3 ; le DOM reste 1 – 2 – 3 pour les lecteurs d'écran */

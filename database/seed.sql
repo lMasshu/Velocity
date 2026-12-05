@@ -14,7 +14,7 @@ VALUES
      7, 6800, '2026-02-01T14:30:00Z')
 ON CONFLICT (id) DO NOTHING;
 
--- 2. Boss de raid national (ST_MakePoint(longitude, latitude))
+-- 2. Défi collectif national d’exemple (ST_MakePoint(longitude, latitude))
 -- Métropole (Corse incluse) : IGN, Admin Express COG, édition 2018, Licence Ouverte.
 -- Union des 13 régions de
 -- https://github.com/gregoiredavid/france-geojson/blob/master/regions.geojson
@@ -23,7 +23,7 @@ INSERT INTO raids (id, name, max_health, current_health, location, radius_meters
 VALUES
     (
         'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-        'Dragon des forêts',
+        'France métropolitaine',
         2500000,
         2500000,
         ST_SetSRID(ST_MakePoint(2.2137, 46.6034), 4326), -- Épicentre de recette, distinct du territoire

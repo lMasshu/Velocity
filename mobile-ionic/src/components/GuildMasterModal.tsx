@@ -87,7 +87,7 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
       setReportError(
         err instanceof Error
           ? err.message
-          : "Impossible de joindre le Maître de Guilde.",
+          : "Impossible de joindre le Coach IA.",
       );
     } finally {
       setIsReportLoading(false);
@@ -109,10 +109,10 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
         <IonToolbar>
           <div className="guild-master-title-row">
             <span className="guild-master-avatar" aria-hidden="true">
-              🧙‍♂️
+              ⏱️
             </span>
             <div>
-              <IonTitle>Maître de Guilde</IonTitle>
+              <IonTitle>Coach IA</IonTitle>
               <span className="guild-master-subtitle">Bilan hebdomadaire</span>
             </div>
           </div>
@@ -131,10 +131,10 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
               <div className="coach-disabled-icon" aria-hidden="true">
                 <IonIcon icon={sparklesOutline} />
               </div>
-              <h3>Le Maître de Guilde se repose</h3>
+              <h3>Le Coach IA est désactivé</h3>
               <p>
-                Pour que le Maître analyse vos kilomètres, prépare vos bilans et
-                suive vos objectifs, activez-le dans vos paramètres.
+                Pour que le Coach IA analyse vos kilomètres, prépare vos bilans
+                et suive vos objectifs, activez-le dans vos paramètres.
               </p>
               <IonButton
                 expand="block"
@@ -148,12 +148,12 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
           ) : isReportLoading ? (
             <div className="coach-loading-pane">
               <IonSpinner name="crescent" />
-              <p>Le Maître consulte les parchemins de vos aventures…</p>
+              <p>Le Coach IA analyse vos sorties…</p>
             </div>
           ) : reportError ? (
             <div className="coach-error-card">
               <IonIcon icon={warningOutline} className="coach-warning-icon" />
-              <h3>Parchemins inaccessibles</h3>
+              <h3>Bilan indisponible</h3>
               <p>{reportError}</p>
               <IonButton fill="outline" onClick={loadWeeklyReport}>
                 <IonIcon icon={refreshOutline} slot="start" />
@@ -252,11 +252,11 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
                 </div>
               )}
 
-              {/* Parchemin du Maître */}
+              {/* Message du coach */}
               <article className="coach-parchment-card">
                 <div className="coach-parchment-header">
                   <span className="coach-parchment-tag">
-                    Message du Maître de Guilde
+                    Message du Coach IA
                   </span>
                 </div>
                 <div className="coach-parchment-body">

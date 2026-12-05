@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { Link, MemoryRouter } from "react-router-dom";
@@ -47,8 +48,8 @@ beforeEach(() => {
   );
 });
 
-describe("Defis Page (Quêtes et Raids)", () => {
-  it("affiche le Dragon et le boss de la région choisie, même sans position", async () => {
+describe("Page Défis (défis du jour et défis collectifs)", () => {
+  it("affiche le défi national et celui de la région choisie, même sans position", async () => {
     vi.spyOn(apiClient, "watchRaids").mockResolvedValue();
     const stats = {
       currentHealth: 75,
@@ -62,8 +63,8 @@ describe("Defis Page (Quêtes et Raids)", () => {
         ? [
             {
               ...stats,
-              id: "ancien",
-              name: "Dragon précédent",
+              id: "precedent",
+              name: "France",
               status: "settling",
               scope: "national",
             },
@@ -71,26 +72,28 @@ describe("Defis Page (Quêtes et Raids)", () => {
         : [
             {
               ...stats,
-              id: "dragon",
-              name: "Dragon des forêts",
+              id: "national",
+              name: "France",
               status: "active",
               scope: "national",
             },
             {
               ...stats,
               id: "bretagne",
-              name: "Gardien — Bretagne",
+              name: "Bretagne",
               status: "completed",
               scope: "regional",
               regionCode: "53",
+              regionName: "Bretagne",
             },
             {
               ...stats,
               id: "corse",
-              name: "Gardien — Corse",
+              name: "Corse",
               status: "active",
               scope: "regional",
               regionCode: "94",
+              regionName: "Corse",
             },
           ],
     );
@@ -100,19 +103,167 @@ describe("Defis Page (Quêtes et Raids)", () => {
       </MemoryRouter>,
     );
     expect(
-      await screen.findByRole("heading", { name: "Dragon des forêts" }),
+      await screen.findByRole("heading", { name: "France" }),
     ).toBeVisible();
-    expect(screen.getByText("Résultat : En attente")).toBeVisible();
-    fireEvent.change(screen.getByLabelText("Région du raid"), {
+    expect(screen.getByText("Résultat en attente")).toBeVisible();
+    expect(
+      screen.getByRole("option", { name: "Bretagne" }),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Région du défi collectif"), {
       target: { value: "53" },
     });
+    expect(screen.getByRole("heading", { name: "Bretagne" })).toBeVisible();
+    expect(screen.getByText("Objectif collectif atteint")).toBeVisible();
+    // Affichées ensemble, les deux barres se distinguent par le nom du défi.
     expect(
-      screen.getByRole("heading", { name: "Gardien — Bretagne" }),
+      screen.getByRole("progressbar", {
+        name: "Progression collective : France",
+      }),
     ).toBeVisible();
-    expect(screen.getByText("Boss vaincu")).toBeVisible();
     expect(
-      screen.queryByRole("heading", { name: "Gardien — Corse" }),
+      screen.getByRole("progressbar", {
+        name: "Progression collective : Bretagne",
+      }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Corse" }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/\bPV\b|boss|raid|dégâts/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("annonce les résultats des défis collectifs et le prochain défi", async () => {
+    vi.spyOn(apiClient, "watchRaids").mockResolvedValue();
+    const stats = {
+      currentHealth: 0,
+      maxHealth: 250_000,
+      personalDamage: 1,
+      zone: null,
+    };
+    vi.spyOn(apiClient, "listRaids").mockImplementation(async (view) =>
+      view === "recent"
+        ? [
+            {
+              ...stats,
+              id: "normandie",
+              name: "Normandie",
+              status: "completed",
+              scope: "regional",
+              regionCode: "28",
+              regionName: "Normandie",
+              expiresAt: null,
+            },
+            {
+              ...stats,
+              id: "semaine-velo",
+              name: "Semaine du vélo",
+              status: "expired",
+              currentHealth: 12_000,
+              expiresAt: null,
+            },
+            {
+              ...stats,
+              id: "france-precedent",
+              name: "France",
+              status: "settling",
+              scope: "national",
+              expiresAt: null,
+            },
+          ]
+        : [
+            {
+              ...stats,
+              id: "national",
+              name: "France",
+              status: "completed",
+              scope: "national",
+              // 2 h 5 min avant le prochain cycle.
+              expiresAt: new Date(Date.now() + 125 * 60_000).toISOString(),
+            },
+          ],
+    );
+    render(
+      <MemoryRouter initialEntries={["/defis"]}>
+        {withAuth(<Defis />)}
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText(
+        "Objectif collectif atteint · Nouveau défi dans 2 h 5 min",
+      ),
+    ).toBeVisible();
+    expect(screen.getByText("Ta contribution : 1 point")).toBeVisible();
+    const history = screen.getByRole("list");
+    expect(
+      within(history).getByText("Objectif collectif atteint"),
+    ).toBeVisible();
+    expect(within(history).getByText("Objectif non atteint")).toBeVisible();
+    expect(within(history).getByText("Résultat en attente")).toBeVisible();
+    // La région n'est pas répétée : le nom du défi régional est déjà celui de la région.
+    expect(within(history).getAllByText("Normandie")).toHaveLength(1);
+    expect(within(history).getByText("Régional")).toBeVisible();
+    expect(within(history).getByText("Événement")).toBeVisible();
+    expect(within(history).getByText("National")).toBeVisible();
+    expect(
+      screen.queryByText(/Boss|vaincu|Renouvellement|Résultat :/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("classe en national les anciens défis nationaux, antérieurs aux cycles", async () => {
+    vi.spyOn(apiClient, "watchRaids").mockResolvedValue();
+    // Sans cycle, l'API ne leur donne aucune portée : sans la liste des anciens
+    // nationaux, ils passeraient pour des événements.
+    const legacy = {
+      currentHealth: 2_500_000,
+      maxHealth: 2_500_000,
+      personalDamage: 0,
+      expiresAt: null,
+      zone: null,
+      scope: null,
+    };
+    vi.spyOn(apiClient, "listRaids").mockImplementation(async (view) =>
+      view === "recent"
+        ? [
+            {
+              ...legacy,
+              id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+              name: "France métropolitaine",
+              status: "expired",
+            },
+            {
+              ...legacy,
+              id: "bbbbbbbc-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+              name: "France",
+              status: "expired",
+            },
+            {
+              ...legacy,
+              id: "semaine-velo",
+              name: "Semaine du vélo",
+              status: "expired",
+            },
+          ]
+        : [],
+    );
+    render(
+      <MemoryRouter initialEntries={["/defis"]}>
+        {withAuth(<Defis />)}
+      </MemoryRouter>,
+    );
+
+    const history = await screen.findByRole("list");
+    const entry = (name: string) => {
+      const item = within(history).getByText(name).closest("li");
+      if (!(item instanceof HTMLElement)) {
+        throw new Error(`Entrée introuvable : ${name}`);
+      }
+      return within(item);
+    };
+    expect(entry("France métropolitaine").getByText("National")).toBeVisible();
+    expect(entry("France").getByText("National")).toBeVisible();
+    expect(entry("Semaine du vélo").getByText("Événement")).toBeVisible();
   });
 
   it("adapte le défi au vélo et réserve la natation à une montre liée", async () => {
@@ -137,12 +288,9 @@ describe("Defis Page (Quêtes et Raids)", () => {
     expect(
       screen.queryByRole("option", { name: "Natation" }),
     ).not.toBeInTheDocument();
-    fireEvent.change(
-      screen.getByRole("combobox", { name: "Sport de la quête" }),
-      {
-        target: { value: "bike" },
-      },
-    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Sport du défi" }), {
+      target: { value: "bike" },
+    });
     expect(await screen.findByText(/12 km à parcourir/)).toBeInTheDocument();
     watch.mockReturnValue({
       ...watch.mock.results[0].value,
@@ -161,30 +309,30 @@ describe("Defis Page (Quêtes et Raids)", () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole("option", { name: "Natation" })).toBeVisible();
-    fireEvent.change(
-      screen.getByRole("combobox", { name: "Sport de la quête" }),
-      {
-        target: { value: "swim" },
-      },
-    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Sport du défi" }), {
+      target: { value: "swim" },
+    });
     expect(
-      await screen.findByText("Défi de natation · 500 m · 200 XP"),
+      await screen.findByText("Natation · 500 m · +200 points de progression"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Lancer le défi de natation" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Boucle" }),
     ).not.toBeInTheDocument();
   });
-  it("présente les quêtes en premier et affiche la contribution confirmée", async () => {
+  it("présente les défis du jour en premier et affiche la contribution confirmée", async () => {
     vi.spyOn(apiClient, "watchRaids").mockResolvedValue();
     vi.spyOn(apiClient, "listRaids").mockImplementation(async (view) =>
       view === "recent"
         ? []
         : [
             {
-              id: "boss",
-              name: "Géant Skelette",
+              id: "evenement",
+              name: "Semaine du vélo",
               status: "active",
-              currentHealth: 58,
+              currentHealth: 35,
               maxHealth: 100,
               personalDamage: 42,
               expiresAt: null,
@@ -202,22 +350,34 @@ describe("Defis Page (Quêtes et Raids)", () => {
     );
     expect(screen.getAllByText("Défis").length).toBeGreaterThan(0);
     expect(screen.getByText(/Choisis un objectif/i)).toBeInTheDocument();
-    const questsHeading = screen.getByRole("heading", {
-      name: "Quêtes du jour",
+    const dailyHeading = screen.getByRole("heading", {
+      name: "Défis du jour",
     });
-    const raidHeading = screen.getByRole("heading", { name: "Boss de raid" });
+    const collectiveHeading = screen.getByRole("heading", {
+      name: "Défis collectifs",
+    });
     expect(
-      questsHeading.compareDocumentPosition(raidHeading) &
+      dailyHeading.compareDocumentPosition(collectiveHeading) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(await screen.findByText("Géant Skelette")).toBeInTheDocument();
     expect(
-      screen.getByText("Ta contribution : 42 dégâts confirmés"),
+      await screen.findByRole("heading", { name: "Semaine du vélo" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Aucun raid terminé.")).toBeInTheDocument();
+    expect(screen.getByText("Ta contribution : 42 points")).toBeInTheDocument();
+    expect(
+      screen
+        .getByRole("progressbar", {
+          name: "Progression collective : Semaine du vélo",
+        })
+        .getAttribute("aria-valuetext")
+        ?.replace(/\s/g, " "),
+    ).toBe("65 points sur 100 (65 %)");
+    expect(
+      screen.getByText("Aucun défi collectif terminé."),
+    ).toBeInTheDocument();
   });
 
-  it("renders the daily quest entry points without raid data", () => {
+  it("affiche les entrées des défis du jour sans données de défi collectif", () => {
     render(
       <MemoryRouter
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
@@ -227,22 +387,41 @@ describe("Defis Page (Quêtes et Raids)", () => {
       </MemoryRouter>,
     );
     expect(
-      screen.getByText("Raids indisponibles pour le moment."),
+      screen.getByText("Défis collectifs indisponibles pour le moment."),
     ).toBeInTheDocument();
 
     expect(
-      screen.getByRole("heading", { name: "Quêtes du jour" }),
+      screen.getByRole("heading", { name: "Défis du jour" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Boucle" })).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "Découverte" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Défi de distance" }),
+      screen.getByRole("heading", { name: "Distance libre" }),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/quête|\bXP\b/i)).not.toBeInTheDocument();
   });
 
-  it("adapte la distance au niveau et signale une quête encore disponible", async () => {
+  it("affiche la récompense en points de progression, forme longue pour les lecteurs d’écran", async () => {
+    vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue(null);
+    render(
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/defis"]}
+      >
+        <Defis />
+      </MemoryRouter>,
+    );
+    const shortReward = await screen.findByText("+225 pts");
+    expect(shortReward).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("+225 points de progression")).toHaveClass(
+      "sq-visually-hidden",
+    );
+    expect(screen.queryByText(/\bXP\b/)).not.toBeInTheDocument();
+  });
+
+  it("adapte la distance au niveau et signale un défi encore disponible", async () => {
     vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue(null);
     vi.mocked(apiClient.getDailyQuestOffers).mockResolvedValue([
       {
@@ -264,7 +443,7 @@ describe("Defis Page (Quêtes et Raids)", () => {
     expect(await screen.findByText(/8 km à parcourir/)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Soutenu" })).toBeInTheDocument();
     expect(
-      await screen.findByRole("img", { name: "Quête du jour à réaliser" }),
+      await screen.findByRole("img", { name: "Défi du jour à réaliser" }),
     ).toBeInTheDocument();
   });
 
@@ -285,17 +464,39 @@ describe("Defis Page (Quêtes et Raids)", () => {
       </MemoryRouter>,
     );
     expect(
-      await screen.findByText("Tu as réussi ta quête du jour."),
+      await screen.findByText("Tu as réussi ton défi du jour."),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("img", { name: "Quête du jour à réaliser" }),
+      screen.queryByRole("img", { name: "Défi du jour à réaliser" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Lancer la quête/ }),
+      screen.queryByRole("button", { name: /Lancer le défi/ }),
     ).not.toBeInTheDocument();
   });
 
-  it("met en avant la tentative active sans proposer de lancer une autre quête", async () => {
+  it("annonce les points de progression gagnés, au singulier pour un point", async () => {
+    vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue({
+      id: "quest",
+      day: "2026-11-26",
+      startedAt: 1000,
+      expiresAt: 2000,
+      status: "completed",
+      xpEarned: 1,
+    });
+    render(
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/defis"]}
+      >
+        <Defis />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByText("Défi réussi · +1 point de progression"),
+    ).toBeInTheDocument();
+  });
+
+  it("met en avant la tentative active sans proposer de lancer un autre défi", async () => {
     vi.spyOn(apiClient, "getDailyQuest").mockResolvedValue({
       id: "active",
       day: "2026-11-26",
@@ -311,12 +512,12 @@ describe("Defis Page (Quêtes et Raids)", () => {
         <Defis />
       </MemoryRouter>,
     );
-    expect(await screen.findByText("Quête en cours")).toBeInTheDocument();
+    expect(await screen.findByText("Défi en cours")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Abandonner la tentative" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Lancer la quête/ }),
+      screen.queryByRole("button", { name: /Lancer le défi/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -345,16 +546,16 @@ describe("Defis Page (Quêtes et Raids)", () => {
           </MemoryRouter>,
         );
       });
-      expect(screen.getByText("Quête en cours")).toBeInTheDocument();
+      expect(screen.getByText("Défi en cours")).toBeInTheDocument();
 
       await act(async () => vi.advanceTimersByTimeAsync(1000));
-      expect(screen.getByText("Quête en cours")).toBeInTheDocument();
+      expect(screen.getByText("Défi en cours")).toBeInTheDocument();
       await act(async () => vi.advanceTimersByTimeAsync(1000));
 
-      expect(screen.queryByText("Quête en cours")).not.toBeInTheDocument();
+      expect(screen.queryByText("Défi en cours")).not.toBeInTheDocument();
       expect(
         screen.getByRole("button", {
-          name: "Lancer la quête : Défi de distance",
+          name: "Lancer le défi : Distance libre",
         }),
       ).toBeEnabled();
     } finally {
@@ -362,7 +563,7 @@ describe("Defis Page (Quêtes et Raids)", () => {
     }
   });
 
-  it("attend la récupération locale avant de proposer une autre quête", async () => {
+  it("attend la récupération locale avant de proposer un autre défi", async () => {
     let markRecovered!: () => void;
     const recovery = new Promise<void>((resolve) => {
       markRecovered = resolve;
@@ -389,7 +590,7 @@ describe("Defis Page (Quêtes et Raids)", () => {
     expect(recover).toHaveBeenCalledWith(expect.any(String), true);
     expect(
       screen.getByRole("button", {
-        name: "Lancer la quête : Défi de distance",
+        name: "Lancer le défi : Distance libre",
       }),
     ).toBeDisabled();
 
@@ -398,7 +599,7 @@ describe("Defis Page (Quêtes et Raids)", () => {
 
     expect(await screen.findByText(/Objectif atteint/)).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Lancer la quête/ }),
+      screen.queryByRole("button", { name: /Lancer le défi/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -415,7 +616,7 @@ describe("Defis Page (Quêtes et Raids)", () => {
         <Defis />
       </MemoryRouter>,
     );
-    await screen.findByRole("img", { name: "Quête du jour à réaliser" });
+    await screen.findByRole("img", { name: "Défi du jour à réaliser" });
     getQuest.mockResolvedValue({
       id: "completed-on-another-device",
       day: "2026-11-26",
@@ -427,7 +628,7 @@ describe("Defis Page (Quêtes et Raids)", () => {
     fireEvent(document, new Event("visibilitychange"));
 
     expect(
-      await screen.findByText("Tu as réussi ta quête du jour."),
+      await screen.findByText("Tu as réussi ton défi du jour."),
     ).toBeInTheDocument();
   });
 
@@ -477,7 +678,7 @@ describe("Defis Page (Quêtes et Raids)", () => {
     expect(apiClient.getDailyQuestOffers).toHaveBeenCalledTimes(2);
     expect(findPoi).toHaveBeenCalledTimes(initialLookups);
     expect(
-      screen.getByRole("heading", { name: "Défi de distance" }),
+      screen.getByRole("heading", { name: "Distance libre" }),
     ).toBeInTheDocument();
   });
 
@@ -508,7 +709,7 @@ describe("Defis Page (Quêtes et Raids)", () => {
       </MemoryRouter>,
     );
     const launch = screen.getByRole("button", {
-      name: "Lancer la quête : Défi de distance",
+      name: "Lancer le défi : Distance libre",
     });
     await waitFor(() => expect(launch).toBeEnabled());
     expect(

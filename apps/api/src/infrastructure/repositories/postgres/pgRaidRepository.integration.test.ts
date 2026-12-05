@@ -111,7 +111,7 @@ describe.skipIf(!url)('stockage PostGIS des raids en direct', () => {
         VALUES ('runner', 'runner@test.example', 'hash') RETURNING id`);
       const playerId = player.rows[0].id;
       const raid = await client.query(`INSERT INTO raids (name, max_health, current_health, location)
-        VALUES ('Boss', 100, 100, ST_SetSRID(ST_Point(2, 49), 4326)) RETURNING id`);
+        VALUES ('Défi du parc', 100, 100, ST_SetSRID(ST_Point(2, 49), 4326)) RETURNING id`);
       if (mode === 'migration') {
         await client.query(await readFile(new URL('migrations/008_live_raids.sql', database), 'utf8'));
       }

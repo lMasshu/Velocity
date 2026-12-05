@@ -87,7 +87,7 @@
   font-size: 0.82em;
 }
 
-/* Expérience : récompense de jeu, en or lisible dans les deux modes. */
+/* Points de progression : récompense de la sortie, en or lisible dans les deux modes. */
 .sq-activity-detail-metric--reward dd,
 .sq-activity-detail-metric--reward .sq-activity-detail-unit {
   color: var(--sq-gold-rpg-text);
