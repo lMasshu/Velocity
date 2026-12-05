@@ -107,16 +107,23 @@ export class PgRaidCycles {
  */
 async function announceRaids(client: PoolClient, raidIds: string[]): Promise<void> {
   await client.query(`
-    INSERT INTO notifications (player_id, type, dedupe_key, payload)
-    SELECT p.id, 'raid_started', r.id::text, jsonb_build_object(
-      'raidId', r.id, 'bossName', r.name, 'national', r.cycle_code = 'national')
-    FROM raids r
-    JOIN players p ON p.account_status <> 'banned' AND (r.cycle_code = 'national' OR ST_Covers(
-      r.territory,
-      (SELECT ST_StartPoint(a.track) FROM activities a
-       WHERE a.player_id = p.id AND a.track IS NOT NULL
-       ORDER BY a.started_at DESC LIMIT 1)))
-    WHERE r.id = ANY($1::uuid[])
-    ON CONFLICT DO NOTHING
+    WITH announced AS (
+      INSERT INTO notifications (player_id, type, dedupe_key, payload)
+      SELECT p.id, 'raid_started', r.id::text, jsonb_build_object(
+        'raidId', r.id, 'bossName', r.name, 'national', r.cycle_code = 'national')
+      FROM raids r
+      JOIN players p ON p.account_status <> 'banned' AND (r.cycle_code = 'national' OR ST_Covers(
+        r.territory,
+        (SELECT ST_StartPoint(a.track) FROM activities a
+         WHERE a.player_id = p.id AND a.track IS NOT NULL
+         ORDER BY a.started_at DESC LIMIT 1)))
+      WHERE r.id = ANY($1::uuid[])
+      ON CONFLICT DO NOTHING
+      RETURNING player_id, dedupe_key, created_at
+    )
+    SELECT enqueue_android_push(a.player_id, 'raids', a.dedupe_key,
+      LEAST(a.created_at + interval '1 hour', r.expires_at))
+    FROM announced a JOIN raids r ON r.id = a.dedupe_key::uuid
+    JOIN push_preferences p ON p.player_id = a.player_id AND p.category = 'raids'
   `, [raidIds]);
 }

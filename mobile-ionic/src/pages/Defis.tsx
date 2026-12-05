@@ -187,10 +187,36 @@ const Defis: React.FC = () => {
   );
   const recentRaids = raids?.recent;
   const targetRaid = raids?.active.find(
-    (raid) => location.hash === `#raid-${raid.id}`,
+    (raid) =>
+      location.hash === `#raid-${raid.id}` &&
+      (!location.state?.pushRaidAt ||
+        (raid.status === "active" &&
+          raid.expiresAt !== null &&
+          Date.parse(raid.expiresAt) > Date.now())),
   );
   const targetRaidId = targetRaid?.id;
   const targetRegion = targetRaid?.regionCode;
+  const pushRaidAt = location.state?.pushRaidAt;
+  const raidFeedRequestedAt = raids?.requestedAt;
+  useEffect(() => {
+    if (
+      pageActive &&
+      location.hash.startsWith("#raid-") &&
+      typeof pushRaidAt === "number" &&
+      raidFeedRequestedAt !== undefined &&
+      raidFeedRequestedAt >= pushRaidAt &&
+      !targetRaidId
+    ) {
+      navigate("/defis", { replace: true });
+    }
+  }, [
+    pageActive,
+    location.hash,
+    navigate,
+    pushRaidAt,
+    raidFeedRequestedAt,
+    targetRaidId,
+  ]);
   useEffect(() => {
     if (pageActive && targetRegion) {
       raidRegionPicked.current = true;

@@ -41,6 +41,8 @@ import { InMemoryAvatarRepository } from '../repositories/inMemory/inMemoryAvata
 import { InMemoryPrivateMessageRepository } from '../repositories/inMemory/inMemoryPrivateMessageRepo.js';
 import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
 import { registerFriendMessagesRoutes } from './friendMessagesRoutes.js';
+import { registerPushRoutes } from './pushRoutes.js';
+import type { PgPushRepository } from '../repositories/postgres/pgPushRepo.js';
 import { createInboxCursor } from './inboxCursor.js';
 import { registerAdminRoutes } from './adminRoutes.js';
 import { registerRouteLibraryRoutes } from './routeLibraryRoutes.js';
@@ -103,6 +105,7 @@ declare module '@fastify/jwt' {
 }
 
 export interface AppDependencies {
+  pushRepo?: PgPushRepository;
   achievementRepo?: AchievementRepository;
   strava?: StravaConnection;
   stravaExports?: StravaExports;
@@ -335,7 +338,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
 
   await app.register(cors, {
     origin: deps.corsOrigins ?? '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   });
   await app.register(jwt, {
     secret: deps.jwtSecret,
@@ -423,6 +426,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     token: app.jwt.sign({ sub: player.id }),
     player: toPlayerProfile(player),
   });
+  if (deps.pushRepo) registerPushRoutes(app, authenticate, deps.pushRepo);
 
   const raidBatchSchema = z.object({
     recordingId: z.string().uuid(),

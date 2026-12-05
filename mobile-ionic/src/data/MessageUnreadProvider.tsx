@@ -7,6 +7,7 @@ import {
 } from "react";
 import { apiClient } from "../services/apiClient";
 import { MessageUnreadContext } from "./messageUnread";
+import { pushMessageEvent } from "../services/androidPush";
 
 const POLL_MS = 5000;
 
@@ -47,15 +48,17 @@ export default function MessageUnreadProvider({
     document.addEventListener("visibilitychange", refreshVisible);
     window.addEventListener("focus", refreshVisible);
     window.addEventListener("online", refreshVisible);
+    window.addEventListener(pushMessageEvent, refreshUnread);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refreshVisible);
       window.removeEventListener("focus", refreshVisible);
       window.removeEventListener("online", refreshVisible);
+      window.removeEventListener(pushMessageEvent, refreshUnread);
       request.current?.abort();
       request.current = null;
     };
-  }, [refresh]);
+  }, [refresh, refreshUnread]);
 
   return (
     <MessageUnreadContext.Provider value={{ unreadCount, refreshUnread }}>

@@ -8,6 +8,7 @@ import { PgLiveRaids } from './pgLiveRaids.js';
 import { PgRaidQueue } from './pgRaidQueue.js';
 import { PgAdminRepository } from './pgAdminRepo.js';
 import { PgNotificationRepository } from './pgNotificationRepo.js';
+import { PgPushRepository } from './pgPushRepo.js';
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -166,6 +167,14 @@ describe.skipIf(!url)('cycles de raid PostGIS', () => {
       await run('breton', '2026-10-01T08:00:00Z', 2.3522, 48.8566);
       await run('breton', '2026-11-01T08:00:00Z', -1.68, 48.111);
       await run('banni', '2026-11-01T08:00:00Z', 2.3522, 48.8566);
+      const push = new PgPushRepository(pool);
+      for (const player of players) {
+        await push.setPreferences(player.id, { raids: true });
+        await push.associate(player.id, randomUUID(), {
+          token: player.username, secret: 'a'.repeat(64), channels: ['raids'],
+          bindingId: null, nextBindingId: randomUUID(),
+        });
+      }
 
       const now = new Date();
       await Promise.all([cycles.reconcile(now), cycles.reconcile(now)]);
@@ -185,6 +194,13 @@ describe.skipIf(!url)('cycles de raid PostGIS', () => {
         { username: 'parisien', boss: national, national: true },
         { username: 'sans_gps', boss: national, national: true },
       ]);
+      const emitted: [string, string][] = [];
+      await push.dispatch({ send: async (token, data) => {
+        emitted.push([token, data.eventId]);
+        return { kind: 'accepted' };
+      } });
+      expect(emitted.map(([token]) => token).sort())
+        .toEqual(['breton', 'breton', 'parisien', 'parisien', 'sans_gps']);
 
       await pool.query(`UPDATE raids SET current_health = 1
         WHERE cycle_code = 'national' AND opens_at <= $1 AND expires_at > $1`, [now]);
@@ -214,6 +230,8 @@ describe.skipIf(!url)('cycles de raid PostGIS', () => {
         payload: { trophy: { id: 'first-raid-hit', name: 'Au combat !' } },
       }]);
       const inbox = await new PgNotificationRepository(pool).list(id('parisien'), 10);
+      const nationalPush = emitted.find(([token]) => token === 'sans_gps')![1];
+      expect(await push.target(id('sans_gps'), nationalPush)).toEqual({ category: 'quests' });
       expect(inbox.map(({ type }) => type).sort()).toEqual(
         ['achievement', 'raid_defeated', 'raid_started', 'raid_started'],
       );

@@ -1158,6 +1158,25 @@ describe('amis', () => {
 });
 
 describe('déploiement derrière Nginx', () => {
+  it('autorise la modification des préférences push depuis le WebView Android', async () => {
+    const app = await buildTestApp({ corsOrigins: ['https://localhost'] });
+    const response = await app.inject({
+      method: 'OPTIONS',
+      url: '/api/push/preferences',
+      headers: {
+        origin: 'https://localhost',
+        'access-control-request-method': 'PATCH',
+        'access-control-request-headers': 'authorization,content-type',
+      },
+    });
+    await app.close();
+
+    expect(response.statusCode).toBe(204);
+    expect(response.headers['access-control-allow-origin']).toBe('https://localhost');
+    expect(String(response.headers['access-control-allow-methods']).split(',').map(method => method.trim()))
+      .toContain('PATCH');
+  });
+
   it("n'autorise que les origines CORS configurées", async () => {
     const app = await buildTestApp({ corsOrigins: ['capacitor://localhost', 'https://localhost'] });
     const allowed = await app.inject({ method: 'GET', url: '/health', headers: { origin: 'https://localhost' } });

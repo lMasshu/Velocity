@@ -224,3 +224,16 @@ En mode worker, `POST /api/raids/batches/async` accepte le lot GPS authentifié 
   - `achievement` : `{ trophy: { id, name } }`. Il est envoyé quand une sortie enregistrée ou les premiers dégâts infligés à un boss atteignent l’objectif d’un trophée. Le trophée reste à réclamer depuis le profil.
 - Un même événement (raid, quête, trophée) ne notifie qu’une fois par joueur, même rejoué. Une notification qui ne peut pas être enregistrée ne fait jamais échouer la sortie ou la quête qui la déclenche.
 - Le suivi d’un auteur banni ou suspendu est masqué, pastille comprise : il n’est ni listé (filtre avant la limite), ni compté dans `unreadCount`, ni modifié par `read-state`, même nommé dans `ids`, et revient dans le même état à la levée de la sanction. Un événement de jeu n’a pas d’auteur : il n’est jamais masqué.
+## Notifications push Android
+
+Disponible sur une API avec `FCM_PROJECT_ID` configuré. Ces routes ne modifient pas les notifications internes ou leur état de lecture.
+
+| Route | Contrat |
+| --- | --- |
+| `GET /api/push/preferences` | JWT ; renvoie `messages`, `quests`, `raids` et `messageSender`, booléens initialement désactivés. |
+| `PATCH /api/push/preferences` | JWT ; applique les seules préférences fournies. `messageSender` autorise l’ajout du nom de l’expéditeur au titre du push d’un message privé. |
+| `PUT /api/push/installations/:installationId` | JWT ; reçoit `secret` (64 hexadécimaux), `token`, `channels`, `bindingId` (génération attendue, `null` à la première inscription) et `nextBindingId` (génération voulue, stable durant un renouvellement). Renvoie `bindingId` ou `409` si l’association n’est plus valide. |
+| `DELETE /api/push/installations/:installationId` | JWT et preuve de l’installation ; retire uniquement la génération courante du compte. Corps : `secret`, `bindingId`, `replacementId`. |
+| `POST /api/push/installations/:installationId/revoke` | Même preuve et même corps ; autorise uniquement la révocation de la génération fournie sans JWT, pour la déconnexion hors ligne. |
+| `POST /api/push/installations/:installationId/rotate` | Corps : `secret`, `bindingId`, `token`. Renouvelle le jeton de cette génération sans changer de compte ni de droits. |
+| `GET /api/push/events/:eventId/target` | JWT ; renvoie `{ category: "messages", peerId }`, `{ category: "raids", raidId }` ou `{ category: "quests" }`. Un raid indisponible bascule vers Défis. Un événement absent, d’un autre compte ou une conversation désormais inaccessible renvoie `404`. |

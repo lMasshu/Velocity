@@ -8,7 +8,12 @@ export function useRaidFeed(
   includeRecent = false,
   enabled = true,
 ) {
-  type Feed = { playerId: string; active: LiveRaid[]; recent: LiveRaid[] };
+  type Feed = {
+    playerId: string;
+    active: LiveRaid[];
+    recent: LiveRaid[];
+    requestedAt?: number;
+  };
   const [feed, setFeed] = useState<Feed>();
   useEffect(() => {
     if (!playerId || !enabled) return;
@@ -21,7 +26,7 @@ export function useRaidFeed(
       const cached = localStorage.getItem(key);
       if (cached) {
         const parsed = JSON.parse(cached) as Feed;
-        setFeed(parsed);
+        setFeed({ ...parsed, requestedAt: undefined });
         for (const raid of parsed.active)
           if (raid.zone) zones.set(raid.id, raid.zone);
         // Les polygones de raid pèsent plusieurs centaines de Ko : on ne les
@@ -38,6 +43,7 @@ export function useRaidFeed(
     }
     let request = 0;
     const refresh = () => {
+      const requestedAt = Date.now();
       const version = ++request;
       void Promise.all([
         apiClient.listRaids("active", fetchZones),
@@ -60,6 +66,7 @@ export function useRaidFeed(
           };
           const next = {
             playerId,
+            requestedAt,
             active: active
               .map(keepNewest)
               .filter(

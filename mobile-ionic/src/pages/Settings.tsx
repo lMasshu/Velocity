@@ -11,6 +11,7 @@ import {
 import { checkmarkCircle } from "ionicons/icons";
 import { lazy, Suspense } from "react";
 import StravaSettingsSection from "../components/StravaSettingsSection";
+import PushSettingsSection from "../components/PushSettingsSection";
 import { useAuth } from "../auth/authContext";
 import { ColorPalette, useThemeMode } from "../hooks/useThemeMode";
 import { useWatchLink } from "../hooks/useWatchLink";
@@ -113,6 +114,9 @@ const Settings: React.FC = () => {
             <CoachSettingsSection />
           </Suspense>
           <StravaSettingsSection />
+          {player && (
+            <PushSettingsSection key={player.id} playerId={player.id} />
+          )}
 
           <section aria-labelledby="palette-heading">
             <div className="settings-section-heading">
