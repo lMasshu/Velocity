@@ -60,19 +60,19 @@ export const achievements: readonly Definition[] = [
     description: 'Courir 21,1 km en une seule sortie.' },
   distance('first-run-30k', '30 km', 30000, 'epic', 250),
   distance('first-run-marathon', 'Marathon', 42195, 'legendary', 350),
-  { id: 'first-quest', name: 'Apprenti aventurier', description: 'Terminer une quête quotidienne.', target: 1, xpReward: 100, metric: 'questsCompleted', familyId: 'quest-count', rarity: 'common', unit: 'count' },
-  { id: 'quests-10', name: 'Habitué des quêtes', description: 'Terminer 10 quêtes quotidiennes.', target: 10, xpReward: 150, metric: 'questsCompleted', familyId: 'quest-count', rarity: 'uncommon', unit: 'count' },
-  { id: 'quests-25', name: 'Aventurier confirmé', description: 'Terminer 25 quêtes quotidiennes.', target: 25, xpReward: 200, metric: 'questsCompleted', familyId: 'quest-count', rarity: 'rare', unit: 'count' },
-  { id: 'quests-50', name: 'Vétéran des quêtes', description: 'Terminer 50 quêtes quotidiennes.', target: 50, xpReward: 250, metric: 'questsCompleted', familyId: 'quest-count', rarity: 'epic', unit: 'count' },
-  { id: 'quest-streak-3', name: 'Trois jours de suite', description: 'Terminer une quête quotidienne trois jours consécutifs.', target: 3, xpReward: 100, metric: 'questStreak', familyId: 'quest-streak', rarity: 'common', unit: 'days' },
-  { id: 'quest-streak-7', name: 'Semaine parfaite', description: 'Terminer une quête quotidienne sept jours consécutifs.', target: 7, xpReward: 200, metric: 'questStreak', familyId: 'quest-streak', rarity: 'rare', unit: 'days' },
-  { id: 'quest-streak-14', name: 'Quinzaine sans faute', description: 'Terminer une quête quotidienne quatorze jours consécutifs.', target: 14, xpReward: 250, metric: 'questStreak', familyId: 'quest-streak', rarity: 'epic', unit: 'days' },
-  { id: 'quest-easy-10', name: 'En douceur', description: 'Terminer 10 quêtes de difficulté Accessible.', target: 10, xpReward: 100, metric: 'questsByDifficulty', difficulty: 'easy', rarity: 'common', unit: 'count' },
-  { id: 'quest-medium-10', name: 'Rythme de croisière', description: 'Terminer 10 quêtes de difficulté Intermédiaire.', target: 10, xpReward: 150, metric: 'questsByDifficulty', difficulty: 'medium', rarity: 'uncommon', unit: 'count' },
-  { id: 'quest-hard-5', name: 'Sans filet', description: 'Terminer 5 quêtes de difficulté Soutenue.', target: 5, xpReward: 100, metric: 'questsByDifficulty', difficulty: 'hard', familyId: 'quest-hard', rarity: 'common', unit: 'count' },
-  { id: 'quest-hard-10', name: 'Sensations fortes', description: 'Terminer 10 quêtes de difficulté Soutenue.', target: 10, xpReward: 200, metric: 'questsByDifficulty', difficulty: 'hard', familyId: 'quest-hard', rarity: 'rare', unit: 'count' },
-  { id: 'quest-hard-25', name: 'Increvable', description: 'Terminer 25 quêtes de difficulté Soutenue.', target: 25, xpReward: 250, metric: 'questsByDifficulty', difficulty: 'hard', familyId: 'quest-hard', rarity: 'epic', unit: 'count' },
-  { id: 'first-raid-hit', name: 'Au combat !', description: 'Infliger des dégâts à un boss.', target: 1, xpReward: 100, metric: 'hasAppliedRaidDamage' },
+  { id: 'first-quest', name: 'Premier défi du jour', description: 'Terminer un défi du jour.', target: 1, xpReward: 100, metric: 'questsCompleted', familyId: 'quest-count', rarity: 'common', unit: 'count' },
+  { id: 'quests-10', name: '10 défis du jour réussis', description: 'Terminer 10 défis du jour.', target: 10, xpReward: 150, metric: 'questsCompleted', familyId: 'quest-count', rarity: 'uncommon', unit: 'count' },
+  { id: 'quests-25', name: '25 défis du jour réussis', description: 'Terminer 25 défis du jour.', target: 25, xpReward: 200, metric: 'questsCompleted', familyId: 'quest-count', rarity: 'rare', unit: 'count' },
+  { id: 'quests-50', name: '50 défis du jour réussis', description: 'Terminer 50 défis du jour.', target: 50, xpReward: 250, metric: 'questsCompleted', familyId: 'quest-count', rarity: 'epic', unit: 'count' },
+  { id: 'quest-streak-3', name: 'Trois jours de suite', description: 'Terminer un défi du jour trois jours consécutifs.', target: 3, xpReward: 100, metric: 'questStreak', familyId: 'quest-streak', rarity: 'common', unit: 'days' },
+  { id: 'quest-streak-7', name: 'Semaine parfaite', description: 'Terminer un défi du jour sept jours consécutifs.', target: 7, xpReward: 200, metric: 'questStreak', familyId: 'quest-streak', rarity: 'rare', unit: 'days' },
+  { id: 'quest-streak-14', name: 'Quinzaine sans faute', description: 'Terminer un défi du jour quatorze jours consécutifs.', target: 14, xpReward: 250, metric: 'questStreak', familyId: 'quest-streak', rarity: 'epic', unit: 'days' },
+  { id: 'quest-easy-10', name: 'En douceur', description: 'Terminer 10 défis du jour de difficulté Accessible.', target: 10, xpReward: 100, metric: 'questsByDifficulty', difficulty: 'easy', rarity: 'common', unit: 'count' },
+  { id: 'quest-medium-10', name: 'Rythme de croisière', description: 'Terminer 10 défis du jour de difficulté Intermédiaire.', target: 10, xpReward: 150, metric: 'questsByDifficulty', difficulty: 'medium', rarity: 'uncommon', unit: 'count' },
+  { id: 'quest-hard-5', name: 'Sans filet', description: 'Terminer 5 défis du jour de difficulté Soutenue.', target: 5, xpReward: 100, metric: 'questsByDifficulty', difficulty: 'hard', familyId: 'quest-hard', rarity: 'common', unit: 'count' },
+  { id: 'quest-hard-10', name: 'Sensations fortes', description: 'Terminer 10 défis du jour de difficulté Soutenue.', target: 10, xpReward: 200, metric: 'questsByDifficulty', difficulty: 'hard', familyId: 'quest-hard', rarity: 'rare', unit: 'count' },
+  { id: 'quest-hard-25', name: 'Increvable', description: 'Terminer 25 défis du jour de difficulté Soutenue.', target: 25, xpReward: 250, metric: 'questsByDifficulty', difficulty: 'hard', familyId: 'quest-hard', rarity: 'epic', unit: 'count' },
+  { id: 'first-raid-hit', name: 'Première contribution collective', description: 'Contribuer à la progression d’un défi collectif.', target: 1, xpReward: 100, metric: 'hasAppliedRaidDamage' },
   sportTrophy('run', 'days', 'first-run', 'Première foulée', 1, 'common', 'Enregistrer une première course à pied.', 'count'),
   sportTrophy('run', 'earlyRuns', 'early-run', 'Matinal du bitume', 1, 'rare', 'Terminer une course avant 7 h, heure de Paris.', 'count'),
   sportTrophy('walk', 'walks3k', 'five-walks', 'Promeneur du coin', 5, 'common', 'Enregistrer cinq marches d’au moins 3 km.', 'activities'),
@@ -87,7 +87,7 @@ export const achievements: readonly Definition[] = [
   sportTrophy('walk', 'days', 'walk-30-days', 'Déambulateur infatigable', 30, 'epic', 'Marcher sur 30 jours distincts.', 'days', 'walk-days'),
   sportTrophy('bike', 'longest', 'bike-15k', 'Mise en selle', 15000, 'common', 'Parcourir 15 km en une sortie vélo.', 'meters', 'bike-distance'),
   sportTrophy('bike', 'longest', 'bike-50k', 'Rouleur du dimanche', 50000, 'rare', 'Parcourir 50 km en une sortie vélo.', 'meters', 'bike-distance'),
-  sportTrophy('bike', 'longest', 'bike-100k', 'Centurion de la route', 100000, 'epic', 'Parcourir 100 km en une sortie vélo.', 'meters', 'bike-distance'),
+  sportTrophy('bike', 'longest', 'bike-100k', 'La grande sortie', 100000, 'epic', 'Parcourir 100 km en une sortie vélo.', 'meters', 'bike-distance'),
   sportTrophy('bike', 'fastRides15k', 'bike-fast-15k', 'Lancé sur la route', 1, 'common', 'Faire au moins 15 km à plus de 22 km/h de moyenne.', 'count', 'bike-speed'),
   sportTrophy('bike', 'fastRides20k', 'bike-fast-20k', 'Dans le sillage', 1, 'uncommon', 'Faire au moins 20 km à plus de 25 km/h de moyenne.', 'count', 'bike-speed'),
   sportTrophy('bike', 'fastRides', 'bike-fast', 'Chasseur de vent', 1, 'rare', 'Faire au moins 25 km à plus de 28 km/h de moyenne.', 'count', 'bike-speed'),
@@ -98,7 +98,7 @@ export const achievements: readonly Definition[] = [
   sportTrophy('trail', 'highestClimb', 'trail-climb-150', 'Première côte', 150, 'common', 'Gravir 150 m de D+ en une sortie trail.', 'elevation', 'trail-largest-climb'),
   sportTrophy('trail', 'highestClimb', 'trail-climb-500', 'Chèvre des montagnes', 500, 'rare', 'Gravir 500 m de D+ en une sortie trail.', 'elevation', 'trail-largest-climb'),
   sportTrophy('trail', 'highestClimb', 'trail-climb-1000', 'Grimpeur des sommets', 1000, 'epic', 'Gravir 1 000 m de D+ en une sortie trail.', 'elevation', 'trail-largest-climb'),
-  sportTrophy('trail', 'highestClimb', 'trail-climb-1500', 'Maître des cimes', 1500, 'legendary', 'Gravir 1 500 m de D+ en une sortie trail.', 'elevation', 'trail-largest-climb'),
+  sportTrophy('trail', 'highestClimb', 'trail-climb-1500', 'Grimpeur infatigable', 1500, 'legendary', 'Gravir 1 500 m de D+ en une sortie trail.', 'elevation', 'trail-largest-climb'),
   sportTrophy('trail', 'trailClimbs8k', 'trail-8k-climb', 'Appuis sûrs', 1, 'common', 'Courir au moins 8 km en trail avec plus de 150 m de D+.', 'count', 'trail-distance-climb'),
   sportTrophy('trail', 'trailClimbs12k', 'trail-12k-climb', 'Pied montagnard', 1, 'uncommon', 'Courir au moins 12 km en trail avec plus de 250 m de D+.', 'count', 'trail-distance-climb'),
   sportTrophy('trail', 'trailClimbs', 'trail-15k-climb', 'Cheville d’acier', 1, 'rare', 'Courir au moins 15 km en trail avec plus de 400 m de D+.', 'count', 'trail-distance-climb'),
@@ -108,10 +108,10 @@ export const achievements: readonly Definition[] = [
   sportTrophy('trail', 'longest', 'trail-10k', 'Éclaireur des sentiers', 10000, 'common', 'Parcourir 10 km en une sortie trail.', 'meters', 'trail-distance'),
   sportTrophy('trail', 'longest', 'trail-20k', 'Coureur des crêtes', 20000, 'rare', 'Parcourir 20 km en une sortie trail.', 'meters', 'trail-distance'),
   sportTrophy('trail', 'longest', 'trail-30k', 'Ultra-curieux', 30000, 'epic', 'Parcourir 30 km en une sortie trail.', 'meters', 'trail-distance'),
-  sportTrophy('trail', 'elevation', 'trail-climb-25000', 'Roi des crêtes', 25000, 'legendary', 'Cumuler 25 000 m de D+ en trail.', 'elevation', 'trail-total-climb'),
-  sportTrophy('mtb', 'mtbClimbs15k', 'mtb-15k-climb', 'Première singletrack', 1, 'common', 'Faire au moins 15 km en VTT avec plus de 150 m de D+.', 'count', 'mtb-distance-climb'),
-  sportTrophy('mtb', 'mtbClimbs20k', 'mtb-20k-climb', 'Pilote des sentiers', 1, 'uncommon', 'Faire au moins 20 km en VTT avec plus de 250 m de D+.', 'count', 'mtb-distance-climb'),
-  sportTrophy('mtb', 'mtbClimbs', 'mtb-25k-climb', 'Maître de la singletrack', 1, 'rare', 'Faire au moins 25 km en VTT avec plus de 350 m de D+.', 'count', 'mtb-distance-climb'),
+  sportTrophy('trail', 'elevation', 'trail-climb-25000', 'Endurance en montée', 25000, 'legendary', 'Cumuler 25 000 m de D+ en trail.', 'elevation', 'trail-total-climb'),
+  sportTrophy('mtb', 'mtbClimbs15k', 'mtb-15k-climb', 'Première singletrack', 1, 'common', 'Faire au moins 15 km avec plus de 150 m de D+ en une sortie VTT.', 'count', 'mtb-distance-climb'),
+  sportTrophy('mtb', 'mtbClimbs20k', 'mtb-20k-climb', 'Pilote des sentiers', 1, 'uncommon', 'Faire au moins 20 km avec plus de 250 m de D+ en une sortie VTT.', 'count', 'mtb-distance-climb'),
+  sportTrophy('mtb', 'mtbClimbs', 'mtb-25k-climb', 'Pilote tout-terrain', 1, 'rare', 'Faire au moins 25 km avec plus de 350 m de D+ en une sortie VTT.', 'count', 'mtb-distance-climb'),
   sportTrophy('mtb', 'distance', 'mtb-total-50k', 'Premiers chemins', 50000, 'common', 'Cumuler 50 km en VTT.', 'meters', 'mtb-total'),
   sportTrophy('mtb', 'distance', 'mtb-300k', 'Pédaleur tout-terrain', 300000, 'rare', 'Cumuler 300 km en VTT.', 'meters', 'mtb-total'),
   sportTrophy('mtb', 'distance', 'mtb-750k', 'Explorateur tout-terrain', 750000, 'epic', 'Cumuler 750 km en VTT.', 'meters', 'mtb-total'),
@@ -121,7 +121,7 @@ export const achievements: readonly Definition[] = [
   sportTrophy('mtb', 'duration', 'mtb-4h', 'Enduro du week-end', 14401, 'epic', 'Faire une sortie VTT de plus de quatre heures actives.', 'seconds', 'mtb-duration'),
   sportTrophy('mtb', 'elevation', 'mtb-climb-1000', 'Premières bosses', 1000, 'common', 'Cumuler 1 000 m de D+ en VTT.', 'elevation', 'mtb-total-climb'),
   sportTrophy('mtb', 'elevation', 'mtb-climb-5000', 'Grimpeur des bois', 5000, 'rare', 'Cumuler 5 000 m de D+ en VTT.', 'elevation', 'mtb-total-climb'),
-  sportTrophy('mtb', 'elevation', 'mtb-climb', 'Dompteur de racines', 10000, 'epic', 'Cumuler 10 000 m de D+ en VTT.', 'elevation', 'mtb-total-climb'),
+  sportTrophy('mtb', 'elevation', 'mtb-climb', 'Grimpeur tout-terrain', 10000, 'epic', 'Cumuler 10 000 m de D+ en VTT.', 'elevation', 'mtb-total-climb'),
   sportTrophy('hike', 'longest', 'hike-8k', 'Sac sur le dos', 8000, 'common', 'Parcourir 8 km en une randonnée.', 'meters', 'hike-distance'),
   sportTrophy('hike', 'highestClimb', 'hike-climb', 'Marcheur d’altitude', 600, 'rare', 'Gravir 600 m de D+ en une randonnée.', 'elevation'),
   sportTrophy('hike', 'longest', 'hike-20k', 'Randonneur au long cours', 20000, 'epic', 'Parcourir 20 km en une randonnée.', 'meters', 'hike-distance'),
@@ -162,6 +162,17 @@ export const achievements: readonly Definition[] = [
   { id: 'twelve-weeks', name: 'Régularité d’or', description: 'Enregistrer une activité par semaine pendant douze semaines consécutives.', target: 12, xpReward: 250, rarity: 'epic', unit: 'weeks', metric: 'consecutiveWeeks', familyId: 'weekly-streak' },
 ];
 
+/** Ancien palier du 20 km, remplacé par le semi-marathon : visible seulement avec son reçu. */
+const firstRun20k = distance('first-run-20k', '20 km', 20000, 'rare', 200);
+
+/** Nom actuel de chaque trophée, ancien palier du 20 km compris. */
+const currentNames = new Map([...achievements, firstRun20k].map(({ id, name }) => [id, name]));
+
+/** Nom actuel d'un trophée ; `undefined` pour un identifiant absent du catalogue. */
+export function currentAchievementName(id: string): string | undefined {
+  return currentNames.get(id);
+}
+
 export function achievementProgress(definition: Definition, facts: AchievementFacts): number {
   if ('difficulty' in definition) return facts.questsByDifficulty?.[definition.difficulty] ?? 0;
   if ('sport' in definition) return facts.sports?.[definition.sport]?.[definition.metric] ?? 0;
@@ -177,9 +188,7 @@ export function newlyUnlockedAchievements(before: AchievementFacts, after: Achie
 }
 
 export function achievementViews(facts: AchievementFacts, claims: ReadonlyMap<string, ClaimReceipt>) {
-  const visible = claims.has('first-run-20k')
-    ? [...achievements, distance('first-run-20k', '20 km', 20000, 'rare', 200)]
-    : achievements;
+  const visible = claims.has(firstRun20k.id) ? [...achievements, firstRun20k] : achievements;
   return visible.map((entry) => {
     const { metric, ...definition } = entry;
     const progress = Math.min(achievementProgress(entry, facts), definition.target);

@@ -13,7 +13,7 @@ import {
 import "./ActivityTrace.css";
 
 export interface ActivityTraceProps {
-  /** Tracé d'un seul tenant (profil, accueil, quêtes). */
+  /** Tracé d'un seul tenant (profil, accueil, défis). */
   coordinates?: TracePoint[];
   /** Portions du tracé, prioritaires sur `coordinates` : une pause en sépare deux. */
   portions?: TracePortion[];

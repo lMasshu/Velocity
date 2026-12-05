@@ -3,8 +3,8 @@
 ## Périmètre convenu
 
 - Enregistrer et sauvegarder une course.
-- Accomplir une quête.
-- Contribuer au combat contre un boss.
+- Réussir un défi du jour.
+- Contribuer à un défi collectif.
 - Discuter avec ses amis.
 - Découvrir des personnes via les suggestions existantes, sans ajouter de groupes ni de sorties organisées.
 
@@ -50,7 +50,7 @@ Sous Chrome, `ux-navigation.cy.ts` vérifie le centrage du titre d’accueil à 
 
 - [ ] **À faire — Déployer une instance de recette et distribuer un build Android.**
   - **Point de départ** : [guide Android](build-android.md), `infrastructure/docker-compose.yml`, `database/init.sql` et `database/migrations/`.
-  - **À livrer** : procédure de déploiement API/PostGIS et de mise à niveau d'une base existante, build Android pointant vers l'API de recette en HTTPS, deux comptes de test et un raid de recette accessible.
+  - **À livrer** : procédure de déploiement API/PostGIS et de mise à niveau d'une base existante, build Android pointant vers l'API de recette en HTTPS, deux comptes de test et un défi collectif de recette accessible.
   - **Validation attendue** : installer le build sur un téléphone, se connecter avec les deux comptes et retrouver les données après redémarrage de l'API. Vérifier l'initialisation sur base vide et les migrations sur une base existante de recette.
   - **Preuve locale ([#43](https://github.com/lMasshu/strave-like-rpg/issues/43))** : après application de la migration PostgreSQL `002_coach_guild_master.sql`, inscription HTTP 201 et reconnexion HTTP 200 après redémarrage de l'API. Le démarrage sans `DATABASE_URL` est refusé en production. La recette sur téléphone reste à faire. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
 
@@ -86,43 +86,43 @@ Sous Chrome, `ux-navigation.cy.ts` vérifie le centrage du titre d’accueil à 
     - **Non vérifié** : le parcours sur téléphone.
     - **Fait par : @à_confirmer** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
 
-### 3. Accomplir une quête
+### 3. Réussir un défi du jour
 
-- **Difficulté et XP quotidiennes.** La configuration côté API définit la rotation, les badges et le barème 175/200/225 XP. Vérifier en recette le cumul quête + sortie, le réessai sans double crédit, la reprise après coupure réseau et la confirmation de la natation. Pour Découverte, vérifier l’aller obligatoire, le retour facultatif et la carte indisponible sans itinéraire.
+- **Difficulté et points quotidiens.** La configuration côté API définit la rotation, les badges et le barème de 175, 200 et 225 points de progression. Vérifier en recette le cumul défi du jour + sortie, le réessai sans double crédit, la reprise après coupure réseau et la confirmation de la natation. Pour Découverte, vérifier l’aller obligatoire, le retour facultatif et la carte indisponible sans itinéraire.
 
-- [ ] **À vérifier — Recetter une quête avec le GPS réel et corriger les écarts.**
+- [ ] **À vérifier — Recetter un défi du jour avec le GPS réel et corriger les écarts.**
   - **Existant** : `questGenerator.ts` génère le parcours ; `QuestRunHud.tsx` et `useQuestRun.ts` suivent la progression.
-  - **Validation attendue** : générer et démarrer une quête, atteindre les points requis et constater le résultat final sur téléphone avec la simulation désactivée. Vérifier qu'un passage hors rayon, l'abandon et l'expiration ne valident pas la quête.
-- [ ] **À vérifier — Proposer les trois quêtes du jour et appliquer le quota par compte.**
+  - **Validation attendue** : générer et démarrer un défi du jour, atteindre les points requis et constater le résultat final sur téléphone avec la simulation désactivée. Vérifier qu'un passage hors rayon, l'abandon et l'expiration ne valident pas le défi.
+- [ ] **À vérifier — Proposer les trois défis du jour et appliquer le quota par compte.**
   - **Plan** : [Quêtes GPS alpha](superpowers/plans/2026-11-26-alpha-quete-gps.md).
-  - **À livrer** : trois cartes visibles dans Défis (Boucle, Découverte et Défi de distance libre), cibles ajustées au niveau du joueur et pastille tant que la quête est à réaliser ; état quotidien conservé par l'API. Seule une quête réussie consomme le quota.
+  - **À livrer** : trois cartes visibles dans Défis (Boucle, Découverte et Distance libre), cibles ajustées au niveau du joueur et pastille tant que le défi du jour est à réaliser ; état quotidien conservé par l'API. Seul un défi du jour réussi consomme le quota.
   - **Validation attendue** : réussir chacun des trois modes sur téléphone avec le GPS réel ; vérifier qu'un même compte ne peut pas dépasser le quota depuis deux appareils, même après relance ou réessai réseau.
-  - **Distances** : vérifier que le tracé lancé correspond à la longueur affichée avant démarrage ; pour Découverte, vérifier qu'il s'agit de la distance aller. Le défi libre doit afficher sa cible exacte.
+  - **Distances** : vérifier que le tracé lancé correspond à la longueur affichée avant démarrage ; pour Découverte, vérifier qu'il s'agit de la distance aller. Le défi Distance libre doit afficher sa cible exacte.
   - **Confirmation différée** : les tests API et PostgreSQL couvrent une tentative remplacée confirmée un autre jour, sans consommer le quota du jour courant. Recetter la reprise automatique après coupure réseau sur téléphone.
   - **Correctif de reprise et d’échéance ([#45](https://github.com/lMasshu/strave-like-rpg/pull/45))** : les tests IndexedDB couvrent le redémarrage hors ligne avant et après l’échéance, la conservation du jour d’origine, l’absence de renvoi après succès et le rejet d’un relevé hors délai. Les tests de Défis vérifient le rafraîchissement à l’échéance et au retour au premier plan. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
   - **Départ et reprise** : les tests couvrent le blocage du démarrage avec GPS imprécis, la reprise d'une étape sans réinitialiser l'échéance et le rejet définitif d'une preuve. Sur téléphone, vérifier le recalcul si le départ est éloigné, le marqueur du prochain objectif, le retour à Défis puis la reprise après fermeture.
-  - **Découverte de l'écran** : tester qu'un nouveau joueur trouve les quêtes en premier, puis qu'une tentative active ou une réussite remplace les actions de lancement. L'aperçu du raid doit rester identifiable comme démonstration.
+  - **Découverte de l'écran** : tester qu'un nouveau joueur trouve les défis du jour en premier, puis qu'une tentative active ou une réussite remplace les actions de lancement. L'aperçu du défi collectif doit rester identifiable comme démonstration.
   - **Preuves disponibles** : chaîne CI locale verte au commit `ab3f2f4` — format et lint sans erreur, **421 tests mobile**, build Vite, **173 tests API avec PostgreSQL** (`TEST_DATABASE_URL`, migrations `004_daily_quests.sql` et `005_daily_quest_attempt_history.sql` appliquées) et build TypeScript. Les tests couvrent le lancement en un clic depuis Défis, le passage au suivi GPS sur la carte, la validation d'objectif, les appels concurrents, la confirmation différée, le rejet définitif d'une preuve, le blocage d'un départ GPS imprécis, la reprise d'une étape et l'ordre de l'écran Défis. **Recette GPS Android non effectuée** : les deux items restent à vérifier.
   - **IA / modèle utilisé** : OpenAI / GPT-6.2 Sol pour l'implémentation initiale, DeepSeek V4.1 Flash Free (OpenCode) pour les correctifs UX et la validation. **Fait par** : @lMasshu.
 
-### 4. Contribuer à un combat de boss
+### 4. Contribuer à un défi collectif
 
 - **Recette worker RabbitMQ** : suivre la [fiche Samsung](recette-raid-rabbitmq-android.md). Broker arrêté : `202 pending`. Après redémarrage : reçu confirmé, puis même reçu au réessai. Validation locale : 477 tests mobile, 213 tests API avec PostGIS, formatage, lint et les deux builds. Les coupures en sortie GPS restent à recetter sur téléphone. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
 - **Intégration de `develop` (`f3a389c`)** : le raid réutilise le sélecteur de sport et le suivi GPS de la sortie. Chaîne locale verte : 503 tests mobile, 302 tests API avec PostGIS, formatage, lint et builds. Le suivi écran éteint avec contribution au raid reste à recetter sur Samsung. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
 
 - **Implémentation et recette** : voir le [plan du raid en direct](superpowers/plans/2026-11-30-raid-temps-reel.md). Le raid utilise les relevés de l’enregistrement en direct et une file hors ligne indépendante. **Preuves automatisées** : 476 tests mobile, 212 tests API avec PostGIS, lint, formatage et builds validés. Les tests couvrent notamment le renvoi d’un lot, les coups concurrents, la contribution après victoire, la limite de sept jours, le flux SSE authentifié et l’indépendance de l’activité sauvegardée. La recette Android à deux comptes et le calibrage terrain restent ouverts. **Fait par : @lMasshu** · **IA / modèle : GPT-6.2 Sol**.
 
-- [ ] **À vérifier sur Android — Recetter l’attribution des dégâts des enregistrements GPS en direct.**
-  - **Existant** : `/api/raids/batches` vérifie les lots et confirme les contributions dans la même transaction que la baisse éventuelle des PV. La sauvegarde ou la suppression de la sortie est indépendante.
-  - **Validation attendue** : avec PostGIS, une course éligible réduit les PV exactement une fois, y compris en cas de réessai ; une course hors zone ou hors période ne change rien ; deux contributions simultanées sont toutes deux comptées et les PV restent positifs ou nuls.
-- [ ] **À vérifier sur Android — Recetter le boss actif et le bilan personnel.**
-  - **Existant** : la carte montre les limites des zones et la cible de l’enregistrement ; Défis affiche les raids actifs et récents.
-  - **Validation attendue** : les deux comptes voient le même boss et les mêmes PV après actualisation ; après sa course, le contributeur voit ses dégâts confirmés. Vérifier aussi l'état sans raid actif.
+- [ ] **À vérifier sur Android — Recetter l’attribution des contributions des enregistrements GPS en direct.**
+  - **Existant** : `/api/raids/batches` vérifie les lots et confirme les contributions dans la même transaction que la progression collective du défi. La sauvegarde ou la suppression de la sortie est indépendante.
+  - **Validation attendue** : avec PostGIS, une course éligible fait progresser le défi exactement une fois, y compris en cas de réessai ; une course hors zone ou hors période ne change rien ; deux contributions simultanées sont toutes deux comptées et la progression ne dépasse jamais l’objectif.
+- [ ] **À vérifier sur Android — Recetter le défi collectif en cours et le bilan personnel.**
+  - **Existant** : la carte montre les limites des zones et la cible de l’enregistrement ; Défis affiche les défis collectifs en cours et récents.
+  - **Validation attendue** : les deux comptes voient le même défi collectif et la même progression après actualisation ; après sa course, le contributeur voit sa contribution confirmée. Vérifier aussi l'état sans défi collectif en cours.
 
 ### 5. Découvrir des personnes et discuter avec ses amis
 
 - [ ] **À vérifier — Recetter les suggestions et le suivi entre joueurs.**
-  - **Implémentation locale**. Les cartes et l’en-tête d’une conversation ouvrent le profil public du joueur. Il affiche la date d’inscription, les abonnés, les abonnements, le niveau et la progression. Suivre le joueur donne accès à son nombre de sorties, à sa distance et à sa durée d’activité sur les 30 derniers jours. Le profil montre aussi son sport pratiqué, également visible dans les listes de joueurs. Ses trophées acquis et ses records (plus longue sortie, plus gros dénivelé, meilleure série, quêtes accomplies) sont réservés à ses abonnés, et à ses amis réciproques si son compte est privé. Les suggestions ont un état vide et un état d’erreur avec réessai.
+  - **Implémentation locale**. Les cartes et l’en-tête d’une conversation ouvrent le profil public du joueur. Il affiche la date d’inscription, les abonnés, les abonnements, le niveau et la progression. Suivre le joueur donne accès à son nombre de sorties, à sa distance et à sa durée d’activité sur les 30 derniers jours. Le profil montre aussi son sport pratiqué, également visible dans les listes de joueurs. Ses trophées acquis et ses records (plus longue sortie, plus gros dénivelé, meilleure série, défis du jour réussis) sont réservés à ses abonnés, et à ses amis réciproques si son compte est privé. Les suggestions ont un état vide et un état d’erreur avec réessai.
   - **Recette**. Avec deux comptes A et B, enregistrer une sortie GPS chacun avec des départs proches. Dans **Amis → Communauté**, ouvrir B depuis les suggestions d’A. Suivre B, recharger son profil et vérifier ses trophées et ses records, puis arrêter de le suivre et recharger à nouveau : une invitation à le suivre remplace ses trophées. Revenir aux suggestions et vérifier que B est de nouveau suggéré. Pour l’état vide, utiliser un compte sans sortie GPS, sans abonné qu’il ne suit pas et sans ami réciproque : la carte propose alors d’enregistrer une sortie. Pour l’erreur, bloquer la requête à `/api/friends/suggestions` avec les outils du navigateur, revenir dans Amis, puis débloquer la requête et cliquer sur **Réessayer**.
 - [ ] **À vérifier — Recetter la messagerie privée entre amis.**
   - **Implémentation locale**. Les comptes qui se suivent mutuellement ont accès à une conversation dédiée. L’API revérifie la relation à la lecture et à l’envoi. Le stockage PostgreSQL nécessite la migration `012_private_messages.sql` sur une base existante. L’historique survit à une rupture du suivi et redevient accessible quand le suivi est de nouveau réciproque.
@@ -138,7 +138,7 @@ Recette sur l’instance IUT à valider après publication de la version. Travai
 
 ### Notifications push Android
 
-- [x] **Tests ciblés sur PostgreSQL/PostGIS avec transport FCM simulé.** Ciblage message et raid, préférence désactivée avant envoi, deux installations, dédoublonnage concurrent, changement de compte, ouverture refusée après retrait du suivi et annonce quotidienne unique avec reprise après abandon. Migration `028_android_push.sql` appliquée à une base jetable au schéma de `317c304` et rejouée sur le schéma neuf.
+- [x] **Tests ciblés sur PostgreSQL/PostGIS avec transport FCM simulé.** Ciblage message et défi collectif, préférence désactivée avant envoi, deux installations, dédoublonnage concurrent, changement de compte, ouverture refusée après retrait du suivi et annonce quotidienne unique avec reprise après abandon. Migration `028_android_push.sql` appliquée à une base jetable au schéma de `317c304` et rejouée sur le schéma neuf.
 - [x] **Tests frontend simulés.** Permission refusée, changement de compte pendant la demande Android et deux touchers successifs pendant une résolution ; aucune demande Android sur le web.
 - [x] **Formatage et `npm run check` sous Node 22.** Tests unitaires et builds réussis ; un avertissement ESLint préexistant dans `TrophyMedal.tsx`.
 - [ ] **Recette navigateur complète.** `npm run check -- --recette` : 917 tests frontend, 524 tests API avec PostGIS et les deux builds réussis ; 34 scénarios Cypress réussis et un délai de chargement dépassé dans `ux-parcours.cy.ts` (« ne remplace pas une navigation effectuée pendant la transition »). Relance isolée de cette spec : 4 scénarios sur 4 réussis sous Chrome.

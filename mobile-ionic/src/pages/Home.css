@@ -175,7 +175,7 @@
 }
 
 /* ==========================================================================
-   Maître de Guilde (Coach IA)
+   Coach IA
    ========================================================================== */
 
 .sq-home-coach-card {
@@ -217,28 +217,11 @@
   gap: 2px;
 }
 
-.sq-home-coach-heading-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .sq-home-coach-title {
   margin: 0;
   font-size: 0.98rem;
   font-weight: 700;
   color: var(--sq-text-main);
-}
-
-.sq-home-coach-pill {
-  font-size: 0.7rem;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: var(--sq-radius-full, 9999px);
-  background: color-mix(in srgb, var(--sq-color-primary) 18%, transparent);
-  color: var(--sq-color-primary);
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
 }
 
 .sq-home-coach-desc {
@@ -288,7 +271,7 @@
   font-family: var(--sq-font-mono, monospace);
   font-size: 0.8rem;
   font-weight: 700;
-  color: var(--sq-gold-rpg);
+  color: var(--sq-gold-rpg-text);
   background: var(--sq-surface-card-subtle);
   border: 1px solid var(--sq-border);
   padding: 2px 8px;
@@ -351,7 +334,7 @@
 }
 
 /* ==========================================================================
-   Boss en cours (Maquette Page 1)
+   Défi collectif en cours (Maquette Page 1)
    ========================================================================== */
 
 .sq-home-boss-preview {
@@ -377,10 +360,20 @@
   color: var(--sq-text-main);
 }
 
+/* Texte coloré : jetons lisibles sur fond clair (AGENTS.md), même teinte que la barre. */
 .sq-home-boss-percent {
   font-size: 0.9rem;
   font-weight: 800;
-  color: var(--sq-green-athletic);
+  color: var(--sq-accent-text);
+}
+
+.sq-home-boss-percent--national {
+  color: var(--sq-gold-rpg-text);
+}
+
+/* Le cyan n'atteint pas le contraste AA en texte sur fond clair. */
+.sq-home-boss-percent--event {
+  color: var(--sq-text-main);
 }
 
 .sq-home-boss-bar {
@@ -391,13 +384,32 @@
   overflow: hidden;
 }
 
+/* Remplissage dans la couleur de la portée, comme la carte de l'onglet Défis :
+   couleur principale de la palette pour un défi régional (par défaut), or pour
+   le national, cyan pour un événement. Ces jetons gardent au moins 3:1 contre la
+   piste dans chaque palette et chaque mode ; le lime de --sq-green-athletic
+   tombe à 1,2:1 en mode clair. */
 .sq-home-boss-fill {
   height: 100%;
-  background: var(--sq-green-athletic);
+  background: var(--sq-accent-text);
   border-radius: var(--sq-radius-full);
+}
+
+.sq-home-boss-fill--national {
+  background: var(--sq-gold-rpg-text);
+}
+
+.sq-home-boss-fill--event {
+  background: var(--sq-accent-cyan);
 }
 
 .sq-home-boss-sub {
   font-size: 0.78rem;
   color: var(--sq-text-muted);
+}
+
+.sq-home-boss-status {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
 }

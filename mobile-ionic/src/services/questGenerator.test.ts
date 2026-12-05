@@ -10,6 +10,10 @@ import {
   detectRouteOverlap,
   widenWaypointsOnOverlap,
 } from "./questGenerator";
+import { formatMetricNumber } from "./formatMetricNumber";
+
+/** Titre sportif d'une boucle : « Boucle de 5,2 km », sans récit. */
+const LOOP_TITLE = /^Boucle de \d+(,\d)? km$/;
 
 describe("questGenerator service", () => {
   const PARIS_COORDS: [number, number] = [2.3522, 48.8566];
@@ -67,6 +71,7 @@ describe("questGenerator service", () => {
         preferredType: "distance",
         targetDistanceKm: 3,
       });
+      expect(quest.title).toBe("Distance libre");
       expect(quest.targetDistanceMeters).toBe(3000);
       expect(quest.route.coordinates).toEqual([]);
       expect(fetch).not.toHaveBeenCalled();
@@ -83,7 +88,10 @@ describe("questGenerator service", () => {
       });
 
       expect(quest.id).toBeDefined();
-      expect(quest.title).toBeTruthy();
+      expect(quest.title).toMatch(LOOP_TITLE);
+      expect(quest.title).toBe(
+        `Boucle de ${formatMetricNumber(quest.route.distanceKm, { maximumFractionDigits: 1 })} km`,
+      );
       expect(quest.description).toBeTruthy();
       expect(quest.type).toBe("loop");
       expect(quest.origin).toEqual(PARIS_COORDS);
@@ -176,6 +184,37 @@ describe("questGenerator service", () => {
       expect(quest.waypoints.length).toBeGreaterThanOrEqual(4);
       expect(quest.waypoints[0]).toEqual(PARIS_COORDS);
       expect(quest.waypoints[quest.waypoints.length - 1]).toEqual(PARIS_COORDS);
+    });
+
+    it("ne cite un lieu dans le titre d'une boucle que si le tracé y passe", async () => {
+      globalThis.fetch = vi.fn().mockRejectedValue(new Error("Offline"));
+      const mockMap = {
+        queryRenderedFeatures: vi.fn().mockReturnValue([
+          {
+            properties: { name: "Bois de Serperon", class: "wood" },
+            geometry: { type: "Point", coordinates: [2.365, 48.865] },
+            layer: { id: "natural-point-label" },
+          },
+        ]),
+      } as unknown as mapboxgl.Map;
+      const options = {
+        userLocation: PARIS_COORDS,
+        preferredType: "loop",
+        targetDistanceKm: 3,
+        mapInstance: mockMap,
+      } as const;
+
+      // Au-delà de 0,4, la boucle passe par le lieu repéré sur la carte.
+      const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
+      const throughPoi = await generateRandomQuest(options);
+      expect(throughPoi.waypoints[1]).toEqual([2.365, 48.865]);
+      expect(throughPoi.title).toMatch(
+        /^Boucle de \d+(,\d)? km via Bois de Serperon$/,
+      );
+
+      random.mockReturnValue(0.1);
+      const plainLoop = await generateRandomQuest(options);
+      expect(plainLoop.title).toMatch(LOOP_TITLE);
     });
   });
 

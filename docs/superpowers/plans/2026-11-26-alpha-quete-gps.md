@@ -8,7 +8,7 @@
 
 **Stack :** Ionic React, Capacitor Geolocation, TypeScript, Vitest.
 
-**Spécification :** [checklist alpha, tâche 3](../../ALPHA_CHECKLIST.md#3-accomplir-une-quête).
+**Spécification :** [checklist alpha, tâche 3](../../ALPHA_CHECKLIST.md#3-réussir-un-défi-du-jour).
 
 ## Contraintes
 

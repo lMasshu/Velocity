@@ -10,7 +10,11 @@ import {
   type PushPreferences,
 } from "../services/androidPush";
 
-const labels = { messages: "Messages", quests: "Défis", raids: "Raids" };
+const labels = {
+  messages: "Messages",
+  quests: "Défis",
+  raids: "Défis collectifs",
+};
 
 export default function PushSettingsSection({
   playerId,

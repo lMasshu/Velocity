@@ -63,6 +63,27 @@ describe("magasin de notifications", () => {
     expect(store.getSnapshot().unreadCount).toBe(1);
   });
 
+  it("une notification aux trophées abîmés ne fige ni la liste ni la pastille", async () => {
+    // L'API renvoie le `payload` stocké tel quel : un trophée sans nom ne doit pas
+    // faire échouer toute la réponse, qui porte aussi le total des non lues.
+    const damaged = {
+      id: "q",
+      type: "quest_completed",
+      createdAt: "2026-11-30T10:00:00.000Z",
+      read: false,
+      data: { questId: "defi-2", xp: 0, trophies: [null, 42, "x", {}] },
+    } as unknown as NotificationDto;
+    const store = createNotificationReadState(fakeApi([damaged, dto("a")]));
+
+    await store.refresh();
+
+    expect(store.getSnapshot().unreadCount).toBe(2);
+    expect(store.getSnapshot().notifications.map((n) => n.message)).toEqual([
+      "Réussi.",
+      "joueur_a a commencé à te suivre.",
+    ]);
+  });
+
   it("lire une notification met à jour l'écran tout de suite puis prévient l'API", async () => {
     const api = fakeApi([dto("a"), dto("b")]);
     const store = createNotificationReadState(api);
@@ -159,5 +180,138 @@ describe("magasin de notifications", () => {
     expect(
       toAppNotification({ ...trophy, data: {} } as unknown as NotificationDto),
     ).toBeNull();
+  });
+});
+
+describe("textes des notifications de défis et de trophées", () => {
+  const CREATED_AT = "2026-11-30T10:00:00.000Z";
+  /** Espace insécable (U+00A0) avant l'unité. */
+  const NBSP = "\u00a0";
+  /** Séparateur des milliers de `Intl.NumberFormat("fr-FR")` : espace fine insécable (U+202F). */
+  const NNBSP = "\u202f";
+
+  /** Texte affiché pour une notification de l'API, `null` si elle est écartée. */
+  const message = (notification: Record<string, unknown>) =>
+    toAppNotification({
+      id: "n",
+      createdAt: CREATED_AT,
+      read: false,
+      ...notification,
+    } as unknown as NotificationDto)?.message ?? null;
+
+  it("annonce un défi collectif sans nom de créature, même dans une ancienne notification", () => {
+    expect(
+      message({
+        type: "raid_started",
+        data: { raidId: "r", bossName: "La Vouivre de Loire", national: true },
+      }),
+    ).toBe("Un nouveau défi collectif national commence !");
+    expect(
+      message({
+        type: "raid_started",
+        data: { raidId: "r", bossName: "La Vouivre de Loire", national: false },
+      }),
+    ).toBe("Un nouveau défi collectif commence dans ta région !");
+    // Le nom ne sert plus : son absence n'écarte plus la notification.
+    expect(
+      message({ type: "raid_started", data: { raidId: "r", national: true } }),
+    ).toBe("Un nouveau défi collectif national commence !");
+  });
+
+  it("annonce l'objectif collectif atteint avec les points de progression gagnés", () => {
+    expect(
+      message({
+        type: "raid_defeated",
+        data: { raidId: "r", bossName: "Dragon des forêts", xp: 2500 },
+      }),
+    ).toBe(
+      `Objectif collectif atteint ! Tu gagnes 2${NNBSP}500${NBSP}points de progression pour ta participation.`,
+    );
+    expect(
+      message({ type: "raid_defeated", data: { raidId: "r", xp: 1 } }),
+    ).toBe(
+      `Objectif collectif atteint ! Tu gagnes 1${NBSP}point de progression pour ta participation.`,
+    );
+    expect(message({ type: "raid_defeated", data: { raidId: "r" } })).toBe(
+      "Objectif collectif atteint !",
+    );
+  });
+
+  it("annonce le défi du jour réussi, avec ou sans points de progression, sans répéter l'étiquette de la carte", () => {
+    // L'étiquette « Défi du jour » de la carte nomme déjà l'événement.
+    expect(
+      message({
+        type: "quest_completed",
+        data: { questId: "q", xp: 50, trophies: [] },
+      }),
+    ).toBe(`Réussi : +50${NBSP}points de progression.`);
+    expect(
+      message({
+        type: "quest_completed",
+        data: { questId: "q", xp: 1, trophies: [] },
+      }),
+    ).toBe(`Réussi : +1${NBSP}point de progression.`);
+    expect(
+      message({
+        type: "quest_completed",
+        data: { questId: "q", xp: 0, trophies: [] },
+      }),
+    ).toBe("Réussi.");
+    expect(
+      message({
+        type: "quest_completed",
+        data: {
+          questId: "q",
+          xp: 0,
+          trophies: [{ id: "first-quest", name: "Premier défi du jour" }],
+        },
+      }),
+    ).toBe("Réussi. Trophée débloqué : « Premier défi du jour » !");
+  });
+
+  it("ne cite que les trophées nommés d'un défi du jour réussi", () => {
+    // Un trophée stocké sans nom ne s'affiche jamais en « « undefined » ».
+    expect(
+      message({
+        type: "quest_completed",
+        data: {
+          questId: "q",
+          xp: 80,
+          trophies: [
+            null,
+            42,
+            "x",
+            {},
+            { id: "first-quest", name: "Premier défi du jour" },
+          ],
+        },
+      }),
+    ).toBe(
+      `Réussi : +80${NBSP}points de progression. Trophée débloqué : « Premier défi du jour » !`,
+    );
+    // Une liste illisible compte comme une liste vide.
+    expect(
+      message({
+        type: "quest_completed",
+        data: { questId: "q", xp: 0, trophies: "x" },
+      }),
+    ).toBe("Réussi.");
+  });
+
+  it("invite à récupérer les points de progression d'un trophée", () => {
+    expect(
+      message({
+        type: "achievement",
+        data: { trophy: { id: "first-activity", name: "Premier pas" } },
+      }),
+    ).toBe(
+      "Trophée débloqué : « Premier pas » ! Récupère ses points de progression dans ton profil.",
+    );
+  });
+
+  it("garde à l'écart une notification de défi sans données", () => {
+    expect(message({ type: "raid_started" })).toBeNull();
+    expect(message({ type: "raid_defeated" })).toBeNull();
+    expect(message({ type: "quest_completed" })).toBeNull();
   });
 });

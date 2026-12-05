@@ -16,8 +16,15 @@ import type {
 } from "../services/apiClient";
 import { formatDuration } from "../services/friendActivityFormat";
 import { formatMetricNumber } from "../services/formatMetricNumber";
-import { levelProgress, XP_PER_LEVEL } from "../services/playerLevel";
+import {
+  levelPointsText,
+  levelProgress,
+  nextLevelText,
+  XP_PER_LEVEL,
+} from "../services/playerLevel";
 import { practicedSportDisplay } from "../services/practicedSports";
+import { formatProgressPoints } from "../services/progressPoints";
+import AbbreviatedText from "./AbbreviatedText";
 import FeaturedAchievements from "./FeaturedAchievements";
 import FriendTrophies from "./FriendTrophies";
 import PlayerAvatar from "./PlayerAvatar";
@@ -181,8 +188,7 @@ export default function FriendProfileDetails({
           <div className="friend-profile-xp-header">
             <h2 id={progressTitle}>Niveau {player.level}</h2>
             <span className="friend-profile-xp-value">
-              {formatMetricNumber(progress.xpInLevel)} /{" "}
-              {formatMetricNumber(XP_PER_LEVEL)} XP
+              <AbbreviatedText {...levelPointsText(progress)} />
             </span>
           </div>
           <div className="sq-progress friend-profile-xp-track">
@@ -197,10 +203,14 @@ export default function FriendProfileDetails({
             />
           </div>
           <div className="friend-profile-xp-sub">
-            <span>{formatMetricNumber(player.experience)} XP au total</span>
             <span>
-              {formatMetricNumber(progress.xpToNextLevel)} XP avant le niveau{" "}
-              {progress.level + 1}
+              <AbbreviatedText
+                short={`${formatProgressPoints(player.experience, { form: "short" })} au total`}
+                long={`${formatProgressPoints(player.experience)} au total`}
+              />
+            </span>
+            <span>
+              <AbbreviatedText {...nextLevelText(progress)} />
             </span>
           </div>
         </div>

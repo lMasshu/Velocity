@@ -927,9 +927,9 @@ describe('amis', () => {
     expect(response.statusCode).toBe(400);
   });
 
-  it('classement de la guilde : moi et mes amis, période obligatoire', async () => {
-    const moi = await registerPlayer(app, { username: 'guilde_moi' });
-    const ami = await registerPlayer(app, { username: 'guilde_ami' });
+  it('classement entre amis : moi et les joueurs suivis, période obligatoire', async () => {
+    const moi = await registerPlayer(app, { username: 'classement_moi' });
+    const ami = await registerPlayer(app, { username: 'classement_ami' });
     await app.inject({ method: 'PUT', url: `/api/friends/${ami.playerId}`, headers: moi.headers });
 
     const missing = await app.inject({
@@ -947,8 +947,8 @@ describe('amis', () => {
     expect(response.statusCode).toBe(200);
     const board = response.json().leaderboard;
     expect(board.map((e: { username: string }) => e.username).sort()).toEqual([
-      'guilde_ami',
-      'guilde_moi',
+      'classement_ami',
+      'classement_moi',
     ]);
     expect(board.find((e: { isMe: boolean }) => e.isMe)).toMatchObject({
       id: moi.playerId,

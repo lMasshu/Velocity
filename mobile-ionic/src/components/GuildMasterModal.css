@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Modale Maître de Guilde - Adaptative Clair / Sombre / Palettes Stride Quest
+   Modale du Coach IA - Adaptative Clair / Sombre / Palettes Stride Quest
    ========================================================================== */
 
 .guild-master-modal {
@@ -209,7 +209,7 @@
   font-weight: 600;
 }
 
-/* Parchemin de conseils */
+/* Message du coach */
 .coach-parchment-card {
   background: var(--sq-surface-card);
   border: 1.5px solid var(--sq-border);

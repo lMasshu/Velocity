@@ -239,7 +239,7 @@ describe.skipIf(!url)('comptes sanctionnés masqués des autres joueurs (Postgre
     const raidId = randomUUID();
     await notifications.addGameEvent(
       moi.id,
-      { type: 'raid_defeated', data: { raidId, bossName: 'Golem', xp: 150 } },
+      { type: 'raid_defeated', data: { raidId, bossName: 'Bretagne', xp: 150 } },
       raidId,
     );
     const setStatus = (status: 'active' | 'banned') =>

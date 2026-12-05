@@ -9,6 +9,7 @@ import { PgRaidQueue } from './pgRaidQueue.js';
 import { PgAdminRepository } from './pgAdminRepo.js';
 import { PgNotificationRepository } from './pgNotificationRepo.js';
 import { PgPushRepository } from './pgPushRepo.js';
+import { raidRegionGeometries } from './raidRegionGeometries.js';
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -140,7 +141,7 @@ describe.skipIf(!url)('cycles de raid PostGIS', () => {
     }
   }, 20_000);
 
-  it('annonce chaque boss aux joueurs de son territoire et sa défaite à ceux qui ont contribué', async () => {
+  it('annonce chaque défi collectif aux joueurs de son territoire et sa réussite à ceux qui ont contribué', async () => {
     const schema = `raid_notices_${randomUUID().replaceAll('-', '')}`;
     const admin = new pg.Pool({ connectionString: url });
     const pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema},public` });
@@ -227,7 +228,7 @@ describe.skipIf(!url)('cycles de raid PostGIS', () => {
         SELECT player_id, payload FROM notifications WHERE type = 'achievement'`);
       expect(trophies).toEqual([{
         player_id: id('parisien'),
-        payload: { trophy: { id: 'first-raid-hit', name: 'Au combat !' } },
+        payload: { trophy: { id: 'first-raid-hit', name: 'Première contribution collective' } },
       }]);
       const inbox = await new PgNotificationRepository(pool).list(id('parisien'), 10);
       const nationalPush = emitted.find(([token]) => token === 'sans_gps')![1];
@@ -239,6 +240,83 @@ describe.skipIf(!url)('cycles de raid PostGIS', () => {
         read: false, data: { bossName: national, xp: 500 },
       });
       expect(inbox[0]).not.toHaveProperty('actor');
+    } finally {
+      await pool.end();
+      await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+      await admin.end();
+    }
+  }, 20_000);
+
+  it('renomme au démarrage les cycles et leurs raids, historique compris, mais pas les événements administrés', async () => {
+    const schema = `raid_names_${randomUUID().replaceAll('-', '')}`;
+    const admin = new pg.Pool({ connectionString: url });
+    const pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema},public` });
+    try {
+      await admin.query(`CREATE SCHEMA ${schema}`);
+      await pool.query(await readFile(new URL('../../../../../../database/init.sql', import.meta.url), 'utf8'));
+      const cycles = new PgRaidCycles(pool);
+      await cycles.installDefaults();
+
+      // Base installée avant #149 : deux cycles et leurs raids portent encore un nom de créature.
+      await pool.query(`UPDATE raid_cycle_configs
+        SET name = CASE code WHEN 'national' THEN 'Dragon des forêts' ELSE 'Le Roi des Korrigans' END
+        WHERE code IN ('national', '53')`);
+      const now = new Date();
+      await cycles.reconcile(now);
+      const { rows: [finished] } = await pool.query<{ id: string }>(`
+        INSERT INTO raids (cycle_code, reward_xp, name, max_health, current_health, location, territory,
+          status, opens_at, expires_at, finished_at)
+        SELECT code, reward_xp, name, max_health, 0, ST_PointOnSurface(territory), territory, 'completed',
+          $1::timestamptz - INTERVAL '14 days', $1::timestamptz - INTERVAL '7 days',
+          $1::timestamptz - INTERVAL '8 days'
+        FROM raid_cycle_configs WHERE code = '53'
+        RETURNING id`, [now]);
+      const { rows: [event] } = await pool.query<{ id: string }>(`
+        INSERT INTO raids (name, max_health, current_health, location, radius_meters, opens_at, expires_at)
+        VALUES ('Dragon des forêts', 1000, 1000, ST_SetSRID(ST_MakePoint(2.3522, 48.8566), 4326),
+          1000, $1, $2)
+        RETURNING id`, [new Date(+now - 60_000), new Date(+now + 3_600_000)]);
+
+      const raids = async () => (await pool.query<{
+        id: string; cycle_code: string | null; name: string; state_version: number;
+      }>(`SELECT id, cycle_code, name, state_version::integer AS state_version FROM raids ORDER BY id`)).rows;
+      const cycleNames = async () => Object.fromEntries((await pool.query<{ code: string; name: string }>(
+        'SELECT code, name FROM raid_cycle_configs')).rows.map(({ code, name }) => [code, name]));
+      const before = await raids();
+      const renamedIds = new Set(before
+        .filter(({ cycle_code }) => cycle_code === 'national' || cycle_code === '53')
+        .map(({ id }) => id));
+      // Le raid national et le raid breton en cours, plus le raid breton terminé.
+      expect(renamedIds.size).toBeGreaterThanOrEqual(3);
+      expect([...renamedIds]).toContain(finished.id);
+      expect(before.find(({ id }) => id === finished.id)?.name).toBe('Le Roi des Korrigans');
+
+      await cycles.installDefaults();
+
+      const names = await cycleNames();
+      expect(names).toEqual(Object.fromEntries([
+        ...raidRegionGeometries.map(({ code, name }) => [code, name]),
+        ['national', 'France'],
+      ]));
+      expect(names).toMatchObject({ '11': 'Île-de-France', '53': 'Bretagne', '93': "Provence-Alpes-Côte d'Azur" });
+      const after = await raids();
+      // Un seul changement de version, et seulement pour les raids renommés.
+      expect(after).toEqual(before.map((raid) => renamedIds.has(raid.id)
+        ? { ...raid, name: raid.cycle_code === 'national' ? 'France' : 'Bretagne', state_version: raid.state_version + 1 }
+        : raid));
+      expect(after.find(({ id }) => id === finished.id)?.name).toBe('Bretagne');
+      expect(after.find(({ id }) => id === event.id)?.name).toBe('Dragon des forêts');
+
+      // Second démarrage : les noms sont déjà à jour, plus rien ne change.
+      await cycles.installDefaults();
+      expect(await raids()).toEqual(after);
+      expect(await cycleNames()).toEqual(names);
+
+      const listed = await new PgLiveRaids(pool).list(randomUUID(), false, false);
+      const breton = listed.find(({ regionCode }) => regionCode === '53');
+      expect(breton).toMatchObject({ name: 'Bretagne', regionName: 'Bretagne', scope: 'regional' });
+      expect(breton).not.toHaveProperty('description');
+      expect(listed.find(({ scope }) => scope === 'national')?.name).toBe('France');
     } finally {
       await pool.end();
       await admin.query(`DROP SCHEMA ${schema} CASCADE`);

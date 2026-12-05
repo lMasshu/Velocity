@@ -39,7 +39,7 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
     static void ensureChannels(Context context) {
         if (Build.VERSION.SDK_INT < 26) return;
         var manager = context.getSystemService(NotificationManager.class);
-        String[] names = { "Messages", "Défis", "Raids" };
+        String[] names = { "Messages", "Défis", "Défis collectifs" };
         for (int i = 0; i < CHANNELS.length; i++) {
             manager.createNotificationChannel(new NotificationChannel(
                 CHANNELS[i], names[i], NotificationManager.IMPORTANCE_HIGH));
@@ -77,7 +77,7 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
         String title = switch (category) {
             case "messages" -> "Nouveau message";
             case "quests" -> "Nouveau défi disponible";
-            case "raids" -> "Un raid commence";
+            case "raids" -> "Un défi collectif commence";
             default -> null;
         };
         if (title == null || ("messages".equals(category) && !isUuid(peer))) return;

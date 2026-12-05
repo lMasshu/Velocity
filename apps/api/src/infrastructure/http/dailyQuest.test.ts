@@ -4,7 +4,7 @@ import type { DailyQuest } from '../../core/services/dailyQuest.js';
 import { buildTestApp, registerPlayer } from '../../test/testApp.js';
 import { MemoryDailyQuestRepository, newDailyQuest } from '../../core/services/dailyQuest.js';
 
-describe('quota de quête quotidienne', () => {
+describe('quota des défis du jour', () => {
   let app: FastifyInstance;
   const url = '/api/quests/today';
   const payload = { goal: { type: 'poi', checkpoints: [[2, 49]] }, seconds: 300 };
@@ -45,7 +45,9 @@ describe('quota de quête quotidienne', () => {
     const run = await load('run');
     expect(run.json().offers.map((offer: { difficulty: string }) => offer.difficulty))
       .toEqual(offers.map((offer: { difficulty: string }) => offer.difficulty));
-    expect((await load('unknown')).statusCode).toBe(400);
+    const unknown = await load('unknown');
+    expect(unknown.statusCode).toBe(400);
+    expect(unknown.json()).toEqual({ error: 'Sport invalide pour les défis du jour.' });
   });
 
   it('partage le quota entre sports et refuse de valider la natation par GPS', async () => {
@@ -129,10 +131,13 @@ describe('quota de quête quotidienne', () => {
     const start = () => app.inject({ method: 'POST', url, headers, payload });
     const attempts = await Promise.all([start(), start()]);
     expect(attempts.map((entry) => entry.statusCode).sort()).toEqual([201, 409]);
+    expect(attempts.find((entry) => entry.statusCode === 409)!.json())
+      .toEqual({ error: 'Un défi est déjà en cours ou réussi aujourd’hui.' });
     const { quest } = attempts.find((entry) => entry.statusCode === 201)!.json<{ quest: DailyQuest }>();
     const other = await registerPlayer(app);
     const foreign = await app.inject({ method: 'PUT', url, headers: other.headers, payload: { id: quest.id, status: 'abandoned' } });
     expect(foreign.statusCode).toBe(404);
+    expect(foreign.json()).toEqual({ error: 'Défi introuvable.' });
     const abandon = await app.inject({ method: 'PUT', url, headers, payload: { id: quest.id, status: 'abandoned' } });
     expect(abandon.statusCode).toBe(200);
     expect((await start()).statusCode).toBe(201);

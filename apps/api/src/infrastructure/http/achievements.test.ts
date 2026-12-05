@@ -120,8 +120,8 @@ it('partage les trophées et exploits d’un joueur avec ses abonnés, sans sa p
     const showcase = shown.json();
     expect(Object.keys(showcase).sort()).toEqual(['collectionSize', 'exploits', 'trophies']);
     expect(showcase.trophies.map(({ id }: { id: string }) => id)).toEqual([
-      // Peu commune, puis les communes par nom : Apprenti, Le rythme, Premier pas, Régulier.
-      'first-run-10k', 'first-quest', 'two-weeks', 'first-activity', 'ten-activities',
+      // Peu commune, puis les communes par nom : Le rythme, Premier défi du jour, Premier pas, Régulier.
+      'first-run-10k', 'two-weeks', 'first-quest', 'first-activity', 'ten-activities',
     ]);
     expect(Object.keys(showcase.trophies[0]).sort()).toEqual(['description', 'id', 'name', 'rarity', 'sport']);
     expect(showcase.exploits).toEqual({

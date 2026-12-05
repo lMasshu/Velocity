@@ -1,5 +1,5 @@
 /**
- * Styles de la Fiche d'Aventurier (Profile.tsx)
+ * Styles de la fiche de profil (Profile.tsx)
  * Thème sombre athlétique & RPG - Stride Quest
  */
 
@@ -18,7 +18,7 @@
 }
 
 /* ==========================================================================
-   En-tête Aventurier (Hero Card)
+   En-tête du profil (Hero Card)
    ========================================================================== */
 
 .sq-profile-hero {
@@ -285,7 +285,7 @@
   flex-shrink: 0;
 }
 
-/* Progression XP */
+/* Points de progression */
 .sq-profile-xp-section {
   display: flex;
   flex-direction: column;

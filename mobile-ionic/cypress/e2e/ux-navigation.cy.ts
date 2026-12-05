@@ -17,12 +17,10 @@ function statistiques() {
 }
 
 describe("Navigation et contrôle utilisateur", () => {
-  it("présente les quêtes quotidiennes de develop dans Défis", () => {
+  it("présente les défis du jour de develop dans Défis", () => {
     visit("/defis");
     cy.contains(".sq-defis-daily-card", "Boucle").should("be.visible");
-    cy.contains(".sq-defis-daily-card", "Défi de distance").should(
-      "be.visible",
-    );
+    cy.contains(".sq-defis-daily-card", "Distance libre").should("be.visible");
   });
   beforeEach(() => {
     cy.on("window:before:load", (win) => stubPosition(win));

@@ -205,7 +205,7 @@ function createStubAdminRepo(
       auditLogs.unshift({
         id: randomUUID(),
         adminId,
-        adminUsername: 'chef_guilde',
+        adminUsername: 'chef_club',
         action: 'raid.created',
         targetType: 'raid',
         targetId: raid.id,
@@ -221,7 +221,7 @@ function createStubAdminRepo(
       auditLogs.unshift({
         id: randomUUID(),
         adminId,
-        adminUsername: 'chef_guilde',
+        adminUsername: 'chef_club',
         action: 'raid.updated',
         targetType: 'raid',
         targetId: found.id,
@@ -239,7 +239,7 @@ function createStubAdminRepo(
       auditLogs.unshift({
         id: randomUUID(),
         adminId,
-        adminUsername: 'chef_guilde',
+        adminUsername: 'chef_club',
         action: 'raid.image_updated',
         targetType: 'raid',
         targetId: raidId,
@@ -256,7 +256,7 @@ function createStubAdminRepo(
       auditLogs.unshift({
         id: randomUUID(),
         adminId,
-        adminUsername: 'chef_guilde',
+        adminUsername: 'chef_club',
         action: 'raid.image_removed',
         targetType: 'raid',
         targetId: raidId,
@@ -297,7 +297,7 @@ describe('Routes /api/admin/* et journalisation AntiCheat', () => {
     const app = await buildApp({ jwtSecret: TEST_JWT_SECRET, adminRepo: repo });
 
     const player = await registerPlayer(app, 'player@example.com', 'joueur_std');
-    const admin = await registerPlayer(app, 'admin@example.com', 'chef_guilde');
+    const admin = await registerPlayer(app, 'admin@example.com', 'chef_club');
     adminIds.add(admin.id);
 
     const noAuth = await app.inject({ method: 'GET', url: '/api/admin/me' });
@@ -324,7 +324,7 @@ describe('Routes /api/admin/* et journalisation AntiCheat', () => {
     expect(okMe.headers['cache-control']).toBe('no-store');
     expect(okMe.json()).toEqual({
       id: admin.id,
-      username: 'chef_guilde',
+      username: 'chef_club',
       email: 'admin@example.com',
       role: 'admin',
     });
@@ -509,7 +509,7 @@ describe('Routes /api/admin/* et journalisation AntiCheat', () => {
       url: '/api/admin/raids',
       headers: auth,
       payload: {
-        name: 'Titan du Parc',
+        name: 'Boucles du Parc',
         maxHealth: 50000,
         latitude: 45.777,
         longitude: 4.855,

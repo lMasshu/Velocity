@@ -37,7 +37,7 @@ Les heures de l'enveloppe `startedAt`/`endedAt` restent des ISO UTC. `durationSe
 
 Start, pause, reprise et finish sont enregistrés au moment de l'action. Terminer fige les heures, même si la sauvegarde arrive trente secondes après. En cas d'échec réseau, la course reste **en mémoire dans le mobile** et peut être réessayée via Terminer → Enregistrer l'activité. Aucun message ne prétend la sauvegarder sur disque.
 
-Le serveur valide forme, valeurs, ordre des événements/mesures, durées, indices, qualité du tracé, absence de raccord entre fenêtres actives et projection des coordonnées **avant** attribution d'XP. Limites : 100 000 mesures, 10 000 événements, 10 000 segments, 100 000 indices au total et corps HTTP 32 MiB sur cette route. Dépassement : rejet explicite (400 ou 413), jamais troncature.
+Le serveur valide forme, valeurs, ordre des événements/mesures, durées, indices, qualité du tracé, absence de raccord entre fenêtres actives et projection des coordonnées **avant** attribution des points de progression. Limites : 100 000 mesures, 10 000 événements, 10 000 segments, 100 000 indices au total et corps HTTP 32 MiB sur cette route. Dépassement : rejet explicite (400 ou 413), jamais troncature.
 
 Une activité sans recording reste compatible. Aucune heure de point n'est reconstruite pour les anciennes activités.
 

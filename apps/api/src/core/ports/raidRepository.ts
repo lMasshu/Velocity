@@ -40,7 +40,6 @@ export interface LiveRaidSummary {
   scope?: 'national' | 'regional' | null;
   regionCode?: string | null;
   regionName?: string;
-  description?: string;
   expiresAt: Date | null;
   opensAt: Date;
   finishedAt: Date | null;

@@ -124,13 +124,13 @@ npx cap open android
 ### Configuration de recette
 
 1. Utiliser un projet Firebase de recette distinct. Y enregistrer l’application Android `io.ionic.starter`, activer l’API Firebase Cloud Messaging et placer le `google-services.json` Android dans `mobile-ionic/android/app/`. Ce fichier est ignoré par Git. Sans lui, un APK debug peut être compilé mais les réglages push affichent la fonction comme indisponible.
-2. Sur l’API de recette, appliquer `database/migrations/028_android_push.sql` puis `database/migrations/029_push_message_sender.sql` (une base neuve lit déjà ce schéma dans `database/init.sql`). Appliquer avant le redémarrage de l’API et du worker de raid si celui-ci est utilisé.
+2. Sur l’API de recette, appliquer `database/migrations/028_android_push.sql` puis `database/migrations/029_push_message_sender.sql` (une base neuve lit déjà ce schéma dans `database/init.sql`). Appliquer avant le redémarrage de l'API et du worker des défis collectifs si celui-ci est utilisé.
 3. Configurer `FCM_PROJECT_ID` et les Application Default Credentials Firebase côté API. Par exemple, monter le JSON d’un compte de service autorisé à envoyer avec FCM en lecture seule et pointer `GOOGLE_APPLICATION_CREDENTIALS` vers ce chemin **dans** le processus ou le conteneur API. Garder ce fichier privé, hors du dépôt, des journaux, de l’APK et des variables `VITE_*`. N’ajouter `FCM_PROJECT_ID` qu’à l’instance qui doit réellement envoyer ; sans cette variable, l’API ne lance pas l’expédition push.
 4. Renseigner `VITE_API_BASE_URL` avec l’API de recette HTTPS, rebâtir et synchroniser : `npm --prefix mobile-ionic run build`, puis `npx cap sync android` depuis `mobile-ionic/`. Générer `:app:assembleDebug` avec JDK 21 et installer l’APK sur un téléphone Android 13+ avec les services Google Play.
 
 ### Recette à deux comptes
 
-Utiliser A dans un navigateur et B sur le téléphone. Faire suivre A et B mutuellement. Dans **Paramètres → Notifications**, activer **Messages**, **Défis**, **Raids** ; Android doit proposer trois canaux distincts.
+Utiliser A dans un navigateur et B sur le téléphone. Faire suivre A et B mutuellement. Dans **Paramètres → Notifications**, activer **Messages**, **Défis**, **Défis collectifs** ; Android doit proposer trois canaux distincts.
 
 | Cas | Résultat attendu |
 | --- | --- |
@@ -139,7 +139,7 @@ Utiliser A dans un navigateur et B sur le téléphone. Faire suivre A et B mutue
 | B active « Afficher le nom de l’expéditeur » | « Nouveau message de … » quand Android montre les détails. Si Android masque le contenu à l’écran verrouillé, le titre public reste « Nouveau message ». Le texte privé n’est jamais envoyé à FCM. |
 | B refuse la permission, puis la rétablit dans les réglages système | Aucune alerte avant accord ; le bouton de l’app ouvre les réglages et l’état est relu au retour. Couper un seul canal ne masque pas les deux autres. |
 | B a un défi disponible et ne l’a pas lancé/réussi | Une annonce par jour UTC ; le toucher ouvre Défis. Ouvrir ou rafraîchir la page n’entraîne aucun envoi. Tester aussi avec le quota déjà pris. |
-| Ouverture d’un cycle national ou régional | Le national touche les abonnés éligibles, le régional seulement ceux dont le dernier départ GPS est dans la zone. Le toucher ouvre le raid ; si le raid a pris fin, il ouvre Défis. |
+| Ouverture d’un cycle national ou régional | Le national touche les abonnés éligibles, le régional seulement ceux dont le dernier départ GPS est dans la zone. Le toucher ouvre le défi collectif ; s’il a pris fin, il ouvre Défis. |
 | B se déconnecte, en ligne puis hors ligne, et A se connecte sur le même appareil | Les alertes de B sont retirées, aucune arrivée tardive de B n’est affichée et une ancienne interaction ne navigue pas sous A. Un deuxième appareil encore inscrit au compte B doit continuer de fonctionner. |
 
 Tester la fermeture normale en retirant l’app des récents ; **Forcer l’arrêt** depuis Android peut suspendre la remise jusqu’à une nouvelle ouverture. Consigner matériel, version Android, APK, compte de recette et cas effectivement passés dans la [checklist alpha](ALPHA_CHECKLIST.md). Le test Docker avec transport simulé ne valide pas les délais FCM ni le comportement des fabricants d’appareils.

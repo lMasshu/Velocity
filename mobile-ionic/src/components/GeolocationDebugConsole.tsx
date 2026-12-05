@@ -271,11 +271,11 @@ export const GeolocationDebugConsole: React.FC<
         <div className="debug-console-body">
           {error && <div className="debug-alert-box">{error}</div>}
 
-          {/* Section Génération de Quêtes sur Commande (Admin) */}
+          {/* Section Génération de défis sur commande (Admin) */}
           {onGenerateQuest && (
             <div className="admin-quest-gen-card">
               <div className="admin-section-title">
-                🎲 Générateur de Quêtes (Admin)
+                🎲 Générateur de défis (Admin)
               </div>
               {isGeneratingQuest ? (
                 <div className="admin-gen-loading">
@@ -338,8 +338,10 @@ export const GeolocationDebugConsole: React.FC<
                     onClick={() => onGenerateQuest(customType, customDistance)}
                   >
                     🚀 Générer{" "}
-                    {customType === "loop" ? "une boucle" : "une quête POI"} de{" "}
-                    {customDistance} km
+                    {customType === "loop"
+                      ? "une boucle"
+                      : "un défi Découverte"}{" "}
+                    de {customDistance} km
                   </button>
                 </div>
               )}
@@ -350,7 +352,7 @@ export const GeolocationDebugConsole: React.FC<
                   className="admin-clear-quest-btn"
                   onClick={onClearQuest}
                 >
-                  ✕ Supprimer la quête et le tracé
+                  ✕ Supprimer le défi et le tracé
                 </button>
               )}
             </div>
@@ -362,7 +364,7 @@ export const GeolocationDebugConsole: React.FC<
               <div className="admin-sim-header">
                 <span className="admin-sim-mode">
                   {activeQuest
-                    ? `🎯 Mode Quête : ${activeQuest.title}`
+                    ? `🎯 Mode défi : ${activeQuest.title}`
                     : "🏃 Mode Course Libre"}
                 </span>
                 <span

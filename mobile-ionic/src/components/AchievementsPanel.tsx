@@ -14,12 +14,12 @@ import {
   type AchievementDto,
 } from "../services/apiClient";
 import { formatMetricNumber } from "../services/formatMetricNumber";
+import { formatProgressPoints } from "../services/progressPoints";
 import "./AchievementsPanel.css";
 
+// Les autres trophées affichent la description du catalogue de l'API, comme le profil public.
 const trophyDescriptions: Record<string, string> = {
   "first-activity": "Ta première activité enregistrée dans Velocity.",
-  "first-quest": "Ta première quête quotidienne menée à bien.",
-  "first-raid-hit": "Tes premiers dégâts infligés à un boss de raid.",
 };
 
 const trophyIcons: Record<string, string> = {
@@ -162,6 +162,8 @@ export default function AchievementsPanel({
 
   function reward(item: AchievementDto) {
     if (item.status !== "claimable") return null;
+    // Forme longue visible : le nom du bouton doit reprendre son texte (WCAG 2.5.3).
+    const claimLabel = `Récupérer ${formatProgressPoints(item.xpReward)}`;
     return (
       <div>
         <button
@@ -169,11 +171,9 @@ export default function AchievementsPanel({
           className="sq-trophy-action"
           disabled={pending !== undefined}
           onClick={() => void claim(item.id)}
-          aria-label={`Récupérer +${item.xpReward} XP — ${item.name}`}
+          aria-label={`${claimLabel} : ${item.name}`}
         >
-          {pending === item.id
-            ? "Récupération…"
-            : `Récupérer +${item.xpReward} XP`}
+          {pending === item.id ? "Récupération…" : claimLabel}
         </button>
         {claimError === item.id && (
           <p role="alert">Impossible de récupérer la récompense. Réessaie.</p>

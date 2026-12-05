@@ -5,7 +5,7 @@ import { OllamaUnavailableError } from '../../core/services/ollamaClient.js';
 
 class TestMockLlm implements IOllamaClient {
   public available = true;
-  public response = 'Parole de sage de la Guilde.';
+  public response = 'Conseil du Coach IA.';
 
   async isAvailable(): Promise<boolean> {
     return this.available;
@@ -19,7 +19,7 @@ class TestMockLlm implements IOllamaClient {
   }
 }
 
-describe('Routes HTTP Coach / Maître de Guilde', () => {
+describe('Routes HTTP du Coach IA', () => {
   it('exige une authentification sur toutes les routes coach', async () => {
     const app = await buildTestApp();
 
