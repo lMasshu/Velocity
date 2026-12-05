@@ -161,3 +161,102 @@ describe("magasin de notifications", () => {
     ).toBeNull();
   });
 });
+
+describe("textes des notifications de défis et de trophées", () => {
+  const CREATED_AT = "2026-11-30T10:00:00.000Z";
+  /** Espace insécable (U+00A0) avant l'unité. */
+  const NBSP = " ";
+  /** Séparateur des milliers de `Intl.NumberFormat("fr-FR")` : espace fine insécable (U+202F). */
+  const NNBSP = " ";
+
+  /** Texte affiché pour une notification de l'API, `null` si elle est écartée. */
+  const message = (notification: Record<string, unknown>) =>
+    toAppNotification({
+      id: "n",
+      createdAt: CREATED_AT,
+      read: false,
+      ...notification,
+    } as unknown as NotificationDto)?.message ?? null;
+
+  it("annonce un défi collectif sans nom de créature, même dans une ancienne notification", () => {
+    expect(
+      message({
+        type: "raid_started",
+        data: { raidId: "r", bossName: "La Vouivre de Loire", national: true },
+      }),
+    ).toBe("Un nouveau défi collectif national commence !");
+    expect(
+      message({
+        type: "raid_started",
+        data: { raidId: "r", bossName: "La Vouivre de Loire", national: false },
+      }),
+    ).toBe("Un nouveau défi collectif commence dans ta région !");
+    // Le nom ne sert plus : son absence n'écarte plus la notification.
+    expect(
+      message({ type: "raid_started", data: { raidId: "r", national: true } }),
+    ).toBe("Un nouveau défi collectif national commence !");
+  });
+
+  it("annonce l'objectif collectif atteint avec les points de progression gagnés", () => {
+    expect(
+      message({
+        type: "raid_defeated",
+        data: { raidId: "r", bossName: "Dragon des forêts", xp: 2500 },
+      }),
+    ).toBe(
+      `Objectif collectif atteint ! Tu gagnes 2${NNBSP}500${NBSP}points de progression pour ta participation.`,
+    );
+    expect(
+      message({ type: "raid_defeated", data: { raidId: "r", xp: 1 } }),
+    ).toBe(
+      `Objectif collectif atteint ! Tu gagnes 1${NBSP}point de progression pour ta participation.`,
+    );
+    expect(message({ type: "raid_defeated", data: { raidId: "r" } })).toBe(
+      "Objectif collectif atteint !",
+    );
+  });
+
+  it("annonce le défi du jour réussi, avec ou sans points de progression", () => {
+    expect(
+      message({
+        type: "quest_completed",
+        data: { questId: "q", xp: 1, trophies: [] },
+      }),
+    ).toBe(`Défi du jour réussi : +1${NBSP}point de progression.`);
+    expect(
+      message({
+        type: "quest_completed",
+        data: { questId: "q", xp: 0, trophies: [] },
+      }),
+    ).toBe("Défi du jour réussi.");
+    expect(
+      message({
+        type: "quest_completed",
+        data: {
+          questId: "q",
+          xp: 0,
+          trophies: [{ id: "first-quest", name: "Premier défi du jour" }],
+        },
+      }),
+    ).toBe(
+      "Défi du jour réussi. Trophée débloqué : « Premier défi du jour » !",
+    );
+  });
+
+  it("invite à récupérer les points de progression d'un trophée", () => {
+    expect(
+      message({
+        type: "achievement",
+        data: { trophy: { id: "first-activity", name: "Premier pas" } },
+      }),
+    ).toBe(
+      "Trophée débloqué : « Premier pas » ! Récupère ses points de progression dans ton profil.",
+    );
+  });
+
+  it("garde à l'écart une notification de défi sans données", () => {
+    expect(message({ type: "raid_started" })).toBeNull();
+    expect(message({ type: "raid_defeated" })).toBeNull();
+    expect(message({ type: "quest_completed" })).toBeNull();
+  });
+});

@@ -5,12 +5,43 @@ import type {
   NotifiedTrophy,
   PlayerNotification,
 } from '../ports/notificationRepository.js';
-import { newlyUnlockedAchievements, type AchievementFacts } from './achievements.js';
+import {
+  currentAchievementName,
+  newlyUnlockedAchievements,
+  type AchievementFacts,
+} from './achievements.js';
 import type { DailyQuest, DailyQuestRepository } from './dailyQuest.js';
 
 /** Notifications renvoyées par défaut et au maximum. */
 export const NOTIFICATIONS_DEFAULT_LIMIT = 30;
 export const NOTIFICATIONS_MAX_LIMIT = 50;
+
+/** Trophée cité avec son nom actuel, ou tel qu'il a été stocké s'il a quitté le catalogue. */
+function withCurrentName(trophy: NotifiedTrophy): NotifiedTrophy {
+  const name = currentAchievementName(trophy.id);
+  return name === undefined || name === trophy.name ? trophy : { ...trophy, name };
+}
+
+/**
+ * Une notification fige le nom du trophée au moment de l'événement : la boîte de réception
+ * montre le nom actuel du catalogue, pour qu'un trophée renommé ne garde pas son ancien nom.
+ * Le `payload` est lu sans validation : un champ absent laisse la notification telle quelle.
+ */
+export function withCurrentTrophyNames(notification: PlayerNotification): PlayerNotification {
+  if (notification.type === 'achievement' && notification.data?.trophy) {
+    return {
+      ...notification,
+      data: { ...notification.data, trophy: withCurrentName(notification.data.trophy) },
+    };
+  }
+  if (notification.type === 'quest_completed' && Array.isArray(notification.data?.trophies)) {
+    return {
+      ...notification,
+      data: { ...notification.data, trophies: notification.data.trophies.map(withCurrentName) },
+    };
+  }
+  return notification;
+}
 
 export interface NotificationInbox {
   notifications: PlayerNotification[];
@@ -34,7 +65,7 @@ export class NotificationService {
       this.notifications.list(playerId, capped),
       this.notifications.unreadCount(playerId),
     ]);
-    return { notifications, unreadCount };
+    return { notifications: notifications.map(withCurrentTrophyNames), unreadCount };
   }
 
   /**
@@ -67,7 +98,7 @@ export class NotificationService {
     }
   }
 
-  /** « Quête terminée », avec l'XP créditée et les trophées qu'elle a débloqués. */
+  /** « Défi du jour réussi », avec les points crédités et les trophées qu'il a débloqués. */
   async questCompleted(
     playerId: string,
     quest: Pick<DailyQuest, 'id' | 'rewardXp'>,

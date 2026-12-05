@@ -39,7 +39,7 @@ const CoachSettingsSection: React.FC = () => {
           setError(
             err instanceof Error
               ? err.message
-              : "Impossible de charger les paramètres du Maître de Guilde.",
+              : "Impossible de charger les paramètres du Coach IA.",
           );
           setIsLoading(false);
         }
@@ -59,9 +59,7 @@ const CoachSettingsSection: React.FC = () => {
       });
       setSettings(updated);
       setGoalsOpen(enabled);
-      showFeedback(
-        enabled ? "Maître de Guilde activé" : "Maître de Guilde désactivé",
-      );
+      showFeedback(enabled ? "Coach IA activé" : "Coach IA désactivé");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erreur de mise à jour");
     } finally {
@@ -80,7 +78,7 @@ const CoachSettingsSection: React.FC = () => {
     <section className="coach-settings-section" aria-labelledby="coach-heading">
       <div className="settings-section-heading">
         <div className="coach-heading-with-badge">
-          <h2 id="coach-heading">Maître de Guilde (Coach IA)</h2>
+          <h2 id="coach-heading">Coach IA</h2>
           <span className="coach-badge-tag">Optionnel</span>
         </div>
         <p>
@@ -104,7 +102,7 @@ const CoachSettingsSection: React.FC = () => {
             </div>
             <div>
               <strong className="coach-toggle-title">
-                Activer le Maître de Guilde
+                Activer le Coach IA
               </strong>
               <p className="coach-toggle-sub">
                 Bilan de progression hebdomadaire selon votre objectif.
@@ -115,7 +113,7 @@ const CoachSettingsSection: React.FC = () => {
             checked={settings.coachEnabled}
             disabled={isSaving || isLoading || loadFailed}
             onIonChange={(e) => handleToggle(e.detail.checked)}
-            aria-label="Activer le Maître de Guilde"
+            aria-label="Activer le Coach IA"
             className="coach-toggle-switch"
           />
         </div>

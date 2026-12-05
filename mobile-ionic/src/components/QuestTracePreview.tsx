@@ -1,6 +1,7 @@
 import React from "react";
 import ActivityTrace from "./ActivityTrace";
 import type { TracePoint } from "../services/traceProjection";
+import { formatMetricNumber } from "../services/formatMetricNumber";
 import "./QuestTracePreview.css";
 
 interface QuestTracePreviewProps {
@@ -9,6 +10,17 @@ interface QuestTracePreviewProps {
   durationMinutes?: number;
   className?: string;
   coordinates?: TracePoint[];
+}
+
+/**
+ * Nom accessible du tracé : « Tracé de 6,2 kilomètres ». Au singulier sous
+ * 2 kilomètres (« 1,5 kilomètre »), comme le veut l'usage en français.
+ */
+function traceLabel(distanceKm: number): string {
+  const rounded = Math.round(distanceKm * 10) / 10;
+  const unit = Math.abs(rounded) < 2 ? "kilomètre" : "kilomètres";
+
+  return `Tracé de ${formatMetricNumber(rounded, { maximumFractionDigits: 1 })} ${unit}`;
 }
 
 const QuestTracePreview: React.FC<QuestTracePreviewProps> = ({
@@ -28,7 +40,7 @@ const QuestTracePreview: React.FC<QuestTracePreviewProps> = ({
         {coordinates ? (
           <ActivityTrace
             coordinates={coordinates}
-            label={`Tracé de quête de ${distanceKm} kilomètres`}
+            label={traceLabel(distanceKm)}
           />
         ) : (
           <svg
@@ -131,7 +143,9 @@ const QuestTracePreview: React.FC<QuestTracePreviewProps> = ({
         )}
 
         <div className="sq-trace-elevation-chip">
-          <span className="sq-tabular">{elevationMeters} m D+</span>
+          <span className="sq-tabular">
+            {formatMetricNumber(elevationMeters)} m D+
+          </span>
         </div>
       </div>
     </div>

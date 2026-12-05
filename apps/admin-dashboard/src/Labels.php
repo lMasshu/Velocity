@@ -62,7 +62,7 @@ final class Labels
     /** @var array<string, string> */
     public const RAID_STATUSES = [
         'active' => 'Actif',
-        'completed' => 'Vaincu',
+        'completed' => 'Objectif atteint',
         'expired' => 'Expiré',
     ];
 
@@ -79,10 +79,10 @@ final class Labels
     /** @var array<string, string> */
     public const AUDIT_ACTIONS = [
         'report.status_updated' => 'Signalement mis à jour',
-        'raid.created' => 'Raid créé',
-        'raid.updated' => 'Raid modifié',
-        'raid.image_updated' => 'Image de boss mise à jour',
-        'raid.image_removed' => 'Image de boss supprimée',
+        'raid.created' => 'Défi collectif créé',
+        'raid.updated' => 'Défi collectif modifié',
+        'raid.image_updated' => 'Image du défi mise à jour',
+        'raid.image_removed' => 'Image du défi supprimée',
         'account.warned' => 'Compte averti',
         'account.suspended' => 'Compte suspendu',
         'account.banned' => 'Compte banni',

@@ -448,10 +448,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     const playerId = req.user.sub;
     const playerStreams = [...raidStreams.values()].filter((id) => id === playerId).length;
     if (playerStreams >= 3) {
-      return reply.code(429).send({ error: 'Trop de flux de raid ouverts pour ce compte.' });
+      return reply.code(429).send({ error: 'Trop de suivis de défis collectifs ouverts pour ce compte.' });
     }
     if (raidStreams.size >= 256) {
-      return reply.header('Retry-After', '10').code(503).send({ error: 'Flux de raid temporairement indisponible.' });
+      return reply.header('Retry-After', '10').code(503).send({ error: 'Suivi des défis collectifs temporairement indisponible.' });
     }
     reply.hijack();
     for (const [name, value] of Object.entries(reply.getHeaders())) {
@@ -480,7 +480,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       zones: z.enum(['0', '1']).default('1'),
       region: z.string().regex(/^(?:none|\d{2})$/).optional(),
     }).safeParse(req.query);
-    if (!query.success) return reply.code(400).send({ error: 'Vue de raid invalide' });
+    if (!query.success) return reply.code(400).send({ error: 'Vue des défis collectifs invalide' });
     return deps.raidRepo?.list(req.user.sub, query.data.view === 'recent', query.data.zones === '1', undefined, query.data.region) ?? [];
   });
   app.post('/api/raids/region', { preHandler: authenticate }, async (req, reply) => {
@@ -494,9 +494,9 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   });
   app.get('/api/raids/:raidId', { preHandler: authenticate }, async (req, reply) => {
     const params = z.object({ raidId: z.string().uuid() }).safeParse(req.params);
-    if (!params.success) return reply.code(400).send({ error: 'Identifiant de raid invalide' });
+    if (!params.success) return reply.code(400).send({ error: 'Identifiant de défi collectif invalide' });
     const [raid] = await deps.raidRepo?.list(req.user.sub, false, true, params.data.raidId) ?? [];
-    if (!raid) return reply.code(404).send({ error: 'Raid introuvable' });
+    if (!raid) return reply.code(404).send({ error: 'Défi collectif introuvable' });
     return raid;
   });
   app.post('/api/raids/batches', { preHandler: authenticate }, async (req, reply) => {
@@ -514,14 +514,14 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       if (job?.status === 'rejected') return reply.code(409).send({ error: job.reason });
       return reply.code(503).send({ error: 'Lot reçu, confirmation en cours' });
     }
-    if (!deps.raidRepo) return reply.code(503).send({ error: 'Raids indisponibles' });
+    if (!deps.raidRepo) return reply.code(503).send({ error: 'Défis collectifs indisponibles' });
     const receipt = await deps.raidRepo.confirm(req.user.sub, batch.data, receivedAt);
     if (!receipt) return reply.code(409).send({ error: 'Séquence ou contenu du lot incompatible' });
     if (receipt.contributions.some(({ appliedDamage }) => appliedDamage > 0)) refreshRaids();
     return receipt;
   });
   app.post('/api/raids/batches/async', { preHandler: authenticate }, async (req, reply) => {
-    if (!deps.raidQueue) return reply.code(404).send({ error: 'File de raid désactivée' });
+    if (!deps.raidQueue) return reply.code(404).send({ error: 'File des défis collectifs désactivée' });
     const batch = raidBatchSchema.safeParse(req.body);
     if (!batch.success) return reply.code(400).send({ error: 'Lot GPS invalide' });
     const result = await deps.raidQueue.accept(req.user.sub, batch.data);
@@ -532,7 +532,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     const params = z.object({ batchId: z.string().uuid() }).safeParse(req.params);
     if (!params.success) return reply.code(400).send({ error: 'Identifiant de lot invalide' });
     const result = await deps.raidQueue?.get(req.user.sub, params.data.batchId);
-    return result ?? reply.code(404).send({ error: 'Lot de raid introuvable' });
+    return result ?? reply.code(404).send({ error: 'Lot de contribution introuvable' });
   });
 
   // 0. Root info route
@@ -1071,7 +1071,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   });
   app.get('/api/quests/offers', { preHandler: authenticate }, async (req, reply) => {
     const parsed = questOfferQuery.safeParse(req.query);
-    if (!parsed.success) return reply.code(400).send({ error: 'Sport de quête invalide.' });
+    if (!parsed.success) return reply.code(400).send({ error: 'Sport invalide pour les défis du jour.' });
     const player = await playerRepo.findById(req.user.sub);
     if (!player) return reply.code(401).send({ error: 'Authentification requise' });
     const day = questDay(Date.now());
@@ -1086,7 +1086,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
 
   app.post('/api/quests/today', { preHandler: authenticate }, async (req, reply) => {
     const parsed = startQuest.safeParse(req.body);
-    if (!parsed.success) return reply.code(400).send({ error: 'Objectif de quête invalide.' });
+    if (!parsed.success) return reply.code(400).send({ error: 'Objectif du défi invalide.' });
     if (parsed.data.goal.type === 'loop' && !hasSeparatedLoopCheckpoints(parsed.data.goal.checkpoints)) {
       return reply.code(422).send({ error: 'La boucle doit comporter une étape à plus de 100 m de l’arrivée.' });
     }
@@ -1095,14 +1095,14 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     const quest = newDailyQuest(parsed.data.goal, parsed.data.seconds, Date.now(), parsed.data.sport);
     const offer = dailyQuestOffers(quest.day, player.level, quest.sport ?? 'run')
       .find(candidate => candidate.type === quest.goal.type);
-    if (!offer) return reply.code(400).send({ error: 'Sport de quête incompatible.' });
+    if (!offer) return reply.code(400).send({ error: 'Ce défi n’est pas proposé pour ce sport.' });
     if ('meters' in quest.goal && quest.goal.meters !== offer.targetMeters) {
       return reply.code(422).send({ error: 'Objectif différent de l’offre du jour. Recharge les défis.' });
     }
     if ('checkpoints' in quest.goal && parsed.data.origin) {
       if (routedQuestMinimumDistance(parsed.data.origin, quest.goal.checkpoints) <
           offer.targetMeters * minimumCheckpointRatio) {
-        return reply.code(422).send({ error: 'Le tracé ne correspond pas à l’objectif de la quête.' });
+        return reply.code(422).send({ error: 'Le tracé ne correspond pas à l’objectif du défi.' });
       }
     }
     // Older clients do not send a departure point for routed quests.
@@ -1112,19 +1112,19 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       quest.difficultyLabel = offer.label;
     }
     if (!await questRepo.start(req.user.sub, quest)) {
-      return reply.code(409).send({ error: 'Une quête est déjà en cours ou réussie aujourd’hui.' });
+      return reply.code(409).send({ error: 'Un défi est déjà en cours ou réussi aujourd’hui.' });
     }
     return reply.code(201).send({ quest });
   });
 
   app.put('/api/quests/today', { preHandler: authenticate, bodyLimit: 2_000_000 }, async (req, reply) => {
     const parsed = finishQuest.safeParse(req.body);
-    if (!parsed.success) return reply.code(400).send({ error: 'Résultat de quête invalide.' });
+    if (!parsed.success) return reply.code(400).send({ error: 'Résultat du défi invalide.' });
     const { id, status } = parsed.data;
     const now = Date.now();
     const day = parsed.data.status === 'completed' ? parsed.data.day ?? questDay(now) : questDay(now);
     const quest = await questRepo.get(req.user.sub, day, id);
-    if (quest?.id !== id) return reply.code(404).send({ error: 'Quête introuvable.' });
+    if (quest?.id !== id) return reply.code(404).send({ error: 'Défi introuvable.' });
     if (quest.status === status) return { quest };
     if (parsed.data.status === 'completed' && !verifiesQuest(quest, parsed.data.fixes, now)) {
       return reply.code(422).send({ error: 'Objectif GPS non validé dans le délai.' });
@@ -1225,7 +1225,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     },
   });
 
-  // 5. Maître de Guilde (Coach IA)
+  // 5. Coach IA
   app.get('/api/coach/settings', { preHandler: authenticate }, async (req) => {
     return coachService.getSettings(req.user.sub);
   });

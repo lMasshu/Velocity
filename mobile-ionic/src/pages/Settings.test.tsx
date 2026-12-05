@@ -30,6 +30,10 @@ describe("Settings page", () => {
       screen.getByRole("heading", { name: "Paramètres" }),
     ).toBeInTheDocument();
     expect(
+      screen.getByText("Adaptez Velocity à votre pratique sportive."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/aventure/i)).toBeNull();
+    expect(
       screen.getByRole("heading", { name: "Thème de l’interface" }),
     ).toBeInTheDocument();
     expect(

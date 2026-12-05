@@ -212,9 +212,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($res->ok()) {
             $createdName = (string) ($res->data['raid']['name'] ?? $payload['name']);
-            Security::setFlash('success', 'Raid « ' . $createdName . ' » créé et diffusé aux joueurs.');
+            Security::setFlash('success', 'Défi collectif « ' . $createdName . ' » créé et diffusé aux joueurs.');
         } else {
-            Security::setFlash('error', $res->error ?? 'Impossible de créer le raid.');
+            Security::setFlash('error', $res->error ?? 'Impossible de créer le défi collectif.');
         }
         header('Location: /index.php?tab=raids', true, 303);
         exit;
@@ -223,7 +223,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'update_raid' || $action === 'set_raid_status') {
         $raidId = isset($_POST['raid_id']) && is_string($_POST['raid_id']) ? trim($_POST['raid_id']) : '';
         if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $raidId) !== 1) {
-            Security::setFlash('error', 'Identifiant de raid invalide.');
+            Security::setFlash('error', 'Identifiant de défi collectif invalide.');
             header('Location: /index.php?tab=raids', true, 303);
             exit;
         }
@@ -252,9 +252,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         if ($res->ok()) {
-            Security::setFlash('success', 'Configuration du raid mise à jour et notifiée.');
+            Security::setFlash('success', 'Configuration du défi collectif mise à jour et notifiée.');
         } else {
-            Security::setFlash('error', $res->error ?? 'Impossible de modifier le raid.');
+            Security::setFlash('error', $res->error ?? 'Impossible de modifier le défi collectif.');
         }
         header('Location: /index.php?tab=raids', true, 303);
         exit;
@@ -263,7 +263,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'upload_raid_image' || $action === 'delete_raid_image') {
         $raidId = isset($_POST['raid_id']) && is_string($_POST['raid_id']) ? trim($_POST['raid_id']) : '';
         if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $raidId) !== 1) {
-            Security::setFlash('error', 'Identifiant de raid invalide.');
+            Security::setFlash('error', 'Identifiant de défi collectif invalide.');
             header('Location: /index.php?tab=raids', true, 303);
             exit;
         }
@@ -276,7 +276,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
             if ($res->ok()) {
-                Security::setFlash('success', 'Illustration du boss supprimée.');
+                Security::setFlash('success', 'Image du défi supprimée.');
             } else {
                 Security::setFlash('error', $res->error ?? 'Impossible de supprimer l’image.');
             }
@@ -298,7 +298,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         if ($res->ok()) {
-            Security::setFlash('success', 'Illustration du boss enregistrée et diffusée.');
+            Security::setFlash('success', 'Image du défi enregistrée et diffusée.');
         } else {
             Security::setFlash('error', $res->error ?? 'Impossible d’enregistrer l’image.');
         }
@@ -509,7 +509,7 @@ if ($activeTab === 'performance') {
         ? $auditRes->data['logs']
         : [];
 
-    $pageTitle = 'Configuration des Raids';
+    $pageTitle = 'Configuration des défis collectifs';
     ob_start();
     $cycles = $raidsRes->data['cycles'] ?? [];
     require __DIR__ . '/../templates/raids.php';

@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { apiClient, NotificationDto } from "../services/apiClient";
+import { formatProgressPoints } from "../services/progressPoints";
 
 /** Types produits par l'API : un suivi, ou un événement de jeu. */
 export type NotificationType = NotificationDto["type"];
@@ -55,7 +56,11 @@ export const NOTIFICATION_POLL_MS = 30_000;
 const quoted = (names: string[]) =>
   names.map((name) => `« ${name} »`).join(", ");
 
-/** Texte de la notification ; `null` si elle est incomplète ou d'un type inconnu. */
+/**
+ * Texte de la notification ; `null` si elle est incomplète ou d'un type inconnu.
+ * Les défis collectifs ont des textes génériques : le nom figé dans les anciennes
+ * notifications (`bossName`) n'est plus affiché.
+ */
 function notificationMessage(dto: NotificationDto): string | null {
   switch (dto.type) {
     case "follow":
@@ -63,26 +68,28 @@ function notificationMessage(dto: NotificationDto): string | null {
         ? `${dto.actor.username} a commencé à te suivre.`
         : null;
     case "raid_started":
-      if (!dto.data?.bossName) return null;
+      if (!dto.data) return null;
       return dto.data.national
-        ? `${dto.data.bossName} est apparu : un nouveau raid national commence !`
-        : `${dto.data.bossName} est apparu dans ta région : un nouveau raid commence !`;
+        ? "Un nouveau défi collectif national commence !"
+        : "Un nouveau défi collectif commence dans ta région !";
     case "raid_defeated":
-      if (!dto.data?.bossName) return null;
-      return `${dto.data.bossName} est vaincu ! Tu gagnes ${dto.data.xp} XP pour ta participation.`;
+      if (!dto.data) return null;
+      return dto.data.xp > 0
+        ? `Objectif collectif atteint ! Tu gagnes ${formatProgressPoints(dto.data.xp)} pour ta participation.`
+        : "Objectif collectif atteint !";
     case "quest_completed": {
       if (!dto.data) return null;
       const reward =
         dto.data.xp > 0
-          ? `Quête du jour terminée : +${dto.data.xp} XP.`
-          : "Quête du jour terminée.";
+          ? `Défi du jour réussi : ${formatProgressPoints(dto.data.xp, { signed: true })}.`
+          : "Défi du jour réussi.";
       const trophies = (dto.data.trophies ?? []).map(({ name }) => name);
       if (trophies.length === 0) return reward;
       return `${reward} ${trophies.length > 1 ? "Trophées débloqués" : "Trophée débloqué"} : ${quoted(trophies)} !`;
     }
     case "achievement":
       if (!dto.data?.trophy?.name) return null;
-      return `Trophée débloqué : ${quoted([dto.data.trophy.name])} ! Récupère son XP dans ton profil.`;
+      return `Trophée débloqué : ${quoted([dto.data.trophy.name])} ! Récupère ses points de progression dans ton profil.`;
     default:
       return null;
   }

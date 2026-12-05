@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -8,6 +9,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { apiClient, ApiError } from "./services/apiClient";
+import { RAID_RECEIPT } from "./services/workoutOutbox";
+import type { RaidReceipt } from "./data/liveRaid";
 import { TEST_PLAYER } from "./test/authTestUtils";
 
 const TOKEN_KEY = "stride_session_token";
@@ -156,6 +159,60 @@ describe("App (connexion obligatoire)", () => {
     );
     expect(screen.queryByRole("heading", { name: "Paramètres" })).toBeNull();
     expect(localStorage.getItem(TOKEN_KEY)).toBe("jeton-neuf");
+  });
+
+  it("rappelle le défi du jour et annonce les points confirmés après un défi collectif", async () => {
+    localStorage.setItem(TOKEN_KEY, "jeton-valide");
+    vi.spyOn(apiClient, "getCurrentPlayer").mockResolvedValue(TEST_PLAYER);
+    render(<App />);
+    await screen.findByRole("heading", { name: "Paramètres" }, APP_BOOT);
+
+    // Aucun défi du jour réussi aujourd'hui : la pastille de l'onglet Défis le rappelle.
+    expect(
+      await screen.findByRole("img", { name: "Défi du jour à réaliser" }),
+    ).toBeInTheDocument();
+
+    /** Reçu d'une sortie dont les points sont arrivés après la fin du défi collectif. */
+    const sendReceipt = (late: number[], expiredContribution = false) =>
+      act(() => {
+        window.dispatchEvent(
+          new CustomEvent<RaidReceipt>(RAID_RECEIPT, {
+            detail: {
+              recordingId: "sortie-1",
+              targetRaidId: null,
+              expiredContribution,
+              contributions: late.map((confirmedDamage, index) => ({
+                raidId: `defi-${index}`,
+                confirmedDamage,
+                appliedDamage: 0,
+                raidAlreadyEnded: true,
+              })),
+            },
+          }),
+        );
+      });
+
+    sendReceipt([1], true);
+    expect(
+      await screen.findByText(
+        "Le délai de synchronisation est dépassé pour cette contribution au défi collectif.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Le défi collectif est terminé. 1 point confirmé a été ajouté à ta contribution.",
+      ),
+    ).toBeInTheDocument();
+
+    sendReceipt([1000, 500]);
+    expect(
+      await screen.findByText(
+        "Le défi collectif est terminé. 1 500 points confirmés ont été ajoutés à ta contribution.",
+      ),
+    ).toBeInTheDocument();
+    for (const toast of document.querySelectorAll(".sq-toast")) {
+      expect(toast).not.toHaveTextContent(/raid|dégâts/i);
+    }
   });
 
   it("efface une session expirée et revient à la connexion", async () => {

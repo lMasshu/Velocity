@@ -62,6 +62,13 @@ function setup(notifications: NotificationDto[]) {
   return { ...utils, api, store, showToast };
 }
 
+/**
+ * Onglet de filtre dont le libellé est exactement `label`, suivi ou non du nombre
+ * de non lues : « Défis du jour » ne doit pas trouver « Défis collectifs ».
+ */
+const tab = (label: string) =>
+  screen.getByRole("tab", { name: new RegExp(`^${label}\\s*\\d*$`) });
+
 describe("page Notifications", () => {
   it("affiche les vraies notifications de suivi, plus aucune donnée de démo", async () => {
     setup([follow("n1", "mathieu_sueur")]);
@@ -85,8 +92,18 @@ describe("page Notifications", () => {
   it("message clair quand il n'y a aucune notification", async () => {
     setup([]);
     expect(
-      await screen.findByText(/Aucune notification pour le moment/),
+      await screen.findByText(
+        "Aucune notification pour le moment. Les défis collectifs, défis du jour réussis, trophées et nouveaux abonnés s’afficheront ici.",
+      ),
     ).toBeInTheDocument();
+
+    fireEvent.click(tab("Défis collectifs"));
+    expect(
+      screen.getByText(
+        "Aucune notification dans la catégorie « Défis collectifs ».",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/raid|quête/i)).toBeNull();
   });
 
   it("« Suivre en retour » suit l'auteur, marque lu et confirme", async () => {
@@ -164,10 +181,10 @@ describe("page Notifications", () => {
     setup([follow("n1", "test")]);
     await screen.findByText(/a commencé à te suivre/);
 
-    fireEvent.click(screen.getByRole("tab", { name: /Raids/ }));
+    fireEvent.click(tab("Défis collectifs"));
     expect(screen.queryByText(/a commencé à te suivre/)).toBeNull();
 
-    fireEvent.click(screen.getByRole("tab", { name: /Amis/ }));
+    fireEvent.click(tab("Amis"));
     expect(screen.getByText(/a commencé à te suivre/)).toBeInTheDocument();
   });
 
@@ -182,8 +199,9 @@ describe("page Notifications", () => {
       ...notification,
     }) as GameNotificationDto;
 
-  it("affiche les raids, quêtes et trophées, chacun dans son onglet", async () => {
+  it("affiche les défis collectifs, défis du jour et trophées, chacun dans son onglet", async () => {
     setup([
+      // Anciennes notifications : le nom de créature figé dans `bossName` n'est plus affiché.
       game({
         id: "r1",
         type: "raid_started",
@@ -205,7 +223,7 @@ describe("page Notifications", () => {
       game({
         id: "r3",
         type: "raid_defeated",
-        data: { raidId: "raid-1", bossName: "Dragon des forêts", xp: 500 },
+        data: { raidId: "raid-1", bossName: "Dragon des forêts", xp: 1500 },
       }),
       game({
         id: "q1",
@@ -214,7 +232,7 @@ describe("page Notifications", () => {
           questId: "quest-1",
           xp: 120,
           trophies: [
-            { id: "first-quest", name: "Apprenti aventurier" },
+            { id: "first-quest", name: "Premier défi du jour" },
             { id: "quest-streak-3", name: "Trois jours de suite" },
           ],
         },
@@ -228,50 +246,47 @@ describe("page Notifications", () => {
     ]);
 
     expect(
-      await screen.findByText(
-        "Dragon des forêts est apparu : un nouveau raid national commence !",
+      await screen.findByText("Un nouveau défi collectif national commence !"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Un nouveau défi collectif commence dans ta région !"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Objectif collectif atteint ! Tu gagnes 1 500 points de progression pour ta participation.",
       ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Gardien des marais est apparu dans ta région : un nouveau raid commence !",
+        "Défi du jour réussi : +120 points de progression. Trophées débloqués : « Premier défi du jour », « Trois jours de suite » !",
       ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Dragon des forêts est vaincu ! Tu gagnes 500 XP pour ta participation.",
+        "Trophée débloqué : « Premier pas » ! Récupère ses points de progression dans ton profil.",
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Quête du jour terminée : +120 XP. Trophées débloqués : « Apprenti aventurier », « Trois jours de suite » !",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Trophée débloqué : « Premier pas » ! Récupère son XP dans ton profil.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/Dragon|Gardien|raid|quête|XP/i)).toBeNull();
 
-    const tab = (name: RegExp) => screen.getByRole("tab", { name });
-    expect(tab(/Raids/)).toHaveTextContent("3");
-    expect(tab(/Défis/)).toHaveTextContent("1");
-    expect(tab(/Succès/)).toHaveTextContent("1");
-    expect(tab(/Amis/)).toHaveTextContent("1");
+    expect(tab("Défis collectifs")).toHaveTextContent("3");
+    expect(tab("Défis du jour")).toHaveTextContent("1");
+    expect(tab("Succès")).toHaveTextContent("1");
+    expect(tab("Amis")).toHaveTextContent("1");
 
-    fireEvent.click(tab(/Défis/));
+    fireEvent.click(tab("Défis du jour"));
     expect(document.querySelectorAll("article.notif-card")).toHaveLength(1);
-    expect(screen.getByText(/Quête du jour terminée/)).toBeInTheDocument();
-    expect(screen.getByText("Défi")).toBeInTheDocument();
+    expect(screen.getByText(/^Défi du jour réussi/)).toBeInTheDocument();
+    expect(screen.getByText("Défi du jour")).toHaveClass("notif-tag");
 
-    fireEvent.click(tab(/Raids/));
+    fireEvent.click(tab("Défis collectifs"));
     expect(document.querySelectorAll("article.notif-card")).toHaveLength(3);
+    expect(screen.getAllByText("Défi collectif")).toHaveLength(3);
     expect(
       screen.queryByRole("button", { name: "Suivre en retour" }),
     ).toBeNull();
   });
 
-  it("une quête sans trophée n'en mentionne aucun ; un type inconnu est ignoré", async () => {
+  it("un défi du jour sans trophée n'en mentionne aucun ; un type inconnu est ignoré", async () => {
     setup([
       game({
         id: "q1",
@@ -286,7 +301,9 @@ describe("page Notifications", () => {
       } as unknown as NotificationDto,
     ]);
     expect(
-      await screen.findByText("Quête du jour terminée : +80 XP."),
+      await screen.findByText(
+        "Défi du jour réussi : +80 points de progression.",
+      ),
     ).toBeInTheDocument();
     expect(document.querySelectorAll("article.notif-card")).toHaveLength(1);
   });

@@ -9,6 +9,7 @@ import {
 import { Link, useNavigate } from "react-router-dom";
 import { documentTextOutline, playCircle } from "ionicons/icons";
 import TopBar from "../components/TopBar";
+import AbbreviatedText from "../components/AbbreviatedText";
 import ActivityTrace from "../components/ActivityTrace";
 import GuildMasterModal from "../components/GuildMasterModal";
 import {
@@ -42,11 +43,33 @@ import {
 import { levelProgress } from "../services/playerLevel";
 import "./Home.css";
 import { formatMetricNumber } from "../services/formatMetricNumber";
+import { formatProgressPoints } from "../services/progressPoints";
+import {
+  collectiveChallengeScope,
+  collectiveChallengeTitle,
+  collectiveProgress,
+  collectiveProgressValueText,
+  formatChallengePoints,
+} from "../services/collectiveChallenge";
 
 interface HomeOverview {
   status: "loading" | "ready" | "error";
   week: PeriodTotals | null;
   lastActivity: ActivityDto | null;
+}
+
+/**
+ * Défi collectif mis en avant sur l'accueil : le défi national s'il est en cours,
+ * sinon le premier défi actif, plutôt qu'une région prise au hasard de la liste.
+ */
+function featuredChallenge(raids: LiveRaid[]): LiveRaid | null {
+  const active = raids.filter((raid) => raid.status === "active");
+
+  return (
+    active.find((raid) => collectiveChallengeScope(raid) === "national") ??
+    active[0] ??
+    null
+  );
 }
 
 const Home: React.FC = () => {
@@ -80,8 +103,7 @@ const Home: React.FC = () => {
     const request = ++requestRef.current;
     void apiClient.listRaids("active", false).then(
       (raids) => {
-        if (request === requestRef.current)
-          setRaid(raids.find((item) => item.status === "active") ?? null);
+        if (request === requestRef.current) setRaid(featuredChallenge(raids));
       },
       () => {
         if (request === requestRef.current) setRaid("error");
@@ -150,6 +172,9 @@ const Home: React.FC = () => {
       ? freshAccount.experience
       : player?.experience;
   const level = player ? levelProgress(experience ?? 0).level : null;
+  // Mêmes calculs que le serveur : la barre se remplit avec les points atteints ensemble.
+  const challenge = raid && raid !== "error" ? raid : null;
+  const challengeProgress = challenge ? collectiveProgress(challenge) : null;
 
   return (
     <IonPage>
@@ -243,10 +268,10 @@ const Home: React.FC = () => {
             )}
           </section>
 
-          {/* Maître de Guilde (Coach IA) */}
+          {/* Coach IA : bilan hebdomadaire */}
           <section
             className="sq-card sq-card-interactive sq-home-coach-card"
-            aria-label="Maître de Guilde"
+            aria-label="Coach IA"
             onClick={() => setIsCoachOpen(true)}
             role="button"
             tabIndex={0}
@@ -259,13 +284,10 @@ const Home: React.FC = () => {
           >
             <div className="sq-home-coach-content">
               <span className="sq-home-coach-avatar" aria-hidden="true">
-                🧙‍♂️
+                ⏱️
               </span>
               <div className="sq-home-coach-text">
-                <div className="sq-home-coach-heading-line">
-                  <h2 className="sq-home-coach-title">Maître de Guilde</h2>
-                  <span className="sq-home-coach-pill">Coach IA</span>
-                </div>
+                <h2 className="sq-home-coach-title">Coach IA</h2>
                 <p className="sq-home-coach-desc">
                   Bilan de progression hebdomadaire
                 </p>
@@ -294,10 +316,18 @@ const Home: React.FC = () => {
                     En attente d'envoi
                   </span>
                 ) : (
-                  // XP fixée par le serveur à l'enregistrement de la sortie.
+                  // Points de progression fixés par le serveur à l'enregistrement de la sortie.
                   lastActivity.xpEarned !== undefined && (
                     <span className="sq-last-activity-pts">
-                      +{formatMetricNumber(lastActivity.xpEarned)} XP
+                      <AbbreviatedText
+                        short={formatProgressPoints(lastActivity.xpEarned, {
+                          form: "short",
+                          signed: true,
+                        })}
+                        long={formatProgressPoints(lastActivity.xpEarned, {
+                          signed: true,
+                        })}
+                      />
                     </span>
                   )
                 )}
@@ -372,46 +402,52 @@ const Home: React.FC = () => {
 
           <section
             className="sq-card sq-home-boss-preview"
-            aria-label="Raid en cours"
+            aria-label="Défi collectif en cours"
           >
-            {raid && raid !== "error" ? (
+            {challenge && challengeProgress ? (
               <>
                 <div className="sq-home-boss-header">
                   <span className="sq-home-boss-title">
-                    Boss en cours • {raid.name}
+                    {collectiveChallengeTitle(challenge)}
                   </span>
                   <span className="sq-home-boss-percent sq-tabular">
-                    {Math.round(
-                      (100 * raid.currentHealth) / Math.max(1, raid.maxHealth),
-                    )}{" "}
-                    %
+                    {formatMetricNumber(challengeProgress.percent)}&nbsp;%
                   </span>
                 </div>
-                <div className="sq-home-boss-bar">
+                <div
+                  className="sq-home-boss-bar"
+                  role="progressbar"
+                  aria-label="Progression collective"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={challengeProgress.percent}
+                  aria-valuetext={collectiveProgressValueText(
+                    challengeProgress,
+                  )}
+                >
                   <div
                     className="sq-home-boss-fill"
-                    style={{
-                      width: `${(100 * raid.currentHealth) / Math.max(1, raid.maxHealth)}%`,
-                    }}
+                    style={{ width: `${challengeProgress.percent}%` }}
                   />
                 </div>
-                <span className="sq-home-boss-sub">
-                  {raid.currentHealth} / {raid.maxHealth} PV
+                <span className="sq-home-boss-sub sq-tabular">
+                  {formatMetricNumber(challengeProgress.reached)} /{" "}
+                  {formatChallengePoints(challengeProgress.target)}
                 </span>
                 <IonButton
                   fill="clear"
-                  onClick={() => navigate(`/defis#raid-${raid.id}`)}
+                  onClick={() => navigate(`/defis#raid-${challenge.id}`)}
                 >
-                  Voir le raid
+                  Voir le défi
                 </IonButton>
               </>
             ) : (
               <span className="sq-home-boss-sub">
                 {raid === null
-                  ? "Aucun raid actif"
+                  ? "Aucun défi collectif en cours"
                   : raid === "error"
-                    ? "Raid indisponible"
-                    : "Chargement du raid…"}
+                    ? "Défi collectif indisponible"
+                    : "Chargement du défi collectif…"}
               </span>
             )}
           </section>

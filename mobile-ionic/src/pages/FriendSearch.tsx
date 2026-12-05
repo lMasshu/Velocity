@@ -24,6 +24,9 @@ import {
   useState,
 } from "react";
 import { Link, useLocation, useMatch, useNavigate } from "react-router-dom";
+import AbbreviatedText, {
+  type AbbreviatedTextProps,
+} from "../components/AbbreviatedText";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
 import { panelId, tabId } from "../components/profileTabIds";
 import FriendActivityCard from "../components/FriendActivityCard";
@@ -42,6 +45,7 @@ import {
   SearchedPlayerDto,
 } from "../services/apiClient";
 import { practicedSportDisplay } from "../services/practicedSports";
+import { formatProgressPoints } from "../services/progressPoints";
 import "./FriendSearch.css";
 
 /** Délai avant d'interroger l'API pendant la frappe. */
@@ -74,16 +78,19 @@ const PODIUM_STYLES = [
   { medal: "🥉", className: "podium-bronze" },
 ];
 
-const xpFormat = new Intl.NumberFormat("fr-FR");
-
 /** Espace insécable : sur écran étroit, la ligne ne se coupe qu'après le point médian. */
 const NBSP = "\u00a0";
 
-/** « Niveau 8 · 7 000 XP » : sous le pseudo d'un membre. */
-function levelSummary(player: PublicPlayerDto): string {
+/**
+ * « Niveau 8 · 7 000 pts » sous le pseudo d'un membre, lu « Niveau 8 · 7 000 points
+ * de progression » : la ligne doit tenir entre l'avatar et le bouton Suivre.
+ */
+function levelSummary(player: PublicPlayerDto): AbbreviatedTextProps {
   const level = `Niveau${NBSP}${player.level}`;
-  const experience = `${xpFormat.format(player.experience)}${NBSP}XP`;
-  return `${level} · ${experience}`;
+  return {
+    short: `${level} · ${formatProgressPoints(player.experience, { form: "short" })}`,
+    long: `${level} · ${formatProgressPoints(player.experience)}`,
+  };
 }
 
 interface PlayerCardProps {
@@ -95,15 +102,19 @@ interface PlayerCardProps {
 }
 
 /**
- * Sous le pseudo : la spécialité quand le joueur l'a renseignée (elle remplace l'XP),
- * sinon son niveau et son XP. Le niveau figure déjà sur la pastille de l'avatar : avec
- * une spécialité, il n'est lu que par les lecteurs d'écran, pour laisser au sport toute
- * la largeur sur un écran étroit.
+ * Sous le pseudo : la spécialité quand le joueur l'a renseignée (elle remplace ses
+ * points de progression), sinon son niveau et ses points. Le niveau figure déjà sur la
+ * pastille de l'avatar : avec une spécialité, il n'est lu que par les lecteurs d'écran,
+ * pour laisser au sport toute la largeur sur un écran étroit.
  */
 const PlayerMeta: React.FC<{ player: PublicPlayerDto }> = ({ player }) => {
   const sport = practicedSportDisplay(player.practicedSport);
   if (!sport)
-    return <span className="friends-city">{levelSummary(player)}</span>;
+    return (
+      <span className="friends-city">
+        <AbbreviatedText {...levelSummary(player)} />
+      </span>
+    );
   return (
     <>
       <IonIcon
@@ -294,7 +305,7 @@ const FriendSearch: React.FC = () => {
       setLeaderboard(await apiClient.getFriendsLeaderboard(week.from, week.to));
     } catch {
       setLeaderboard([]);
-      setError("Impossible de charger le classement de la guilde.");
+      setError("Impossible de charger le classement entre amis.");
     }
   }, []);
 
@@ -485,7 +496,7 @@ const FriendSearch: React.FC = () => {
               </div>
             ) : matches.length === 0 ? (
               <p className="friends-search-status" role="status">
-                Aucun aventurier ne correspond à « {trimmedQuery} ».
+                Aucun membre ne correspond à « {trimmedQuery} ».
               </p>
             ) : (
               <div
@@ -617,7 +628,7 @@ const FriendSearch: React.FC = () => {
                   id="friends-members-title"
                   icon={peopleOutline}
                   title="Membres de la communauté"
-                  subtitle="Les aventuriers inscrits sur Velocity"
+                  subtitle="Les personnes inscrites sur Velocity"
                 />
                 {members === null ? (
                   <div className="friends-search-status" role="status">
@@ -627,7 +638,7 @@ const FriendSearch: React.FC = () => {
                 ) : members.length === 0 ? (
                   <div className="friends-empty-card">
                     <p className="friends-empty">
-                      Aucun autre aventurier inscrit pour le moment.
+                      Aucun autre membre inscrit pour le moment.
                     </p>
                   </div>
                 ) : (
@@ -655,7 +666,7 @@ const FriendSearch: React.FC = () => {
 
           {activeTab === "activities" && (
             <div {...panelProps("activities")}>
-              {/* Classement de la guilde : moi + mes amis, distance de la semaine */}
+              {/* Classement entre amis : moi + mes amis, distance de la semaine */}
               <section
                 className="sq-card guild-leaderboard-card"
                 aria-labelledby="guild-leaderboard-title"
@@ -669,7 +680,7 @@ const FriendSearch: React.FC = () => {
                       id="guild-leaderboard-title"
                       className="guild-leaderboard-title"
                     >
-                      Classement de la Guilde
+                      Classement entre amis
                     </h2>
                     <p className="guild-leaderboard-subtitle">
                       Toi et tes amis · distance de la semaine

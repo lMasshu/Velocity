@@ -175,7 +175,7 @@
 }
 
 /* ==========================================================================
-   Maître de Guilde (Coach IA)
+   Coach IA
    ========================================================================== */
 
 .sq-home-coach-card {
@@ -217,28 +217,11 @@
   gap: 2px;
 }
 
-.sq-home-coach-heading-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .sq-home-coach-title {
   margin: 0;
   font-size: 0.98rem;
   font-weight: 700;
   color: var(--sq-text-main);
-}
-
-.sq-home-coach-pill {
-  font-size: 0.7rem;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: var(--sq-radius-full, 9999px);
-  background: color-mix(in srgb, var(--sq-color-primary) 18%, transparent);
-  color: var(--sq-color-primary);
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
 }
 
 .sq-home-coach-desc {
@@ -351,7 +334,7 @@
 }
 
 /* ==========================================================================
-   Boss en cours (Maquette Page 1)
+   Défi collectif en cours (Maquette Page 1)
    ========================================================================== */
 
 .sq-home-boss-preview {

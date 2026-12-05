@@ -31,6 +31,12 @@ import type { FriendActivityDetailDto } from "./apiClient";
 import { formatPaceOrSpeed } from "./friendActivityFormat";
 import type { TracePoint } from "./traceProjection";
 
+/** Espace insécable (U+00A0) entre un nombre et son unité. */
+const NBSP = "\u00a0";
+
+/** Séparateur des milliers de `Intl.NumberFormat("fr-FR")` : espace fine insécable. */
+const NNBSP = "\u202f";
+
 /** Point de série à `meters` mètres, sur une ligne vers l'est à la latitude 49. */
 function pointAt(meters: number, longitude: number): SeriesPoint {
   return [meters / 3, meters, 30, 3, longitude, 49];
@@ -285,7 +291,7 @@ describe("faits de la sortie", () => {
     ).toBe("Montre connectée");
   });
 
-  it("n'affiche l'XP qu'une fois la sortie acceptée par le serveur", () => {
+  it("n'affiche les points de progression qu'une fois la sortie acceptée par le serveur", () => {
     expect(
       ownerOutingFacts({ ...ownerActivity, pendingSync: true }).xpEarned,
     ).toBeNull();
@@ -394,7 +400,7 @@ describe("grands chiffres", () => {
 describe("mesures secondaires", () => {
   const elevation = { lossMeters: 18, minMeters: 30, maxMeters: 45.6 };
 
-  it("détaille le relief, les temps, l'allure maximale et l'XP", () => {
+  it("détaille le relief, les temps, l'allure maximale et les points de progression", () => {
     const measures = secondaryMeasures(
       runFacts,
       analysisWith({ elevation, maxSpeedMetersPerSecond: 4 }),
@@ -408,7 +414,7 @@ describe("mesures secondaires", () => {
       "Altitude minimale",
       "Altitude maximale",
       "Allure maximale",
-      "Expérience",
+      "Points de progression",
     ]);
     expect(measures.map(measureText)).toEqual([
       "3 m",
@@ -418,9 +424,27 @@ describe("mesures secondaires", () => {
       "30 m",
       "46 m",
       "4'10\"/km",
-      "+14 XP",
+      `+14${NBSP}pts`,
+    ]);
+    // « pts » est une unité, affichée en plus petit comme « km » : le libellé la dit en entier.
+    expect(measures.at(-1)?.parts).toEqual([
+      { text: "+14", unit: false },
+      { text: `${NBSP}pts`, unit: true },
     ]);
     expect(measures.at(-1)?.reward).toBe(true);
+    expect(measures.map(measureText).join(" ")).not.toMatch(/\bXP\b/);
+  });
+
+  it("accorde les points de progression au singulier, sans signe pour zéro", () => {
+    const points = (xpEarned: number) =>
+      textOf(
+        secondaryMeasures({ ...runFacts, xpEarned }, analysisWith()),
+        "Points de progression",
+      );
+
+    expect(points(1)).toBe(`+1${NBSP}pt`);
+    expect(points(0)).toBe(`0${NBSP}pt`);
+    expect(points(1234)).toBe(`+1${NNBSP}234${NBSP}pts`);
   });
 
   it("donne la vitesse maximale en vélo", () => {
@@ -483,6 +507,8 @@ describe("mesures secondaires", () => {
     expect(textOf(measures, "Temps en pause")).toBe("0 min 00 s");
     expect(textOf(measures, "Altitude minimale")).toBe("-12 m");
     expect(textOf(measures, "Altitude maximale")).toBe("0 m");
+    // Sans points crédités, ni la tuile ni l'ancien libellé « Expérience ».
+    expect(labels(measures)).not.toContain("Points de progression");
     expect(labels(measures)).not.toContain("Expérience");
   });
 });

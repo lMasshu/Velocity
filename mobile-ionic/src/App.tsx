@@ -80,11 +80,23 @@ import { RAID_RECEIPT } from "./services/workoutOutbox";
 import { useNotificationPolling } from "./data/notificationReadState";
 import MessageUnreadProvider from "./data/MessageUnreadProvider";
 import MessageArrivalNotice from "./components/MessageArrivalNotice";
+import { formatChallengePoints } from "./services/collectiveChallenge";
 
 setupIonicReact();
 
 // Pages "poussées" où la barre d'onglets est masquée
 const ROUTES_WITHOUT_TAB_BAR = ["/notifications", "/parametres", "/messages"];
+
+/**
+ * Points confirmés après la fin du défi collectif : ils comptent dans la contribution
+ * du joueur. Accord au singulier pour 1 point (0 point ne produit pas de message).
+ */
+function lateContributionMessage(points: number): string {
+  const added =
+    points > 1 ? "confirmés ont été ajoutés" : "confirmé a été ajouté";
+
+  return `Le défi collectif est terminé. ${formatChallengePoints(points)} ${added} à ta contribution.`;
+}
 
 const AppTabs: React.FC = () => {
   const { pathname } = useLocation();
@@ -101,7 +113,7 @@ const AppTabs: React.FC = () => {
       if (expiredContribution)
         showToast({
           message:
-            "Le délai de synchronisation est dépassé pour cette contribution au raid.",
+            "Le délai de synchronisation est dépassé pour cette contribution au défi collectif.",
           tone: "error",
         });
       const late = contributions
@@ -109,7 +121,7 @@ const AppTabs: React.FC = () => {
         .reduce((sum, item) => sum + item.confirmedDamage, 0);
       if (late)
         showToast({
-          message: `Le raid est terminé. ${late} dégâts confirmés ont été ajoutés à ton bilan.`,
+          message: lateContributionMessage(late),
           tone: "success",
         });
     };
@@ -334,7 +346,7 @@ const AppTabs: React.FC = () => {
               <span
                 className="sq-tab-quest-dot"
                 role="img"
-                aria-label="Quête du jour à réaliser"
+                aria-label="Défi du jour à réaliser"
               />
             )}
           </IonLabel>

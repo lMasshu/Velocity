@@ -1,9 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import {
   GeolocationDebugConsole,
   type GeolocationDebugConsoleProps,
 } from "./GeolocationDebugConsole";
+import type { GeneratedQuest } from "../services/questGenerator";
 
 describe("GeolocationDebugConsole component", () => {
   const defaultProps: GeolocationDebugConsoleProps = {
@@ -266,6 +267,56 @@ describe("GeolocationDebugConsole component", () => {
     expect(screen.getByTestId("debug-speed")).toHaveTextContent("--");
     expect(screen.getByTestId("debug-accuracy")).toHaveTextContent("--");
     expect(screen.getByTestId("debug-timestamp")).toHaveTextContent("--");
+  });
+
+  it("parle de défis, et non de quêtes, dans le générateur d'administration", () => {
+    const quest: GeneratedQuest = {
+      id: "defi-1",
+      title: "Boucle de 5,2 km",
+      description: "",
+      type: "loop",
+      difficulty: "medium",
+      xpReward: 200,
+      origin: [2.35, 48.85],
+      destination: [2.35, 48.85],
+      waypoints: [],
+      route: {
+        coordinates: [],
+        distanceKm: 5.2,
+        durationMinutes: 30,
+        elevationGain: 0,
+        elevationLoss: 0,
+        source: "offline-line",
+      },
+      createdAt: 0,
+    };
+
+    render(
+      <GeolocationDebugConsole
+        {...defaultProps}
+        activeQuest={quest}
+        onGenerateQuest={vi.fn()}
+        onClearQuest={vi.fn()}
+        onToggleSimulation={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText("🎲 Générateur de défis (Admin)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "✕ Supprimer le défi et le tracé" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("🎯 Mode défi : Boucle de 5,2 km"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "📍 POI" }));
+    expect(
+      screen.getByRole("button", {
+        name: "🚀 Générer un défi Découverte de 3 km",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/quête/i)).not.toBeInTheDocument();
   });
 
   it("should format negative speed, negative accuracy, and out-of-bounds coordinates as dashes", () => {

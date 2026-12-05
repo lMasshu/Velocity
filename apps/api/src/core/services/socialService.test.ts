@@ -188,7 +188,7 @@ describe('SocialService', () => {
     });
   });
 
-  describe('classement de la guilde', () => {
+  describe('classement entre amis', () => {
     const WEEK_FROM = new Date(Date.UTC(2026, 10, 16));
     const WEEK_TO = new Date(Date.UTC(2026, 10, 23));
 

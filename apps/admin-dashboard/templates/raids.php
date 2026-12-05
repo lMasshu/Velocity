@@ -23,9 +23,9 @@ $presets = [
 ?>
 <div class="sq-page-head">
   <div>
-    <h1 class="sq-page-title">Configuration des Raids communautaires</h1>
+    <h1 class="sq-page-title">Configuration des défis collectifs</h1>
     <p class="sq-page-sub">
-      Créez, planifiez et ajustez les boss de raid en direct. Chaque modification notifie automatiquement les joueurs connectés (flux SSE).
+      Créez, planifiez et ajustez les défis collectifs en direct. Chaque modification notifie automatiquement les joueurs connectés (flux SSE).
     </p>
   </div>
 </div>
@@ -37,7 +37,7 @@ $presets = [
 <!-- 1. Création d'un raid -->
 <?php if ($cycles !== []): ?>
   <section class="sq-panel" aria-labelledby="raid-cycles-heading">
-    <h2 id="raid-cycles-heading">Prochains cycles de raid</h2>
+    <h2 id="raid-cycles-heading">Prochains cycles de défis collectifs</h2>
     <p>Les réglages s’appliquent à l’ouverture du prochain cycle.</p>
     <?php foreach ($cycles as $cycle): ?>
       <details>
@@ -46,8 +46,8 @@ $presets = [
           <input type="hidden" name="csrf_token" value="<?= Security::e(Security::csrfToken()) ?>">
           <input type="hidden" name="action" value="update_raid_cycle">
           <input type="hidden" name="cycle_code" value="<?= Security::e($cycle['code']) ?>">
-          <label>PV max <input type="number" name="max_health" min="1" max="2147483647" required value="<?= (int) $cycle['maxHealth'] ?>"></label>
-          <label>XP de victoire <input type="number" name="reward_xp" min="1" max="2147483647" required value="<?= (int) $cycle['rewardXp'] ?>"></label>
+          <label>Objectif (points) <input type="number" name="max_health" min="1" max="2147483647" required value="<?= (int) $cycle['maxHealth'] ?>"></label>
+          <label>Récompense en points de progression <input type="number" name="reward_xp" min="1" max="2147483647" required value="<?= (int) $cycle['rewardXp'] ?>"></label>
           <label>Nouvelle illustration <input type="file" name="boss_image" accept="image/jpeg,image/png,image/webp"></label>
           <button type="submit">Enregistrer pour le prochain cycle</button>
         </form>
@@ -56,9 +56,9 @@ $presets = [
   </section>
 <?php endif; ?>
 
-<section class="sq-panel" aria-label="Créer un nouveau raid">
+<section class="sq-panel" aria-label="Créer un nouveau défi collectif">
   <div class="sq-panel-head">
-    <h2 class="sq-panel-title">Déployer un nouveau boss de raid</h2>
+    <h2 class="sq-panel-title">Déployer un nouveau défi collectif</h2>
     <span class="sq-panel-sub">Zone circulaire PostGIS calculée depuis le centre + rayon</span>
   </div>
 
@@ -84,12 +84,12 @@ $presets = [
 
     <div class="sq-form-grid">
       <div class="sq-field">
-        <label for="raid-name">Nom du boss</label>
-        <input id="raid-name" name="name" type="text" class="sq-input" required minlength="2" maxlength="120" placeholder="ex. Golem de Granit — Parc Central">
+        <label for="raid-name">Nom du défi</label>
+        <input id="raid-name" name="name" type="text" class="sq-input" required minlength="2" maxlength="120" placeholder="ex. Boucles du Parc Central">
       </div>
 
       <div class="sq-field">
-        <label for="raid-hp">Points de vie (PV max)</label>
+        <label for="raid-hp">Objectif commun (points)</label>
         <input id="raid-hp" name="max_health" type="number" class="sq-input sq-tabular" required min="100" max="100000000" step="100" value="100000">
       </div>
 
@@ -139,40 +139,40 @@ $presets = [
       </div>
 
       <div class="sq-field">
-        <label for="raid-boss-image">Image du boss (PNG/JPG/WebP, 1 Mo max)</label>
+        <label for="raid-boss-image">Image du défi (PNG/JPG/WebP, 1 Mo max)</label>
         <input id="raid-boss-image" name="boss_image" type="file" class="sq-input" accept="image/png,image/jpeg,image/webp">
       </div>
     </div>
 
     <div id="raid-image-preview-wrap" class="sq-boss-preview is-hidden">
-      <img id="raid-image-preview" class="sq-boss-thumb-lg" src="" alt="Aperçu du boss">
+      <img id="raid-image-preview" class="sq-boss-thumb-lg" src="" alt="Aperçu de l’image du défi">
       <span id="raid-image-preview-meta" class="sq-note"></span>
     </div>
 
     <div class="sq-actions-row">
-      <button type="submit" class="sq-btn sq-btn-primary">Créer et publier le raid</button>
-      <span class="sq-note">Barème live : 0,1 dégât/m ajusté par allure, endurance, D+ × multiplicateur et poids du sport.</span>
+      <button type="submit" class="sq-btn sq-btn-primary">Créer et publier le défi collectif</button>
+      <span class="sq-note">Barème live : 0,1 point/m ajusté par allure, endurance, D+ × multiplicateur et poids du sport.</span>
     </div>
   </form>
 </section>
 
 <!-- 2. Raids existants -->
-<section class="sq-panel" aria-label="Raids configurés">
+<section class="sq-panel" aria-label="Défis collectifs configurés">
   <div class="sq-panel-head">
-    <h2 class="sq-panel-title">Raids existants</h2>
-    <span class="sq-panel-sub sq-tabular"><?= Security::e((string) count($raids)) ?> raid(s)</span>
+    <h2 class="sq-panel-title">Défis collectifs existants</h2>
+    <span class="sq-panel-sub sq-tabular"><?= Security::e((string) count($raids)) ?> défi(s) collectif(s)</span>
   </div>
 
   <?php if ($raids === []): ?>
-    <p class="sq-empty">Aucun raid configuré pour l'instant.</p>
+    <p class="sq-empty">Aucun défi collectif configuré pour l'instant.</p>
   <?php else: ?>
     <div class="sq-table-wrap">
       <table class="sq-table">
         <thead>
           <tr>
-            <th>Boss &amp; zone</th>
+            <th>Défi &amp; zone</th>
             <th>Statut</th>
-            <th>Points de vie</th>
+            <th>Points restants</th>
             <th>Pondérations</th>
             <th>Engagement</th>
             <th>Fenêtre UTC</th>
@@ -226,7 +226,7 @@ $presets = [
               </td>
               <td><span class="sq-pill <?= Security::e($pillClass) ?>"><?= Security::e($statusLabel) ?></span></td>
               <td>
-                <div class="sq-tabular"><?= Security::e(Labels::formatNumber($curHp)) ?> / <?= Security::e(Labels::formatNumber($maxHp)) ?> PV</div>
+                <div class="sq-tabular"><?= Security::e(Labels::formatNumber($curHp)) ?> / <?= Security::e(Labels::formatNumber($maxHp)) ?> points restants</div>
                 <div class="sq-progress">
                   <svg class="sq-bar-svg" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
                     <rect class="sq-progress-raid" x="0" y="0" width="<?= max(0, min(100, $hpPct)) ?>" height="8" rx="4" />
@@ -241,7 +241,7 @@ $presets = [
               </td>
               <td class="sq-tabular">
                 <div><strong><?= Security::e(Labels::formatNumber((int) ($raid['participants'] ?? 0))) ?></strong> joueur(s)</div>
-                <div class="sq-note"><?= Security::e(Labels::formatNumber((int) ($raid['totalDamage'] ?? 0))) ?> dégâts</div>
+                <div class="sq-note"><?= Security::e(Labels::formatNumber((int) ($raid['totalDamage'] ?? 0))) ?> points appliqués</div>
               </td>
               <td class="sq-tabular sq-note">
                 <div>Début : <?= Security::e(Labels::formatDate($opensAt)) ?></div>
@@ -255,7 +255,7 @@ $presets = [
                       <input type="hidden" name="action" value="set_raid_status">
                       <input type="hidden" name="raid_id" value="<?= Security::e($raidId) ?>">
                       <button type="submit" name="status" value="expired" class="sq-btn sq-btn-sm">Clôturer</button>
-                      <button type="submit" name="status" value="completed" class="sq-btn sq-btn-sm">Vaincu</button>
+                      <button type="submit" name="status" value="completed" class="sq-btn sq-btn-sm">Objectif atteint</button>
                     </form>
                   <?php else: ?>
                     <form method="post" action="/index.php?tab=raids">
@@ -280,11 +280,11 @@ $presets = [
                     </div>
                     <div class="sq-edit-row">
                       <div class="sq-field">
-                        <label>PV max</label>
+                        <label>Objectif (points)</label>
                         <input name="max_health" type="number" class="sq-input sq-tabular" required min="100" max="100000000" value="<?= Security::e((string) $maxHp) ?>">
                       </div>
                       <div class="sq-field">
-                        <label>PV actuels</label>
+                        <label>Points restants</label>
                         <input name="current_health" type="number" class="sq-input sq-tabular" required min="0" max="100000000" value="<?= Security::e((string) $curHp) ?>">
                       </div>
                     </div>
@@ -324,7 +324,7 @@ $presets = [
                     <input type="hidden" name="action" value="upload_raid_image">
                     <input type="hidden" name="raid_id" value="<?= Security::e($raidId) ?>">
                     <div class="sq-field">
-                      <label>Image du boss (PNG/JPG/WebP, 1 Mo)</label>
+                      <label>Image du défi (PNG/JPG/WebP, 1 Mo)</label>
                       <input name="boss_image" type="file" class="sq-input" accept="image/png,image/jpeg,image/webp" required>
                     </div>
                     <div class="sq-actions-row">
@@ -353,7 +353,7 @@ $presets = [
 </section>
 
 <?php if ($auditLogs !== []): ?>
-  <section class="sq-panel" aria-label="Journal d'audit des raids">
+  <section class="sq-panel" aria-label="Journal d'audit des défis collectifs">
     <div class="sq-panel-head">
       <h2 class="sq-panel-title">Dernières actions administrateur</h2>
       <span class="sq-panel-sub">Journal immuable <code>admin_audit_logs</code></span>

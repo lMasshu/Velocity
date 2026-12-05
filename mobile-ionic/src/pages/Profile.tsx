@@ -32,6 +32,7 @@ import {
   watchOutline,
 } from "ionicons/icons";
 import { useAuth } from "../auth/authContext";
+import AbbreviatedText from "../components/AbbreviatedText";
 import TopBar from "../components/TopBar";
 import FeaturedAchievements from "../components/FeaturedAchievements";
 import ErrorBoundary from "../components/ErrorBoundary";
@@ -39,7 +40,13 @@ import { historyOutline } from "../components/customIcons";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
 import PlayerAvatar from "../components/PlayerAvatar";
 import ActivityTrace from "../components/ActivityTrace";
-import { levelProgress, XP_PER_LEVEL } from "../services/playerLevel";
+import {
+  levelPointsText,
+  levelProgress,
+  nextLevelText,
+  XP_PER_LEVEL,
+} from "../services/playerLevel";
+import { formatProgressPoints } from "../services/progressPoints";
 import {
   periodRange,
   practicedSports,
@@ -111,7 +118,7 @@ function formatApiActivityToUserActivity(activity: ActivityDto): UserActivity {
     trail: "Sortie trail",
     bike: "Sortie vélo",
     mtb: "Sortie VTT",
-    hike: "Quête d'exploration",
+    hike: "Sortie randonnée",
     swim: "Natation",
     "cross-country-ski": "Ski de fond",
   };
@@ -377,10 +384,10 @@ const Profile: React.FC = () => {
       <IonContent fullscreen className="sq-profile-page-content">
         <ErrorBoundary fallbackTitle="Erreur d'affichage du profil">
           <main className="sq-profile-container">
-            {/* En-tête Aventurier */}
+            {/* En-tête du profil */}
             <header
               className="sq-card sq-profile-hero"
-              aria-label="Fiche de l'aventurier"
+              aria-label="Fiche de profil"
             >
               <div className="sq-profile-avatar-row">
                 <div className="sq-profile-avatar-container">
@@ -433,20 +440,21 @@ const Profile: React.FC = () => {
                     >
                       <IonIcon slot="start" icon={peopleOutline} />
                       <span>
-                        {friendsCount} compagnon{friendsCount > 1 ? "s" : ""}
+                        {friendsCount} ami{friendsCount > 1 ? "s" : ""}
                       </span>
                     </IonButton>
                   </div>
                 </div>
               </div>
 
-              {/* Jauge d'XP et progression */}
+              {/* Jauge des points de progression */}
               <div className="sq-profile-xp-section">
                 <div className="sq-profile-xp-header">
-                  <span className="sq-profile-xp-label">Progression XP</span>
+                  <span className="sq-profile-xp-label">
+                    Points de progression
+                  </span>
                   <span className="sq-profile-xp-val sq-tabular">
-                    {formatMetricNumber(progress.xpInLevel)} /{" "}
-                    {formatMetricNumber(XP_PER_LEVEL)} XP
+                    <AbbreviatedText {...levelPointsText(progress)} />
                   </span>
                 </div>
                 <div className="sq-progress">
@@ -463,8 +471,7 @@ const Profile: React.FC = () => {
                 <div className="sq-profile-xp-sub">
                   <span>{progress.percent}% complété</span>
                   <span>
-                    {formatMetricNumber(progress.xpToNextLevel)} XP avant le
-                    rang {profile.level + 1}
+                    <AbbreviatedText {...nextLevelText(progress)} />
                   </span>
                 </div>
               </div>
@@ -591,7 +598,7 @@ const Profile: React.FC = () => {
                         Historique des sorties
                       </h2>
                       <p className="sq-profile-section-sub">
-                        Vos récentes expéditions et quêtes
+                        Vos dernières sorties
                       </p>
                     </div>
 
@@ -666,7 +673,16 @@ const Profile: React.FC = () => {
                                   </span>
                                 ) : (
                                   <span className="sq-activity-xp sq-tabular">
-                                    +{formatMetricNumber(activity.xpEarned)} XP
+                                    <AbbreviatedText
+                                      short={formatProgressPoints(
+                                        activity.xpEarned,
+                                        { form: "short", signed: true },
+                                      )}
+                                      long={formatProgressPoints(
+                                        activity.xpEarned,
+                                        { signed: true },
+                                      )}
+                                    />
                                   </span>
                                 )}
                               </div>

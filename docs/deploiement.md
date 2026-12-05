@@ -496,6 +496,6 @@ foreach ($p in 22,5432,6379) { "VM2 $p : " + (Test-NetConnection 10.1.136.70 -Po
 | L'API n'atteint pas la base | 🟦 `sudo wg show` (handshake récent ?), `nc -zv 10.10.0.2 5432` ; 🟩 `sudo ufw status` |
 | 502 sur `/ws/` | Normal tant que `apps/ws` n'existe pas |
 | Erreur de certificat sur le téléphone | `ca.crt` installé en **certificat CA** (pas « VPN et applis ») ; pour l'APK, uniquement en build debug |
-# Activer le worker de raids
+# Activer le worker des défis collectifs
 
 Appliquer `011_raid_queue.sql`, démarrer explicitement `workers` dans le Compose VM1, puis activer `RAID_WORKER_ENABLED=true` côté API. Le worker utilise la même image de compilation que l’API avec l’entrée `dist/raidWorker.mjs`. Retour arrière : arrêter l’acceptation des nouveaux lots à la frontière HTTP, laisser le worker terminer les lots reçus, puis redémarrer l’API en mode synchrone. Les lots en attente restent en PostgreSQL ; consulter `raid_jobs.last_error` et remettre à zéro `failed_attempts` et `publish_after` après correction pour reprendre un lot épuisé.

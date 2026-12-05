@@ -1,6 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
 import { raidCycleAt, type RaidCycleScope } from '../../../core/services/raidCycle.js';
-import { regionalRaidBosses } from '../../../core/services/regionalRaidBosses.js';
 import { raidRegionGeometries } from './raidRegionGeometries.js';
 
 export const raidGraceMs = 24 * 60 * 60 * 1000;
@@ -8,6 +7,13 @@ export const raidGraceMs = 24 * 60 * 60 * 1000;
 export class PgRaidCycles {
   constructor(private readonly pool: Pool) {}
 
+  /**
+   * Installe les cycles et resynchronise leurs noms à chaque démarrage : nom officiel de la
+   * région, « France » pour le cycle national. Seul le code nomme un cycle (le tableau de bord
+   * ne le peut pas). Chaque raid de cycle, historique compris, reprend le nom de son cycle ; seul
+   * un raid renommé change de version, pour que les clients relisent son état. Un événement
+   * administré (`cycle_code` NULL) garde le nom saisi.
+   */
   async installDefaults(): Promise<void> {
     await this.pool.query(`
       WITH regions AS (
@@ -19,17 +25,15 @@ export class PgRaidCycles {
       INSERT INTO raid_cycle_configs (code, name, max_health, reward_xp, territory)
       SELECT code, name, 250000, 150, territory FROM regions
       UNION ALL
-      SELECT 'national', 'Dragon des forêts', 2500000, 500,
+      SELECT 'national', 'France', 2500000, 500,
         ST_Multi(ST_Union(territory)) FROM regions
       ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name
-      WHERE raid_cycle_configs.name LIKE 'Gardien — %'
-    `, [JSON.stringify(raidRegionGeometries.map((region) => ({
-      ...region, name: regionalRaidBosses[region.code].name,
-    })))]);
+      WHERE raid_cycle_configs.name <> EXCLUDED.name
+    `, [JSON.stringify(raidRegionGeometries)]);
     await this.pool.query(`
       UPDATE raids r SET name = c.name, state_version = r.state_version + 1
       FROM raid_cycle_configs c
-      WHERE r.cycle_code = c.code AND r.name LIKE 'Gardien — %' AND r.name <> c.name
+      WHERE r.cycle_code = c.code AND r.name <> c.name
     `);
   }
 
@@ -100,8 +104,8 @@ export class PgRaidCycles {
 }
 
 /**
- * Prévient les joueurs concernés par les boss qui viennent d'apparaître : tous pour le boss
- * national, ceux dont la dernière sortie GPS est partie de la région pour un boss régional.
+ * Prévient les joueurs concernés par les défis collectifs qui commencent : tous pour le défi
+ * national, ceux dont la dernière sortie GPS est partie de la région pour un défi régional.
  * Requête à part, lancée seulement à l'ouverture d'un cycle : jointe à la vérification
  * périodique, elle la rendait assez coûteuse pour déclencher la compilation JIT à chaque passage.
  */

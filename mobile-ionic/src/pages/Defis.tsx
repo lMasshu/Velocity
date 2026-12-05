@@ -44,6 +44,13 @@ import { useWatchLink } from "../hooks/useWatchLink";
 import { importWatchWorkouts } from "../services/watchSync";
 import { RECORDABLE_SPORTS, isRecordableSport } from "../services/workoutSport";
 import type { SportType } from "../services/activityStats";
+import type { LiveRaid } from "../data/liveRaid";
+import { formatMetricNumber } from "../services/formatMetricNumber";
+import { formatProgressPoints } from "../services/progressPoints";
+import {
+  collectiveChallengeScopeLabel,
+  formatChallengePoints,
+} from "../services/collectiveChallenge";
 
 const questOptions = [
   {
@@ -60,7 +67,7 @@ const questOptions = [
   },
   {
     type: "distance",
-    title: "Défi de distance",
+    title: "Distance libre",
     icon: navigateOutline,
     description: "Atteins la distance en suivant ton propre chemin.",
   },
@@ -96,6 +103,26 @@ function formatRaidCountdown(expiresAt: string): string {
   if (days) return `${days} j ${hours} h`;
   if (hours) return `${hours} h ${minutes % 60} min`;
   return `${minutes} min`;
+}
+
+/** Défi national antérieur aux cycles, encore présent sur des bases de recette. */
+const LEGACY_NATIONAL_RAID_ID = "bbbbbbbc-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+/**
+ * Portée d'un défi de l'historique. Le nom d'un défi régional est déjà celui de
+ * sa région : la répéter n'apprendrait rien.
+ */
+function historyScopeLabel(raid: Pick<LiveRaid, "id" | "scope">): string {
+  return raid.id === LEGACY_NATIONAL_RAID_ID
+    ? "National"
+    : collectiveChallengeScopeLabel(raid);
+}
+
+/** Résultat d'un défi collectif terminé : `settling` attend encore les sorties en retard. */
+function collectiveResultLabel(status: LiveRaid["status"]): string {
+  if (status === "completed") return "Objectif collectif atteint";
+  if (status === "settling") return "Résultat en attente";
+  return "Objectif non atteint";
 }
 
 const Defis: React.FC = () => {
@@ -505,9 +532,7 @@ const Defis: React.FC = () => {
       await startDailyQuest(quest, sport);
     } catch (cause) {
       setError(
-        cause instanceof Error
-          ? cause.message
-          : "Quête indisponible. Réessaie.",
+        cause instanceof Error ? cause.message : "Défi indisponible. Réessaie.",
       );
       setRefresh((value) => value + 1);
     } finally {
@@ -584,7 +609,7 @@ const Defis: React.FC = () => {
         ),
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Quête indisponible.");
+      setError(cause instanceof Error ? cause.message : "Défi indisponible.");
       setRefresh((value) => value + 1);
     } finally {
       setBusy(false);
@@ -630,27 +655,27 @@ const Defis: React.FC = () => {
               id="daily-quest-heading"
               className="sq-defis-section-title sq-defis-quest-heading"
             >
-              Quêtes du jour
+              Défis du jour
               {!checking && !quotaError && attempt?.status !== "completed" && (
                 <span
                   className="sq-defis-quest-dot"
                   role="img"
-                  aria-label="Quête du jour à réaliser"
+                  aria-label="Défi du jour à réaliser"
                 />
               )}
             </h2>
             <p className="sq-defis-quest-metrics">
-              Choisis une quête. La carte te guide, et seule une réussite compte
+              Choisis un défi. La carte te guide, et seule une réussite compte
               pour aujourd’hui.
             </p>
             {checking && (
               <p className="sq-defis-quest-status" role="status">
-                Chargement des quêtes…
+                Chargement des défis du jour…
               </p>
             )}
             {quotaError && (
               <div className="sq-defis-quest-status" role="alert">
-                Impossible de vérifier l’état de tes quêtes.{" "}
+                Impossible de vérifier l’état de tes défis du jour.{" "}
                 <button
                   className="sq-defis-quest-retry"
                   type="button"
@@ -664,8 +689,8 @@ const Defis: React.FC = () => {
               <p className="sq-defis-quest-status" role="status">
                 <IonIcon icon={checkmarkCircleOutline} aria-hidden="true" />
                 {attempt.xpEarned === undefined
-                  ? "Tu as réussi ta quête du jour."
-                  : `Quête réussie · +${attempt.xpEarned} XP`}
+                  ? "Tu as réussi ton défi du jour."
+                  : `Défi réussi · ${formatProgressPoints(attempt.xpEarned, { signed: true })}`}
               </p>
             )}
             {pendingProof && (
@@ -687,10 +712,10 @@ const Defis: React.FC = () => {
               (resume ||
                 (!checking && !quotaError && attempt?.status === "active")) && (
                 <div className="sq-defis-quest-status sq-defis-current-quest">
-                  <strong>{resume?.quest.title ?? "Quête en cours"}</strong>
+                  <strong>{resume?.quest.title ?? "Défi en cours"}</strong>
                   <span>
                     {attempt?.sport === "swim"
-                      ? `Nage ${attempt.goal?.type === "swim" ? `${attempt.goal.meters} m ` : ""}avec ta montre, puis synchronise ta séance.`
+                      ? `Nage ${attempt.goal?.type === "swim" ? `${formatMetricNumber(attempt.goal.meters)} m ` : ""}avec ta montre, puis synchronise ta séance.`
                       : resume
                         ? "Ton chrono continue pendant la pause du suivi."
                         : "Le suivi est disponible sur l’appareil où tu as démarré."}
@@ -730,7 +755,7 @@ const Defis: React.FC = () => {
                         })
                       }
                     >
-                      Reprendre la quête
+                      Reprendre le défi
                     </button>
                   )}
                   {!quotaError && attempt?.status === "active" && (
@@ -757,7 +782,7 @@ const Defis: React.FC = () => {
               <p className="sq-defis-quest-status" role="status">
                 {attempt?.status === "active"
                   ? "Abandon en cours…"
-                  : "Démarrage de la quête…"}
+                  : "Démarrage du défi…"}
               </p>
             )}
             {!pendingProof &&
@@ -766,7 +791,7 @@ const Defis: React.FC = () => {
               attempt?.status !== "completed" && (
                 <div className="sq-defis-quests-list">
                   <label className="sq-defis-sport">
-                    <span>Sport de la quête</span>
+                    <span>Sport du défi</span>
                     <select
                       value={sport}
                       disabled={busy}
@@ -805,12 +830,12 @@ const Defis: React.FC = () => {
                   {sport === "swim" ? (
                     <article className="sq-card sq-defis-current-quest">
                       <strong>
-                        Défi de natation
+                        Natation
                         {swimOffer &&
-                          ` · ${swimOffer.targetMeters} m · ${swimOffer.rewardXp} XP`}
+                          ` · ${formatMetricNumber(swimOffer.targetMeters)} m · ${formatProgressPoints(swimOffer.rewardXp, { signed: true })}`}
                       </strong>
                       <span>
-                        Démarre la quête avant de nager. Tu as jusqu’à une heure
+                        Démarre le défi avant de nager. Tu as jusqu’à une heure
                         pour terminer ta séance.
                       </span>
                       <button
@@ -819,7 +844,7 @@ const Defis: React.FC = () => {
                         disabled={busy || checking || quotaError || !swimOffer}
                         onClick={() => void startSwim()}
                       >
-                        Lancer la quête de natation
+                        Lancer le défi de natation
                       </button>
                     </article>
                   ) : (
@@ -900,7 +925,17 @@ const Defis: React.FC = () => {
                                   </span>
                                 )}
                                 <span className="sq-defis-quest-xp">
-                                  +{offer.rewardXp} XP
+                                  <span aria-hidden="true">
+                                    {formatProgressPoints(offer.rewardXp, {
+                                      form: "short",
+                                      signed: true,
+                                    })}
+                                  </span>
+                                  <span className="sq-visually-hidden">
+                                    {formatProgressPoints(offer.rewardXp, {
+                                      signed: true,
+                                    })}
+                                  </span>
                                 </span>
                               </p>
                             )}
@@ -934,7 +969,11 @@ const Defis: React.FC = () => {
                               )}
                             {farFromDeparture && (
                               <p className="sq-defis-quest-metrics">
-                                Départ à {Math.round(departureMeters)} m.
+                                Départ à{" "}
+                                {formatMetricNumber(
+                                  Math.round(departureMeters),
+                                )}{" "}
+                                m.
                               </p>
                             )}
                           </div>
@@ -953,7 +992,7 @@ const Defis: React.FC = () => {
                             aria-label={
                               (!ready && requiresRoute) || farFromDeparture
                                 ? undefined
-                                : `Lancer la quête : ${option.title}`
+                                : `Lancer le défi : ${option.title}`
                             }
                             onClick={() => {
                               if (farFromDeparture && position)
@@ -973,7 +1012,7 @@ const Defis: React.FC = () => {
                                     : discoveryOrigin
                                       ? "Recherche du tracé…"
                                       : "En attente du GPS…"
-                                  : "Lancer la quête"}
+                                  : "Lancer le défi"}
                           </button>
                           {requiresRoute && route && (
                             <QuestTracePreview
@@ -1019,12 +1058,13 @@ const Defis: React.FC = () => {
             aria-labelledby="raid-heading"
           >
             <h2 id="raid-heading" className="sq-defis-section-title">
-              Boss de raid
+              Défis collectifs
             </h2>
             <p className="sq-defis-quest-metrics">
-              Un défi collectif, séparé de ta quête du jour.
+              Un objectif commun à atteindre ensemble, en plus de ton défi du
+              jour.
             </p>
-            {!raids && <p>Raids indisponibles pour le moment.</p>}
+            {!raids && <p>Défis collectifs indisponibles pour le moment.</p>}
             {(["national", "regional", "event"] as const).map((scope) => {
               const isRegional = scope === "regional";
               const matchesScope = (raid: { scope?: string | null }) =>
@@ -1048,7 +1088,7 @@ const Defis: React.FC = () => {
                   {isRegional && regionalRaids.length > 0 && (
                     <div className="sq-defis-raid-region">
                       <select
-                        aria-label="Région du raid"
+                        aria-label="Région du défi collectif"
                         value={regionCode}
                         onChange={(event) => {
                           raidRegionPicked.current = true;
@@ -1060,8 +1100,7 @@ const Defis: React.FC = () => {
                         <option value="">Choisir une région</option>
                         {regionalRaids.map((raid) => (
                           <option key={raid.id} value={raid.regionCode ?? ""}>
-                            {raid.regionName ??
-                              raid.name.replace(/^Gardien — /, "")}
+                            {raid.regionName ?? raid.name}
                           </option>
                         ))}
                       </select>
@@ -1076,29 +1115,22 @@ const Defis: React.FC = () => {
                     </div>
                   )}
                   {active?.length === 0 && (!isRegional || regionCode) && (
-                    <p>Aucun raid actif.</p>
+                    <p>Aucun défi collectif en cours.</p>
                   )}
                   {active?.map((raid) => (
                     <div id={`raid-${raid.id}`} key={raid.id}>
                       <RaidBossBanner
                         name={raid.name}
-                        regionCode={raid.regionCode}
-                        description={raid.description}
+                        status={raid.status}
+                        scope={raid.scope}
                         imageUrl={
                           raid.imageUrl
                             ? apiClient.resolveUrl(raid.imageUrl)
                             : undefined
                         }
-                        location={`Ta contribution : ${raid.personalDamage} dégâts confirmés`}
+                        location={`Ta contribution : ${formatChallengePoints(raid.personalDamage)}`}
                         currentHp={raid.currentHealth}
                         maxHp={raid.maxHealth}
-                        tier={
-                          raid.scope === "national"
-                            ? "Raid national"
-                            : raid.scope === "regional"
-                              ? "Raid régional"
-                              : "Raid actif"
-                        }
                         sensitivities={[
                           (raid.runWeight ?? 1) > 1 ? "Course favorisée" : "",
                           (raid.bikeWeight ?? 1) > 1 ? "Vélo favorisé" : "",
@@ -1114,8 +1146,8 @@ const Defis: React.FC = () => {
                         endsIn={
                           raid.status === "completed"
                             ? raid.expiresAt
-                              ? `Boss vaincu · Renouvellement dans ${formatRaidCountdown(raid.expiresAt)}`
-                              : "Boss vaincu"
+                              ? `Objectif collectif atteint · Nouveau défi dans ${formatRaidCountdown(raid.expiresAt)}`
+                              : "Objectif collectif atteint"
                             : raid.expiresAt && raid.scope
                               ? `Fin dans ${formatRaidCountdown(raid.expiresAt)}`
                               : raid.expiresAt
@@ -1137,32 +1169,18 @@ const Defis: React.FC = () => {
               className="sq-defis-raids-section"
               aria-labelledby="raid-history-heading"
             >
-              <h3 id="raid-history-heading">Raids récents</h3>
-              {recentRaids?.length === 0 && <p>Aucun raid terminé.</p>}
+              <h3 id="raid-history-heading">Défis collectifs récents</h3>
+              {recentRaids?.length === 0 && (
+                <p>Aucun défi collectif terminé.</p>
+              )}
               {Boolean(recentRaids?.length) && (
                 <ul id="raid-history-list" className="sq-defis-raid-history">
                   {(showAllRaids ? recentRaids : recentRaids?.slice(0, 3))?.map(
                     (raid) => (
                       <li key={raid.id}>
                         <strong>{raid.name}</strong>
-                        <span>
-                          {raid.regionName ??
-                            (raid.scope === "regional"
-                              ? "Régional"
-                              : raid.scope === "national" ||
-                                  raid.id ===
-                                    "bbbbbbbc-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
-                                ? "National"
-                                : "Événement")}
-                        </span>
-                        <span>
-                          Résultat :{" "}
-                          {raid.status === "completed"
-                            ? "Boss vaincu"
-                            : raid.status === "settling"
-                              ? "En attente"
-                              : "Boss non vaincu"}
-                        </span>
+                        <span>{historyScopeLabel(raid)}</span>
+                        <span>{collectiveResultLabel(raid.status)}</span>
                       </li>
                     ),
                   )}
@@ -1185,7 +1203,7 @@ const Defis: React.FC = () => {
         <IonAlert
           isOpen={confirmAbandon}
           header="Abandonner la tentative ?"
-          message="Ta progression sera perdue, mais tu pourras lancer une autre quête aujourd’hui."
+          message="Ta progression sera perdue, mais tu pourras lancer un autre défi aujourd’hui."
           buttons={[
             { text: "Annuler", role: "cancel" },
             {

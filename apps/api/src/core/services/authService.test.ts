@@ -115,7 +115,7 @@ describe('usernameBase', () => {
   it.each([
     [{ name: 'Léa Trail', email: 'x@y.z' }, 'Lea_Trail'],
     [{ name: undefined, email: 'hugo.bike@gmail.com' }, 'hugo.bike'],
-    [{ name: '李', email: 'ab@y.z' }, 'aventurierab'],
+    [{ name: '李', email: 'ab@y.z' }, 'membreab'],
   ])('%o → %s', (identity, expected) => {
     expect(usernameBase(identity)).toBe(expected);
   });
