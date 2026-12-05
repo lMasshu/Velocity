@@ -8,8 +8,12 @@ export interface AbbreviatedTextProps {
 /**
  * Texte compact d'un affichage non interactif (pastille, jauge, ligne d'un membre) :
  * l'abréviation à l'écran, la forme complète pour les lecteurs d'écran, qui
- * épelleraient « pts ». Jamais comme texte d'un bouton ou d'un lien : leur nom
- * accessible doit reprendre le texte visible (WCAG 2.5.3).
+ * épelleraient « pts ». La forme courte ne forme jamais le nom accessible d'un
+ * bouton ou d'un lien (WCAG 2.5.3). Dans un lien ou un bouton nommé par
+ * `aria-label`, elle reste permise si la forme longue lui est associée par
+ * `aria-describedby`, vers l'élément qui contient ce texte (identifiant tiré de
+ * `useId`) : l'`aria-label` remplace tout le contenu, et seule cette description
+ * fait lire la forme longue.
  */
 export default function AbbreviatedText({ short, long }: AbbreviatedTextProps) {
   return (

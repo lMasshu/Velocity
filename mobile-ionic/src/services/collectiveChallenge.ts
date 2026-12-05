@@ -24,8 +24,11 @@ export interface CollectiveProgress {
 /** Cycle national, cycle régional, ou événement créé par l'administration. */
 export type CollectiveChallengeScope = "national" | "regional" | "event";
 
-/** Espace insécable, avant l'unité et avant « % ». */
-const NBSP = " ";
+/**
+ * Espace insécable (U+00A0) avant « % » et avant le deux-points : le signe ne
+ * passe jamais seul en début de ligne.
+ */
+const NBSP = "\u00a0";
 
 /** Plus haut pourcentage affiché tant que le serveur n'a pas déclaré l'objectif atteint. */
 const MAX_PERCENT_BEFORE_COMPLETION = 99;
@@ -37,6 +40,11 @@ const SCOPE_LABELS: Record<CollectiveChallengeScope, string> = {
 };
 
 const CHALLENGE_POINT_UNIT: PointUnit = { singular: "point", plural: "points" };
+
+const ESTIMATED_POINT_UNIT: PointUnit = {
+  singular: "point estimé",
+  plural: "points estimés",
+};
 
 /**
  * Points atteints : l'objectif moins le reste à faire, bornés entre 0 et
@@ -114,6 +122,18 @@ export function collectiveChallengeTitle(raid: Pick<LiveRaid, "name">): string {
   return name ? `Défi collectif · ${name}` : "Défi collectif";
 }
 
+/**
+ * Nom accessible de la barre de progression, sur l'accueil comme dans l'onglet
+ * Défis : « Progression collective : Bretagne ». L'onglet Défis affiche le défi
+ * national et le régional ensemble, le nom du défi distingue leurs barres. Sans
+ * nom, la barre garde « Progression collective ».
+ */
+export function collectiveProgressLabel(raid: Pick<LiveRaid, "name">): string {
+  const name = raid.name.trim();
+
+  return name ? `Progression collective : ${name}` : "Progression collective";
+}
+
 /** Objectif commun et contributions : « 1 234 points », « 1 point », « 0 point ». */
 export function formatChallengePoints(value: number): string {
   return formatPointCount(value, CHALLENGE_POINT_UNIT);
@@ -131,4 +151,37 @@ export function collectiveProgressValueText(
   const percent = `${formatMetricNumber(progress.percent)}${NBSP}%`;
 
   return `${reached} sur ${target} (${percent})`;
+}
+
+/**
+ * Statut du défi collectif visé pendant la sortie : progression commune et
+ * contribution confirmée du joueur, par exemple
+ * « Défi collectif · France · 65 % · Ta contribution : 1 234 points ».
+ * La phrase reste courte, car elle partage sa rangée avec les onglets de
+ * l'enregistrement.
+ */
+export function collectiveChallengeStatus(
+  raid: Pick<
+    LiveRaid,
+    "name" | "maxHealth" | "currentHealth" | "status" | "personalDamage"
+  >,
+): string {
+  const { percent } = collectiveProgress(raid);
+  const progress = `${formatMetricNumber(percent)}${NBSP}%`;
+  const contribution = `Ta contribution${NBSP}: ${formatChallengePoints(raid.personalDamage)}`;
+
+  return `${collectiveChallengeTitle(raid)} · ${progress} · ${contribution}`;
+}
+
+/**
+ * Contribution estimée hors ligne, en attendant la validation du serveur :
+ * « ≈ 12 points estimés · En attente de validation ». L'estimation est arrondie
+ * à l'inférieur et l'accord suit la valeur affichée : singulier pour 0 et 1
+ * (1,9 donne « ≈ 1 point estimé »), pluriel à partir de 2.
+ */
+export function estimatedContributionStatus(points: number): string {
+  // Un seul accord, celui du formateur commun : une valeur non finie vaut 0.
+  const estimated = formatPointCount(Math.floor(points), ESTIMATED_POINT_UNIT);
+
+  return `≈ ${estimated} · En attente de validation`;
 }

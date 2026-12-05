@@ -1,11 +1,15 @@
 /* Couleur de la portée, tirée des jetons du thème : la couleur principale de la
    palette pour un défi régional (par défaut), l'or pour le national et le cyan
-   pour un événement. Le rouge --sq-danger-raid reste réservé aux erreurs. */
+   pour un événement. Le rouge --sq-danger-raid reste réservé aux erreurs.
+   --raid-accent-fill remplit la barre : le lime et l'or vifs se confondaient
+   avec la piste claire (--sq-surface-muted), ces teintes gardent au moins 3:1
+   de contraste avec elle dans chaque palette et chaque mode. */
 .sq-raid-boss-card {
   --raid-accent: var(--sq-green-athletic);
   --raid-accent-bg: var(--sq-green-athletic-bg);
   --raid-accent-text: var(--sq-accent-text);
   --raid-accent-icon: var(--sq-accent-text);
+  --raid-accent-fill: var(--sq-accent-text);
 
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
@@ -21,6 +25,7 @@
   --raid-accent-bg: var(--sq-gold-rpg-bg);
   --raid-accent-text: var(--sq-gold-rpg-text);
   --raid-accent-icon: var(--sq-gold-rpg-text);
+  --raid-accent-fill: var(--sq-gold-rpg-text);
 }
 
 /* Aucun jeton cyan n'est lisible en petit texte sur fond clair : le badge d'un
@@ -30,6 +35,7 @@
   --raid-accent-bg: var(--sq-accent-cyan-bg);
   --raid-accent-text: var(--sq-text-main);
   --raid-accent-icon: var(--sq-accent-cyan);
+  --raid-accent-fill: var(--sq-accent-cyan);
 }
 
 /* Image téléversée par l'administration : surface sombre et fondu. */
@@ -98,6 +104,12 @@
   background-color: var(--raid-accent-bg);
   color: var(--raid-accent-text);
   border: 1px solid color-mix(in srgb, var(--raid-accent) 45%, transparent);
+}
+
+/* L'échéance est une phrase (« Objectif collectif atteint · Nouveau défi dans
+   2 j 3 h ») : en majuscules, elle prenait trois lignes sur un écran de 320 px. */
+.sq-raid-boss-card .sq-raid-boss-deadline {
+  text-transform: none;
 }
 
 .sq-raid-boss-card--illustrated .sq-badge {
@@ -174,9 +186,10 @@
   color: var(--raid-accent-text);
 }
 
-/* La barre se remplit avec la progression, dans la couleur de la portée. */
+/* La barre se remplit avec la progression, dans la teinte de remplissage de la
+   portée (contraste d'au moins 3:1 avec la piste). */
 .sq-raid-boss-card .sq-progress-raid {
-  background-color: var(--raid-accent);
+  background-color: var(--raid-accent-fill);
 }
 
 .sq-raid-boss-hp-details {

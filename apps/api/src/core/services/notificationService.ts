@@ -22,23 +22,29 @@ function withCurrentName(trophy: NotifiedTrophy): NotifiedTrophy {
   return name === undefined || name === trophy.name ? trophy : { ...trophy, name };
 }
 
+/** Valeur stockée qui peut être renommée : un objet dont l'`id` est une chaîne. */
+function hasTrophyId(value: unknown): value is Pick<NotifiedTrophy, 'id'> {
+  return typeof value === 'object' && value !== null && 'id' in value && typeof value.id === 'string';
+}
+
 /**
  * Une notification fige le nom du trophée au moment de l'événement : la boîte de réception
  * montre le nom actuel du catalogue, pour qu'un trophée renommé ne garde pas son ancien nom.
- * Le `payload` est lu sans validation : un champ absent laisse la notification telle quelle.
+ * Le `payload` est lu sans validation : un champ absent laisse la notification telle quelle, et
+ * un trophée qui n'est pas un objet avec un `id` chaîne (null, nombre, texte) reste tel quel.
  */
 export function withCurrentTrophyNames(notification: PlayerNotification): PlayerNotification {
-  if (notification.type === 'achievement' && notification.data?.trophy) {
+  if (notification.type === 'achievement' && hasTrophyId(notification.data?.trophy)) {
     return {
       ...notification,
       data: { ...notification.data, trophy: withCurrentName(notification.data.trophy) },
     };
   }
   if (notification.type === 'quest_completed' && Array.isArray(notification.data?.trophies)) {
-    return {
-      ...notification,
-      data: { ...notification.data, trophies: notification.data.trophies.map(withCurrentName) },
-    };
+    const trophies = notification.data.trophies.map((trophy) =>
+      hasTrophyId(trophy) ? withCurrentName(trophy) : trophy,
+    );
+    return { ...notification, data: { ...notification.data, trophies } };
   }
   return notification;
 }

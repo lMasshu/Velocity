@@ -41,6 +41,7 @@ import {
 import { haversineMeters } from "../services/geo";
 import { createQuestMarkerElement } from "../services/questMarker";
 import GeolocationDebugConsole from "./GeolocationDebugConsole";
+import AbbreviatedText from "./AbbreviatedText";
 import "./QuestRunHud.css";
 
 interface QuestRunHudProps {
@@ -305,15 +306,15 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
                 <span className="quest-hud-badge">Défi en cours</span>
                 {!quest.attempt && (
                   <span className="quest-hud-xp">
-                    <span aria-hidden="true">
-                      {formatProgressPoints(quest.xpReward, {
+                    <AbbreviatedText
+                      short={formatProgressPoints(quest.xpReward, {
                         form: "short",
                         signed: true,
                       })}
-                    </span>
-                    <span className="sq-visually-hidden">
-                      {formatProgressPoints(quest.xpReward, { signed: true })}
-                    </span>
+                      long={formatProgressPoints(quest.xpReward, {
+                        signed: true,
+                      })}
+                    />
                   </span>
                 )}
               </div>

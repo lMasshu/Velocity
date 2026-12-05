@@ -24,4 +24,23 @@ describe("AbbreviatedText", () => {
       screen.getByRole("button", { name: "Ouvrir la sortie" }),
     ).toHaveAccessibleDescription("+31 points de progression");
   });
+
+  it("dans un lien nommé par aria-label, la forme longue passe par aria-describedby", () => {
+    render(
+      <a
+        href="/activites/course-1"
+        aria-label="Dernière sortie"
+        aria-describedby="gain-course-1"
+      >
+        <span id="gain-course-1">
+          <AbbreviatedText short="+31 pts" long="+31 points de progression" />
+        </span>
+      </a>,
+    );
+
+    // L'aria-label remplace le contenu : « pts » ne forme jamais le nom du lien,
+    // et la forme longue n'est lue que par la description.
+    const link = screen.getByRole("link", { name: "Dernière sortie" });
+    expect(link).toHaveAccessibleDescription("+31 points de progression");
+  });
 });

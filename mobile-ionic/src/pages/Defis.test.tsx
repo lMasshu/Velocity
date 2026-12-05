@@ -114,6 +114,17 @@ describe("Page Défis (défis du jour et défis collectifs)", () => {
     });
     expect(screen.getByRole("heading", { name: "Bretagne" })).toBeVisible();
     expect(screen.getByText("Objectif collectif atteint")).toBeVisible();
+    // Affichées ensemble, les deux barres se distinguent par le nom du défi.
+    expect(
+      screen.getByRole("progressbar", {
+        name: "Progression collective : France",
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("progressbar", {
+        name: "Progression collective : Bretagne",
+      }),
+    ).toBeVisible();
     expect(
       screen.queryByRole("heading", { name: "Corse" }),
     ).not.toBeInTheDocument();
@@ -198,6 +209,61 @@ describe("Page Défis (défis du jour et défis collectifs)", () => {
     expect(
       screen.queryByText(/Boss|vaincu|Renouvellement|Résultat :/),
     ).not.toBeInTheDocument();
+  });
+
+  it("classe en national les anciens défis nationaux, antérieurs aux cycles", async () => {
+    vi.spyOn(apiClient, "watchRaids").mockResolvedValue();
+    // Sans cycle, l'API ne leur donne aucune portée : sans la liste des anciens
+    // nationaux, ils passeraient pour des événements.
+    const legacy = {
+      currentHealth: 2_500_000,
+      maxHealth: 2_500_000,
+      personalDamage: 0,
+      expiresAt: null,
+      zone: null,
+      scope: null,
+    };
+    vi.spyOn(apiClient, "listRaids").mockImplementation(async (view) =>
+      view === "recent"
+        ? [
+            {
+              ...legacy,
+              id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+              name: "France métropolitaine",
+              status: "expired",
+            },
+            {
+              ...legacy,
+              id: "bbbbbbbc-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+              name: "France",
+              status: "expired",
+            },
+            {
+              ...legacy,
+              id: "semaine-velo",
+              name: "Semaine du vélo",
+              status: "expired",
+            },
+          ]
+        : [],
+    );
+    render(
+      <MemoryRouter initialEntries={["/defis"]}>
+        {withAuth(<Defis />)}
+      </MemoryRouter>,
+    );
+
+    const history = await screen.findByRole("list");
+    const entry = (name: string) => {
+      const item = within(history).getByText(name).closest("li");
+      if (!(item instanceof HTMLElement)) {
+        throw new Error(`Entrée introuvable : ${name}`);
+      }
+      return within(item);
+    };
+    expect(entry("France métropolitaine").getByText("National")).toBeVisible();
+    expect(entry("France").getByText("National")).toBeVisible();
+    expect(entry("Semaine du vélo").getByText("Événement")).toBeVisible();
   });
 
   it("adapte le défi au vélo et réserve la natation à une montre liée", async () => {
@@ -300,7 +366,9 @@ describe("Page Défis (défis du jour et défis collectifs)", () => {
     expect(screen.getByText("Ta contribution : 42 points")).toBeInTheDocument();
     expect(
       screen
-        .getByRole("progressbar", { name: "Progression collective" })
+        .getByRole("progressbar", {
+          name: "Progression collective : Semaine du vélo",
+        })
         .getAttribute("aria-valuetext")
         ?.replace(/\s/g, " "),
     ).toBe("65 points sur 100 (65 %)");

@@ -3,17 +3,20 @@ import type { LiveRaid } from "../data/liveRaid";
 import {
   collectiveChallengeScope,
   collectiveChallengeScopeLabel,
+  collectiveChallengeStatus,
   collectiveChallengeTitle,
   collectiveProgress,
+  collectiveProgressLabel,
   collectiveProgressValueText,
+  estimatedContributionStatus,
   formatChallengePoints,
 } from "./collectiveChallenge";
 
-/** Espace insécable (U+00A0) avant l'unité et avant « % ». */
-const NBSP = " ";
+/** Espace insécable (U+00A0) avant l'unité, avant « % » et avant le deux-points. */
+const NBSP = "\u00a0";
 
 /** Séparateur des milliers de `Intl.NumberFormat("fr-FR")` : espace fine insécable (U+202F). */
-const NNBSP = " ";
+const NNBSP = "\u202f";
 
 type ProgressInput = Pick<LiveRaid, "maxHealth" | "currentHealth" | "status">;
 
@@ -185,6 +188,26 @@ describe("collectiveChallengeTitle", () => {
   });
 });
 
+describe("collectiveProgressLabel", () => {
+  it("nomme la barre d'après le défi, nom rogné", () => {
+    expect(collectiveProgressLabel({ name: "France" })).toBe(
+      "Progression collective : France",
+    );
+    expect(collectiveProgressLabel({ name: "  Semi de Lille " })).toBe(
+      "Progression collective : Semi de Lille",
+    );
+  });
+
+  it("garde « Progression collective » sans nom, sans deux-points orphelin", () => {
+    expect(collectiveProgressLabel({ name: "" })).toBe(
+      "Progression collective",
+    );
+    expect(collectiveProgressLabel({ name: "   " })).toBe(
+      "Progression collective",
+    );
+  });
+});
+
 describe("formatChallengePoints", () => {
   it("accorde l'unité : singulier pour 0 et 1", () => {
     expect(formatChallengePoints(2)).toBe(`2${NBSP}points`);
@@ -230,5 +253,57 @@ describe("collectiveProgressValueText", () => {
         collectiveProgress(raid(250_000, 0, "completed")),
       ),
     ).toBe(`250${NNBSP}000${NBSP}points sur 250${NNBSP}000 (100${NBSP}%)`);
+  });
+});
+
+describe("collectiveChallengeStatus", () => {
+  it("résume le défi visé, la progression commune et la contribution confirmée", () => {
+    // Insécables avant « % » et avant le deux-points : aucun signe seul en début de ligne.
+    expect(
+      collectiveChallengeStatus({
+        name: "France",
+        maxHealth: 2_500_000,
+        currentHealth: 875_000,
+        status: "active",
+        personalDamage: 1234,
+      }),
+    ).toBe(
+      `Défi collectif · France · 65${NBSP}% · Ta contribution${NBSP}: 1${NNBSP}234${NBSP}points`,
+    );
+  });
+});
+
+describe("estimatedContributionStatus", () => {
+  it("arrondit l'estimation à l'inférieur et garde le singulier pour 0 et 1", () => {
+    expect(estimatedContributionStatus(0)).toBe(
+      `≈ 0${NBSP}point estimé · En attente de validation`,
+    );
+    // 1,9 s'affiche 1 : l'accord suit la valeur arrondie.
+    expect(estimatedContributionStatus(1.9)).toBe(
+      `≈ 1${NBSP}point estimé · En attente de validation`,
+    );
+  });
+
+  it("passe au pluriel à partir de 2", () => {
+    expect(estimatedContributionStatus(2)).toBe(
+      `≈ 2${NBSP}points estimés · En attente de validation`,
+    );
+    expect(estimatedContributionStatus(12.7)).toBe(
+      `≈ 12${NBSP}points estimés · En attente de validation`,
+    );
+  });
+
+  it("sépare les milliers à la française", () => {
+    expect(estimatedContributionStatus(1234.5)).toBe(
+      `≈ 1${NNBSP}234${NBSP}points estimés · En attente de validation`,
+    );
+  });
+
+  it("n'invente aucune estimation pour une valeur non finie", () => {
+    for (const value of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(estimatedContributionStatus(value)).toBe(
+        `≈ 0${NBSP}point estimé · En attente de validation`,
+      );
+    }
   });
 });

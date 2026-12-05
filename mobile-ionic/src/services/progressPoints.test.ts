@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { formatPointCount, formatProgressPoints } from "./progressPoints";
 
 /** Espace insécable (U+00A0) entre le nombre et l'unité. */
-const NBSP = " ";
+const NBSP = "\u00a0";
 
 /** Séparateur des milliers de `Intl.NumberFormat("fr-FR")` : espace fine insécable (U+202F). */
-const NNBSP = " ";
+const NNBSP = "\u202f";
 
 /** Signe moins typographique (U+2212). */
 const MINUS = "−";

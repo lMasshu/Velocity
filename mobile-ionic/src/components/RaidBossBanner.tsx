@@ -11,6 +11,7 @@ import {
   collectiveChallengeScope,
   collectiveChallengeScopeLabel,
   collectiveProgress,
+  collectiveProgressLabel,
   collectiveProgressValueText,
   formatChallengePoints,
 } from "../services/collectiveChallenge";
@@ -40,7 +41,7 @@ export interface RaidBossBannerProps {
 }
 
 /** Espace insécable entre le nombre et « % ». */
-const NBSP = " ";
+const NBSP = "\u00a0";
 
 const RaidBossBanner: React.FC<RaidBossBannerProps> = ({
   name,
@@ -89,7 +90,7 @@ const RaidBossBanner: React.FC<RaidBossBannerProps> = ({
           <span className="sq-badge sq-raid-boss-scope">
             {collectiveChallengeScopeLabel({ scope })}
           </span>
-          <span className="sq-badge sq-badge-muted">
+          <span className="sq-badge sq-badge-muted sq-raid-boss-deadline">
             <IonIcon
               icon={progress.completed ? checkmarkCircleOutline : timeOutline}
               aria-hidden="true"
@@ -113,16 +114,20 @@ const RaidBossBanner: React.FC<RaidBossBannerProps> = ({
           <span className="sq-raid-hp-percent sq-tabular">{percentage}</span>
         </div>
 
-        <div className="sq-progress">
+        {/* Le rôle va sur la piste, comme sur l'accueil : à 0 %, le remplissage
+            n'a aucune largeur et un lecteur d'écran pourrait l'ignorer. */}
+        <div
+          className="sq-progress"
+          role="progressbar"
+          aria-label={collectiveProgressLabel({ name })}
+          aria-valuenow={progress.percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuetext={collectiveProgressValueText(progress)}
+        >
           <div
             className="sq-progress-bar sq-progress-raid"
             style={{ width: `${progress.percent}%` }}
-            role="progressbar"
-            aria-label="Progression collective"
-            aria-valuenow={progress.percent}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuetext={collectiveProgressValueText(progress)}
           />
         </div>
 

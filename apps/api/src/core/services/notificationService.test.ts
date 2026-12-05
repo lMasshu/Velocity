@@ -6,7 +6,7 @@ import { InMemoryPlayerRepository } from '../../infrastructure/repositories/inMe
 import { InMemorySocialRepository } from '../../infrastructure/repositories/inMemory/inMemorySocialRepo.js';
 import { accountsBySanction, SANCTION_KEYS, sanctionFor } from '../../test/accountSanctions.js';
 import type { AchievementRepository } from '../ports/achievementRepository.js';
-import type { PlayerNotification } from '../ports/notificationRepository.js';
+import type { GameNotification, PlayerNotification } from '../ports/notificationRepository.js';
 import type { AchievementFacts } from './achievements.js';
 import { MemoryDailyQuestRepository, newDailyQuest } from './dailyQuest.js';
 import {
@@ -403,7 +403,7 @@ describe('withCurrentTrophyNames', () => {
     });
   });
 
-  it('rend telles quelles les notifications sans trophée et celles dont le contenu est incomplet', () => {
+  it('rend telles quelles les notifications sans trophée et celles dont le contenu est incomplet', async () => {
     const victory: PlayerNotification = {
       ...stored,
       type: 'raid_defeated',
@@ -416,7 +416,49 @@ describe('withCurrentTrophyNames', () => {
       const incomplete = { ...stored, type: 'quest_completed', data } as unknown as PlayerNotification;
       expect(withCurrentTrophyNames(incomplete)).toBe(incomplete);
     }
-    const withoutTrophy = { ...stored, type: 'achievement', data: {} } as unknown as PlayerNotification;
-    expect(withCurrentTrophyNames(withoutTrophy)).toBe(withoutTrophy);
+    for (const data of [{}, { trophy: 'x' }, { trophy: { id: 7, name: 'Ancien trophée' } }]) {
+      const withoutTrophy = { ...stored, type: 'achievement', data } as unknown as PlayerNotification;
+      expect(withCurrentTrophyNames(withoutTrophy)).toBe(withoutTrophy);
+    }
+
+    // Un élément qui n'est pas un objet avec un `id` chaîne reste tel quel, sans faire échouer
+    // toute la boîte de réception : la liste et la pastille partent dans la même réponse.
+    const players = new InMemoryPlayerRepository();
+    const repo = new InMemoryNotificationRepository(
+      players,
+      new InMemorySocialRepository(players, new InMemoryActivityRepository()),
+    );
+    const damaged = {
+      type: 'quest_completed',
+      data: { questId: 'defi-2', xp: 80, trophies: [null, 42, 'x', {}] },
+    } as unknown as GameNotification;
+    await repo.addGameEvent('joueur-1', damaged, 'defi-2');
+
+    await expect(new NotificationService(repo).inbox('joueur-1')).resolves.toEqual({
+      notifications: [expect.objectContaining(damaged)],
+      unreadCount: 1,
+    });
+  });
+
+  it('renomme les trophées valides d’une liste qui contient aussi des éléments abîmés', () => {
+    const mixed = {
+      ...stored,
+      type: 'quest_completed',
+      data: {
+        questId: 'defi-3',
+        xp: 80,
+        trophies: [null, { id: 'first-quest', name: 'Apprenti aventurier' }, 42],
+      },
+    } as unknown as PlayerNotification;
+
+    expect(withCurrentTrophyNames(mixed)).toEqual({
+      ...stored,
+      type: 'quest_completed',
+      data: {
+        questId: 'defi-3',
+        xp: 80,
+        trophies: [null, { id: 'first-quest', name: 'Premier défi du jour' }, 42],
+      },
+    });
   });
 });

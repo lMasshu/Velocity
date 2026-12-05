@@ -1,5 +1,12 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import React, { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import React, {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useState,
+} from "react";
 import { IonModal, IonToolbar, IonTitle } from "@ionic/react";
 import { pencilOutline } from "ionicons/icons";
 import {
@@ -348,6 +355,10 @@ const Profile: React.FC = () => {
     loadProfileData();
   });
 
+  // Chaque lien de l'historique est nommé par aria-label, qui remplace son contenu :
+  // le gain en toutes lettres lui est associé en description, par un identifiant unique.
+  const activityPointsIdPrefix = useId();
+
   // Pour l'instant, niveau, XP, statistiques et historique restent les valeurs de
   // démo tant qu'aucune vraie sortie n'existe ; seule l'identité vient du compte connecté.
   const accountPlayer = apiPlayer ?? player;
@@ -372,6 +383,11 @@ const Profile: React.FC = () => {
     pendingSync: activity.pendingSync,
     syncRejection: activity.syncRejection,
     coordinates: activity.coordinates,
+    // Gain affiché seulement pour une sortie enregistrée par le serveur.
+    pointsId:
+      activity.syncRejection || activity.pendingSync
+        ? undefined
+        : `${activityPointsIdPrefix}-${activity.id}`,
   }));
 
   const displayName = accountPlayer?.username ?? DEMO_USER_PROFILE.username;
@@ -653,6 +669,7 @@ const Profile: React.FC = () => {
                           className="sq-card sq-profile-activity-card"
                           to={`/activites/${encodeURIComponent(activity.id)}`}
                           aria-label={`Ouvrir le détail de la sortie « ${activity.title} » du ${activity.date}`}
+                          aria-describedby={activity.pointsId}
                         >
                           <div className="sq-activity-card-header">
                             <div className="sq-activity-type-icon">
@@ -672,7 +689,10 @@ const Profile: React.FC = () => {
                                     En attente de synchronisation
                                   </span>
                                 ) : (
-                                  <span className="sq-activity-xp sq-tabular">
+                                  <span
+                                    className="sq-activity-xp sq-tabular"
+                                    id={activity.pointsId}
+                                  >
                                     <AbbreviatedText
                                       short={formatProgressPoints(
                                         activity.xpEarned,

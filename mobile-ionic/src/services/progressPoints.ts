@@ -1,7 +1,7 @@
 import { formatMetricNumber } from "./formatMetricNumber";
 
 /** Espace insécable : le nombre et son unité ne se séparent jamais en fin de ligne. */
-const NBSP = " ";
+const NBSP = "\u00a0";
 
 /** Signe moins typographique (U+2212), comme les écarts de dénivelé des passages. */
 const MINUS_SIGN = "−";

@@ -258,7 +258,7 @@ describe("page Notifications", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Défi du jour réussi : +120 points de progression. Trophées débloqués : « Premier défi du jour », « Trois jours de suite » !",
+        "Réussi : +120 points de progression. Trophées débloqués : « Premier défi du jour », « Trois jours de suite » !",
       ),
     ).toBeInTheDocument();
     expect(
@@ -275,8 +275,10 @@ describe("page Notifications", () => {
 
     fireEvent.click(tab("Défis du jour"));
     expect(document.querySelectorAll("article.notif-card")).toHaveLength(1);
-    expect(screen.getByText(/^Défi du jour réussi/)).toBeInTheDocument();
+    // L'étiquette nomme l'événement, le message ne la répète pas.
     expect(screen.getByText("Défi du jour")).toHaveClass("notif-tag");
+    expect(screen.getByText(/^Réussi : /)).toHaveClass("notif-message");
+    expect(screen.queryByText(/Défi du jour réussi/)).toBeNull();
 
     fireEvent.click(tab("Défis collectifs"));
     expect(document.querySelectorAll("article.notif-card")).toHaveLength(3);
@@ -301,9 +303,7 @@ describe("page Notifications", () => {
       } as unknown as NotificationDto,
     ]);
     expect(
-      await screen.findByText(
-        "Défi du jour réussi : +80 points de progression.",
-      ),
+      await screen.findByText("Réussi : +80 points de progression."),
     ).toBeInTheDocument();
     expect(document.querySelectorAll("article.notif-card")).toHaveLength(1);
   });

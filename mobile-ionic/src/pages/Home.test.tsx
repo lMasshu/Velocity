@@ -13,7 +13,7 @@ import type { LiveRaid } from "../data/liveRaid";
 const NOW = new Date(2026, 11, 1, 12, 0);
 
 /** Espace insécable (U+00A0) avant l'unité et avant « % ». */
-const NBSP = " ";
+const NBSP = "\u00a0";
 
 /** Défi collectif en cours, à compléter selon le test. */
 function challenge(overrides: Partial<LiveRaid> = {}): LiveRaid {
@@ -185,6 +185,8 @@ describe("Accueil", () => {
     expect(within(last).getByText("+23 points de progression")).toHaveClass(
       "sq-visually-hidden",
     );
+    // L'aria-label remplace le contenu du lien : la forme longue passe par sa description.
+    expect(last).toHaveAccessibleDescription(`+23${NBSP}points de progression`);
     expect(within(last).queryByText(/XP/)).not.toBeInTheDocument();
     expect(within(last).getByText("Aujourd'hui · 08:00")).toBeInTheDocument();
     expect(
@@ -201,6 +203,8 @@ describe("Accueil", () => {
     renderHome();
     const last = await screen.findByRole("link", { name: "Dernière sortie" });
     expect(within(last).getByText("En attente d'envoi")).toBeInTheDocument();
+    // Aucun gain tant que le serveur n'a pas enregistré la sortie : pas de description.
+    expect(last).not.toHaveAttribute("aria-describedby");
     expect(within(last).getByText(`6'00"/km`)).toBeInTheDocument();
     expect(within(last).getByText("Allure moy.")).toBeInTheDocument();
   });
@@ -259,14 +263,19 @@ describe("Accueil", () => {
     // 35 points restants sur 100 : 65 atteints ensemble, la barre se remplit.
     expect(within(card).getByText("65 / 100 points")).toBeInTheDocument();
     expect(within(card).getByText("65 %")).toBeInTheDocument();
+    // Barre nommée d'après le défi, remplie dans la couleur d'un défi régional.
     const bar = within(card).getByRole("progressbar", {
-      name: "Progression collective",
+      name: "Progression collective : Bretagne",
     });
     expect(bar).toHaveAttribute("aria-valuenow", "65");
     expect(bar).toHaveAttribute(
       "aria-valuetext",
       `65${NBSP}points sur 100 (65${NBSP}%)`,
     );
+    expect(bar.firstElementChild).toHaveClass("sq-home-boss-fill--regional");
+    expect(
+      within(card).queryByText("Objectif collectif atteint"),
+    ).not.toBeInTheDocument();
     expect(within(card).queryByText(/Boss|PV|[Rr]aid/)).not.toBeInTheDocument();
     expect(apiClient.listRaids).toHaveBeenCalledWith("active", false);
 
@@ -304,6 +313,12 @@ describe("Accueil", () => {
       within(card).getByText("1 625 000 / 2 500 000 points"),
     ).toBeInTheDocument();
     expect(within(card).queryByText(/Bretagne/)).not.toBeInTheDocument();
+    // Barre dorée du défi national, comme sur la carte de l'onglet Défis.
+    expect(
+      within(card).getByRole("progressbar", {
+        name: "Progression collective : France",
+      }).firstElementChild,
+    ).toHaveClass("sq-home-boss-fill--national");
 
     fireEvent.click(within(card).getByText("Voir le défi"));
     expect(window.location.pathname).toBe("/defis");
@@ -311,14 +326,48 @@ describe("Accueil", () => {
     await screen.findByText(/Aucune sortie pour l'instant/);
   });
 
-  it("sans défi national en cours, montre le premier défi collectif actif", async () => {
+  it("garde en avant le défi national atteint, à 100 %, plutôt que les défis régionaux en cours", async () => {
+    // La vue active de l'API garde un défi de cycle atteint jusqu'à son échéance,
+    // derrière les défis en cours.
     vi.mocked(apiClient.listRaids).mockResolvedValue([
+      challenge({ id: "corse", name: "Corse" }),
+      challenge(),
       challenge({
         id: "france",
         name: "France",
         scope: "national",
+        maxHealth: 2_500_000,
+        currentHealth: 0,
         status: "completed",
       }),
+    ]);
+    renderHome();
+
+    const card = screen.getByRole("region", {
+      name: "Défi collectif en cours",
+    });
+    expect(
+      await within(card).findByText("Défi collectif · France"),
+    ).toBeInTheDocument();
+    expect(within(card).getByText("100 %")).toBeInTheDocument();
+    expect(
+      within(card).getByText("Objectif collectif atteint"),
+    ).toBeInTheDocument();
+    expect(
+      within(card).getByRole("progressbar", {
+        name: "Progression collective : France",
+      }),
+    ).toHaveAttribute("aria-valuenow", "100");
+    expect(within(card).queryByText(/Corse|Bretagne/)).not.toBeInTheDocument();
+
+    fireEvent.click(within(card).getByText("Voir le défi"));
+    expect(window.location.hash).toBe("#raid-france");
+    await screen.findByText(/Aucune sortie pour l'instant/);
+  });
+
+  it("sans défi national, montre le premier défi collectif en cours", async () => {
+    vi.mocked(apiClient.listRaids).mockResolvedValue([
+      challenge({ id: "normandie", name: "Normandie", status: "completed" }),
       challenge({ id: "alsace", name: "Alsace" }),
       challenge(),
     ]);
@@ -330,6 +379,23 @@ describe("Accueil", () => {
     expect(
       await within(card).findByText("Défi collectif · Alsace"),
     ).toBeInTheDocument();
+    await screen.findByText(/Aucune sortie pour l'instant/);
+  });
+
+  it("nomme la barre d'un événement sans nom « Progression collective », remplie en cyan", async () => {
+    vi.mocked(apiClient.listRaids).mockResolvedValue([
+      challenge({ id: "evenement", name: "  ", scope: null }),
+    ]);
+    renderHome();
+
+    const card = screen.getByRole("region", {
+      name: "Défi collectif en cours",
+    });
+    expect(await within(card).findByText("Défi collectif")).toBeInTheDocument();
+    expect(
+      within(card).getByRole("progressbar", { name: "Progression collective" })
+        .firstElementChild,
+    ).toHaveClass("sq-home-boss-fill--event");
     await screen.findByText(/Aucune sortie pour l'instant/);
   });
 });

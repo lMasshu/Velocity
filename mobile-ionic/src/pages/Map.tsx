@@ -18,9 +18,8 @@ import { useToasts } from "../hooks/useToasts";
 import { formatMetricNumber } from "../services/formatMetricNumber";
 import { formatProgressPoints } from "../services/progressPoints";
 import {
-  collectiveChallengeTitle,
-  collectiveProgress,
-  formatChallengePoints,
+  collectiveChallengeStatus,
+  estimatedContributionStatus,
 } from "../services/collectiveChallenge";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
@@ -58,12 +57,7 @@ import {
   RAID_PENDING,
   syncRaidOutbox,
 } from "../services/workoutOutbox";
-import type {
-  LiveRaid,
-  RaidReceipt,
-  RaidSample,
-  RaidSport,
-} from "../data/liveRaid";
+import type { RaidReceipt, RaidSample, RaidSport } from "../data/liveRaid";
 import { useRaidFeed } from "../hooks/useRaidFeed";
 import { estimateRaidDamage } from "../services/raidEstimate";
 import { useContext } from "react";
@@ -91,30 +85,6 @@ function formatLiveKilometers(distanceKm: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-}
-
-/** Espace insécable : « 65 % » ne se coupe jamais avant le signe. */
-const NBSP = " ";
-
-/**
- * Bandeau du défi collectif visé pendant la sortie : progression commune et
- * contribution confirmée du joueur, par exemple
- * « Défi collectif · France · 65 % de l'objectif · Ta contribution : 1 234 points ».
- */
-function collectiveChallengeStatus(raid: LiveRaid): string {
-  const { percent } = collectiveProgress(raid);
-  const progress = `${formatMetricNumber(percent)}${NBSP}% de l'objectif`;
-  const contribution = `Ta contribution : ${formatChallengePoints(raid.personalDamage)}`;
-
-  return `${collectiveChallengeTitle(raid)} · ${progress} · ${contribution}`;
-}
-
-/** Contribution estimée hors ligne : « ≈ 12 points estimés », au singulier pour 0 et 1. */
-function estimatedContributionStatus(points: number): string {
-  const rounded = Math.floor(points);
-  const estimated = rounded > 1 ? "estimés" : "estimé";
-
-  return `≈ ${formatChallengePoints(rounded)} ${estimated} · En attente de validation`;
 }
 
 // Coordonnées de repli initial si GPS indisponible (Paris Centre)

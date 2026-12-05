@@ -57,9 +57,30 @@ const quoted = (names: string[]) =>
   names.map((name) => `« ${name} »`).join(", ");
 
 /**
+ * Noms des trophées cités par un défi du jour réussi. L'API renvoie le `payload`
+ * stocké tel quel : un élément sans nom (null, nombre, texte) est ignoré, au lieu
+ * de faire échouer toute la réponse, liste et pastille comprises.
+ */
+function trophyNames(trophies: unknown): string[] {
+  if (!Array.isArray(trophies)) return [];
+
+  return trophies.flatMap((trophy: unknown) =>
+    typeof trophy === "object" &&
+    trophy !== null &&
+    "name" in trophy &&
+    typeof trophy.name === "string" &&
+    trophy.name !== ""
+      ? [trophy.name]
+      : [],
+  );
+}
+
+/**
  * Texte de la notification ; `null` si elle est incomplète ou d'un type inconnu.
  * Les défis collectifs ont des textes génériques : le nom figé dans les anciennes
- * notifications (`bossName`) n'est plus affiché.
+ * notifications (`bossName`) n'est plus affiché. Le message d'un défi du jour
+ * s'affiche sous l'étiquette « Défi du jour » de sa carte : il ne la répète pas
+ * (« Réussi : +50 points de progression. »).
  */
 function notificationMessage(dto: NotificationDto): string | null {
   switch (dto.type) {
@@ -81,9 +102,9 @@ function notificationMessage(dto: NotificationDto): string | null {
       if (!dto.data) return null;
       const reward =
         dto.data.xp > 0
-          ? `Défi du jour réussi : ${formatProgressPoints(dto.data.xp, { signed: true })}.`
-          : "Défi du jour réussi.";
-      const trophies = (dto.data.trophies ?? []).map(({ name }) => name);
+          ? `Réussi : ${formatProgressPoints(dto.data.xp, { signed: true })}.`
+          : "Réussi.";
+      const trophies = trophyNames(dto.data.trophies);
       if (trophies.length === 0) return reward;
       return `${reward} ${trophies.length > 1 ? "Trophées débloqués" : "Trophée débloqué"} : ${quoted(trophies)} !`;
     }

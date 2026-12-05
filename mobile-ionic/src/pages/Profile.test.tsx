@@ -114,10 +114,22 @@ describe("Profile Page", () => {
     expect(card).not.toHaveTextContent(
       /\bpts?\b|points? de progression|\bXP\b|En attente de synchronisation/,
     );
+    expect(
+      screen.getByRole("link", { name: /détail de la sortie/ }),
+    ).not.toHaveAttribute("aria-describedby");
   });
 
   it("affiche le gain d'une sortie en forme courte, lu en toutes lettres", async () => {
-    getActivities.mockResolvedValue([{ ...REAL_RUN, xpEarned: 31 }]);
+    getActivities.mockResolvedValue([
+      { ...REAL_RUN, xpEarned: 31 },
+      {
+        ...REAL_RUN,
+        id: "real-act-2",
+        activityType: "bike",
+        startedAt: "2026-11-16T08:00:00.000Z",
+        xpEarned: 12,
+      },
+    ]);
     renderProfile();
     openTab(/Activités/);
 
@@ -128,6 +140,15 @@ describe("Profile Page", () => {
     );
     expect(gain.closest("article")).not.toHaveTextContent(/\bXP\b/);
     expect(screen.getByText("Vos dernières sorties")).toBeInTheDocument();
+
+    // L'aria-label remplace le contenu du lien : chaque sortie associe son propre
+    // gain en toutes lettres par aria-describedby, jamais « pts ».
+    expect(
+      screen.getByRole("link", { name: /sortie « Course d'endurance »/ }),
+    ).toHaveAccessibleDescription(/^\+31\spoints de progression$/);
+    expect(
+      screen.getByRole("link", { name: /sortie « Sortie vélo »/ }),
+    ).toHaveAccessibleDescription(/^\+12\spoints de progression$/);
   });
 
   it("ouvre le détail d’une sortie depuis l’historique", async () => {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   IonButton,
   IonContent,
@@ -48,6 +48,7 @@ import {
   collectiveChallengeScope,
   collectiveChallengeTitle,
   collectiveProgress,
+  collectiveProgressLabel,
   collectiveProgressValueText,
   formatChallengePoints,
 } from "../services/collectiveChallenge";
@@ -59,15 +60,21 @@ interface HomeOverview {
 }
 
 /**
- * Défi collectif mis en avant sur l'accueil : le défi national s'il est en cours,
- * sinon le premier défi actif, plutôt qu'une région prise au hasard de la liste.
+ * Défi collectif mis en avant sur l'accueil. La vue active de l'API renvoie les
+ * défis de toutes les régions et garde un défi de cycle atteint jusqu'à son
+ * échéance : le défi national passe donc en premier, en cours ou atteint (la
+ * carte affiche alors 100 %), plutôt qu'une région prise au hasard de la liste.
+ * Sans lui, le premier défi en cours, sinon aucun.
  */
 function featuredChallenge(raids: LiveRaid[]): LiveRaid | null {
-  const active = raids.filter((raid) => raid.status === "active");
+  const isNational = (raid: LiveRaid) =>
+    collectiveChallengeScope(raid) === "national";
+  const isRunning = (raid: LiveRaid) => raid.status === "active";
 
   return (
-    active.find((raid) => collectiveChallengeScope(raid) === "national") ??
-    active[0] ??
+    raids.find((raid) => isNational(raid) && isRunning(raid)) ??
+    raids.find((raid) => isNational(raid) && raid.status === "completed") ??
+    raids.find(isRunning) ??
     null
   );
 }
@@ -90,6 +97,9 @@ const Home: React.FC = () => {
   } | null>(null);
   // Seule la réponse du dernier chargement est affichée.
   const requestRef = useRef(0);
+  // Le lien « Dernière sortie » est nommé par aria-label, qui remplace son contenu :
+  // le gain en toutes lettres lui est donc associé en description.
+  const lastActivityPointsId = useId();
 
   const workoutInProgress = useWorkoutInProgress();
 
@@ -166,6 +176,11 @@ const Home: React.FC = () => {
 
   const { status, week, lastActivity } = overview;
   const isLoading = status === "loading";
+  // Points de progression fixés par le serveur à l'enregistrement : aucun tant que la sortie attend l'envoi.
+  const lastActivityPoints =
+    lastActivity && !lastActivity.pendingSync
+      ? lastActivity.xpEarned
+      : undefined;
   // Même règle que le profil et l'API : niveau = XP / 1000 + 1.
   const experience =
     freshAccount && freshAccount.id === player?.id
@@ -305,6 +320,11 @@ const Home: React.FC = () => {
             <Link
               className="sq-card sq-card-interactive sq-home-last-activity-card"
               aria-label="Dernière sortie"
+              aria-describedby={
+                lastActivityPoints === undefined
+                  ? undefined
+                  : lastActivityPointsId
+              }
               to={`/activites/${encodeURIComponent(lastActivity.id)}?depuis=accueil`}
             >
               <div className="sq-last-activity-header">
@@ -316,15 +336,17 @@ const Home: React.FC = () => {
                     En attente d'envoi
                   </span>
                 ) : (
-                  // Points de progression fixés par le serveur à l'enregistrement de la sortie.
-                  lastActivity.xpEarned !== undefined && (
-                    <span className="sq-last-activity-pts">
+                  lastActivityPoints !== undefined && (
+                    <span
+                      className="sq-last-activity-pts"
+                      id={lastActivityPointsId}
+                    >
                       <AbbreviatedText
-                        short={formatProgressPoints(lastActivity.xpEarned, {
+                        short={formatProgressPoints(lastActivityPoints, {
                           form: "short",
                           signed: true,
                         })}
-                        long={formatProgressPoints(lastActivity.xpEarned, {
+                        long={formatProgressPoints(lastActivityPoints, {
                           signed: true,
                         })}
                       />
@@ -410,14 +432,16 @@ const Home: React.FC = () => {
                   <span className="sq-home-boss-title">
                     {collectiveChallengeTitle(challenge)}
                   </span>
-                  <span className="sq-home-boss-percent sq-tabular">
+                  <span
+                    className={`sq-home-boss-percent sq-home-boss-percent--${collectiveChallengeScope(challenge)} sq-tabular`}
+                  >
                     {formatMetricNumber(challengeProgress.percent)}&nbsp;%
                   </span>
                 </div>
                 <div
                   className="sq-home-boss-bar"
                   role="progressbar"
-                  aria-label="Progression collective"
+                  aria-label={collectiveProgressLabel(challenge)}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={challengeProgress.percent}
@@ -425,8 +449,9 @@ const Home: React.FC = () => {
                     challengeProgress,
                   )}
                 >
+                  {/* Même teinte que la carte de l'onglet Défis, selon la portée. */}
                   <div
-                    className="sq-home-boss-fill"
+                    className={`sq-home-boss-fill sq-home-boss-fill--${collectiveChallengeScope(challenge)}`}
                     style={{ width: `${challengeProgress.percent}%` }}
                   />
                 </div>
@@ -434,6 +459,11 @@ const Home: React.FC = () => {
                   {formatMetricNumber(challengeProgress.reached)} /{" "}
                   {formatChallengePoints(challengeProgress.target)}
                 </span>
+                {challengeProgress.completed && (
+                  <span className="sq-home-boss-status">
+                    Objectif collectif atteint
+                  </span>
+                )}
                 <IonButton
                   fill="clear"
                   onClick={() => navigate(`/defis#raid-${challenge.id}`)}

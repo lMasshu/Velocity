@@ -38,6 +38,7 @@ import {
 import "./Defis.css";
 
 import RaidBossBanner from "../components/RaidBossBanner";
+import AbbreviatedText from "../components/AbbreviatedText";
 import { useRaidFeed } from "../hooks/useRaidFeed";
 import type { DailyQuestOffer } from "../services/apiClient";
 import { useWatchLink } from "../hooks/useWatchLink";
@@ -105,15 +106,22 @@ function formatRaidCountdown(expiresAt: string): string {
   return `${minutes} min`;
 }
 
-/** Défi national antérieur aux cycles, encore présent sur des bases de recette. */
-const LEGACY_NATIONAL_RAID_ID = "bbbbbbbc-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+/**
+ * Défis nationaux antérieurs aux cycles (seed et anciennes bases de recette).
+ * Sans cycle, l'API ne leur donne aucune portée, mais `reconcile`
+ * (pgRaidCycles.ts) les clôt comme anciens nationaux : même liste d'identifiants.
+ */
+const LEGACY_NATIONAL_RAID_IDS = new Set([
+  "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  "bbbbbbbc-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+]);
 
 /**
  * Portée d'un défi de l'historique. Le nom d'un défi régional est déjà celui de
  * sa région : la répéter n'apprendrait rien.
  */
 function historyScopeLabel(raid: Pick<LiveRaid, "id" | "scope">): string {
-  return raid.id === LEGACY_NATIONAL_RAID_ID
+  return LEGACY_NATIONAL_RAID_IDS.has(raid.id)
     ? "National"
     : collectiveChallengeScopeLabel(raid);
 }
@@ -925,17 +933,15 @@ const Defis: React.FC = () => {
                                   </span>
                                 )}
                                 <span className="sq-defis-quest-xp">
-                                  <span aria-hidden="true">
-                                    {formatProgressPoints(offer.rewardXp, {
-                                      form: "short",
+                                  <AbbreviatedText
+                                    short={formatProgressPoints(
+                                      offer.rewardXp,
+                                      { form: "short", signed: true },
+                                    )}
+                                    long={formatProgressPoints(offer.rewardXp, {
                                       signed: true,
                                     })}
-                                  </span>
-                                  <span className="sq-visually-hidden">
-                                    {formatProgressPoints(offer.rewardXp, {
-                                      signed: true,
-                                    })}
-                                  </span>
+                                  />
                                 </span>
                               </p>
                             )}

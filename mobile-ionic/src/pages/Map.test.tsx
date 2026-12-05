@@ -339,6 +339,12 @@ it("affiche la distance parcourue avec une virgule décimale et les points de pr
   expect(pointsCard).not.toHaveTextContent(/XP/);
 });
 
+/** Espace insécable (U+00A0) avant l'unité, avant « % » et avant le deux-points. */
+const NBSP = "\u00a0";
+
+/** Séparateur des milliers de `Intl.NumberFormat("fr-FR")` : espace fine insécable (U+202F). */
+const NNBSP = "\u202f";
+
 /** Défi collectif national en cours : 65 % de l'objectif atteint ensemble. */
 const FRANCE: LiveRaid = {
   id: "france",
@@ -416,24 +422,29 @@ it("pendant la sortie, montre la progression du défi collectif visé et la cont
     );
   });
 
-  expect(
-    await screen.findByText(
-      "Défi collectif · France · 65 % de l'objectif · Ta contribution : 1 234 points",
-    ),
-  ).toBeInTheDocument();
+  const status = await screen.findByText(/^Défi collectif · France ·/);
+  expect(status).toHaveAttribute("role", "status");
+  // findByText confond les insécables avec des espaces ordinaires : le texte
+  // exact se compare sur textContent.
+  expect(status.textContent).toBe(
+    `Défi collectif · France · 65${NBSP}% · Ta contribution${NBSP}: 1${NNBSP}234${NBSP}points`,
+  );
   expect(screen.queryByText(/PV|dégâts/)).not.toBeInTheDocument();
   localStorage.clear();
 });
 
-it("hors ligne, estime la contribution au défi collectif en points, au singulier sous 2", async () => {
+it("hors ligne, affiche la contribution estimée au défi collectif, en points", async () => {
   localStorage.clear();
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   renderRecordingWithChallenge();
   fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
 
-  expect(
-    await screen.findByText("≈ 0 point estimé · En attente de validation"),
-  ).toBeInTheDocument();
+  // L'arrondi et l'accord de l'estimation sont vérifiés dans collectiveChallenge.test.ts.
+  const status = await screen.findByText(/^≈ /);
+  expect(status).toHaveAttribute("role", "status");
+  expect(status.textContent).toBe(
+    `≈ 0${NBSP}point estimé · En attente de validation`,
+  );
   expect(screen.queryByText(/dégâts/)).not.toBeInTheDocument();
   localStorage.clear();
 });
