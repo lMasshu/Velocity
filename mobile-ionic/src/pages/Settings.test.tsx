@@ -128,6 +128,25 @@ describe("Settings page", () => {
     ).toBeInTheDocument();
   });
 
+  it("regroupe les réglages secondaires pour réduire les choix visibles", () => {
+    const { container } = render(
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        {withAuth(<Settings />, auth)}
+      </IonReactRouter>,
+    );
+
+    const groups = container.querySelectorAll<HTMLDetailsElement>(
+      "details.settings-group",
+    );
+    expect(groups).toHaveLength(2);
+    // Repliés : la page ouvre sur le compte, le Coach et le thème.
+    groups.forEach((group) => expect(group.open).toBe(false));
+    expect(screen.getByText("Confidentialité")).toBeInTheDocument();
+    expect(screen.getByText("Applications et services")).toBeInTheDocument();
+  });
+
   it("liste les comptes bloqués", async () => {
     vi.spyOn(apiClient, "getBlockedPlayers").mockResolvedValue([]);
     render(

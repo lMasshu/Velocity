@@ -184,6 +184,66 @@
   border-radius: var(--sq-radius-md);
 }
 
+/* Sections repliées : moins de choix visibles, le contenu reste dans le DOM. */
+.settings-group {
+  margin-bottom: 24px;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg);
+  box-shadow: var(--sq-shadow-sm);
+}
+
+.settings-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 14px 16px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.settings-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-group-label {
+  display: grid;
+  gap: 4px;
+}
+
+.settings-group-label strong {
+  font-size: 1.05rem;
+}
+
+.settings-group-label small {
+  color: var(--sq-text-muted);
+  font-size: 0.82rem;
+}
+
+.settings-group-arrow {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-right: 2px solid var(--sq-text-muted);
+  border-bottom: 2px solid var(--sq-text-muted);
+  transform: rotate(45deg);
+  transition: transform 180ms ease;
+}
+
+.settings-group[open] .settings-group-arrow {
+  transform: rotate(-135deg);
+}
+
+.settings-group > :not(summary) {
+  padding-inline: 16px;
+}
+
+.settings-group > :last-child {
+  padding-bottom: 8px;
+}
+
 /* Le temps de charger une section à l'ouverture de la page. */
 .settings-section-loading {
   min-height: 96px;
