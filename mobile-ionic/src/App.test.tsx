@@ -79,6 +79,54 @@ describe("App (connexion obligatoire)", () => {
     expect(getPlayer).toHaveBeenCalled();
   });
 
+  it("ouvre les réglages d’apparence depuis le menu des paramètres", async () => {
+    localStorage.setItem(TOKEN_KEY, "jeton-valide");
+    vi.spyOn(apiClient, "getCurrentPlayer").mockResolvedValue(TEST_PLAYER);
+    const { container } = render(<App />);
+
+    const appearance = await screen.findByRole(
+      "link",
+      { name: /Apparence/ },
+      APP_BOOT,
+    );
+    expect(
+      screen.queryByRole("radiogroup", { name: "Palette de couleurs" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(appearance);
+
+    expect(
+      await screen.findByRole(
+        "radiogroup",
+        { name: "Palette de couleurs" },
+        APP_BOOT,
+      ),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/parametres/apparence");
+    expect(container.querySelector("ion-tab-bar")).toHaveClass(
+      "tab-bar-hidden",
+    );
+  });
+
+  it("affiche l’échec Strava après un retour OAuth vers l’ancienne adresse", async () => {
+    window.history.replaceState({}, "", "/parametres?strava=failed");
+    localStorage.setItem(TOKEN_KEY, "jeton-valide");
+    vi.spyOn(apiClient, "getCurrentPlayer").mockResolvedValue(TEST_PLAYER);
+    vi.mocked(apiClient.getStravaConnection).mockResolvedValue({
+      available: true,
+      athleteId: null,
+    });
+    render(<App />);
+
+    expect(
+      await screen.findByText(
+        "La connexion Strava n’a pas abouti.",
+        {},
+        APP_BOOT,
+      ),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/parametres/applications");
+  });
+
   it("ouvre le détail de la sortie d'un ami, onglets masqués", async () => {
     const friendId = "22222222-2222-4222-8222-222222222222";
     const activityId = "33333333-3333-4333-8333-333333333333";

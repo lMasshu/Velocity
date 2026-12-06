@@ -258,6 +258,13 @@ const FriendSearch: React.FC = () => {
   const [feed, setFeed] = useState<FriendActivityDto[] | null>(null);
   /** Joueurs en cours de (dé)suivi : bouton désactivé le temps de la requête. */
   const [pending, setPending] = useState<Set<string>>(new Set());
+  /**
+   * Suivi affiché pour les joueurs dont la requête n'est pas encore revenue :
+   * la carte répond tout de suite, l'état du serveur reprend la main ensuite.
+   */
+  const [followOverrides, setFollowOverrides] = useState<Map<string, boolean>>(
+    new Map(),
+  );
   const searchbar = useRef<HTMLIonSearchbarElement>(null);
   useEffect(() => {
     void searchbar.current?.getInputElement().then((input) => {
@@ -283,6 +290,9 @@ const FriendSearch: React.FC = () => {
     () => new Set(friends.map((friend) => friend.id)),
     [friends],
   );
+  /** État affiché : la bascule locale prime jusqu'à la réponse du serveur. */
+  const isFollowing = (id: string) =>
+    followOverrides.get(id) ?? followedIds.has(id);
 
   // L'ancienne liste reste affichée pendant un rechargement : on en retire les joueurs suivis
   // entre-temps (depuis leur profil, ou avant un rechargement en échec). Seule la carte dont
@@ -390,6 +400,7 @@ const FriendSearch: React.FC = () => {
   /** Suit ou ne suit plus un joueur, puis recharge ce qui en dépend. */
   const updateFollow = async (player: PublicPlayerDto, follow: boolean) => {
     setPending((current) => new Set(current).add(player.id));
+    setFollowOverrides((current) => new Map(current).set(player.id, follow));
     setError(null);
     try {
       if (follow) await apiClient.followPlayer(player.id);
@@ -407,6 +418,11 @@ const FriendSearch: React.FC = () => {
           : `Impossible de ne plus suivre ${player.username}.`,
       );
     } finally {
+      setFollowOverrides((current) => {
+        const next = new Map(current);
+        next.delete(player.id);
+        return next;
+      });
       setPending((current) => {
         const next = new Set(current);
         next.delete(player.id);
@@ -417,11 +433,11 @@ const FriendSearch: React.FC = () => {
 
   /** Inverse le suivi d'un joueur affiché avec son état (« Suivre » ou « Ne plus suivre »). */
   const toggleFollow = (player: PublicPlayerDto) =>
-    updateFollow(player, !followedIds.has(player.id));
+    updateFollow(player, !isFollowing(player.id));
 
   const cardProps = (player: PublicPlayerDto) => ({
     player,
-    following: followedIds.has(player.id),
+    following: isFollowing(player.id),
     pending: pending.has(player.id),
     onToggle: () => void toggleFollow(player),
   });

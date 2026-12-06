@@ -96,7 +96,7 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
 
   const handleGoToSettings = () => {
     onClose();
-    navigate("/parametres");
+    navigate("/parametres/coach");
   };
 
   return (

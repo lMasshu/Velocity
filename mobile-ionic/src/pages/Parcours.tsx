@@ -249,7 +249,7 @@ const Parcours: React.FC = () => {
           )}
 
           <section
-            className={`sq-parcours-list ${loading ? "sq-skeleton-region" : ""}`}
+            className={`sq-parcours-list ${loading ? "sq-skeleton-region" : "sq-content-in"}`}
             aria-label="Liste des parcours"
             aria-busy={loading}
           >

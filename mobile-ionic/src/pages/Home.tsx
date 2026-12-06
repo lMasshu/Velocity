@@ -240,7 +240,7 @@ const Home: React.FC = () => {
 
           {/* Section Cette Semaine (Maquette Page 1 : 3 métriques) */}
           <section
-            className={`sq-card sq-home-week-card${isLoading ? " sq-skeleton-region" : ""}`}
+            className={`sq-card sq-home-week-card${isLoading ? " sq-skeleton-region" : " sq-content-in"}`}
             aria-label="Cette semaine"
             aria-busy={isLoading}
           >

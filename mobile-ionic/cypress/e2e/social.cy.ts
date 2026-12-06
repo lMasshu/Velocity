@@ -551,6 +551,14 @@ describe("Découverte et conversation entre amis", () => {
         `${pageActive} ion-button.top-bar-action-btn[aria-label="Paramètres"]`,
       ).click();
       cy.location("pathname").should("eq", "/parametres");
+      cy.get(`${pageActive} a[href="/parametres/apparence"]`).click();
+      cy.location("pathname").should("eq", "/parametres/apparence");
+    };
+    const retournerAuxAmis = () => {
+      cy.go("back");
+      cy.location("pathname").should("eq", "/parametres");
+      cy.go("back");
+      cy.location("pathname").should("eq", "/amis");
     };
 
     cy.visit("/amis", {
@@ -567,20 +575,18 @@ describe("Découverte et conversation entre amis", () => {
     ouvrirParametres();
     cy.contains('[role="radio"]', "Violet Bloom").click();
     cy.get("html").should("have.attr", "data-palette", "violet-bloom");
-    cy.go("back");
-    cy.location("pathname").should("eq", "/amis");
+    retournerAuxAmis();
     // L'onglet Amis est resté monté pendant le passage par les paramètres.
     iconeDeSection().should("have.css", "color", "rgb(87, 36, 214)");
     ouvrirProfil();
     verifierProfil("rgb(112, 51, 255)", "rgb(87, 36, 214)");
 
     ouvrirParametres();
-    // À 320 px, l'en-tête fixe masquerait l'interrupteur amené en haut de l'écran.
     cy.contains("ion-toggle", "Mode sombre").click({
       scrollBehavior: "center",
     });
     cy.get("html").should("have.attr", "data-theme", "dark");
-    cy.go("back");
+    retournerAuxAmis();
     iconeDeSection().should("have.css", "color", "rgb(169, 138, 255)");
     ouvrirProfil();
     verifierProfil("rgb(140, 92, 255)", "rgb(169, 138, 255)");
