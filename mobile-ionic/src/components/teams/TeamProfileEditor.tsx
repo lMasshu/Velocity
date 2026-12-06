@@ -1,13 +1,23 @@
-import { IonAlert } from "@ionic/react";
+import {
+  IonAlert,
+  IonButton,
+  IonContent,
+  IonIcon,
+  IonModal,
+  IonTitle,
+  IonToolbar,
+} from "@ionic/react";
+import { pencilOutline } from "ionicons/icons";
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, apiClient } from "../../services/apiClient";
-import { prepareAvatar } from "../../services/avatarImage";
-import { teamErrorCode } from "../../services/teamErrors";
+import { AvatarImageError, prepareAvatar } from "../../services/avatarImage";
+import { teamErrorCode, teamErrorMessage } from "../../services/teamErrors";
 import { normalizeTeamName, type MyTeamDto } from "../../services/teamsDto";
 import { formatTeamMoment } from "./teamFormat";
 import "./TeamProfileEditor.css";
 
 type Field = "name" | "avatar";
+const EDITOR_TITLE = "Modifier le profil de l’équipe";
 
 function availability(field: Field, date: string) {
   const label = field === "name" ? "Nom modifiable" : "Photo modifiable";
@@ -23,10 +33,12 @@ function laterDate(saved: string | null, reported?: string) {
 
 export default function TeamProfileEditor({
   team,
+  active,
   onTeamUpdated,
   onTeamChanged,
 }: {
   team: MyTeamDto;
+  active: boolean;
   onTeamUpdated: (team: MyTeamDto) => void;
   onTeamChanged: () => void;
 }) {
@@ -48,6 +60,13 @@ export default function TeamProfileEditor({
   const avatarLocked = avatarAt !== null && Date.parse(avatarAt) > now;
   const name = normalizeTeamName(draftName ?? team.name);
   const canRename = name && name !== team.name && !nameLocked;
+
+  useEffect(() => {
+    if (!active) {
+      setEditing(false);
+      setConfirmRemoval(false);
+    }
+  }, [active]);
 
   useEffect(() => {
     const next = Math.min(
@@ -101,9 +120,15 @@ export default function TeamProfileEditor({
       setFeedback({
         text: cooldown
           ? availability(cooldown.field, cooldown.availableAt)
-          : error instanceof Error && error.message
+          : error instanceof AvatarImageError ||
+              (error instanceof ApiError &&
+                error.status < 500 &&
+                error.status !== 429)
             ? error.message
-            : "Impossible d’enregistrer la modification. Réessaie.",
+            : teamErrorMessage(
+                error,
+                "Impossible d’enregistrer la modification. Réessaie.",
+              ),
         error: true,
       });
     } finally {
@@ -113,115 +138,129 @@ export default function TeamProfileEditor({
   }
 
   return (
-    <div className="sq-team-profile-editor">
+    <>
       <button
         type="button"
-        className="sq-team-button"
-        aria-expanded={editing}
-        aria-controls={`${id}-editor`}
-        onClick={() => setEditing(!editing)}
+        className="sq-profile-edit-button"
+        aria-label={EDITOR_TITLE}
+        aria-haspopup="dialog"
+        onClick={() => setEditing(true)}
       >
-        Modifier le profil de l’équipe
+        <IonIcon icon={pencilOutline} aria-hidden="true" />
       </button>
-      <div
-        id={`${id}-editor`}
-        className="sq-team-profile-fields"
-        hidden={!editing}
+      <IonModal
+        isOpen={active && editing}
+        aria-label={EDITOR_TITLE}
+        onDidDismiss={() => setEditing(false)}
       >
-        <form
-          className="sq-team-field"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (canRename) {
-              void save(
-                "name",
-                () => apiClient.renameMyTeam(name),
-                "Nom de l’équipe mis à jour.",
-              );
-            }
-          }}
-        >
-          <label className="sq-team-field-label" htmlFor={`${id}-name`}>
-            Nom de l’équipe
-          </label>
-          <input
-            id={`${id}-name`}
-            className="sq-team-input"
-            value={draftName ?? team.name}
-            onChange={(event) => setDraftName(event.target.value)}
-            disabled={nameLocked}
-            readOnly={pending === "name"}
-            aria-describedby={`${id}-name-hint`}
-          />
-          <p id={`${id}-name-hint`} className="sq-team-hint">
-            {nameLocked ? availability("name", nameAt) : "3 à 40 caractères."}
-          </p>
-          <button
-            type="submit"
-            className="sq-team-button is-primary"
-            disabled={!canRename || pending !== null}
-          >
-            Enregistrer le nom
-          </button>
-        </form>
-
-        <div className="sq-team-field">
-          <span className="sq-team-field-label">Photo de l’équipe</span>
-          {avatarLocked && (
-            <p className="sq-team-hint">{availability("avatar", avatarAt)}</p>
-          )}
-          <div className="sq-team-actions">
-            <button
-              type="button"
-              className="sq-team-button"
-              disabled={avatarLocked || pending !== null}
-              onClick={() => fileInput.current?.click()}
+        <IonToolbar>
+          <IonTitle>Modifier l’équipe</IonTitle>
+          <IonButton slot="end" fill="clear" onClick={() => setEditing(false)}>
+            Fermer
+          </IonButton>
+        </IonToolbar>
+        <IonContent className="ion-padding">
+          <div className="sq-team-profile-fields">
+            <form
+              className="sq-team-field"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (canRename) {
+                  void save(
+                    "name",
+                    () => apiClient.renameMyTeam(name),
+                    "Nom de l’équipe mis à jour.",
+                  );
+                }
+              }}
             >
-              {team.avatarUrl ? "Changer la photo" : "Ajouter une photo"}
-            </button>
-            {team.avatarUrl && (
+              <label className="sq-team-field-label" htmlFor={`${id}-name`}>
+                Nom de l’équipe
+              </label>
+              <input
+                id={`${id}-name`}
+                className="sq-team-input"
+                value={draftName ?? team.name}
+                onChange={(event) => setDraftName(event.target.value)}
+                disabled={nameLocked}
+                readOnly={pending === "name"}
+                aria-describedby={`${id}-name-hint`}
+              />
+              <p id={`${id}-name-hint`} className="sq-team-hint">
+                {nameLocked
+                  ? availability("name", nameAt)
+                  : "3 à 40 caractères."}
+              </p>
               <button
-                type="button"
-                className="sq-team-button is-danger"
-                disabled={avatarLocked || pending !== null}
-                onClick={() => setConfirmRemoval(true)}
+                type="submit"
+                className="sq-button-primary sq-team-button"
+                disabled={!canRename || pending !== null}
               >
-                Retirer la photo
+                Enregistrer le nom
               </button>
+            </form>
+
+            <div className="sq-team-field">
+              <span className="sq-team-field-label">Photo de l’équipe</span>
+              {avatarLocked && (
+                <p className="sq-team-hint">
+                  {availability("avatar", avatarAt)}
+                </p>
+              )}
+              <div className="sq-team-actions">
+                <button
+                  type="button"
+                  className="sq-button-secondary sq-team-button"
+                  disabled={avatarLocked || pending !== null}
+                  onClick={() => fileInput.current?.click()}
+                >
+                  {team.avatarUrl ? "Changer la photo" : "Ajouter une photo"}
+                </button>
+                {team.avatarUrl && (
+                  <button
+                    type="button"
+                    className="sq-button-secondary sq-team-button is-danger"
+                    disabled={avatarLocked || pending !== null}
+                    onClick={() => setConfirmRemoval(true)}
+                  >
+                    Retirer la photo
+                  </button>
+                )}
+              </div>
+              <input
+                ref={fileInput}
+                type="file"
+                accept="image/*"
+                aria-label="Choisir une photo d’équipe"
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) {
+                    void save(
+                      "avatar",
+                      async () =>
+                        apiClient.uploadTeamAvatar(await prepareAvatar(file)),
+                      "Photo de l’équipe mise à jour.",
+                    );
+                  }
+                }}
+              />
+            </div>
+            {pending && <p role="status">Enregistrement…</p>}
+            {feedback && (
+              <p
+                className={feedback.error ? "sq-team-error" : "sq-team-status"}
+                role={feedback.error ? "alert" : "status"}
+              >
+                {feedback.text}
+              </p>
             )}
           </div>
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/*"
-            aria-label="Choisir une photo d’équipe"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) {
-                void save(
-                  "avatar",
-                  async () =>
-                    apiClient.uploadTeamAvatar(await prepareAvatar(file)),
-                  "Photo de l’équipe mise à jour.",
-                );
-              }
-            }}
-          />
-        </div>
-        {pending && <p role="status">Enregistrement…</p>}
-        {feedback && (
-          <p
-            className={feedback.error ? "sq-team-error" : "sq-team-status"}
-            role={feedback.error ? "alert" : "status"}
-          >
-            {feedback.text}
-          </p>
-        )}
-      </div>
+        </IonContent>
+      </IonModal>
       <IonAlert
-        isOpen={confirmRemoval}
+        isOpen={active && confirmRemoval}
         header="Retirer la photo de l’équipe ?"
         message="L’initiale de l’équipe s’affichera. Tu pourras ajouter une autre photo dans sept jours."
         buttons={[
@@ -239,6 +278,6 @@ export default function TeamProfileEditor({
           }
         }}
       />
-    </div>
+    </>
   );
 }

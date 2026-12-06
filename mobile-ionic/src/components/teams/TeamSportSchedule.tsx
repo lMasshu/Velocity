@@ -112,7 +112,7 @@ export default function TeamSportSchedule({
           <button
             ref={toggle}
             type="button"
-            className="sq-team-button"
+            className="sq-button-secondary sq-team-button"
             aria-expanded={editing}
             aria-controls={editorId}
             onClick={toggleEditor}
@@ -135,7 +135,7 @@ export default function TeamSportSchedule({
               </p>
               <button
                 type="button"
-                className="sq-team-button is-primary"
+                className="sq-button-primary sq-team-button"
                 aria-disabled={pending || unchanged}
                 onClick={() => void submit()}
               >

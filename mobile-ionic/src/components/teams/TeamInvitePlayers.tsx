@@ -215,7 +215,7 @@ export default function TeamInvitePlayers({
     return (
       <button
         type="button"
-        className={`sq-team-button${invited ? "" : " is-primary"}`}
+        className={`sq-team-button ${invited ? "sq-button-secondary" : "sq-button-primary"}`}
         aria-disabled={invited || pending !== null}
         aria-label={
           invited
@@ -326,7 +326,7 @@ export default function TeamInvitePlayers({
             <p>Impossible de charger les invitations envoyées.</p>
             <button
               type="button"
-              className="sq-team-button"
+              className="sq-button-secondary sq-team-button"
               onClick={() => {
                 // Le bouton disparaît avec l'erreur : le focus reste dans la liste.
                 reloadSent();
@@ -357,7 +357,7 @@ export default function TeamInvitePlayers({
                 />
                 <button
                   type="button"
-                  className="sq-team-button"
+                  className="sq-button-secondary sq-team-button"
                   aria-disabled={pending !== null}
                   aria-label={`Annuler l’invitation envoyée à ${invitation.player.username}`}
                   onClick={() => void cancel(invitation)}

@@ -129,39 +129,20 @@
    -------------------------------------------------------------------------- */
 
 .sq-team-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
   flex-shrink: 0;
   min-height: 44px;
-  padding: 0 16px;
-  font: inherit;
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: var(--sq-text-main);
-  background: var(--sq-surface-card-subtle);
-  border: 1px solid var(--sq-border);
-  border-radius: 999px;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 
 .sq-team-button ion-icon {
   font-size: 1.05rem;
 }
 
-.sq-team-button.is-primary {
-  color: var(--sq-accent-text);
-  background: var(--sq-green-athletic-bg);
-  border-color: var(--sq-border-highlight);
-}
-
 .sq-team-button.is-danger {
   border-color: var(--sq-danger-raid);
 }
 
-.sq-team-button[aria-disabled="true"] {
+.sq-team-button[aria-disabled="true"],
+.sq-team-button:disabled {
   cursor: not-allowed;
   opacity: 0.6;
 }
@@ -199,6 +180,7 @@
    -------------------------------------------------------------------------- */
 
 .sq-team-overview {
+  position: relative;
   gap: 16px;
   border-top: 3px solid var(--sq-accent-text);
 }
@@ -207,6 +189,10 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
+}
+
+.sq-team-overview:has(.sq-profile-edit-button) .sq-team-overview-identity {
+  padding-inline-end: 36px;
 }
 
 .sq-team-overview-avatar {

@@ -186,6 +186,7 @@ export default function MyTeamView({
         {isCaptain && (
           <TeamProfileEditor
             team={team}
+            active={active}
             onTeamUpdated={({
               name,
               avatarUrl,
@@ -246,7 +247,7 @@ export default function MyTeamView({
         <div className="sq-team-leave">
           <button
             type="button"
-            className="sq-team-button is-danger"
+            className="sq-button-secondary sq-team-button is-danger"
             aria-disabled={leaving}
             onClick={() => {
               if (!leaving) setConfirmLeave(true);

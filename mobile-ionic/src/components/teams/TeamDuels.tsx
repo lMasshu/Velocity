@@ -155,7 +155,7 @@ export default function TeamDuels({
             <button
               ref={proposeButton}
               type="button"
-              className="sq-team-button is-primary sq-duels-propose"
+              className="sq-button-primary sq-team-button sq-duels-propose"
               aria-expanded={proposing}
               aria-controls={formId}
               onClick={() => {
@@ -198,7 +198,11 @@ export default function TeamDuels({
           {resource.status === "failed" && (
             <div className="sq-team-error" role="alert">
               <p>Impossible de charger les duels.</p>
-              <button type="button" className="sq-team-button" onClick={retry}>
+              <button
+                type="button"
+                className="sq-button-secondary sq-team-button"
+                onClick={retry}
+              >
                 Réessayer
               </button>
             </div>
@@ -228,7 +232,11 @@ export default function TeamDuels({
           {resource.status === "ready" && resource.error !== null && (
             <div className="sq-team-error" role="alert">
               <p>Impossible d’actualiser les duels.</p>
-              <button type="button" className="sq-team-button" onClick={retry}>
+              <button
+                type="button"
+                className="sq-button-secondary sq-team-button"
+                onClick={retry}
+              >
                 Réessayer
               </button>
             </div>

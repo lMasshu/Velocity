@@ -309,7 +309,7 @@ export default function DuelDetail({
         <button
           ref={participationButton}
           type="button"
-          className={`sq-team-button${confirmed ? "" : " is-primary"}`}
+          className={`sq-team-button ${confirmed ? "sq-button-secondary" : "sq-button-primary"}`}
           aria-disabled={pending !== null}
           onClick={() => {
             if (pending) return;
@@ -342,7 +342,7 @@ export default function DuelDetail({
         <div className="sq-team-actions">
           <button
             type="button"
-            className="sq-team-button is-primary"
+            className="sq-button-primary sq-team-button"
             aria-disabled={pending !== null}
             onClick={() => {
               if (!pending) void accept();
@@ -352,7 +352,7 @@ export default function DuelDetail({
           </button>
           <button
             type="button"
-            className="sq-team-button is-danger"
+            className="sq-button-secondary sq-team-button is-danger"
             aria-disabled={pending !== null}
             onClick={() => {
               if (!pending) setAsking("decline");
@@ -383,7 +383,7 @@ export default function DuelDetail({
         <button
           ref={selectionButton}
           type="button"
-          className="sq-team-button"
+          className="sq-button-secondary sq-team-button"
           aria-expanded={editingSelection}
           aria-controls={selectionId}
           onClick={() => {
@@ -423,7 +423,7 @@ export default function DuelDetail({
       <div className="sq-duel-block">
         <button
           type="button"
-          className="sq-team-button is-danger"
+          className="sq-button-secondary sq-team-button is-danger"
           aria-disabled={pending !== null}
           onClick={() => {
             if (!pending) setAsking("cancel");
@@ -447,14 +447,18 @@ export default function DuelDetail({
       aria-labelledby={titleId}
     >
       <div className="sq-duel-detail-bar">
-        <button type="button" className="sq-team-button" onClick={onBack}>
+        <button
+          type="button"
+          className="sq-button-secondary sq-team-button"
+          onClick={onBack}
+        >
           <IonIcon icon={arrowBackOutline} aria-hidden="true" />
           Retour aux duels
         </button>
         {scoresShown && !gone && (
           <button
             type="button"
-            className="sq-team-button"
+            className="sq-button-secondary sq-team-button"
             aria-disabled={reloading}
             onClick={() => {
               if (!reloading) refresh();
@@ -488,7 +492,11 @@ export default function DuelDetail({
       {!gone && resource.status === "failed" && (
         <div className="sq-team-error" role="alert">
           <p>Impossible de charger le duel.</p>
-          <button type="button" className="sq-team-button" onClick={retry}>
+          <button
+            type="button"
+            className="sq-button-secondary sq-team-button"
+            onClick={retry}
+          >
             Réessayer
           </button>
         </div>
@@ -547,7 +555,11 @@ export default function DuelDetail({
           {loadError !== null && (
             <div className="sq-team-error" role="alert">
               <p>Impossible d’actualiser le duel.</p>
-              <button type="button" className="sq-team-button" onClick={retry}>
+              <button
+                type="button"
+                className="sq-button-secondary sq-team-button"
+                onClick={retry}
+              >
                 Réessayer
               </button>
             </div>

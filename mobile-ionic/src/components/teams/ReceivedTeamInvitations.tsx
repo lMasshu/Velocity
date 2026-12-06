@@ -127,7 +127,11 @@ export default function ReceivedTeamInvitations({
       {resource.status === "failed" && (
         <div className="sq-team-error" role="alert">
           <p>Impossible de charger tes invitations.</p>
-          <button type="button" className="sq-team-button" onClick={retry}>
+          <button
+            type="button"
+            className="sq-button-secondary sq-team-button"
+            onClick={retry}
+          >
             Réessayer
           </button>
         </div>
@@ -164,7 +168,7 @@ export default function ReceivedTeamInvitations({
                   <div className="sq-team-actions">
                     <button
                       type="button"
-                      className="sq-team-button is-primary"
+                      className="sq-button-primary sq-team-button"
                       aria-disabled={pending !== null}
                       aria-label={`Accepter l’invitation de l’équipe ${team.name}`}
                       onClick={() => void answer(invitation, "accept")}
@@ -175,7 +179,7 @@ export default function ReceivedTeamInvitations({
                     </button>
                     <button
                       type="button"
-                      className="sq-team-button"
+                      className="sq-button-secondary sq-team-button"
                       aria-disabled={pending !== null}
                       aria-label={`Refuser l’invitation de l’équipe ${team.name}`}
                       onClick={() => void answer(invitation, "decline")}

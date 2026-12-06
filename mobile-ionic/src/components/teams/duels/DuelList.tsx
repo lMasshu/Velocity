@@ -97,7 +97,7 @@ function DuelCard({
       <button
         ref={(button) => registerOpenButton(duel.id, button)}
         type="button"
-        className="sq-team-button sq-duel-card-open"
+        className="sq-button-secondary sq-team-button sq-duel-card-open"
         aria-label={`Voir le duel contre ${duel.opponent.name}`}
         onClick={() => onOpen(duel)}
       >

@@ -603,10 +603,13 @@ describe(
     it("le capitaine modifie le nom et la photo séparément ; le blocage masque la fiche et sa photo", () => {
       const nouveauNom = `Relais ${RUN}`;
       const photo = 'input[aria-label="Choisir une photo d’équipe"]';
+      const modifier = 'button[aria-label="Modifier le profil de l’équipe"]';
+      cy.intercept("PUT", "**/api/teams/me/name").as("renommerEquipe");
       visiter(bob, "/amis?onglet=equipes");
-      cy.contains("button", "Modifier le profil de l’équipe").click();
+      cy.get(modifier).click();
       champ("Nom de l’équipe").clear().type(nouveauNom);
       cy.contains("button", "Enregistrer le nom").click();
+      cy.wait("@renommerEquipe").its("response.statusCode").should("eq", 200);
       cy.contains('[role="status"]', "Nom de l’équipe mis à jour.").should(
         "be.visible",
       );
@@ -617,6 +620,8 @@ describe(
         "be.visible",
       );
       cy.contains("button", "Retirer la photo").should("be.disabled");
+      cy.contains("ion-modal ion-button", "Fermer").click();
+      cy.get("ion-modal:visible").should("not.exist");
 
       cy.contains("a", nouveauNom)
         .invoke("attr", "href")
@@ -645,9 +650,7 @@ describe(
           });
           visiter(dan, "/amis?onglet=equipes");
           cy.contains(".sq-team-fact", "Tu es membre").should("be.visible");
-          cy.contains("button", "Modifier le profil de l’équipe").should(
-            "not.exist",
-          );
+          cy.get(modifier).should("not.exist");
           appeler(dan, "PUT", "/teams/me/name", { name: ALPHA })
             .its("status")
             .should("eq", 403);

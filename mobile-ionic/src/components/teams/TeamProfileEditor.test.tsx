@@ -1,4 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import type { IonModal } from "@ionic/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiClient } from "../../services/apiClient";
 import { captainTeam } from "./teamTestData";
@@ -7,21 +9,50 @@ import TeamProfileEditor from "./TeamProfileEditor";
 vi.mock("@ionic/react", async (load) => ({
   ...(await load<typeof import("@ionic/react")>()),
   ...(await import("./teamTestData")).ionOverlayMocks,
+  IonModal: ({
+    isOpen,
+    children,
+    "aria-label": label,
+  }: ComponentProps<typeof IonModal>) =>
+    isOpen ? (
+      <div role="dialog" aria-label={label}>
+        {children}
+      </div>
+    ) : null,
 }));
 
 const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString();
 
 function open(team = captainTeam()) {
   const callbacks = { onTeamUpdated: vi.fn(), onTeamChanged: vi.fn() };
-  render(<TeamProfileEditor team={team} {...callbacks} />);
+  const tree = (active: boolean) => (
+    <TeamProfileEditor team={team} active={active} {...callbacks} />
+  );
+  const view = render(tree(true));
   fireEvent.click(
     screen.getByRole("button", { name: "Modifier le profil de l’équipe" }),
   );
-  return callbacks;
+  return { ...callbacks, leavePage: () => view.rerender(tree(false)) };
 }
 
 describe("édition du profil d’équipe", () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it("ouvre l’édition dans une fenêtre dédiée depuis le bouton du profil", () => {
+    open();
+    expect(
+      screen.getByRole("dialog", { name: "Modifier le profil de l’équipe" }),
+    ).toContainElement(
+      screen.getByRole("textbox", { name: "Nom de l’équipe" }),
+    );
+  });
+
+  it("ferme la fenêtre quand la page d’équipe n’est plus affichée", () => {
+    const { leavePage } = open();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    leavePage();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 
   it("laisse ajouter une photo pendant le délai du nom", () => {
     open({ ...captainTeam(), nameEditableAt: tomorrow() });

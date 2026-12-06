@@ -1,16 +1,4 @@
-.sq-team-profile-fields:not([hidden]) {
+.sq-team-profile-fields {
   display: grid;
-  gap: 16px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--sq-border);
-}
-
-.sq-team-profile-fields .sq-team-button {
-  justify-self: start;
-}
-
-.sq-team-profile-fields .sq-team-button:disabled {
-  cursor: default;
-  opacity: 0.6;
+  gap: 24px;
 }

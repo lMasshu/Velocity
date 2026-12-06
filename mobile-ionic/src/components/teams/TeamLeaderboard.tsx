@@ -104,7 +104,11 @@ export default function TeamLeaderboard({
       {resource.status === "failed" && (
         <div className="sq-team-error" role="alert">
           <p>Impossible de charger le classement hebdomadaire.</p>
-          <button type="button" className="sq-team-button" onClick={retry}>
+          <button
+            type="button"
+            className="sq-button-secondary sq-team-button"
+            onClick={retry}
+          >
             Réessayer
           </button>
         </div>
@@ -194,7 +198,11 @@ export default function TeamLeaderboard({
           {error !== null && (
             <div className="sq-team-error" role="alert">
               <p>Impossible d’actualiser le classement.</p>
-              <button type="button" className="sq-team-button" onClick={retry}>
+              <button
+                type="button"
+                className="sq-button-secondary sq-team-button"
+                onClick={retry}
+              >
                 Réessayer
               </button>
             </div>

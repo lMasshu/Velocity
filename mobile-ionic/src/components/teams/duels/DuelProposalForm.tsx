@@ -251,7 +251,7 @@ export default function DuelProposalForm({
             </div>
             <button
               type="button"
-              className="sq-team-button"
+              className="sq-button-secondary sq-team-button"
               aria-label="Changer d’équipe adverse"
               onClick={changeOpponent}
             >
@@ -336,7 +336,7 @@ export default function DuelProposalForm({
                 <p>{results.message}</p>
                 <button
                   type="button"
-                  className="sq-team-button"
+                  className="sq-button-secondary sq-team-button"
                   onClick={() => {
                     searchInput.current?.focus();
                     setSearchAttempt((attempt) => attempt + 1);
@@ -362,7 +362,7 @@ export default function DuelProposalForm({
               >
                 <button
                   type="button"
-                  className="sq-team-button"
+                  className="sq-button-secondary sq-team-button"
                   disabled={page === 1 || results.status === "searching"}
                   onClick={() => setPage(page - 1)}
                 >
@@ -373,7 +373,7 @@ export default function DuelProposalForm({
                 </span>
                 <button
                   type="button"
-                  className="sq-team-button"
+                  className="sq-button-secondary sq-team-button"
                   disabled={results.status !== "done" || !results.hasMore}
                   onClick={() => setPage(page + 1)}
                 >
@@ -413,7 +413,7 @@ export default function DuelProposalForm({
                     </div>
                     <button
                       type="button"
-                      className="sq-team-button"
+                      className="sq-button-secondary sq-team-button"
                       aria-label={`Choisir l’équipe ${found.name}`}
                       onClick={() => choose(found)}
                     >
@@ -486,14 +486,14 @@ export default function DuelProposalForm({
         <div className="sq-team-actions">
           <button
             type="submit"
-            className="sq-team-button is-primary"
+            className="sq-button-primary sq-team-button"
             aria-disabled={pending}
           >
             {pending ? "Envoi…" : "Proposer le duel"}
           </button>
           <button
             type="button"
-            className="sq-team-button"
+            className="sq-button-secondary sq-team-button"
             aria-disabled={pending}
             onClick={() => {
               if (!pending) onCancel();

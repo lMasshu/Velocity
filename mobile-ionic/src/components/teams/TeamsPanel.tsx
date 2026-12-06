@@ -85,7 +85,11 @@ export default function TeamsPanel({ active }: TeamsPanelProps) {
       {resource.status === "failed" && (
         <div className="sq-team-error" role="alert">
           <p>Impossible de charger ton équipe.</p>
-          <button type="button" className="sq-team-button" onClick={retry}>
+          <button
+            type="button"
+            className="sq-button-secondary sq-team-button"
+            onClick={retry}
+          >
             Réessayer
           </button>
         </div>
@@ -94,7 +98,11 @@ export default function TeamsPanel({ active }: TeamsPanelProps) {
       {resource.status === "ready" && resource.error !== null && (
         <div className="sq-team-error" role="alert">
           <p>Impossible d’actualiser ton équipe.</p>
-          <button type="button" className="sq-team-button" onClick={retry}>
+          <button
+            type="button"
+            className="sq-button-secondary sq-team-button"
+            onClick={retry}
+          >
             Réessayer
           </button>
         </div>

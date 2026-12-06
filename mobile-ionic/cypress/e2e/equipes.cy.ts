@@ -853,6 +853,13 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
 
     cy.viewport(390, 844);
     visit("/amis?onglet=equipes&section=duels");
+    cy.get('button[aria-label="Modifier le profil de l’équipe"]').click();
+    cy.contains("ion-modal ion-title", "Modifier l’équipe").should(
+      "be.visible",
+    );
+    champ("Nom de l’équipe").should("be.visible");
+    cy.contains("ion-modal ion-button", "Fermer").click();
+    cy.get("ion-modal:visible").should("not.exist");
     cy.contains("button", "Proposer un duel").click();
     cy.get(`a[href="/equipes/${RAPIDES.id}"]`).click();
     cy.contains(".sq-team-profile-card h1", RAPIDES.name).should("be.visible");

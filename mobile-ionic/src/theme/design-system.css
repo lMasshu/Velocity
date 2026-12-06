@@ -380,6 +380,26 @@ ion-tab-bar {
    Classes Utilitaires - Boutons Tactiles
    ========================================================================== */
 
+.sq-profile-edit-button {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  color: var(--ion-text-color);
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+
+.sq-profile-edit-button:focus-visible {
+  outline: 2px solid var(--sq-accent-text);
+  outline-offset: -2px;
+  border-radius: var(--sq-radius-md);
+}
+
 .sq-button-primary {
   display: inline-flex;
   align-items: center;

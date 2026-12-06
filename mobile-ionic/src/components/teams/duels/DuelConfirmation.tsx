@@ -127,7 +127,7 @@ export default function DuelConfirmation({
       <div className="sq-team-actions">
         <button
           type="button"
-          className="sq-team-button is-primary"
+          className="sq-button-primary sq-team-button"
           aria-disabled={pending}
           onClick={() => {
             if (!pending) onConfirm();
@@ -137,7 +137,7 @@ export default function DuelConfirmation({
         </button>
         <button
           type="button"
-          className="sq-team-button"
+          className="sq-button-secondary sq-team-button"
           aria-disabled={pending}
           onClick={() => {
             if (!pending) onCancel();

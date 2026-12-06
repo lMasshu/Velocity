@@ -177,7 +177,7 @@ export default function DuelSelectionEditor({
       <div className="sq-team-actions">
         <button
           type="button"
-          className="sq-team-button is-primary"
+          className="sq-button-primary sq-team-button"
           aria-disabled={pending || unchanged}
           onClick={save}
         >
@@ -185,7 +185,7 @@ export default function DuelSelectionEditor({
         </button>
         <button
           type="button"
-          className="sq-team-button"
+          className="sq-button-secondary sq-team-button"
           aria-disabled={pending}
           onClick={() => {
             if (!pending) onCancel();
