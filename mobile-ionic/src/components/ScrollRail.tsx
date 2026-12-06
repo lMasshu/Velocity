@@ -1,20 +1,6 @@
 import { HTMLAttributes, useEffect, useRef, useState } from "react";
+import { elasticOffset } from "../services/elasticScroll";
 import "./ScrollRail.css";
-
-/** Étirement maximal d'un rail tiré au-delà de son bord, en pixels. */
-const MAX_STRETCH = 72;
-
-/**
- * Distance dont le rail suit le doigt quand on tire au-delà du bord. La
- * résistance augmente avec le geste : on approche de MAX_STRETCH sans jamais
- * l'atteindre, puis le rail revient d'un coup de ressort au relâchement.
- */
-export function elasticOffset(delta: number): number {
-  const magnitude = Math.abs(delta);
-  return (
-    Math.sign(delta) * MAX_STRETCH * (1 - 1 / (magnitude / MAX_STRETCH + 1))
-  );
-}
 
 export default function ScrollRail({
   children,

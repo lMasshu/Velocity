@@ -75,6 +75,7 @@ import {
   useWorkoutInProgress,
 } from "./hooks/useWorkoutInProgress";
 import { useThemeMode } from "./hooks/useThemeMode";
+import { installElasticScroll } from "./services/elasticScroll";
 import type { RaidReceipt } from "./data/liveRaid";
 import { RAID_RECEIPT } from "./services/workoutOutbox";
 import { useNotificationPolling } from "./data/notificationReadState";
@@ -407,22 +408,26 @@ export const AuthGate: React.FC = () => {
   );
 };
 
-const App: React.FC = () => (
-  // Auth0 ne sert qu'au bouton « Continuer avec Google » ; les comptes sont gérés par l'API.
-  <Auth0Provider
-    domain={auth0Domain}
-    clientId={auth0ClientId}
-    authorizationParams={{
-      redirect_uri: redirectUri,
-      ...(auth0Audience ? { audience: auth0Audience } : {}),
-    }}
-  >
-    <AuthProvider onSignIn={goToHome}>
-      <IonApp>
-        <AuthGate />
-      </IonApp>
-    </AuthProvider>
-  </Auth0Provider>
-);
+const App: React.FC = () => {
+  // Étirement élastique des pages, au-delà de leur premier et dernier élément.
+  useEffect(() => installElasticScroll(), []);
+  return (
+    // Auth0 ne sert qu'au bouton « Continuer avec Google » ; les comptes sont gérés par l'API.
+    <Auth0Provider
+      domain={auth0Domain}
+      clientId={auth0ClientId}
+      authorizationParams={{
+        redirect_uri: redirectUri,
+        ...(auth0Audience ? { audience: auth0Audience } : {}),
+      }}
+    >
+      <AuthProvider onSignIn={goToHome}>
+        <IonApp>
+          <AuthGate />
+        </IonApp>
+      </AuthProvider>
+    </Auth0Provider>
+  );
+};
 
 export default App;
