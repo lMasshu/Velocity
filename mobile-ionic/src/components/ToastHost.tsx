@@ -6,6 +6,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { Capacitor } from "@capacitor/core";
+import { Haptics, NotificationType } from "@capacitor/haptics";
 import { ToastContext, ToastInput } from "../hooks/useToasts";
 import {
   createNotificationReadState,
@@ -92,6 +94,18 @@ export default function ToastHost({
   const showToast = useCallback((input: ToastInput) => {
     const id = `toast-${++counter.current}`;
     setToasts((current) => [...current, { ...input, id }]);
+    // Succès et erreur vibrent sur l'appareil ; l'info reste muette, trop fréquente.
+    if (
+      (input.tone === "success" || input.tone === "error") &&
+      Capacitor.isNativePlatform()
+    ) {
+      void Haptics.notification({
+        type:
+          input.tone === "success"
+            ? NotificationType.Success
+            : NotificationType.Error,
+      }).catch(() => undefined);
+    }
     return id;
   }, []);
   useEffect(() => {

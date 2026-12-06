@@ -122,7 +122,13 @@ export default function TrophyMedal({ id }: { id: string }) {
       strokeLinejoin="round"
     >
       <circle cx="24" cy="24" r="23" strokeWidth="1.5" />
-      <path d={trophyArtwork.get(id) ?? fallbackArtwork} strokeWidth="1.7" />
+      {/* La clé rejoue l'animation quand le palier change.
+          Sans elle, le nouveau tracé remplacerait l'ancien d'un coup. */}
+      <path
+        key={id}
+        d={trophyArtwork.get(id) ?? fallbackArtwork}
+        strokeWidth="1.7"
+      />
     </svg>
   );
 }
