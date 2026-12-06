@@ -110,6 +110,7 @@ describe("invitations reçues", () => {
         team: {
           id: "team-2",
           name: "Les Grimpeurs",
+          avatarUrl: null,
           memberCount: 3,
           sport: "bike",
         },

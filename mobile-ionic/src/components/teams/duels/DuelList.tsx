@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { isOpenDuelStatus, type DuelDto } from "../../../services/teamsDto";
 import { teamSportLabel } from "../teamFormat";
+import TeamProfileLink from "../TeamProfileLink";
 import {
   duelCardMoment,
   duelPersonalNote,
@@ -58,7 +59,15 @@ function DuelCard({
   return (
     <li className={`sq-duel-card is-${tone}`}>
       <div className="sq-duel-card-head">
-        <p className="sq-duel-card-title">Contre {duel.opponent.name}</p>
+        <p className="sq-duel-card-title">
+          Contre{" "}
+          <TeamProfileLink
+            teamId={duel.opponent.id}
+            label={`Profil de l’équipe ${duel.opponent.name}`}
+          >
+            {duel.opponent.name}
+          </TeamProfileLink>
+        </p>
         <span className={`sq-duel-badge is-${tone}`}>
           {duelStatusLabel(duel.status)}
         </span>

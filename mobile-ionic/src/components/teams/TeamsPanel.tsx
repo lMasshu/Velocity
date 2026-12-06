@@ -126,7 +126,11 @@ export default function TeamsPanel({ active }: TeamsPanelProps) {
           key={team.id}
           team={team}
           active={active}
-          onTeamUpdated={setData}
+          onTeamUpdated={(changes) =>
+            setData((current) =>
+              current?.id === team.id ? { ...current, ...changes } : current,
+            )
+          }
           onTeamChanged={refreshTeam}
           onLeft={() => showTeam(null, `Tu as quitté l’équipe ${team.name}.`)}
         />

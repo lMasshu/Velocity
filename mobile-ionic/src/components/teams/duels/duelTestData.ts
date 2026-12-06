@@ -30,6 +30,7 @@ export const RIVAL_TEAM_NAME = "Club des Rapides";
 export const RIVAL_TEAM: TeamSummaryDto = {
   id: RIVAL_TEAM_ID,
   name: RIVAL_TEAM_NAME,
+  avatarUrl: null,
   memberCount: 2,
   sport: "bike",
 };

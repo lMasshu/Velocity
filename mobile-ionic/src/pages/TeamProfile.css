@@ -1,0 +1,44 @@
+.sq-team-profile-page {
+  display: grid;
+  gap: 16px;
+  width: min(100% - 32px, 760px);
+  margin: 0 auto;
+  padding: 18px 0 calc(32px + var(--ion-safe-area-bottom, 0px));
+}
+
+.sq-team-profile-card {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: clamp(24px, 6vw, 40px);
+  text-align: center;
+}
+
+.sq-team-profile-card h1 {
+  margin: 4px 0 0;
+  color: var(--sq-text-main);
+  font-size: clamp(1.5rem, 5vw, 2rem);
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.sq-team-profile-card p {
+  margin: 0;
+  color: var(--sq-text-secondary);
+}
+
+.sq-team-profile-card .sq-team-profile-avatar {
+  width: clamp(88px, 24vw, 112px);
+  height: clamp(88px, 24vw, 112px);
+  font-size: 2rem;
+}
+
+.sq-team-profile-status,
+.sq-team-profile-error {
+  color: var(--sq-text-secondary);
+}
+
+.sq-team-profile-error[role="alert"] {
+  color: var(--sq-danger-raid);
+}

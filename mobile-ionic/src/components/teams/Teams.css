@@ -226,6 +226,18 @@
   min-width: 0;
 }
 
+.sq-team-profile-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  overflow-wrap: anywhere;
+}
+
+.sq-team-profile-link:hover,
+.sq-team-profile-link:focus-visible {
+  color: var(--sq-accent-text);
+}
+
 .sq-team-overview-name .sq-team-facts {
   margin-top: 8px;
 }

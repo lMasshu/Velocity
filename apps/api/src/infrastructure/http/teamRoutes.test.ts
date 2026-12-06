@@ -885,6 +885,21 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
     });
   });
 
+  it('masque le nom de l’équipe bloquée sur le profil d’un autre de ses membres', async () => {
+    const [captain, member, visitor] = await Promise.all([
+      newPlayer('Capitaine'), newPlayer('Membre'), newPlayer('Visiteur'),
+    ]);
+    await createTeam(captain, 'Les Sentinelles');
+    await join(captain, member);
+    const profileUrl = `/api/friends/${member.playerId}`;
+    expect((await send(visitor, 'GET', profileUrl)).json()).toMatchObject({ teamName: 'Les Sentinelles' });
+
+    await moderation.block(captain.playerId, visitor.playerId);
+    const profile = await send(visitor, 'GET', profileUrl);
+    expectReply(profile, 200);
+    expect(profile.json()).not.toHaveProperty('teamName');
+  });
+
   it('protège la photo, vérifie son contenu et renvoie une URL versionnée', async () => {
     const [captain, member] = [await newPlayer('Capitaine'), await newPlayer('Membre')];
     const team = await createTeam(captain, 'Les Relais');
@@ -909,7 +924,7 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
     const image = await send(member, 'GET', avatarUrl);
     expect(image.statusCode).toBe(200);
     expect(image.headers['content-type']).toBe('image/png');
-    expect(image.headers['cache-control']).toBe('private, max-age=300');
+    expect(image.headers['cache-control']).toBe('no-store');
     expect(image.headers['x-content-type-options']).toBe('nosniff');
     expect(image.headers['content-security-policy']).toBe("default-src 'none'");
     expect(image.rawPayload.equals(Buffer.from(TEAM_PNG_1PX, 'base64'))).toBe(true);

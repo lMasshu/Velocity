@@ -5,11 +5,17 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiClient, ApiError } from "../../../services/apiClient";
-import { captainTeam, deferred } from "../teamTestData";
+import { captainTeam, deferred, ROUTER_FUTURE } from "../teamTestData";
 import DuelProposalForm, { DUEL_SEARCH_DEBOUNCE_MS } from "./DuelProposalForm";
-import { proposedDuel, RIVAL_TEAM, RIVAL_TEAM_NAME } from "./duelTestData";
+import {
+  proposedDuel,
+  RIVAL_TEAM,
+  RIVAL_TEAM_ID,
+  RIVAL_TEAM_NAME,
+} from "./duelTestData";
 
 function renderForm(active = true) {
   const callbacks = {
@@ -18,23 +24,18 @@ function renderForm(active = true) {
     onDuelsChanged: vi.fn(),
     onTeamChanged: vi.fn(),
   };
-  const view = render(
-    <DuelProposalForm
-      id="proposal"
-      team={captainTeam()}
-      active={active}
-      {...callbacks}
-    />,
-  );
-  const setActive = (next: boolean) =>
-    view.rerender(
+  const tree = (isActive: boolean) => (
+    <MemoryRouter future={ROUTER_FUTURE}>
       <DuelProposalForm
         id="proposal"
         team={captainTeam()}
-        active={next}
+        active={isActive}
         {...callbacks}
-      />,
-    );
+      />
+    </MemoryRouter>
+  );
+  const view = render(tree(active));
+  const setActive = (next: boolean) => view.rerender(tree(next));
   return { ...callbacks, setActive };
 }
 
@@ -86,6 +87,11 @@ describe("proposition d'un duel", () => {
     const found = await screen.findByRole("list", { name: "Équipes trouvées" });
     expect(found).toHaveTextContent("Club des Rapides");
     expect(found).toHaveTextContent("2 membres · Vélo cette semaine");
+    expect(
+      within(found).getByRole("link", {
+        name: `Profil de l’équipe ${RIVAL_TEAM_NAME}`,
+      }),
+    ).toHaveAttribute("href", `/equipes/${RIVAL_TEAM_ID}`);
     expect(search).toHaveBeenCalledOnce();
     expect(search).toHaveBeenCalledWith(
       "Ra",

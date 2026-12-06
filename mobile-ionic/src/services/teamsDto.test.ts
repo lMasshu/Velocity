@@ -13,6 +13,7 @@ import {
   toTeamPlayer,
   toTeamSportSchedule,
   toTeamSummary,
+  toTeamProfile,
   toValidList,
   type DuelStatus,
 } from "./teamsDto";
@@ -81,8 +82,11 @@ const RAPIDES_ID = "b2d4e6f8-1a3c-4e5f-8a7b-9c0d1e2f3a4b";
 const MY_TEAM = {
   id: FOULEES_ID,
   name: "Les Foulées",
+  avatarUrl: null,
   createdAt: "2026-11-02T18:04:11.532Z",
   myRole: "captain",
+  nameEditableAt: null,
+  avatarEditableAt: null,
   maxMembers: 20,
   sport: {
     current: "run",
@@ -137,6 +141,16 @@ const LEADERBOARD = {
 const RAPIDES = {
   id: RAPIDES_ID,
   name: "Club des Rapides",
+  avatarUrl: null,
+  memberCount: 7,
+  sport: "bike",
+};
+
+const TEAM_PROFILE = {
+  id: RAPIDES_ID,
+  name: "Club des Rapides",
+  avatarUrl: `/api/teams/${RAPIDES_ID}/avatar?v=1796817600000`,
+  createdAt: "2026-11-02T18:04:11.532Z",
   memberCount: 7,
   sport: "bike",
 };
@@ -274,6 +288,25 @@ describe("joueur d'une équipe", () => {
   });
 });
 
+describe("profil public d'équipe", () => {
+  it("recopie l'identité et les seules informations d'équipe", () => {
+    expect(toTeamProfile({ ...TEAM_PROFILE, members: [LEA] })).toEqual(
+      TEAM_PROFILE,
+    );
+  });
+
+  it.each<[string, unknown]>([
+    ["sans identifiant", without(TEAM_PROFILE, "id")],
+    ["au nom vide", { ...TEAM_PROFILE, name: " " }],
+    ["à la photo illisible", { ...TEAM_PROFILE, avatarUrl: 7 }],
+    ["à la date illisible", { ...TEAM_PROFILE, createdAt: "hier" }],
+    ["au nombre de membres négatif", { ...TEAM_PROFILE, memberCount: -1 }],
+    ["au sport inconnu", { ...TEAM_PROFILE, sport: "row" }],
+  ])("refuse le profil avec %s", (_cas, value) => {
+    expect(toTeamProfile(value)).toBeNull();
+  });
+});
+
 describe("mon équipe", () => {
   it("lit l'exemple du contrat", () => {
     expect(toMyTeam(MY_TEAM)).toEqual(MY_TEAM);
@@ -306,6 +339,11 @@ describe("mon équipe", () => {
     ["un rôle inconnu", { ...MY_TEAM, myRole: "coach" }],
     ["un nom vide", { ...MY_TEAM, name: "" }],
     ["une date de création illisible", { ...MY_TEAM, createdAt: "2026-13-45" }],
+    [
+      "une date de disponibilité illisible",
+      { ...MY_TEAM, nameEditableAt: "demain" },
+    ],
+    ["sans photo d'équipe", without(MY_TEAM, "avatarUrl")],
     ["un plafond nul", { ...MY_TEAM, maxMembers: 0 }],
     ["un sport inconnu", { ...MY_TEAM, sport: { current: "row", next: null } }],
     [
@@ -389,6 +427,8 @@ describe("invitations et équipes adverses", () => {
 
   it.each<[string, unknown]>([
     ["un sport inconnu", { ...RAPIDES, sport: "row" }],
+    ["une photo illisible", { ...RAPIDES, avatarUrl: 7 }],
+    ["sans champ photo", without(RAPIDES, "avatarUrl")],
     ["un nombre de membres négatif", { ...RAPIDES, memberCount: -1 }],
     ["un nombre de membres en texte", { ...RAPIDES, memberCount: "7" }],
     ["sans nom", without(RAPIDES, "name")],

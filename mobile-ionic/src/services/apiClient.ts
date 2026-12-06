@@ -22,6 +22,7 @@ import {
   toReceivedTeamInvitation,
   toSentTeamInvitation,
   toTeamLeaderboard,
+  toTeamProfile,
   toTeamSportSchedule,
   toTeamSummary,
   toValidList,
@@ -33,6 +34,7 @@ import {
   type ReceivedTeamInvitationDto,
   type SentTeamInvitationDto,
   type TeamLeaderboardDto,
+  type TeamProfileDto,
   type TeamSportScheduleDto,
   type TeamSummaryDto,
 } from "./teamsDto";
@@ -108,6 +110,10 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly code?: string,
+    readonly teamProfileCooldown?: {
+      field: "name" | "avatar";
+      availableAt: string;
+    },
   ) {
     super(message);
     this.name = "ApiError";
@@ -1944,6 +1950,70 @@ export class ApiClient {
       : requireValid(toMyTeam(team), INVALID_TEAM_RESPONSE);
   }
 
+  /** Profil public d'une équipe, sans données individuelles de ses membres. */
+  async getTeamProfile(
+    teamId: string,
+    signal?: AbortSignal,
+  ): Promise<TeamProfileDto> {
+    const response = await this.authorizedFetch(
+      `/api/teams/${encodeURIComponent(teamId)}`,
+      { method: "GET", signal },
+    );
+    const data: unknown = await response.json();
+    return requireValid(
+      toTeamProfile(responseField(data, "team")),
+      "Profil d’équipe invalide.",
+    );
+  }
+
+  /** Télécharge les octets d'une photo d'équipe avec le jeton Bearer. */
+  async fetchTeamAvatar(
+    teamId: string,
+    avatarUrl: string,
+    signal?: AbortSignal,
+  ): Promise<Blob> {
+    const prefix = `/api/teams/${encodeURIComponent(teamId)}/avatar?v=`;
+    const version = avatarUrl.startsWith(prefix)
+      ? avatarUrl.slice(prefix.length)
+      : "";
+    if (!/^\d+$/.test(version)) {
+      throw new Error("URL de photo d’équipe invalide.");
+    }
+    const response = await this.authorizedFetch(`${prefix}${version}`, {
+      method: "GET",
+      signal,
+    });
+    return response.blob();
+  }
+
+  /** Capitaine : modifie le nom de mon équipe ; l'API renvoie ses dates d'éligibilité. */
+  async renameMyTeam(name: string): Promise<MyTeamDto> {
+    const response = await this.authorizedFetch("/api/teams/me/name", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    return readTeamResponse(response);
+  }
+
+  /** Capitaine : remplace la photo de mon équipe à partir d'une data URL préparée. */
+  async uploadTeamAvatar(dataUrl: string): Promise<MyTeamDto> {
+    const response = await this.authorizedFetch("/api/teams/me/avatar", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: dataUrl }),
+    });
+    return readTeamResponse(response);
+  }
+
+  /** Capitaine : retire la photo d'équipe (retour à l'avatar à initiales). */
+  async deleteTeamAvatar(): Promise<MyTeamDto> {
+    const response = await this.authorizedFetch("/api/teams/me/avatar", {
+      method: "DELETE",
+    });
+    return readTeamResponse(response);
+  }
+
   /** Crée une équipe dont je deviens capitaine ; son sport compte dès cette semaine. */
   async createTeam(team: NewTeamDto): Promise<MyTeamDto> {
     const response = await this.authorizedFetch("/api/teams", {
@@ -2225,6 +2295,8 @@ export class ApiClient {
       error?: string;
       activityId?: string;
       code?: string;
+      field?: unknown;
+      availableAt?: unknown;
     } | null;
     if (res.status === 409 && typeof body?.activityId === "string") {
       return new ActivityAlreadyImportedError(body.activityId);
@@ -2234,6 +2306,13 @@ export class ApiClient {
         `Erreur du serveur (${res.status})`,
       res.status,
       typeof body?.code === "string" ? body.code : undefined,
+      res.status === 409 &&
+        body?.code === "TEAM_PROFILE_COOLDOWN" &&
+        (body.field === "name" || body.field === "avatar") &&
+        typeof body.availableAt === "string" &&
+        Number.isFinite(Date.parse(body.availableAt))
+        ? { field: body.field, availableAt: body.availableAt }
+        : undefined,
     );
   }
 }

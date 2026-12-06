@@ -568,6 +568,7 @@ CREATE TABLE IF NOT EXISTS teams (
         (avatar_image IS NULL AND avatar_mime IS NULL AND avatar_updated_at IS NULL)
         OR
         (avatar_image IS NOT NULL
+         AND avatar_mime IS NOT NULL
          AND avatar_mime IN ('image/jpeg', 'image/png', 'image/webp')
          AND avatar_updated_at IS NOT NULL)
     ),

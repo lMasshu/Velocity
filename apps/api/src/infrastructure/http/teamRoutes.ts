@@ -286,7 +286,6 @@ export function registerTeamRoutes(
     if (!image) return reply.code(404).send(TEAM_AVATAR_NOT_FOUND);
     return reply
       .header('Content-Type', image.mime)
-      .header('Cache-Control', 'private, max-age=300')
       .header('X-Content-Type-Options', 'nosniff')
       .header('Content-Security-Policy', "default-src 'none'")
       .send(image.bytes);

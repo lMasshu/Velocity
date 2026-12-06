@@ -15,7 +15,7 @@ export interface TeamResourceControls<T> {
   /** Relit la ressource (tout de suite si elle est active, sinon à sa prochaine activation). */
   reload: () => void;
   /** Remplace la donnée par la réponse d'une action ; une lecture en cours est ignorée. */
-  setData: (data: T) => void;
+  setData: (data: T | ((current: T) => T)) => void;
 }
 
 /**
@@ -70,9 +70,16 @@ export function useTeamResource<T>(
 
   const reload = useCallback(() => setVersion((value) => value + 1), []);
 
-  const setData = useCallback((data: T) => {
+  const setData = useCallback((update: T | ((current: T) => T)) => {
     generation.current += 1;
-    setResource({ status: "ready", data, reloading: false, error: null });
+    setResource((previous) => {
+      if (typeof update !== "function") {
+        return { status: "ready", data: update, reloading: false, error: null };
+      }
+      if (previous.status !== "ready") return previous;
+      const data = (update as (current: T) => T)(previous.data);
+      return { status: "ready", data, reloading: false, error: null };
+    });
   }, []);
 
   return { resource, reload, setData };

@@ -91,8 +91,11 @@ export function captainTeam(overrides: Partial<MyTeamDto> = {}): MyTeamDto {
   return {
     id: "team-1",
     name: "Les Foulées",
+    avatarUrl: null,
     createdAt: "2026-11-01T09:00:00.000Z",
     myRole: "captain",
+    nameEditableAt: null,
+    avatarEditableAt: null,
     maxMembers: 20,
     sport: { current: "run", next: null },
     members: [
@@ -158,7 +161,13 @@ export function receivedInvitation(
   return {
     id: "inv-1",
     createdAt: minutesAgo(5),
-    team: { id: "team-1", name: "Les Foulées", memberCount: 7, sport: "run" },
+    team: {
+      id: "team-1",
+      name: "Les Foulées",
+      avatarUrl: null,
+      memberCount: 7,
+      sport: "run",
+    },
     inviter: LEA,
     ...overrides,
   };

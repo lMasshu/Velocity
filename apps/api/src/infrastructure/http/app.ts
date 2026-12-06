@@ -902,7 +902,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     moderationRepo,
     activityRepo,
     createInboxCursor(deps.jwtSecret),
-    teamRepo,
+    teamService,
     deps.achievementRepo,
   );
 

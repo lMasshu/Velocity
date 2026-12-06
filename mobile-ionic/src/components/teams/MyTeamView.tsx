@@ -15,22 +15,24 @@ import {
   type MyTeamDto,
   type TeamSection,
 } from "../../services/teamsDto";
-import PlayerAvatar from "../PlayerAvatar";
 import ProfileTabs, { type ProfileTab } from "../ProfileTabs";
 import { panelId, tabId } from "../profileTabIds";
 import { formatMemberCount } from "./teamFormat";
+import TeamAvatar from "./TeamAvatar";
 import TeamDuels from "./TeamDuels";
 import TeamInvitePlayers from "./TeamInvitePlayers";
 import TeamLeaderboard from "./TeamLeaderboard";
 import TeamMembers from "./TeamMembers";
+import TeamProfileEditor from "./TeamProfileEditor";
+import TeamProfileLink from "./TeamProfileLink";
 import TeamSportSchedule from "./TeamSportSchedule";
 
 export interface MyTeamViewProps {
   team: MyTeamDto;
   /** Page Amis affichée, onglet Équipes sélectionné : sinon rien n'est chargé. */
   active: boolean;
-  /** Nouvelle version de l'équipe renvoyée par une action (sport programmé). */
-  onTeamUpdated: (team: MyTeamDto) => void;
+  /** Champs modifiés par une action, sans écraser un changement concurrent. */
+  onTeamUpdated: (changes: Partial<MyTeamDto>) => void;
   /** L'équipe a changé (composition, rôle, départ ailleurs) : l'onglet la relit. */
   onTeamChanged: (notice?: string) => void;
   /** J'ai quitté l'équipe. */
@@ -142,13 +144,25 @@ export default function MyTeamView({
         aria-labelledby={titleId}
       >
         <div className="sq-team-overview-identity">
-          <PlayerAvatar
+          <TeamAvatar
+            teamId={team.id}
             username={team.name}
+            avatarUrl={team.avatarUrl}
             className="sq-team-overview-avatar"
           />
           <div className="sq-team-overview-name">
-            <h2 id={titleId} className="sq-team-title">
-              <span className="sq-team-overline">Mon équipe</span> {team.name}
+            <h2
+              id={titleId}
+              className="sq-team-title"
+              aria-label={`Mon équipe ${team.name}`}
+            >
+              <span className="sq-team-overline">Mon équipe</span>{" "}
+              <TeamProfileLink
+                teamId={team.id}
+                label={`Voir le profil de l’équipe ${team.name}`}
+              >
+                {team.name}
+              </TeamProfileLink>
             </h2>
             <ul className="sq-team-facts" role="list">
               <li className="sq-team-fact">
@@ -166,9 +180,28 @@ export default function MyTeamView({
         <TeamSportSchedule
           schedule={team.sport}
           isCaptain={isCaptain}
-          onScheduled={(sport) => onTeamUpdated({ ...team, sport })}
+          onScheduled={(sport) => onTeamUpdated({ sport })}
           onTeamChanged={onTeamChanged}
         />
+        {isCaptain && (
+          <TeamProfileEditor
+            team={team}
+            onTeamUpdated={({
+              name,
+              avatarUrl,
+              nameEditableAt,
+              avatarEditableAt,
+            }) =>
+              onTeamUpdated({
+                name,
+                avatarUrl,
+                nameEditableAt,
+                avatarEditableAt,
+              })
+            }
+            onTeamChanged={onTeamChanged}
+          />
+        )}
       </section>
 
       <div className="sq-team-section-tabs">

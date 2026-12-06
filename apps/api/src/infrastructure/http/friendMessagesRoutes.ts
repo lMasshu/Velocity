@@ -16,7 +16,7 @@ import type { IModerationRepository } from '../../core/ports/moderationRepositor
 import type { IPlayerRepository } from '../../core/ports/playerRepository.js';
 import type { IPrivateMessageRepository } from '../../core/ports/privateMessageRepository.js';
 import type { ISocialRepository } from '../../core/ports/socialRepository.js';
-import type { ITeamRepository } from '../../core/ports/teamRepository.js';
+import type { TeamService } from '../../core/services/teamService.js';
 import type { createInboxCursor } from './inboxCursor.js';
 
 const identifier = z.string().uuid().transform((value) => value.toLowerCase());
@@ -63,7 +63,7 @@ export function registerFriendMessagesRoutes(
   moderation: Pick<IModerationRepository, 'hiddenPlayerIds'>,
   activities: Pick<IActivityRepository, 'findById'>,
   inboxCursor: ReturnType<typeof createInboxCursor>,
-  teams: Pick<ITeamRepository, 'findMembership'>,
+  teams: Pick<TeamService, 'visibleTeamName'>,
   achievementRepo?: AchievementRepository,
 ): void {
   const profileUrl = '/api/friends/:id';
@@ -153,13 +153,13 @@ export function registerFriendMessagesRoutes(
     const visible = visibleProfileDetails(player, details);
     const profile = { player: toPublicPlayer(player), ...visible };
     if (visible.restricted) return profile;
-    const [membership, featuredAchievements] = await Promise.all([
-      teams.findMembership(player.id),
+    const [teamName, featuredAchievements] = await Promise.all([
+      teams.visibleTeamName(req.user.sub, player.id),
       achievementRepo ? readFeaturedAchievements(achievementRepo, player.id) : undefined,
     ]);
     return {
       ...profile,
-      ...(membership ? { teamName: membership.team.name } : {}),
+      ...(teamName ? { teamName } : {}),
       ...(featuredAchievements ? { featuredAchievements } : {}),
     };
   });

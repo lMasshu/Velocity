@@ -55,8 +55,11 @@ const INVITATION_ID = "3e5f7a9b-1c2d-4e3f-9a5b-6c7d8e9f0a1b";
 const MY_TEAM = {
   id: FOULEES_ID,
   name: "Les Foulées",
+  avatarUrl: null,
   createdAt: "2026-11-02T18:04:11.532Z",
   myRole: "captain",
+  nameEditableAt: null,
+  avatarEditableAt: null,
   maxMembers: 20,
   sport: { current: "run", next: null },
   members: [
@@ -72,6 +75,16 @@ const MY_TEAM = {
 const RAPIDES = {
   id: RAPIDES_ID,
   name: "Club des Rapides",
+  avatarUrl: null,
+  memberCount: 7,
+  sport: "bike",
+};
+
+const TEAM_PROFILE = {
+  id: RAPIDES_ID,
+  name: "Club des Rapides",
+  avatarUrl: `/api/teams/${RAPIDES_ID}/avatar?v=1796817600000`,
+  createdAt: "2026-11-02T18:04:11.532Z",
   memberCount: 7,
   sport: "bike",
 };
@@ -139,6 +152,106 @@ describe("ApiClient : équipes et duels", () => {
   };
 
   describe("équipes", () => {
+    it("lit le profil public avec son DTO validé", async () => {
+      const controller = new AbortController();
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse(200, { team: TEAM_PROFILE }),
+      );
+
+      expect(
+        await client.getTeamProfile(RAPIDES_ID, controller.signal),
+      ).toEqual(TEAM_PROFILE);
+      expect(request()).toEqual({
+        url: `${API}/api/teams/${RAPIDES_ID}`,
+        init: { method: "GET", signal: controller.signal, headers: AUTH_ONLY },
+      });
+
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse(200, { team: { ...TEAM_PROFILE, memberCount: -1 } }),
+      );
+      await expect(client.getTeamProfile(RAPIDES_ID)).rejects.toThrow(
+        "Profil d’équipe invalide.",
+      );
+    });
+
+    it("télécharge une photo d'équipe avec le jeton et l'URL versionnée", async () => {
+      const controller = new AbortController();
+      const image = new Blob(["image"], { type: "image/png" });
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        blob: async () => image,
+      });
+      const avatarUrl = TEAM_PROFILE.avatarUrl;
+
+      expect(
+        await client.fetchTeamAvatar(RAPIDES_ID, avatarUrl, controller.signal),
+      ).toBe(image);
+      expect(request()).toEqual({
+        url: `${API}${avatarUrl}`,
+        init: { method: "GET", signal: controller.signal, headers: AUTH_ONLY },
+      });
+
+      await expect(
+        client.fetchTeamAvatar(RAPIDES_ID, "https://example.test/avatar"),
+      ).rejects.toThrow("URL de photo d’équipe invalide.");
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
+    it("met à jour le nom et la photo via les mutations d'équipe", async () => {
+      fetchMock.mockResolvedValueOnce(jsonResponse(200, { team: MY_TEAM }));
+      expect(await client.renameMyTeam("Les Relais")).toEqual(MY_TEAM);
+      expect(request()).toMatchObject({
+        url: `${API}/api/teams/me/name`,
+        init: {
+          method: "PUT",
+          headers: JSON_HEADERS,
+          body: JSON.stringify({ name: "Les Relais" }),
+        },
+      });
+
+      fetchMock.mockResolvedValueOnce(jsonResponse(200, { team: MY_TEAM }));
+      expect(
+        await client.uploadTeamAvatar("data:image/jpeg;base64,AAAA"),
+      ).toEqual(MY_TEAM);
+      expect(request(1)).toMatchObject({
+        url: `${API}/api/teams/me/avatar`,
+        init: {
+          method: "PUT",
+          headers: JSON_HEADERS,
+          body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA" }),
+        },
+      });
+
+      fetchMock.mockResolvedValueOnce(jsonResponse(200, { team: MY_TEAM }));
+      expect(await client.deleteTeamAvatar()).toEqual(MY_TEAM);
+      expect(request(2)).toMatchObject({
+        url: `${API}/api/teams/me/avatar`,
+        init: { method: "DELETE", headers: AUTH_ONLY },
+      });
+    });
+
+    it("préserve le code et l’échéance du délai de modification", async () => {
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse(409, {
+          code: "TEAM_PROFILE_COOLDOWN",
+          field: "name",
+          availableAt: "2026-12-09T12:00:00.000Z",
+          error: "Nom bientôt modifiable.",
+        }),
+      );
+
+      await expect(client.renameMyTeam("Les Relais")).rejects.toMatchObject({
+        status: 409,
+        code: "TEAM_PROFILE_COOLDOWN",
+        message: "Nom bientôt modifiable.",
+        teamProfileCooldown: {
+          field: "name",
+          availableAt: "2026-12-09T12:00:00.000Z",
+        },
+      });
+    });
+
     it("lit mon équipe, ou son absence", async () => {
       const controller = new AbortController();
       fetchMock.mockResolvedValueOnce(jsonResponse(200, { team: null }));

@@ -67,6 +67,36 @@ function askToLeave(team: MyTeamDto) {
 describe("écran Mon équipe", () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it("ouvre le profil public de ma propre équipe", () => {
+    mockReads();
+    renderView(captainTeam());
+
+    expect(
+      screen.getByRole("link", {
+        name: "Voir le profil de l’équipe Les Foulées",
+      }),
+    ).toHaveAttribute("href", "/equipes/team-1");
+  });
+
+  it.each([
+    ["capitaine", captainTeam(), true],
+    ["membre", memberTeam(), false],
+  ] as const)(
+    "réserve la modification de l’identité au capitaine (%s)",
+    async (_role, team, canEdit) => {
+      mockReads();
+      renderView(team);
+      await screen.findByRole("list", { name: "Classement de la semaine" });
+      expect(
+        Boolean(
+          screen.queryByRole("button", {
+            name: "Modifier le profil de l’équipe",
+          }),
+        ),
+      ).toBe(canEdit);
+    },
+  );
+
   it("affiche le classement par défaut sans charger les autres sections", async () => {
     const { leaderboard, sent, duels } = mockReads();
     renderView(captainTeam());
@@ -155,7 +185,7 @@ describe("écran Mon équipe", () => {
     fireEvent.click(screen.getByRole("button", { name: "Valider ce sport" }));
 
     await waitFor(() =>
-      expect(onTeamUpdated).toHaveBeenCalledWith({ ...team, sport: saved }),
+      expect(onTeamUpdated).toHaveBeenCalledWith({ sport: saved }),
     );
   });
 

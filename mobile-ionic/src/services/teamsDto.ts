@@ -102,8 +102,14 @@ export interface TeamMemberDto {
 export interface MyTeamDto {
   id: string;
   name: string;
+  /** Photo de l'équipe, à charger avec `apiClient.fetchTeamAvatar`, ou `null`. */
+  avatarUrl: string | null;
   createdAt: string;
   myRole: TeamRole;
+  /** Prochaine modification de nom permise, null si disponible maintenant. */
+  nameEditableAt: string | null;
+  /** Prochaine modification de photo permise, null si disponible maintenant. */
+  avatarEditableAt: string | null;
   /** Plafond de membres de l'équipe. */
   maxMembers: number;
   sport: TeamSportScheduleDto;
@@ -118,9 +124,21 @@ export interface MyTeamDto {
 export interface TeamSummaryDto {
   id: string;
   name: string;
+  /** Photo de l'équipe, à charger avec `apiClient.fetchTeamAvatar`, ou `null`. */
+  avatarUrl: string | null;
   /** Membres non sanctionnés, ceux que compte le plafond. */
   memberCount: number;
   /** Sport de la semaine en cours. */
+  sport: SportType;
+}
+
+/** Profil d'équipe consulté sans dévoiler d'identité ou de données individuelles. */
+export interface TeamProfileDto {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  createdAt: string;
+  memberCount: number;
   sport: SportType;
 }
 
@@ -348,6 +366,10 @@ function isText(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "";
 }
 
+function isNullableText(value: unknown): value is string | null {
+  return value === null || isText(value);
+}
+
 function isDate(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
@@ -481,14 +503,26 @@ function toTeamMember(value: unknown): TeamMemberDto | null {
 export function toMyTeam(value: unknown): MyTeamDto | null {
   if (!isRecord(value)) return null;
 
-  const { id, name, createdAt, myRole, maxMembers } = value;
+  const {
+    id,
+    name,
+    avatarUrl,
+    createdAt,
+    myRole,
+    nameEditableAt,
+    avatarEditableAt,
+    maxMembers,
+  } = value;
   const sport = toTeamSportSchedule(value.sport);
   const members = toValidList(value.members, toTeamMember);
   if (
     !isText(id) ||
     !isText(name) ||
+    !isNullableText(avatarUrl) ||
     !isDate(createdAt) ||
     !isTeamRole(myRole) ||
+    !isNullableDate(nameEditableAt) ||
+    !isNullableDate(avatarEditableAt) ||
     !isPositiveCount(maxMembers) ||
     !sport ||
     !members
@@ -496,18 +530,44 @@ export function toMyTeam(value: unknown): MyTeamDto | null {
     return null;
   }
 
-  return { id, name, createdAt, myRole, maxMembers, sport, members };
+  return {
+    id,
+    name,
+    avatarUrl,
+    createdAt,
+    myRole,
+    nameEditableAt,
+    avatarEditableAt,
+    maxMembers,
+    sport,
+    members,
+  };
 }
 
 export function toTeamSummary(value: unknown): TeamSummaryDto | null {
   if (!isRecord(value)) return null;
 
-  const { id, name, memberCount, sport } = value;
+  const { id, name, avatarUrl, memberCount, sport } = value;
   return isText(id) &&
     isText(name) &&
+    isNullableText(avatarUrl) &&
     isCount(memberCount) &&
     isSportType(sport)
-    ? { id, name, memberCount, sport }
+    ? { id, name, avatarUrl, memberCount, sport }
+    : null;
+}
+
+export function toTeamProfile(value: unknown): TeamProfileDto | null {
+  if (!isRecord(value)) return null;
+
+  const { id, name, avatarUrl, createdAt, memberCount, sport } = value;
+  return isText(id) &&
+    isText(name) &&
+    isNullableText(avatarUrl) &&
+    isDate(createdAt) &&
+    isCount(memberCount) &&
+    isSportType(sport)
+    ? { id, name, avatarUrl, createdAt, memberCount, sport }
     : null;
 }
 

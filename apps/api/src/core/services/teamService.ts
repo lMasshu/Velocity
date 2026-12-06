@@ -199,6 +199,12 @@ export class TeamService {
     return this.teams.findPublicProfile(teamId, viewerId, hiddenIds, teamWeek(this.now()).start);
   }
 
+  async visibleTeamName(viewerId: string, playerId: string): Promise<string | undefined> {
+    const membership = await this.teams.findMembership(playerId);
+    if (!membership) return undefined;
+    return (await this.publicProfile(viewerId, membership.team.id))?.name;
+  }
+
   async publicAvatar(viewerId: string, teamId: string): Promise<StoredAvatar | null> {
     const hiddenIds = await this.moderation.hiddenPlayerIds(viewerId);
     return this.teams.findPublicAvatar(teamId, viewerId, hiddenIds);

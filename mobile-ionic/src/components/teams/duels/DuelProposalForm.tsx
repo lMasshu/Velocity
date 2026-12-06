@@ -22,8 +22,9 @@ import {
   type MyTeamDto,
   type TeamSummaryDto,
 } from "../../../services/teamsDto";
-import PlayerAvatar from "../../PlayerAvatar";
 import SportPicker from "../../SportPicker";
+import TeamAvatar from "../TeamAvatar";
+import TeamProfileLink from "../TeamProfileLink";
 import { formatMemberCount, teamSportLabel } from "../teamFormat";
 import {
   DUEL_COMPETITION_DURATION,
@@ -233,7 +234,11 @@ export default function DuelProposalForm({
             role="group"
             aria-label="Équipe adverse"
           >
-            <PlayerAvatar username={opponent.name} className="sq-team-avatar" />
+            <TeamAvatar
+              teamId={opponent.id}
+              username={opponent.name}
+              avatarUrl={opponent.avatarUrl}
+            />
             <div className="sq-team-row-body">
               <span className="sq-team-player-meta">Équipe adverse</span>
               <span className="sq-team-player-name">
@@ -385,14 +390,20 @@ export default function DuelProposalForm({
               >
                 {results.teams.map((found) => (
                   <li key={found.id} className="sq-team-row">
-                    <PlayerAvatar
+                    <TeamAvatar
+                      teamId={found.id}
                       username={found.name}
-                      className="sq-team-avatar"
+                      avatarUrl={found.avatarUrl}
                     />
                     <div className="sq-team-row-body">
                       <span className="sq-team-player-name">
                         <span className="sq-team-player-username">
-                          {found.name}
+                          <TeamProfileLink
+                            teamId={found.id}
+                            label={`Profil de l’équipe ${found.name}`}
+                          >
+                            {found.name}
+                          </TeamProfileLink>
                         </span>
                       </span>
                       <span className="sq-team-player-meta">

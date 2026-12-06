@@ -151,6 +151,11 @@ describe("duels de l'équipe", () => {
     expect(proposed).toHaveTextContent("À toi de répondre.");
 
     const active = card(open, "Les Gazelles");
+    expect(
+      within(active).getByRole("link", {
+        name: "Profil de l’équipe Les Gazelles",
+      }),
+    ).toHaveAttribute("href", "/equipes/team-3");
     expect(active).toHaveTextContent("En cours");
     expect(active).toHaveTextContent("Les Foulées 23,8 km");
     expect(active).toHaveTextContent("Les Gazelles 19,1 km");
