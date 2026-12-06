@@ -20,6 +20,7 @@ import {
   apiClient,
   type FriendProfileDto,
 } from "../services/apiClient";
+import { TEAMS_TAB_PATH } from "../services/teamsDto";
 import "./FriendProfile.css";
 
 const FriendConversation = lazy(
@@ -75,6 +76,9 @@ function FriendProfilePage({
   const discussionDepuisProfil = origine === "profil";
   const profilDepuisDiscussion =
     origine === "discussion" || origine === "discussion-profil";
+  // Profil d'un coéquipier ouvert depuis l'onglet Équipes (membres, classement, sélection).
+  const profilDepuisEquipe = !conversation && origine === "equipe";
+  const listeDuJoueur = profilDepuisEquipe ? TEAMS_TAB_PATH : "/amis";
   const cheminDiscussion = `${profilePath}/messages`;
   const cheminPourDiscuter =
     origine === "discussion"
@@ -104,6 +108,12 @@ function FriendProfilePage({
       to: cheminPourDiscuter,
       label: "Discussion",
       accessibleLabel: "Retour à la conversation",
+    };
+  } else if (profilDepuisEquipe) {
+    retour = {
+      to: TEAMS_TAB_PATH,
+      label: "Équipes",
+      accessibleLabel: "Retour aux équipes",
     };
   }
 
@@ -198,11 +208,11 @@ function FriendProfilePage({
           </IonTitle>
           {profile && !conversation && (
             <IonButtons slot="end">
-              {/* Signaler ou bloquer ce joueur. */}
+              {/* Signaler ou bloquer ce joueur : son profil se ferme sur la liste d'origine. */}
               <PlayerSafetyMenu
                 playerId={profile.player.id}
                 username={profile.player.username}
-                onBlocked={() => router.push("/amis", "back", "replace")}
+                onBlocked={() => router.push(listeDuJoueur, "back", "replace")}
               />
             </IonButtons>
           )}

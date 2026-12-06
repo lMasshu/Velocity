@@ -10,6 +10,7 @@ import {
 } from "@ionic/react";
 import {
   lockClosedOutline,
+  peopleCircleOutline,
   peopleOutline,
   personAddOutline,
   pulseOutline,
@@ -34,6 +35,7 @@ import PlayerAvatar from "../components/PlayerAvatar";
 import TopBar from "../components/TopBar";
 import FriendSuggestions from "../components/FriendSuggestions";
 import FriendsSectionHeading from "../components/FriendsSectionHeading";
+import TeamsPanel from "../components/teams/TeamsPanel";
 import { periodRange } from "../services/activityStats";
 import { formatDistanceKm } from "../services/friendActivityFormat";
 import {
@@ -46,6 +48,7 @@ import {
 } from "../services/apiClient";
 import { practicedSportDisplay } from "../services/practicedSports";
 import { formatProgressPoints } from "../services/progressPoints";
+import { TEAMS_TAB_PATH } from "../services/teamsDto";
 import "./FriendSearch.css";
 
 /** Délai avant d'interroger l'API pendant la frappe. */
@@ -57,19 +60,36 @@ export const MEMBERS_LIMIT = 20;
 /** Bulles d'amis affichées ; au-delà, « Voir tout ». */
 export const VISIBLE_FRIENDS = 4;
 
-type FriendsTabId = "community" | "activities";
+type FriendsTabId = "community" | "activities" | "teams";
 
 const TABS_PREFIX = "friends";
 const FRIENDS_TABS: ProfileTab<FriendsTabId>[] = [
   { id: "community", label: "Communauté", icon: peopleOutline },
   { id: "activities", label: "Activités des amis", icon: pulseOutline },
+  { id: "teams", label: "Équipes", icon: peopleCircleOutline },
 ];
 
-/** Adresse de chaque onglet : le détail d'une sortie revient sur « ?onglet=activites ». */
+/**
+ * Adresse de chaque onglet : le détail d'une sortie revient sur « ?onglet=activites », le
+ * profil d'un coéquipier et les notifications d'équipe mènent à « ?onglet=equipes ».
+ */
 const TAB_PATHS: Record<FriendsTabId, string> = {
   community: "/amis",
   activities: "/amis?onglet=activites",
+  teams: TEAMS_TAB_PATH,
 };
+
+/** Onglet demandé par le paramètre « onglet » de l'adresse (valeurs de TAB_PATHS). */
+function tabFromSearch(search: string): FriendsTabId | null {
+  switch (new URLSearchParams(search).get("onglet")) {
+    case "activites":
+      return "activities";
+    case "equipes":
+      return "teams";
+    default:
+      return null;
+  }
+}
 
 /** Médailles du podium, par rang (1er, 2e, 3e). */
 const PODIUM_STYLES = [
@@ -214,14 +234,12 @@ const FriendSearch: React.FC = () => {
   const active = Boolean(useMatch("/amis"));
   const location = useLocation();
   const navigate = useNavigate();
-  // La page reste montée sur les autres routes : seule « /amis?onglet=activites »
-  // demande l'onglet des activités (le profil utilise le même paramètre).
-  const activitiesRequested =
-    active &&
-    new URLSearchParams(location.search).get("onglet") === "activites";
+  // La page reste montée sur les autres routes : seule une adresse « /amis?onglet=… »
+  // demande un onglet (le profil utilise le même paramètre).
+  const requestedTab = active ? tabFromSearch(location.search) : null;
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<FriendsTabId>(
-    activitiesRequested ? "activities" : "community",
+    requestedTab ?? "community",
   );
   const [friends, setFriends] = useState<PublicPlayerDto[]>([]);
   const [showAllFriends, setShowAllFriends] = useState(false);
@@ -249,10 +267,11 @@ const FriendSearch: React.FC = () => {
 
   const trimmedQuery = query.trim();
 
-  // Retour du détail d'une sortie d'ami : l'adresse rouvre l'onglet des activités.
+  // Retour du détail d'une sortie d'ami ou du profil d'un coéquipier, notification d'équipe :
+  // l'adresse rouvre l'onglet demandé.
   useEffect(() => {
-    if (activitiesRequested) setActiveTab("activities");
-  }, [activitiesRequested]);
+    if (requestedTab) setActiveTab(requestedTab);
+  }, [requestedTab]);
 
   /** Change d'onglet et le reflète dans l'adresse, sans nouvelle entrée d'historique. */
   const selectTab = (tab: FriendsTabId) => {
@@ -756,6 +775,13 @@ const FriendSearch: React.FC = () => {
                   </div>
                 )}
               </section>
+            </div>
+          )}
+
+          {/* Monté seulement sur l'onglet Équipes : rien n'est lu avant qu'il soit choisi */}
+          {activeTab === "teams" && (
+            <div {...panelProps("teams")}>
+              <TeamsPanel active={active} />
             </div>
           )}
         </main>

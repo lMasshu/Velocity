@@ -8,6 +8,7 @@ import type {
   ISocialRepository,
   PlayerDistance,
 } from '../ports/socialRepository.js';
+import { rankByDistance } from './distanceRanking.js';
 import {
   type HomeZones,
   homeZones,
@@ -131,16 +132,7 @@ export class SocialService {
   async leaderboard(playerId: string, from: Date, to: Date): Promise<LeaderboardEntry[]> {
     const hidden = await this.hiddenFrom(playerId);
     const rows = await this.social.friendsDistanceBetween(playerId, [...hidden], from, to);
-    const sorted = [...rows].sort(
-      (a, b) =>
-        b.distanceMeters - a.distanceMeters ||
-        a.player.username.toLowerCase().localeCompare(b.player.username.toLowerCase()),
-    );
-    let rank = 0;
-    return sorted.map((row, index) => {
-      if (index === 0 || row.distanceMeters < sorted[index - 1].distanceMeters) rank = index + 1;
-      return { ...row, rank, isMe: row.player.id === playerId };
-    });
+    return rankByDistance(rows).map((row) => ({ ...row, isMe: row.player.id === playerId }));
   }
 
   /**

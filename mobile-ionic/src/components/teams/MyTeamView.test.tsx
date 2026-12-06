@@ -1,0 +1,246 @@
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { apiClient, ApiError } from "../../services/apiClient";
+import type { MyTeamDto, TeamSportScheduleDto } from "../../services/teamsDto";
+import MyTeamView from "./MyTeamView";
+import {
+  ALEX,
+  captainTeam,
+  deferred,
+  localIso,
+  memberTeam,
+  ROUTER_FUTURE,
+  teamLeaderboard,
+  teamMember,
+} from "./teamTestData";
+
+vi.mock("@ionic/react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@ionic/react")>();
+  const { ionOverlayMocks } = await import("./teamTestData");
+  return { ...actual, ...ionOverlayMocks };
+});
+
+function mockReads() {
+  return {
+    leaderboard: vi
+      .spyOn(apiClient, "getTeamLeaderboard")
+      .mockResolvedValue(teamLeaderboard()),
+    sent: vi.spyOn(apiClient, "getSentTeamInvitations").mockResolvedValue([]),
+    duels: vi.spyOn(apiClient, "getDuels").mockResolvedValue([]),
+  };
+}
+
+function renderView(team: MyTeamDto, active = true) {
+  const callbacks = {
+    onTeamUpdated: vi.fn(),
+    onTeamChanged: vi.fn(),
+    onLeft: vi.fn(),
+  };
+  render(
+    <MemoryRouter future={ROUTER_FUTURE}>
+      <MyTeamView team={team} active={active} {...callbacks} />
+    </MemoryRouter>,
+  );
+  return callbacks;
+}
+
+function leaveButton() {
+  return screen.getByRole("button", { name: /Quitter l’équipe|Départ/ });
+}
+
+/** Ouvre la confirmation du départ et renvoie la fenêtre. */
+function askToLeave(team: MyTeamDto) {
+  fireEvent.click(leaveButton());
+  return screen.getByRole("alertdialog", {
+    name: `Quitter l’équipe ${team.name} ?`,
+  });
+}
+
+describe("écran Mon équipe", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("présente l'équipe du capitaine et ses sections dans l'ordre", async () => {
+    const { leaderboard, sent } = mockReads();
+    renderView(captainTeam());
+
+    expect(
+      screen
+        .getAllByRole("heading", { level: 2 })
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      "Mon équipe Les Foulées",
+      "Classement hebdomadaire",
+      "Duels",
+      "Membres",
+      "Inviter des joueurs",
+    ]);
+    const facts = screen.getAllByRole("list")[0];
+    expect(facts).toHaveTextContent(/Tu es capitaine\s*3 membres/);
+    expect(
+      screen.getByRole("button", { name: "Changer le sport" }),
+    ).toBeInTheDocument();
+
+    await screen.findByRole("list", { name: "Classement de la semaine" });
+    expect(leaderboard).toHaveBeenCalledOnce();
+    expect(sent).toHaveBeenCalledOnce();
+  });
+
+  it("réserve au capitaine le sport et les invitations", async () => {
+    const { sent } = mockReads();
+    renderView(memberTeam());
+
+    expect(screen.getByText("Tu es membre")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Inviter des joueurs" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Changer le sport" }),
+    ).not.toBeInTheDocument();
+    await screen.findByRole("list", { name: "Classement de la semaine" });
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("ne charge rien tant que l'onglet n'est pas affiché", () => {
+    const { leaderboard, sent, duels } = mockReads();
+    renderView(captainTeam(), false);
+
+    expect(leaderboard).not.toHaveBeenCalled();
+    expect(sent).not.toHaveBeenCalled();
+    expect(duels).not.toHaveBeenCalled();
+  });
+
+  it("transmet le sport programmé à l'onglet", async () => {
+    mockReads();
+    const saved: TeamSportScheduleDto = {
+      current: "run",
+      next: { sport: "bike", startsAt: localIso(2026, 11, 7, 1) },
+    };
+    vi.spyOn(apiClient, "scheduleTeamSport").mockResolvedValue(saved);
+    const team = captainTeam();
+    const { onTeamUpdated } = renderView(team);
+
+    fireEvent.click(screen.getByRole("button", { name: "Changer le sport" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Vélo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Valider ce sport" }));
+
+    await waitFor(() =>
+      expect(onTeamUpdated).toHaveBeenCalledWith({ ...team, sport: saved }),
+    );
+  });
+
+  it("relit le classement et l'équipe après le retrait d'un membre", async () => {
+    const { leaderboard } = mockReads();
+    vi.spyOn(apiClient, "removeTeamMember").mockResolvedValue();
+    const { onTeamChanged } = renderView(captainTeam());
+    await screen.findByRole("list", { name: "Classement de la semaine" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Gérer Noé" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retirer de l’équipe" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retirer" }));
+
+    await waitFor(() => expect(leaderboard).toHaveBeenCalledTimes(2));
+    expect(onTeamChanged).toHaveBeenCalledWith();
+  });
+
+  it("annonce au capitaine la succession avant son départ, puis quitte l'équipe", async () => {
+    mockReads();
+    const leave = vi.spyOn(apiClient, "leaveTeam").mockResolvedValue();
+    const team = captainTeam();
+    const { onLeft } = renderView(team);
+
+    const dialog = askToLeave(team);
+    expect(dialog).toHaveTextContent(
+      "Ton rôle de capitaine passera au membre le plus ancien, sauf si tu le transmets avant de partir. Ta sélection dans les duels qui n’ont pas commencé sera retirée ; un duel en cours garde ta participation.",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Quitter" }));
+
+    await waitFor(() => expect(onLeft).toHaveBeenCalledOnce());
+    expect(leave).toHaveBeenCalledOnce();
+  });
+
+  it("annonce la fermeture possible quand le capitaine ne voit aucun autre membre", () => {
+    mockReads();
+    const team = captainTeam({ members: [teamMember(ALEX, "captain", true)] });
+    renderView(team);
+
+    expect(askToLeave(team)).toHaveTextContent(
+      "Si tu es le dernier membre, l’équipe sera fermée : ses invitations et ses duels en attente seront annulés. Sinon, ton rôle de capitaine passera au membre le plus ancien.",
+    );
+  });
+
+  it("annonce à un membre ce qu'il perd en partant", () => {
+    mockReads();
+    const team = memberTeam();
+    renderView(team);
+
+    expect(askToLeave(team)).toHaveTextContent(
+      "Ta sélection dans les duels qui n’ont pas commencé sera retirée ; un duel en cours garde ta participation. Pour revenir, il te faudra une nouvelle invitation.",
+    );
+  });
+
+  it("reste dans l'équipe quand le départ est annulé", () => {
+    mockReads();
+    const leave = vi.spyOn(apiClient, "leaveTeam");
+    const team = captainTeam();
+    renderView(team);
+
+    fireEvent.click(
+      within(askToLeave(team)).getByRole("button", { name: "Annuler" }),
+    );
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it("signale le départ en cours, puis son échec", async () => {
+    mockReads();
+    const leaving = deferred<void>();
+    vi.spyOn(apiClient, "leaveTeam").mockReturnValue(leaving.promise);
+    const team = captainTeam();
+    const { onLeft } = renderView(team);
+
+    fireEvent.click(
+      within(askToLeave(team)).getByRole("button", { name: "Quitter" }),
+    );
+    expect(leaveButton()).toHaveTextContent("Départ…");
+    expect(leaveButton()).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(leaveButton());
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+    leaving.reject(new TypeError("Failed to fetch"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Impossible de quitter l’équipe. Réessaie.",
+    );
+    expect(leaveButton()).toHaveAttribute("aria-disabled", "false");
+    expect(onLeft).not.toHaveBeenCalled();
+  });
+
+  it("prévient l'onglet quand je ne fais déjà plus partie de l'équipe", async () => {
+    mockReads();
+    vi.spyOn(apiClient, "leaveTeam").mockRejectedValue(
+      new ApiError("Tu ne fais partie d’aucune équipe.", 404, "NO_TEAM"),
+    );
+    const team = memberTeam();
+    const { onTeamChanged, onLeft } = renderView(team);
+
+    fireEvent.click(
+      within(askToLeave(team)).getByRole("button", { name: "Quitter" }),
+    );
+
+    await waitFor(() =>
+      expect(onTeamChanged).toHaveBeenCalledWith(
+        "Tu ne fais partie d’aucune équipe.",
+      ),
+    );
+    expect(onLeft).not.toHaveBeenCalled();
+  });
+});

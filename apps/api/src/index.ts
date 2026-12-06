@@ -20,6 +20,10 @@ import { PgAdminRepository } from './infrastructure/repositories/postgres/pgAdmi
 import { PgStravaConnection } from './infrastructure/repositories/postgres/pgStravaConnection.js';
 import { PgStravaExports } from './infrastructure/repositories/postgres/pgStravaExports.js';
 import { PgRouteLibraryRepository } from './infrastructure/repositories/postgres/pgRouteLibraryRepo.js';
+import { PgTeamRepository } from './infrastructure/repositories/postgres/pgTeamRepo.js';
+import { PgDuelRepository } from './infrastructure/repositories/postgres/pgDuelRepo.js';
+import { settleDueDuels } from './core/services/duelService.js';
+import { DUEL_SETTLE_INTERVAL_MS } from './core/services/duelRules.js';
 import { RouteLibraryService } from './core/services/routeLibrary.js';
 import { PgPushRepository } from './infrastructure/repositories/postgres/pgPushRepo.js';
 import { firebasePushTransport } from './infrastructure/push/firebasePushTransport.js';
@@ -40,7 +44,7 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'achievementRepo' | 'adminRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'routeLibraryRepo' | 'strava'> & {
+  Pick<AppDependencies, 'achievementRepo' | 'adminRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'routeLibraryRepo' | 'teamRepo' | 'duelRepo' | 'strava'> & {
     pushRepo?: PgPushRepository;
     stravaExports?: PgStravaExports;
     close?: () => Promise<void>;
@@ -68,6 +72,18 @@ async function storage(): Promise<
       .finally(() => { reconciling = undefined; });
   }, 15_000);
   raidTimer.unref();
+  // Duels (#150) : propositions et préparations échues annulées, duels synchronisés clos.
+  // Au démarrage (rattrape un arrêt), puis par la minuterie, un passage à la fois.
+  const duelRepo = new PgDuelRepository(pool);
+  await settleDueDuels(duelRepo, new Date());
+  let settlingDuels: Promise<void> | undefined;
+  const duelTimer = setInterval(() => {
+    settlingDuels ??= settleDueDuels(duelRepo, new Date())
+      .then(() => undefined)
+      .catch((error: unknown) => console.error('Échec du règlement des duels', error))
+      .finally(() => { settlingDuels = undefined; });
+  }, DUEL_SETTLE_INTERVAL_MS);
+  duelTimer.unref();
   console.log('🗄️  PostgreSQL connecté');
   const activityRepo = new PgActivityRepository(pool);
   const { STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, STRAVA_CALLBACK_URL, STRAVA_RETURN_URL, STRAVA_TOKEN_KEY } = process.env;
@@ -98,6 +114,8 @@ async function storage(): Promise<
     achievementRepo: new PgAchievementRepository(pool),
     adminRepo: new PgAdminRepository(pool),
     routeLibraryRepo: new PgRouteLibraryRepository(pool),
+    teamRepo: new PgTeamRepository(pool),
+    duelRepo,
     raidRepo: new PgLiveRaids(pool),
     ...(process.env.RAID_WORKER_ENABLED === 'true' ? {
       raidQueue: new PgRaidQueue(pool),
@@ -137,7 +155,9 @@ async function storage(): Promise<
     } : {}),
     close: async () => {
       clearInterval(raidTimer);
+      clearInterval(duelTimer);
       await reconciling;
+      await settlingDuels;
       await pool.end();
     },
   };

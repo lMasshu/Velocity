@@ -15,6 +15,27 @@ import {
 import type { PracticedSport } from "./practicedSports";
 import type { SportType } from "./activityStats";
 import type { ReportReason } from "./reportReasons";
+import {
+  toDuel,
+  toDuelDetail,
+  toMyTeam,
+  toReceivedTeamInvitation,
+  toSentTeamInvitation,
+  toTeamLeaderboard,
+  toTeamSportSchedule,
+  toTeamSummary,
+  toValidList,
+  type DuelDetailDto,
+  type DuelDto,
+  type DuelProposalDto,
+  type MyTeamDto,
+  type NewTeamDto,
+  type ReceivedTeamInvitationDto,
+  type SentTeamInvitationDto,
+  type TeamLeaderboardDto,
+  type TeamSportScheduleDto,
+  type TeamSummaryDto,
+} from "./teamsDto";
 import { isSportType } from "./workoutSport";
 import type {
   LiveRaid,
@@ -290,9 +311,28 @@ export type GameNotificationDto = NotificationBaseDto &
         data: { questId: string; xp: number; trophies: NotifiedTrophyDto[] };
       }
     | { type: "achievement"; data: { trophy: NotifiedTrophyDto } }
+    | {
+        /** Invitation dans une équipe ; `teamName` : équipe qui invite. */
+        type: "team_invitation";
+        data: { invitationId: string; teamName: string };
+      }
+    | {
+        /** Duel proposé à mon équipe ; `teamName` : équipe qui défie. */
+        type: "duel_received";
+        data: { duelId: string; teamName: string };
+      }
+    | {
+        /** Sélection pour un duel ; `teamName` : équipe adverse. */
+        type: "duel_selected";
+        data: { duelId: string; teamName: string };
+      }
+    | { type: "duel_closed"; data: { duelId: string } }
   );
 
-/** Notification reçue : un suivi ou un événement de jeu (raid, quête, trophée). */
+/**
+ * Notification reçue : un suivi ou un événement de jeu (défi collectif, défi du jour,
+ * trophée, équipe, duel).
+ */
 export type NotificationDto = FollowNotificationDto | GameNotificationDto;
 
 export interface NotificationInboxDto {
@@ -772,6 +812,52 @@ function isFriendActivityDetail(
     "activity" in value &&
     isSharedActivity(value.activity)
   );
+}
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Champ `key` d'une réponse JSON objet ; `undefined` pour toute autre réponse. */
+function responseField(body: unknown, key: string): unknown {
+  return isJsonObject(body) ? body[key] : undefined;
+}
+
+/** Valeur validée, sinon une erreur `message` : une réponse illisible n'est jamais transmise. */
+function requireValid<T>(value: T | null, message: string): T {
+  if (value === null) throw new Error(message);
+  return value;
+}
+
+const INVALID_TEAM_RESPONSE = "Réponse d’équipe invalide.";
+const INVALID_TEAM_INVITATIONS = "Invitations d’équipe invalides.";
+const INVALID_DUEL_RESPONSE = "Réponse de duel invalide.";
+
+/** `{ team }` d'une création ou d'une acceptation : mon équipe, forcément présente. */
+async function readTeamResponse(response: Response): Promise<MyTeamDto> {
+  const data: unknown = await response.json();
+  return requireValid(
+    toMyTeam(responseField(data, "team")),
+    INVALID_TEAM_RESPONSE,
+  );
+}
+
+/** `{ duel }` du détail ou d'une écriture ; avec `duelId`, il doit s'agir de ce duel. */
+async function readDuelResponse(
+  response: Response,
+  duelId?: string,
+): Promise<DuelDetailDto> {
+  const data: unknown = await response.json();
+  const duel = toDuelDetail(responseField(data, "duel"));
+  if (!duel || (duelId !== undefined && !isSameId(duel.id, duelId))) {
+    throw new Error(INVALID_DUEL_RESPONSE);
+  }
+  return duel;
+}
+
+/** Adresse d'un duel, ou d'une de ses sous-ressources (`/answer`, `/selection`…). */
+function duelPath(duelId: string, suffix = ""): string {
+  return `/api/duels/${encodeURIComponent(duelId)}${suffix}`;
 }
 
 /** Ligne du classement de la guilde (moi + les joueurs que je suis). */
@@ -1832,6 +1918,266 @@ export class ApiClient {
       { signal },
     );
     return res.json();
+  }
+
+  /*
+   * Équipes et duels (#150), d'après le contrat de docs/api-reference.md. Un refus est une
+   * `ApiError` (statut, code, message en français) : `teamErrorMessage` (teamErrors.ts) le
+   * rend affichable, `429` compris. Les requêtes sans corps n'envoient pas de Content-Type.
+   */
+
+  /** Mon équipe, ou `null` si je n'en ai pas. */
+  async getMyTeam(signal?: AbortSignal): Promise<MyTeamDto | null> {
+    const response = await this.authorizedFetch("/api/teams/me", {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await response.json();
+    const team = responseField(data, "team");
+    return team === null
+      ? null
+      : requireValid(toMyTeam(team), INVALID_TEAM_RESPONSE);
+  }
+
+  /** Crée une équipe dont je deviens capitaine ; son sport compte dès cette semaine. */
+  async createTeam(team: NewTeamDto): Promise<MyTeamDto> {
+    const response = await this.authorizedFetch("/api/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: team.name, sport: team.sport }),
+    });
+    return readTeamResponse(response);
+  }
+
+  /** Classement hebdomadaire de mon équipe : semaine UTC, sport de la semaine. */
+  async getTeamLeaderboard(signal?: AbortSignal): Promise<TeamLeaderboardDto> {
+    const response = await this.authorizedFetch("/api/teams/me/leaderboard", {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await response.json();
+    return requireValid(
+      toTeamLeaderboard(data),
+      "Classement hebdomadaire invalide.",
+    );
+  }
+
+  /** Capitaine : programme le sport de l'équipe à partir du lundi suivant (UTC). */
+  async scheduleTeamSport(sport: SportType): Promise<TeamSportScheduleDto> {
+    const response = await this.authorizedFetch("/api/teams/me/sport", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sport }),
+    });
+    const data: unknown = await response.json();
+    return requireValid(
+      toTeamSportSchedule(responseField(data, "sport")),
+      "Sport de l’équipe invalide.",
+    );
+  }
+
+  /** Capitaine : invitations en attente de mon équipe, la plus récente en premier. */
+  async getSentTeamInvitations(
+    signal?: AbortSignal,
+  ): Promise<SentTeamInvitationDto[]> {
+    const response = await this.authorizedFetch("/api/teams/me/invitations", {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await response.json();
+    return requireValid(
+      toValidList(responseField(data, "invitations"), toSentTeamInvitation),
+      INVALID_TEAM_INVITATIONS,
+    );
+  }
+
+  /** Capitaine : invite un joueur dans mon équipe. */
+  async inviteToTeam(playerId: string): Promise<SentTeamInvitationDto> {
+    const response = await this.authorizedFetch("/api/teams/me/invitations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ playerId }),
+    });
+    const data: unknown = await response.json();
+    return requireValid(
+      toSentTeamInvitation(responseField(data, "invitation")),
+      "Invitation d’équipe invalide.",
+    );
+  }
+
+  /** Capitaine : annule une invitation en attente de mon équipe. */
+  async cancelTeamInvitation(invitationId: string): Promise<void> {
+    await this.authorizedFetch(
+      `/api/teams/me/invitations/${encodeURIComponent(invitationId)}`,
+      { method: "DELETE" },
+    );
+  }
+
+  /** Invitations reçues en attente : elles font foi, que la notification soit arrivée ou non. */
+  async getReceivedTeamInvitations(
+    signal?: AbortSignal,
+  ): Promise<ReceivedTeamInvitationDto[]> {
+    const response = await this.authorizedFetch("/api/teams/invitations", {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await response.json();
+    return requireValid(
+      toValidList(responseField(data, "invitations"), toReceivedTeamInvitation),
+      INVALID_TEAM_INVITATIONS,
+    );
+  }
+
+  /** Rejoint l'équipe qui m'invite ; mes autres invitations en attente sont annulées. */
+  async acceptTeamInvitation(invitationId: string): Promise<MyTeamDto> {
+    const response = await this.authorizedFetch(
+      `/api/teams/invitations/${encodeURIComponent(invitationId)}/accept`,
+      { method: "POST" },
+    );
+    return readTeamResponse(response);
+  }
+
+  /** Refuse une invitation reçue. */
+  async declineTeamInvitation(invitationId: string): Promise<void> {
+    await this.authorizedFetch(
+      `/api/teams/invitations/${encodeURIComponent(invitationId)}/decline`,
+      { method: "POST" },
+    );
+  }
+
+  /** Capitaine : transmet mon rôle à un membre, et je deviens membre. */
+  async transferTeamCaptaincy(playerId: string): Promise<void> {
+    await this.authorizedFetch("/api/teams/me/captain", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ playerId }),
+    });
+  }
+
+  /** Capitaine : retire un membre, qui perd sa sélection dans les duels pas encore commencés. */
+  async removeTeamMember(playerId: string): Promise<void> {
+    await this.authorizedFetch(
+      `/api/teams/me/members/${encodeURIComponent(playerId)}`,
+      { method: "DELETE" },
+    );
+  }
+
+  /**
+   * Quitte mon équipe. Le rôle d'un capitaine passe au membre le plus ancien ; au départ du
+   * dernier membre, l'équipe est fermée.
+   */
+  async leaveTeam(): Promise<void> {
+    await this.authorizedFetch("/api/teams/me/membership", {
+      method: "DELETE",
+    });
+  }
+
+  /** Équipes adverses dont le nom contient `search` (2 à 40 caractères), 10 au plus. */
+  async searchTeams(
+    search: string,
+    signal?: AbortSignal,
+  ): Promise<TeamSummaryDto[]> {
+    const query = new URLSearchParams({ search: search.trim() });
+    const response = await this.authorizedFetch(`/api/teams?${query}`, {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await response.json();
+    return requireValid(
+      toValidList(responseField(data, "teams"), toTeamSummary),
+      "Recherche d’équipes invalide.",
+    );
+  }
+
+  /** Duels de mon équipe et ceux où je participe : les ouverts, puis les terminés. */
+  async getDuels(signal?: AbortSignal): Promise<DuelDto[]> {
+    const response = await this.authorizedFetch("/api/duels", {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await response.json();
+    return requireValid(
+      toValidList(responseField(data, "duels"), toDuel),
+      "Liste des duels invalide.",
+    );
+  }
+
+  /** Capitaine : propose un duel à une autre équipe, dont le capitaine a 48 h pour répondre. */
+  async proposeDuel(proposal: DuelProposalDto): Promise<DuelDetailDto> {
+    const response = await this.authorizedFetch("/api/duels", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        opponentTeamId: proposal.opponentTeamId,
+        sport: proposal.sport,
+        participantCount: proposal.participantCount,
+      }),
+    });
+    return readDuelResponse(response);
+  }
+
+  /** Détail d'un duel, avec ma sélection ; un duel échu est d'abord réglé par l'API. */
+  async getDuel(duelId: string, signal?: AbortSignal): Promise<DuelDetailDto> {
+    const response = await this.authorizedFetch(duelPath(duelId), {
+      method: "GET",
+      signal,
+    });
+    return readDuelResponse(response, duelId);
+  }
+
+  /** Capitaine défié : accepte (préparation) ou refuse le duel proposé. */
+  async answerDuel(duelId: string, accept: boolean): Promise<DuelDetailDto> {
+    const response = await this.authorizedFetch(duelPath(duelId, "/answer"), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accept }),
+    });
+    return readDuelResponse(response, duelId);
+  }
+
+  /**
+   * Capitaine : remplace la sélection complète de mon côté (le mien compris s'il participe).
+   * Un joueur retiré perd sa confirmation ; une sélection ne démarre jamais le duel.
+   */
+  async selectDuelParticipants(
+    duelId: string,
+    playerIds: string[],
+  ): Promise<DuelDetailDto> {
+    const response = await this.authorizedFetch(
+      duelPath(duelId, "/selection"),
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ playerIds }),
+      },
+    );
+    return readDuelResponse(response, duelId);
+  }
+
+  /** Confirme ma propre participation ; la dernière confirmation attendue démarre le duel. */
+  async confirmDuelParticipation(duelId: string): Promise<DuelDetailDto> {
+    const response = await this.authorizedFetch(
+      duelPath(duelId, "/confirmation"),
+      { method: "PUT" },
+    );
+    return readDuelResponse(response, duelId);
+  }
+
+  /** Retire ma confirmation avant le départ ; sans effet si je n'avais pas confirmé. */
+  async withdrawDuelConfirmation(duelId: string): Promise<DuelDetailDto> {
+    const response = await this.authorizedFetch(
+      duelPath(duelId, "/confirmation"),
+      { method: "DELETE" },
+    );
+    return readDuelResponse(response, duelId);
+  }
+
+  /** Capitaine de l'une des deux équipes : annule le duel avant son départ. */
+  async cancelDuel(duelId: string): Promise<DuelDetailDto> {
+    const response = await this.authorizedFetch(duelPath(duelId), {
+      method: "DELETE",
+    });
+    return readDuelResponse(response, duelId);
   }
 
   private async authRequest(path: string, body: unknown): Promise<AuthSession> {
