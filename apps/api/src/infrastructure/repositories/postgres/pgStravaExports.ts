@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Activity } from '../../../core/entities/activity.js';
 import type { IActivityRepository } from '../../../core/ports/activityRepository.js';
 import type { StravaExports, StravaExportStatus } from '../../../core/ports/stravaExports.js';
-import { activityGpx } from '../../../core/services/activityGpx.js';
+import { activityGpx, STRAVA_SPORT_TYPES } from '../../../core/services/activityGpx.js';
 import type { PgStravaConnection } from './pgStravaConnection.js';
 
 type ExportRow = {
@@ -113,7 +113,7 @@ export class PgStravaExports implements StravaExports {
     const body = new FormData();
     body.set('file', new Blob([gpx], { type: 'application/gpx+xml' }), 'course.gpx');
     body.set('data_type', 'gpx');
-    body.set('sport_type', 'Run');
+    body.set('sport_type', STRAVA_SPORT_TYPES[activity.activityType]);
     body.set('external_id', `stride-quest-${activity.id}`);
     // Jusqu'ici, un redémarrage peut reprendre la demande sans risque de doublon.
     const { rows } = await this.pool.query<ExportRow>(
