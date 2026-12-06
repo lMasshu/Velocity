@@ -14,6 +14,14 @@ import { isSportType } from "./workoutSport";
 
 /** Onglet Équipes de la page Amis : les notifications et le profil d'un coéquipier y mènent. */
 export const TEAMS_TAB_PATH = "/amis?onglet=equipes";
+export const TEAM_DUELS_PATH = `${TEAMS_TAB_PATH}&section=duels`;
+
+export type TeamSection = "classement" | "duels" | "membres";
+
+export function teamSectionFromSearch(search: string): TeamSection {
+  const section = new URLSearchParams(search).get("section");
+  return section === "duels" || section === "membres" ? section : "classement";
+}
 
 /** Nom d'équipe : 3 à 40 caractères une fois retirés les espaces de début et de fin. */
 export const TEAM_NAME_MIN_LENGTH = 3;

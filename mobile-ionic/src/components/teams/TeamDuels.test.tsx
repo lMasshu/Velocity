@@ -244,7 +244,10 @@ describe("duels de l'équipe", () => {
       .spyOn(apiClient, "getDuels")
       .mockResolvedValueOnce([])
       .mockResolvedValue([listed(proposed)]);
-    vi.spyOn(apiClient, "searchTeams").mockResolvedValue([RIVAL_TEAM]);
+    vi.spyOn(apiClient, "searchTeams").mockResolvedValue({
+      teams: [RIVAL_TEAM],
+      hasMore: false,
+    });
     const propose = vi
       .spyOn(apiClient, "proposeDuel")
       .mockResolvedValue(proposed);

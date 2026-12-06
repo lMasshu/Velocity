@@ -330,7 +330,7 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
       expectReply(await send(hugo, method, url, payload), 403, NOT_CAPTAIN);
     }
     expectReply(await send(hugo, 'GET', '/api/teams/me/leaderboard'), 200);
-    expectReply(await send(hugo, 'GET', '/api/teams?search=Foul'), 200, { teams: [] });
+    expectReply(await send(hugo, 'GET', '/api/teams?search=Foul'), 200, { teams: [], hasMore: false });
   });
 
   it('invite dans l’ordre des contrôles du contrat et notifie l’invité', async () => {
@@ -617,7 +617,7 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
 
     // Une équipe fermée n'est plus proposée comme adversaire.
     await createTeam(outsider, 'Les Autres');
-    expectReply(await send(outsider, 'GET', '/api/teams?search=Foul'), 200, { teams: [] });
+    expectReply(await send(outsider, 'GET', '/api/teams?search=Foul'), 200, { teams: [], hasMore: false });
   });
 
   it('classe la semaine en cours sur le sport de l’équipe, sans révéler de distance privée', async () => {
@@ -743,7 +743,6 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
     for (const text of ['a', '   a   ', 'x'.repeat(41)]) {
       expectReply(await search(lea, text), 400, INVALID_SEARCH);
     }
-    expectReply(await send(lea, 'GET', '/api/teams'), 400, INVALID_SEARCH);
 
     const captainOf = async (name: string, sport: ActivityType = 'run') => {
       const captain = await newPlayer();
@@ -755,6 +754,7 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
     await join(rapides.captain, sanctionedMember);
     sanction(sanctionedMember, 'banni');
     const dimanche = await captainOf('club du dimanche');
+    await join(dimanche.captain, await newPlayer());
     const percent = await captainOf('100% Club');
     const underscore = await captainOf('Club_Nord');
     await captainOf('ClubXNord');
@@ -764,6 +764,12 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
     await moderation.block(blocker.playerId, hugo.playerId);
     const closed = await captainOf('Club fermé');
     expectReply(await leave(closed.captain), 204);
+
+    const browse = await send(lea, 'GET', '/api/teams?sort=members');
+    expectReply(browse, 200);
+    expect(browse.json().teams.map(({ name }: { name: string }) => name)).toEqual([
+      'club du dimanche', '100% Club', 'Club des Rapides', 'Club_Nord', 'ClubXNord',
+    ]);
 
     const names = async (session: TestSession, text: string) => {
       const response = await search(session, text);
@@ -785,6 +791,7 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
     const found = await search(lea, 'CLUB DES');
     expect(found.json()).toEqual({
       teams: [{ id: rapides.team.id, name: 'Club des Rapides', memberCount: 1, sport: 'bike' }],
+      hasMore: false,
     });
     expect(found.body).not.toMatch(GPS);
 
@@ -801,7 +808,34 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
     expect(limited).toHaveLength(10);
     expect(limited[0]).toBe('Équipe 01');
     expect(limited[9]).toBe('Équipe 10');
+    expect((await send(lea, 'GET', '/api/teams?search=Équipe&page=2')).json()).toMatchObject({
+      teams: [{ name: 'Équipe 11' }],
+      hasMore: false,
+    });
     expect(underscore.team.name).toBe('Club_Nord');
+  });
+
+  it('affiche le nom de l’équipe sur le profil seulement si le joueur peut le voir', async () => {
+    const captain = await newPlayer('Capitaine');
+    const visitor = await newPlayer('Visiteur');
+    await createTeam(captain, 'Ennemis');
+
+    expect((await send(captain, 'GET', '/api/players/me')).json()).toMatchObject({ teamName: 'Ennemis' });
+    const profileUrl = `/api/friends/${captain.playerId}`;
+    expect((await send(visitor, 'GET', profileUrl)).json()).toMatchObject({ teamName: 'Ennemis' });
+
+    await players.updateAccountVisibility(captain.playerId, 'private');
+    const restricted = await send(visitor, 'GET', profileUrl);
+    expect(restricted.json()).toMatchObject({ restricted: true });
+    expect(restricted.json()).not.toHaveProperty('teamName');
+    expect((await send(visitor, 'PUT', profileUrl)).statusCode).toBe(204);
+    expect((await send(captain, 'PUT', `/api/friends/${visitor.playerId}`)).statusCode).toBe(204);
+    expect((await send(visitor, 'GET', profileUrl)).json()).toMatchObject({ teamName: 'Ennemis' });
+    await moderation.block(captain.playerId, visitor.playerId);
+    expect((await send(visitor, 'GET', profileUrl)).statusCode).toBe(404);
+
+    expectReply(await leave(captain), 204);
+    expect((await send(captain, 'GET', '/api/players/me')).json()).not.toHaveProperty('teamName');
   });
 
   it('limite le débit par joueur et par route, avec un 429 non mis en cache', async () => {

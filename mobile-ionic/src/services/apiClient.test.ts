@@ -390,6 +390,7 @@ describe("ApiClient", () => {
           following: true,
           followsMe: false,
           restricted: true,
+          teamName: "Ennemis",
         }),
       );
 
@@ -398,6 +399,25 @@ describe("ApiClient", () => {
         following: true,
         followsMe: false,
         restricted: true,
+      });
+    });
+
+    it("conserve l’équipe d'un profil complet", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(
+        jsonResponse(200, {
+          player: joueur,
+          following: true,
+          followsMe: true,
+          followerCount: 1,
+          followingCount: 1,
+          activitySummary: null,
+          teamName: "Ennemis",
+        }),
+      );
+
+      expect(await client.getFriendProfile(joueur.id)).toMatchObject({
+        teamName: "Ennemis",
       });
     });
 

@@ -10,6 +10,7 @@ import {
   alerteOuverte,
   champ,
   menuOuvert,
+  ouvrirSectionEquipe,
   REGLAGE_DES_SUITES,
 } from "../support/equipes";
 
@@ -107,6 +108,7 @@ function accepterInvitation(compte: Compte, equipe: string) {
 }
 
 function inviterParLaRecherche(compte: Compte) {
+  ouvrirSectionEquipe("Membres");
   champ("Rechercher un joueur à inviter").clear().type(compte.username);
   cy.get(`button[aria-label="Inviter ${compte.username}"]`).click();
   cy.get(`button[aria-label="Invitation envoyée à ${compte.username}"]`).should(
@@ -121,6 +123,7 @@ function inviterParLaRecherche(compte: Compte) {
 }
 
 function ouvrirDuel(adversaire: string) {
+  ouvrirSectionEquipe("Duels");
   cy.get(`button[aria-label="Voir le duel contre ${adversaire}"]`).click();
   cy.contains(".sq-duel-detail h3", `Duel contre ${adversaire}`).should(
     "be.visible",
@@ -329,6 +332,7 @@ describe(
         },
       );
       cy.get('[aria-label="Distances privées"]').should("not.exist");
+      ouvrirSectionEquipe("Membres");
       cy.get('[aria-label="Membres de l’équipe"] > li').should(
         "have.length",
         3,
@@ -352,6 +356,7 @@ describe(
 
     it("Bob, nouveau capitaine, propose un duel que Hugo accepte par l’interface", () => {
       visiter(bob, "/amis?onglet=equipes");
+      ouvrirSectionEquipe("Duels");
       cy.contains(".sq-team-fact", "Tu es capitaine").should("be.visible");
       cy.contains("button", "Proposer un duel").click();
       champ("Rechercher l’équipe adverse").type(BRAVO);
@@ -379,7 +384,7 @@ describe(
         duelId = propose.id;
       });
 
-      visiter(hugo, "/amis?onglet=equipes");
+      visiter(hugo, "/amis?onglet=equipes&section=duels");
       cy.contains(".sq-duel-card", `Contre ${ALPHA}`).should(
         "contain.text",
         "À toi de répondre.",
@@ -474,7 +479,7 @@ describe(
         "En préparation",
       );
 
-      visiter(ines, "/amis?onglet=equipes");
+      visiter(ines, "/amis?onglet=equipes&section=duels");
       cy.contains(".sq-duel-card", `Contre ${ALPHA}`).should(
         "contain.text",
         "Ta confirmation est attendue.",
@@ -568,7 +573,7 @@ describe(
         expect(reponse).not.to.contain("coordinates");
       });
 
-      visiter(bob, "/amis?onglet=equipes");
+      visiter(bob, "/amis?onglet=equipes&section=duels");
       cy.contains(".sq-duel-card", `Contre ${BRAVO}`)
         .find(".sq-duel-badge")
         .should("have.text", "En cours");

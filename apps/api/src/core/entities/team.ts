@@ -1,5 +1,13 @@
 import type { ActivityType } from './activity.js';
 
+/** Délai glissant, indépendant pour le nom et la photo d'une équipe. */
+export const TEAM_PROFILE_CHANGE_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Chemin versionné de la photo publique d'une équipe ; `null` sans photo. */
+export function teamAvatarPath(teamId: string, updatedAt: Date | null): string | null {
+  return updatedAt ? `/api/teams/${teamId}/avatar?v=${updatedAt.getTime()}` : null;
+}
+
 /**
  * Équipes (#150). Un joueur appartient à une seule équipe à la fois. Une équipe n'est jamais
  * supprimée : au départ de son dernier membre, elle est fermée (`closedAt`) et garde son nom
@@ -34,6 +42,12 @@ export interface Team {
   id: string;
   name: string;
   createdAt: Date;
+  /** Dernière modification réelle du nom ; `null` avant le premier changement. */
+  nameChangedAt: Date | null;
+  /** Dernière mutation photo, même après retrait ; `null` avant le premier changement. */
+  avatarChangedAt: Date | null;
+  /** Version de la photo disponible ; `null` sans photo. */
+  avatarUpdatedAt: Date | null;
   /** Date de fermeture (départ du dernier membre) ; `null` tant que l'équipe est ouverte. */
   closedAt: Date | null;
 }

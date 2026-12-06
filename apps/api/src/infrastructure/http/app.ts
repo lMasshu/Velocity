@@ -658,12 +658,18 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
 
   // 3. Player routes
   app.get('/api/players/me', { preHandler: authenticate }, async (req, reply) => {
-    const player = await playerRepo.findById(req.user.sub);
+    const [player, membership] = await Promise.all([
+      playerRepo.findById(req.user.sub),
+      teamRepo.findMembership(req.user.sub),
+    ]);
     if (!player) {
       // Compte supprimé alors que la session était encore valide.
       return reply.status(401).send({ error: 'Authentification requise' });
     }
-    return toPlayerProfile(player);
+    return {
+      ...toPlayerProfile(player),
+      ...(membership ? { teamName: membership.team.name } : {}),
+    };
   });
 
   app.put('/api/players/me/visibility', { preHandler: authenticate }, async (req, reply) => {
@@ -896,6 +902,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     moderationRepo,
     activityRepo,
     createInboxCursor(deps.jwtSecret),
+    teamRepo,
     deps.achievementRepo,
   );
 

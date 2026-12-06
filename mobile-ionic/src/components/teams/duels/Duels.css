@@ -18,6 +18,63 @@
   align-self: flex-start;
 }
 
+.sq-duel-search {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 44px;
+  align-items: center;
+  color: var(--sq-text-secondary);
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 8px);
+}
+
+.sq-duel-search:focus-within {
+  outline: 2px solid var(--sq-accent-text);
+  outline-offset: 1px;
+}
+
+.sq-duel-search ion-icon {
+  justify-self: center;
+  font-size: 1.25rem;
+}
+
+.sq-duel-search .sq-team-input {
+  min-width: 0;
+  min-height: 48px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.sq-duel-search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.sq-duel-search-clear {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--sq-radius-md, 8px);
+  cursor: pointer;
+}
+
+.sq-duel-search-clear:focus-visible {
+  outline: 2px solid var(--sq-accent-text);
+  outline-offset: -3px;
+}
+
+.sq-duel-search-sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 /* --------------------------------------------------------------------------
    Liste : en cours et à venir, puis terminés
    -------------------------------------------------------------------------- */

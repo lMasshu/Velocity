@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiClient, ApiError } from "../../../services/apiClient";
 import { captainTeam, deferred } from "../teamTestData";
@@ -51,7 +57,7 @@ function waitPastDebounce() {
 async function chooseRival() {
   const search = vi
     .spyOn(apiClient, "searchTeams")
-    .mockResolvedValue([RIVAL_TEAM]);
+    .mockResolvedValue({ teams: [RIVAL_TEAM], hasMore: false });
   fireEvent.change(searchBox(), { target: { value: "Rapides" } });
   fireEvent.click(
     await screen.findByRole("button", {
@@ -67,8 +73,8 @@ describe("proposition d'un duel", () => {
   it("cherche l'équipe adverse après une pause de frappe, dès 2 caractères", async () => {
     const search = vi
       .spyOn(apiClient, "searchTeams")
-      .mockResolvedValueOnce([RIVAL_TEAM])
-      .mockResolvedValueOnce([]);
+      .mockResolvedValueOnce({ teams: [RIVAL_TEAM], hasMore: false })
+      .mockResolvedValueOnce({ teams: [], hasMore: false });
     renderForm();
 
     fireEvent.change(searchBox(), { target: { value: "R" } });
@@ -81,7 +87,12 @@ describe("proposition d'un duel", () => {
     expect(found).toHaveTextContent("Club des Rapides");
     expect(found).toHaveTextContent("2 membres · Vélo cette semaine");
     expect(search).toHaveBeenCalledOnce();
-    expect(search).toHaveBeenCalledWith("Ra", expect.any(AbortSignal));
+    expect(search).toHaveBeenCalledWith(
+      "Ra",
+      expect.any(AbortSignal),
+      "name",
+      1,
+    );
 
     fireEvent.change(searchBox(), { target: { value: "Xyz" } });
     expect(
@@ -89,10 +100,86 @@ describe("proposition d'un duel", () => {
     ).toBeInTheDocument();
   });
 
+  it("revient à la liste sans filtre en effaçant la recherche", async () => {
+    const search = vi.spyOn(apiClient, "searchTeams").mockResolvedValue({
+      teams: [RIVAL_TEAM],
+      hasMore: false,
+    });
+    renderForm();
+
+    fireEvent.change(searchBox(), { target: { value: "Rapides" } });
+    await screen.findByRole("list", { name: "Équipes trouvées" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Effacer la recherche" }),
+    );
+
+    expect(searchBox()).toHaveValue("");
+    expect(searchBox()).toHaveFocus();
+    expect(
+      screen.queryByRole("list", { name: "Équipes trouvées" }),
+    ).not.toBeInTheDocument();
+    await screen.findByRole("list", { name: "Équipes trouvées" });
+    expect(search).toHaveBeenLastCalledWith(
+      "",
+      expect.any(AbortSignal),
+      "name",
+      1,
+    );
+  });
+
+  it("affiche les équipes sans saisie et conserve le tri en changeant de page", async () => {
+    vi.spyOn(apiClient, "searchTeams")
+      .mockResolvedValueOnce({ teams: [RIVAL_TEAM], hasMore: true })
+      .mockResolvedValueOnce({ teams: [RIVAL_TEAM], hasMore: true })
+      .mockImplementation(async (search, _signal, sort, page) => ({
+        teams:
+          search === "" && sort === "members" && page === 2
+            ? [{ ...RIVAL_TEAM, name: "Ennemis" }]
+            : [],
+        hasMore: false,
+      }));
+    renderForm();
+    await screen.findByRole("button", {
+      name: `Choisir l’équipe ${RIVAL_TEAM_NAME}`,
+    });
+
+    fireEvent.change(screen.getByLabelText("Trier par"), {
+      target: { value: "members" },
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Suivant" })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Suivant" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Choisir l’équipe Ennemis" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Suivant" })).toBeDisabled();
+  });
+
+  it("relance la recherche après une panne en gardant le nom saisi", async () => {
+    vi.spyOn(apiClient, "searchTeams")
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({ teams: [RIVAL_TEAM], hasMore: false });
+    renderForm();
+    fireEvent.change(searchBox(), { target: { value: "Rapides" } });
+
+    await screen.findByRole("alert");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Réessayer la recherche" }),
+    );
+
+    expect(searchBox()).toHaveValue("Rapides");
+    expect(searchBox()).toHaveFocus();
+    expect(
+      await screen.findByRole("list", { name: "Équipes trouvées" }),
+    ).toBeVisible();
+  });
+
   it("ne cherche rien tant que l'onglet n'est pas affiché", async () => {
     const search = vi
       .spyOn(apiClient, "searchTeams")
-      .mockResolvedValue([RIVAL_TEAM]);
+      .mockResolvedValue({ teams: [RIVAL_TEAM], hasMore: false });
     const { setActive } = renderForm(false);
 
     fireEvent.change(searchBox(), { target: { value: "Rapides" } });
@@ -114,7 +201,7 @@ describe("proposition d'un duel", () => {
     const count = screen.getByRole("combobox", {
       name: "Participants par équipe",
     });
-    expect(screen.getAllByRole("option")).toHaveLength(3);
+    expect(within(count).getAllByRole("option")).toHaveLength(3);
     expect(count).toHaveAccessibleDescription(
       /^De 1 à 3, selon les membres de chaque équipe \(3\smembres dans la tienne\)\.$/,
     );
@@ -125,7 +212,9 @@ describe("proposition d'un duel", () => {
     expect(chosen).toHaveFocus();
     expect(chosen).toHaveTextContent("Club des Rapides");
     expect(
-      screen.getAllByRole("option").map((option) => option.textContent),
+      within(count)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
     ).toEqual([
       expect.stringMatching(/^1\scontre\s1$/),
       expect.stringMatching(/^2\scontre\s2$/),

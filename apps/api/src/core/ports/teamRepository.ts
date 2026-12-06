@@ -1,4 +1,5 @@
 import type { ActivityType } from '../entities/activity.js';
+import type { AvatarImage, StoredAvatar } from './avatarRepository.js';
 import type { PublicPlayer } from '../entities/player.js';
 import type { Team, TeamRole, TeamSportSchedule, TeamWeek } from '../entities/team.js';
 import type { SocialProfileDetails } from './socialRepository.js';
@@ -33,11 +34,31 @@ export interface TeamWeekDistance {
 export interface TeamSummary {
   id: string;
   name: string;
+  /** Chemin versionné de la photo, ou `null`. */
+  avatarUrl: string | null;
   /** Membres non sanctionnés, ceux que compte le plafond de `TEAM_MAX_MEMBERS`. */
   memberCount: number;
   /** Sport de la semaine en cours. */
   sport: ActivityType;
 }
+
+/** Profil d'équipe consulté depuis la découverte ou un duel : aucune donnée de membre. */
+export interface TeamProfileView {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  createdAt: Date;
+  memberCount: number;
+  sport: ActivityType;
+}
+
+/** Refus d'une modification identité lorsque le délai du champ n'est pas écoulé. */
+export interface TeamProfileCooldownRefusal {
+  refusal: 'name-cooldown' | 'avatar-cooldown';
+  availableAt: Date;
+}
+
+export type TeamProfileChangeResult = Team | CaptainRefusal | TeamProfileCooldownRefusal;
 
 /** Invitation en attente reçue par le joueur. */
 export interface ReceivedTeamInvitation {
@@ -145,6 +166,37 @@ export interface ITeamRepository {
   /** Équipe actuelle du joueur, son rôle et sa date d'arrivée ; `null` sans équipe. */
   findMembership(playerId: string): Promise<TeamMembership | null>;
 
+  /** Profil d'une équipe visible selon les mêmes règles de blocage que la découverte. */
+  findPublicProfile(
+    teamId: string,
+    viewerId: string,
+    hiddenIds: readonly string[],
+    weekStart: Date,
+  ): Promise<TeamProfileView | null>;
+
+  /** Photo d'une équipe visible selon les mêmes règles de blocage ; `null` si absente/introuvable. */
+  findPublicAvatar(
+    teamId: string,
+    viewerId: string,
+    hiddenIds: readonly string[],
+  ): Promise<StoredAvatar | null>;
+
+  /**
+   * Renomme l'équipe du capitaine. Sous le verrou de l'équipe, revérifie son rôle et le délai :
+   * un nom identique est un succès sans consommer le délai.
+   */
+  renameTeam(
+    request: TeamCaptainAction & { name: string },
+  ): Promise<TeamProfileChangeResult>;
+
+  /** Remplace la photo sous le verrou du capitaine et du délai de photo. */
+  saveTeamAvatar(
+    request: TeamCaptainAction & { image: AvatarImage },
+  ): Promise<TeamProfileChangeResult>;
+
+  /** Retire la photo sous le verrou du capitaine ; le retrait consomme le délai de photo. */
+  removeTeamAvatar(request: TeamCaptainAction): Promise<TeamProfileChangeResult>;
+
   /**
    * Membres de l'équipe du lecteur qu'il peut voir : lui-même, puis les autres membres sauf
    * comptes restreints et `hiddenIds` (blocages dans un sens ou l'autre). Capitaine en tête,
@@ -200,7 +252,8 @@ export interface ITeamRepository {
    * Équipes ouvertes dont le nom contient `query` (casse ignorée, `\`, `%` et `_` échappés
    * comme le fait `likePattern` dans `pgSocialRepo.ts`), sauf celle du lecteur et toute équipe
    * dont un membre actuel a un blocage, dans un sens ou l'autre, avec un membre actuel de
-   * l'équipe du lecteur. `lower(name)` puis `id`, `limit` au plus, filtres avant la limite.
+   * l'équipe du lecteur. Par effectif décroissant si demandé, puis `lower(name)` et `id`.
+   * Les filtres et le tri précèdent la pagination.
    * Vide si le lecteur n'a pas d'équipe. Le sport est celui de la semaine `weekStart`.
    */
   searchOpponents(
@@ -208,6 +261,8 @@ export interface ITeamRepository {
     query: string,
     weekStart: Date,
     limit: number,
+    sort?: 'name' | 'members',
+    offset?: number,
   ): Promise<TeamSummary[]>;
 
   /**

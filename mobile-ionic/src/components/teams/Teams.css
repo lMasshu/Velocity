@@ -8,6 +8,7 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
+  container-type: inline-size;
 }
 
 /* Cibles de focus après une action (le bouton utilisé a disparu) : jamais atteintes
@@ -39,6 +40,24 @@
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-lg, 16px);
   box-shadow: var(--sq-shadow-sm);
+}
+
+.sq-team-section-panel:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+.sq-team-section-panel:focus-visible {
+  outline: 2px solid var(--sq-accent-text);
+  outline-offset: -2px;
+}
+
+.sq-team-loading {
+  justify-content: center;
+  min-height: 112px;
 }
 
 .sq-team-section,
@@ -179,22 +198,52 @@
    En-tête de mon équipe et sport de la semaine
    -------------------------------------------------------------------------- */
 
+.sq-team-overview {
+  gap: 16px;
+  border-top: 3px solid var(--sq-accent-text);
+}
+
+.sq-team-overview-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.sq-team-overview-avatar {
+  display: grid;
+  flex: 0 0 48px;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--sq-radius-md, 8px);
+  background: var(--sq-green-athletic-bg);
+  color: var(--sq-accent-text);
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+.sq-team-overview-name {
+  min-width: 0;
+}
+
+.sq-team-overview-name .sq-team-facts {
+  margin-top: 8px;
+}
+
 .sq-team-title {
   margin: 0;
-  font-size: 1.3rem;
+  font-size: clamp(1.45rem, 3vw, 2rem);
   font-weight: 800;
-  letter-spacing: -0.01em;
+  line-height: 1.15;
   color: var(--sq-text-main);
   overflow-wrap: anywhere;
 }
 
 .sq-team-overline {
   display: block;
-  margin-bottom: 2px;
-  font-size: 0.72rem;
+  margin-bottom: 4px;
+  font-size: 0.8rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--sq-accent-text);
 }
 
@@ -273,6 +322,35 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.sq-team-section-tabs .sq-profile-tabs {
+  position: static;
+}
+
+.sq-team-section-tabs .sq-profile-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 4px;
+  padding: 8px 4px;
+}
+
+@container (min-width: 30rem) {
+  .sq-team-section-tabs .sq-profile-tab {
+    flex-direction: row;
+    gap: 8px;
+  }
+
+  .sq-team-overview .sq-team-sport-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .sq-team-overview .sq-team-sport-editor,
+  .sq-team-overview .sq-team-sport-block > [role] {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Choix du sport : cibles de 44 px, comme les autres boutons de l'onglet. */

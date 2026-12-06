@@ -1,9 +1,23 @@
 import { IonAlert, IonIcon } from "@ionic/react";
-import { exitOutline, ribbonOutline } from "ionicons/icons";
+import {
+  exitOutline,
+  flashOutline,
+  peopleOutline,
+  podiumOutline,
+  ribbonOutline,
+} from "ionicons/icons";
 import { useCallback, useId, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { apiClient } from "../../services/apiClient";
 import { teamErrorCode, teamErrorMessage } from "../../services/teamErrors";
-import type { MyTeamDto } from "../../services/teamsDto";
+import {
+  teamSectionFromSearch,
+  type MyTeamDto,
+  type TeamSection,
+} from "../../services/teamsDto";
+import PlayerAvatar from "../PlayerAvatar";
+import ProfileTabs, { type ProfileTab } from "../ProfileTabs";
+import { panelId, tabId } from "../profileTabIds";
 import { formatMemberCount } from "./teamFormat";
 import TeamDuels from "./TeamDuels";
 import TeamInvitePlayers from "./TeamInvitePlayers";
@@ -25,6 +39,12 @@ export interface MyTeamViewProps {
 
 const DUELS_NOTE =
   "Ta sélection dans les duels qui n’ont pas commencé sera retirée ; un duel en cours garde ta participation.";
+
+const TEAM_SECTIONS: ProfileTab<TeamSection>[] = [
+  { id: "classement", label: "Classement", icon: podiumOutline },
+  { id: "duels", label: "Duels", icon: flashOutline },
+  { id: "membres", label: "Membres", icon: peopleOutline },
+];
 
 /**
  * Conséquences annoncées avant de quitter l'équipe : succession du capitaine au membre le
@@ -55,6 +75,32 @@ export default function MyTeamView({
   onLeft,
 }: MyTeamViewProps) {
   const titleId = useId();
+  const tabsId = `${titleId}-equipe`;
+  const navigate = useNavigate();
+  const location = useLocation();
+  const section = teamSectionFromSearch(location.search);
+
+  const selectSection = (next: TeamSection) => {
+    if (next === section) return;
+    const params = new URLSearchParams(location.search);
+    if (next === "classement") params.delete("section");
+    else params.set("section", next);
+    navigate(
+      { search: params.toString(), hash: location.hash },
+      {
+        replace: true,
+        state: location.state,
+      },
+    );
+  };
+  const sectionPanel = (id: TeamSection) => ({
+    id: panelId(tabsId, id),
+    role: "tabpanel",
+    "aria-labelledby": tabId(tabsId, id),
+    tabIndex: 0,
+    hidden: section !== id,
+    className: "sq-team-section-panel",
+  });
   const isCaptain = team.myRole === "captain";
   const [rosterVersion, setRosterVersion] = useState(0);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -91,19 +137,32 @@ export default function MyTeamView({
 
   return (
     <>
-      <section className="sq-team-card" aria-labelledby={titleId}>
-        <h2 id={titleId} className="sq-team-title">
-          <span className="sq-team-overline">Mon équipe</span> {team.name}
-        </h2>
-        <ul className="sq-team-facts" role="list">
-          <li className="sq-team-fact">
-            {isCaptain && <IonIcon icon={ribbonOutline} aria-hidden="true" />}
-            {isCaptain ? "Tu es capitaine" : "Tu es membre"}
-          </li>
-          <li className="sq-team-fact">
-            {formatMemberCount(team.members.length)}
-          </li>
-        </ul>
+      <section
+        className="sq-team-card sq-team-overview"
+        aria-labelledby={titleId}
+      >
+        <div className="sq-team-overview-identity">
+          <PlayerAvatar
+            username={team.name}
+            className="sq-team-overview-avatar"
+          />
+          <div className="sq-team-overview-name">
+            <h2 id={titleId} className="sq-team-title">
+              <span className="sq-team-overline">Mon équipe</span> {team.name}
+            </h2>
+            <ul className="sq-team-facts" role="list">
+              <li className="sq-team-fact">
+                {isCaptain && (
+                  <IonIcon icon={ribbonOutline} aria-hidden="true" />
+                )}
+                {isCaptain ? "Tu es capitaine" : "Tu es membre"}
+              </li>
+              <li className="sq-team-fact">
+                {formatMemberCount(team.members.length)}
+              </li>
+            </ul>
+          </div>
+        </div>
         <TeamSportSchedule
           schedule={team.sport}
           isCaptain={isCaptain}
@@ -112,65 +171,78 @@ export default function MyTeamView({
         />
       </section>
 
-      <TeamLeaderboard
-        active={active}
-        refreshKey={rosterVersion}
-        onTeamChanged={onTeamChanged}
-      />
-
-      <TeamDuels
-        team={team}
-        myRole={team.myRole}
-        active={active}
-        onTeamChanged={onTeamChanged}
-      />
-
-      <TeamMembers
-        team={team}
-        onRosterChanged={rosterChanged}
-        onTeamChanged={onTeamChanged}
-      />
-
-      {isCaptain && (
-        <TeamInvitePlayers
-          team={team}
-          active={active}
+      <div className="sq-team-section-tabs">
+        <ProfileTabs
+          tabs={TEAM_SECTIONS}
+          activeTab={section}
+          onChange={selectSection}
+          idPrefix={tabsId}
+          label="Sections de mon équipe"
+          showAllLabels
+        />
+      </div>
+      <div {...sectionPanel("classement")}>
+        <TeamLeaderboard
+          active={active && section === "classement"}
+          refreshKey={rosterVersion}
           onTeamChanged={onTeamChanged}
         />
-      )}
-
-      <div className="sq-team-leave">
-        <button
-          type="button"
-          className="sq-team-button is-danger"
-          aria-disabled={leaving}
-          onClick={() => {
-            if (!leaving) setConfirmLeave(true);
-          }}
-        >
-          <IonIcon icon={exitOutline} aria-hidden="true" />
-          {leaving ? "Départ…" : "Quitter l’équipe"}
-        </button>
-        {leaveError && (
-          <p className="sq-team-error" role="alert">
-            {leaveError}
-          </p>
-        )}
       </div>
+      <div {...sectionPanel("duels")}>
+        <TeamDuels
+          team={team}
+          myRole={team.myRole}
+          active={active && section === "duels"}
+          onTeamChanged={onTeamChanged}
+        />
+      </div>
+      <div {...sectionPanel("membres")}>
+        <TeamMembers
+          team={team}
+          onRosterChanged={rosterChanged}
+          onTeamChanged={onTeamChanged}
+        />
+        {isCaptain && (
+          <TeamInvitePlayers
+            team={team}
+            active={active && section === "membres"}
+            onTeamChanged={onTeamChanged}
+          />
+        )}
 
-      <IonAlert
-        isOpen={confirmLeave}
-        header={`Quitter l’équipe ${team.name} ?`}
-        message={leaveConsequences(team)}
-        buttons={[
-          { text: "Annuler", role: "cancel" },
-          { text: "Quitter", role: "confirm" },
-        ]}
-        onDidDismiss={(event) => {
-          setConfirmLeave(false);
-          if (event.detail.role === "confirm") void leave();
-        }}
-      />
+        <div className="sq-team-leave">
+          <button
+            type="button"
+            className="sq-team-button is-danger"
+            aria-disabled={leaving}
+            onClick={() => {
+              if (!leaving) setConfirmLeave(true);
+            }}
+          >
+            <IonIcon icon={exitOutline} aria-hidden="true" />
+            {leaving ? "Départ…" : "Quitter l’équipe"}
+          </button>
+          {leaveError && (
+            <p className="sq-team-error" role="alert">
+              {leaveError}
+            </p>
+          )}
+        </div>
+
+        <IonAlert
+          isOpen={confirmLeave}
+          header={`Quitter l’équipe ${team.name} ?`}
+          message={leaveConsequences(team)}
+          buttons={[
+            { text: "Annuler", role: "cancel" },
+            { text: "Quitter", role: "confirm" },
+          ]}
+          onDidDismiss={(event) => {
+            setConfirmLeave(false);
+            if (event.detail.role === "confirm") void leave();
+          }}
+        />
+      </div>
     </>
   );
 }

@@ -1,8 +1,11 @@
 import type { ClientBase, Pool, PoolClient } from 'pg';
 import type { ActivityType } from '../../../core/entities/activity.js';
+import type { AvatarImage, StoredAvatar } from '../../../core/ports/avatarRepository.js';
 import {
   TEAM_MAX_MEMBERS,
   TEAM_MAX_PENDING_INVITATIONS,
+  TEAM_PROFILE_CHANGE_COOLDOWN_MS,
+  teamAvatarPath,
   type Team,
   type TeamRole,
   type TeamSportSchedule,
@@ -21,6 +24,8 @@ import type {
   TeamInvitationRequest,
   TeamMemberView,
   TeamMembership,
+  TeamProfileChangeResult,
+  TeamProfileView,
   TeamSportChoice,
   TeamSummary,
   TeamWeekDistance,
@@ -38,12 +43,17 @@ interface TeamRow {
   team_id: string;
   team_name: string;
   team_created_at: Date;
+  team_name_changed_at: Date | null;
+  team_avatar_changed_at: Date | null;
+  team_avatar_updated_at: Date | null;
   team_closed_at: Date | null;
 }
 
 /** Équipe `t`, sous des noms qui ne croisent pas ceux de `PUBLIC_COLUMNS`. */
 const TEAM_COLUMNS =
-  't.id AS team_id, t.name AS team_name, t.created_at AS team_created_at, t.closed_at AS team_closed_at';
+  't.id AS team_id, t.name AS team_name, t.created_at AS team_created_at, ' +
+  't.name_changed_at AS team_name_changed_at, t.avatar_changed_at AS team_avatar_changed_at, ' +
+  't.avatar_updated_at AS team_avatar_updated_at, t.closed_at AS team_closed_at';
 
 interface MembershipRow extends TeamRow {
   role: TeamRole;
@@ -60,6 +70,12 @@ interface MemberRow extends PublicPlayerRow {
 interface SummaryRow {
   team_id: string;
   team_name: string;
+  team_avatar_updated_at: Date | null;
+  member_count: number;
+  team_sport: ActivityType;
+}
+
+interface TeamProfileRow extends TeamRow {
   member_count: number;
   team_sport: ActivityType;
 }
@@ -75,11 +91,36 @@ interface ScheduleRow {
 }
 
 function toTeam(row: TeamRow): Team {
-  return { id: row.team_id, name: row.team_name, createdAt: row.team_created_at, closedAt: row.team_closed_at };
+  return {
+    id: row.team_id,
+    name: row.team_name,
+    createdAt: row.team_created_at,
+    nameChangedAt: row.team_name_changed_at,
+    avatarChangedAt: row.team_avatar_changed_at,
+    avatarUpdatedAt: row.team_avatar_updated_at,
+    closedAt: row.team_closed_at,
+  };
 }
 
 function toSummary(row: SummaryRow): TeamSummary {
-  return { id: row.team_id, name: row.team_name, memberCount: row.member_count, sport: row.team_sport };
+  return {
+    id: row.team_id,
+    name: row.team_name,
+    avatarUrl: teamAvatarPath(row.team_id, row.team_avatar_updated_at),
+    memberCount: row.member_count,
+    sport: row.team_sport,
+  };
+}
+
+function toProfile(row: TeamProfileRow): TeamProfileView {
+  return {
+    id: row.team_id,
+    name: row.team_name,
+    avatarUrl: teamAvatarPath(row.team_id, row.team_avatar_updated_at),
+    createdAt: row.team_created_at,
+    memberCount: row.member_count,
+    sport: row.team_sport,
+  };
 }
 
 function toSchedule(rows: { current: ScheduleRow; next: ScheduleRow | null }): TeamSportSchedule {
@@ -152,6 +193,51 @@ export class PgTeamRepository implements ITeamRepository {
     return row ? { team: toTeam(row), role: row.role, joinedAt: row.joined_at } : null;
   }
 
+  async findPublicProfile(
+    teamId: string,
+    viewerId: string,
+    hiddenIds: readonly string[],
+    weekStart: Date,
+  ): Promise<TeamProfileView | null> {
+    if (!isUuid(teamId) || !isUuid(viewerId)) return null;
+    const visible = await this.isTeamVisibleTo(teamId, viewerId, hiddenIds);
+    if (!visible) return null;
+    const { rows } = await this.pool.query<TeamProfileRow>(
+      `SELECT ${TEAM_COLUMNS},
+              ${memberCountSql('t.id')} AS member_count,
+              ${currentSportSql('t.id', '$2')} AS team_sport
+         FROM teams t
+        WHERE t.id = $1`,
+      [teamId, weekStart],
+    );
+    const [row] = rows;
+    return row ? toProfile(row) : null;
+  }
+
+  async findPublicAvatar(
+    teamId: string,
+    viewerId: string,
+    hiddenIds: readonly string[],
+  ): Promise<StoredAvatar | null> {
+    if (!isUuid(teamId) || !isUuid(viewerId)) return null;
+    const visible = await this.isTeamVisibleTo(teamId, viewerId, hiddenIds);
+    if (!visible) return null;
+    const { rows } = await this.pool.query<{
+      avatar_image: Buffer;
+      avatar_mime: 'image/jpeg' | 'image/png' | 'image/webp';
+      avatar_updated_at: Date;
+    }>(
+      `SELECT avatar_image, avatar_mime, avatar_updated_at
+         FROM teams
+        WHERE id = $1 AND avatar_image IS NOT NULL`,
+      [teamId],
+    );
+    const [row] = rows;
+    return row
+      ? { bytes: row.avatar_image, mime: row.avatar_mime, updatedAt: row.avatar_updated_at }
+      : null;
+  }
+
   async listVisibleMembers(viewerId: string, hiddenIds: readonly string[]): Promise<TeamMemberView[]> {
     if (!isUuid(viewerId)) return [];
     // L'équipe vient de l'appartenance du lecteur : aucune autre équipe n'est lisible ici.
@@ -220,6 +306,7 @@ export class PgTeamRepository implements ITeamRepository {
     const { rows } = await this.pool.query<InvitationRow & SummaryRow>(
       `SELECT i.id AS invitation_id, i.created_at AS invited_at,
               t.id AS team_id, t.name AS team_name,
+              t.avatar_updated_at AS team_avatar_updated_at,
               ${memberCountSql('t.id')} AS member_count,
               ${currentSportSql('t.id', '$3')} AS team_sport,
               ${PUBLIC_COLUMNS}
@@ -269,6 +356,8 @@ export class PgTeamRepository implements ITeamRepository {
     query: string,
     weekStart: Date,
     limit: number,
+    sort: 'name' | 'members' = 'name',
+    offset = 0,
   ): Promise<TeamSummary[]> {
     if (!isUuid(viewerId)) return [];
     // `blocked` : joueurs qui ont un blocage, dans un sens ou l'autre, avec un membre de mon
@@ -286,6 +375,7 @@ export class PgTeamRepository implements ITeamRepository {
          SELECT b.blocker_id FROM player_blocks b JOIN my_members o ON b.blocked_id = o.player_id
        )
        SELECT t.id AS team_id, t.name AS team_name,
+              t.avatar_updated_at AS team_avatar_updated_at,
               ${memberCountSql('t.id')} AS member_count,
               ${currentSportSql('t.id', '$3')} AS team_sport
          FROM teams t
@@ -295,11 +385,84 @@ export class PgTeamRepository implements ITeamRepository {
           AND NOT EXISTS (SELECT 1 FROM team_members theirs
                             JOIN blocked ON blocked.player_id = theirs.player_id
                            WHERE theirs.team_id = t.id)
-        ORDER BY lower(t.name), t.id
-        LIMIT $4`,
-      [viewerId, likePattern(query), weekStart, limit],
+        ORDER BY ${sort === 'members' ? 'member_count DESC, ' : ''}lower(t.name), t.id
+        LIMIT $4 OFFSET $5`,
+      [viewerId, likePattern(query), weekStart, limit, offset],
     );
     return rows.map(toSummary);
+  }
+
+  renameTeam(request: TeamCaptainAction & { name: string }): Promise<TeamProfileChangeResult> {
+    return this.transaction<TeamProfileChangeResult>(async (client) => {
+      const captain = await this.lockCaptainTeam(client, request.captainId);
+      if (typeof captain === 'string') return { rollback: captain };
+      if (captain.team.name === request.name) return { commit: captain.team };
+
+      const availableAt = captain.team.nameChangedAt
+        ? new Date(captain.team.nameChangedAt.getTime() + TEAM_PROFILE_CHANGE_COOLDOWN_MS)
+        : null;
+      if (availableAt && request.at.getTime() < availableAt.getTime()) {
+        return { rollback: { refusal: 'name-cooldown', availableAt } };
+      }
+
+      const { rows } = await client.query<TeamRow>(
+        `UPDATE teams AS t SET name = $2, name_changed_at = $3 WHERE id = $1 RETURNING ${TEAM_COLUMNS}`,
+        [captain.team.id, request.name, request.at],
+      );
+      const [updated] = rows;
+      if (!updated) throw new Error(`Équipe ${captain.team.id} disparue pendant le renommage`);
+      return { commit: toTeam(updated) };
+    });
+  }
+
+  saveTeamAvatar(request: TeamCaptainAction & { image: AvatarImage }): Promise<TeamProfileChangeResult> {
+    return this.transaction<TeamProfileChangeResult>(async (client) => {
+      const captain = await this.lockCaptainTeam(client, request.captainId);
+      if (typeof captain === 'string') return { rollback: captain };
+
+      const availableAt = captain.team.avatarChangedAt
+        ? new Date(captain.team.avatarChangedAt.getTime() + TEAM_PROFILE_CHANGE_COOLDOWN_MS)
+        : null;
+      if (availableAt && request.at.getTime() < availableAt.getTime()) {
+        return { rollback: { refusal: 'avatar-cooldown', availableAt } };
+      }
+
+      const { rows } = await client.query<TeamRow>(
+        `UPDATE teams AS t
+            SET avatar_image = $2, avatar_mime = $3, avatar_updated_at = $4, avatar_changed_at = $4
+          WHERE id = $1
+          RETURNING ${TEAM_COLUMNS}`,
+        [captain.team.id, request.image.bytes, request.image.mime, request.at],
+      );
+      const [updated] = rows;
+      if (!updated) throw new Error(`Équipe ${captain.team.id} disparue pendant l'enregistrement de la photo`);
+      return { commit: toTeam(updated) };
+    });
+  }
+
+  removeTeamAvatar(request: TeamCaptainAction): Promise<TeamProfileChangeResult> {
+    return this.transaction<TeamProfileChangeResult>(async (client) => {
+      const captain = await this.lockCaptainTeam(client, request.captainId);
+      if (typeof captain === 'string') return { rollback: captain };
+
+      const availableAt = captain.team.avatarChangedAt
+        ? new Date(captain.team.avatarChangedAt.getTime() + TEAM_PROFILE_CHANGE_COOLDOWN_MS)
+        : null;
+      if (availableAt && request.at.getTime() < availableAt.getTime()) {
+        return { rollback: { refusal: 'avatar-cooldown', availableAt } };
+      }
+
+      const { rows } = await client.query<TeamRow>(
+        `UPDATE teams AS t
+            SET avatar_image = NULL, avatar_mime = NULL, avatar_updated_at = NULL, avatar_changed_at = $2
+          WHERE id = $1
+          RETURNING ${TEAM_COLUMNS}`,
+        [captain.team.id, request.at],
+      );
+      const [updated] = rows;
+      if (!updated) throw new Error(`Équipe ${captain.team.id} disparue pendant le retrait de la photo`);
+      return { commit: toTeam(updated) };
+    });
   }
 
   create(team: NewTeam): Promise<TeamMembership | 'already-in-team'> {
@@ -623,6 +786,54 @@ export class PgTeamRepository implements ITeamRepository {
     const [current, next] = rows;
     if (!current) throw new Error(`Sport de la semaine introuvable pour l'équipe ${teamId}`);
     return { current, next: next ?? null };
+  }
+
+  /**
+   * Une équipe est visible si elle est celle du lecteur, si aucune paire entre membres des deux
+   * équipes n'est bloquée, ou si le lecteur n'a pas d'équipe et aucun de ses blocages n'en est membre.
+   * La branche entre équipes est le même prédicat que `searchOpponents`.
+   */
+  private async isTeamVisibleTo(
+    teamId: string,
+    viewerId: string,
+    hiddenIds: readonly string[],
+  ): Promise<boolean> {
+    const { rows } = await this.pool.query<{ visible: boolean }>(
+      `WITH viewer_team AS (
+         SELECT team_id FROM team_members WHERE player_id = $2
+       )
+       SELECT EXISTS (
+         SELECT 1 FROM teams t
+          WHERE t.id = $1 AND (
+            t.id = (SELECT team_id FROM viewer_team)
+            OR (
+              EXISTS (SELECT 1 FROM viewer_team)
+              AND NOT EXISTS (
+                SELECT 1 FROM team_members theirs
+                 WHERE theirs.team_id = t.id
+                   AND EXISTS (
+                     SELECT 1 FROM team_members mine
+                      WHERE mine.team_id = (SELECT team_id FROM viewer_team)
+                        AND EXISTS (
+                          SELECT 1 FROM player_blocks b
+                           WHERE (b.blocker_id = mine.player_id AND b.blocked_id = theirs.player_id)
+                              OR (b.blocked_id = mine.player_id AND b.blocker_id = theirs.player_id)
+                        )
+                   )
+              )
+            )
+            OR (
+              NOT EXISTS (SELECT 1 FROM viewer_team)
+              AND NOT EXISTS (
+                SELECT 1 FROM team_members theirs
+                 WHERE theirs.team_id = t.id AND theirs.player_id = ANY($3::uuid[])
+              )
+            )
+          )
+       ) AS visible`,
+      [teamId, viewerId, [...hiddenIds]],
+    );
+    return rows[0]?.visible === true;
   }
 
   /** Verrou de l'équipe, par lequel commence toute écriture qui la concerne. */

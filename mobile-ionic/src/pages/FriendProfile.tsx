@@ -20,7 +20,7 @@ import {
   apiClient,
   type FriendProfileDto,
 } from "../services/apiClient";
-import { TEAMS_TAB_PATH } from "../services/teamsDto";
+import { TEAMS_TAB_PATH, teamSectionFromSearch } from "../services/teamsDto";
 import "./FriendProfile.css";
 
 const FriendConversation = lazy(
@@ -78,7 +78,12 @@ function FriendProfilePage({
     origine === "discussion" || origine === "discussion-profil";
   // Profil d'un coéquipier ouvert depuis l'onglet Équipes (membres, classement, sélection).
   const profilDepuisEquipe = !conversation && origine === "equipe";
-  const listeDuJoueur = profilDepuisEquipe ? TEAMS_TAB_PATH : "/amis";
+  const sectionEquipe = teamSectionFromSearch(search);
+  const retourEquipe =
+    sectionEquipe === "classement"
+      ? TEAMS_TAB_PATH
+      : `${TEAMS_TAB_PATH}&section=${sectionEquipe}`;
+  const listeDuJoueur = profilDepuisEquipe ? retourEquipe : "/amis";
   const cheminDiscussion = `${profilePath}/messages`;
   const cheminPourDiscuter =
     origine === "discussion"
@@ -111,7 +116,7 @@ function FriendProfilePage({
     };
   } else if (profilDepuisEquipe) {
     retour = {
-      to: TEAMS_TAB_PATH,
+      to: retourEquipe,
       label: "Équipes",
       accessibleLabel: "Retour aux équipes",
     };

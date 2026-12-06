@@ -390,6 +390,67 @@ describe.skipIf(!url)('équipes en PostgreSQL', () => {
     ]);
   });
 
+  it('persiste l’identité, conserve les délais indépendants et sérialise les renommages', async () => {
+    const captain = await create('profil');
+    const teamId = await newTeam(captain.id, 'Équipe initiale');
+    const initial = await teams.findMembership(captain.id);
+    expect(initial?.team).toMatchObject({
+      nameChangedAt: null,
+      avatarChangedAt: null,
+      avatarUpdatedAt: null,
+    });
+
+    const image = {
+      bytes: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+      mime: 'image/png' as const,
+    };
+    const withPhoto = await teams.saveTeamAvatar({ captainId: captain.id, image, at: NOW });
+    expect(withPhoto).toMatchObject({ avatarChangedAt: NOW, avatarUpdatedAt: NOW });
+
+    const renamedAt = new Date('2026-12-02T12:00:00.001Z');
+    const renamed = await teams.renameTeam({ captainId: captain.id, name: 'Équipe active', at: renamedAt });
+    expect(renamed).toMatchObject({ id: teamId, name: 'Équipe active', nameChangedAt: renamedAt });
+
+    const profile = await teams.findPublicProfile(teamId, captain.id, [], WEEK.start);
+    expect(profile).toMatchObject({
+      id: teamId,
+      name: 'Équipe active',
+      avatarUrl: `/api/teams/${teamId}/avatar?v=${NOW.getTime()}`,
+      memberCount: 1,
+      sport: 'run',
+    });
+    expect(await teams.findPublicAvatar(teamId, captain.id, [])).toMatchObject({
+      bytes: image.bytes,
+      mime: 'image/png',
+      updatedAt: NOW,
+    });
+
+    const avatarAvailableAt = new Date('2026-12-09T12:00:00.000Z');
+    expect(await teams.removeTeamAvatar({
+      captainId: captain.id,
+      at: new Date('2026-12-09T11:59:59.999Z'),
+    })).toEqual({ refusal: 'avatar-cooldown', availableAt: avatarAvailableAt });
+    expect(await teams.removeTeamAvatar({ captainId: captain.id, at: avatarAvailableAt })).toMatchObject({
+      avatarChangedAt: avatarAvailableAt,
+      avatarUpdatedAt: null,
+    });
+
+    const nameAvailableAt = new Date('2026-12-09T12:00:00.001Z');
+    const concurrent = await Promise.all([
+      teams.renameTeam({ captainId: captain.id, name: 'Équipe une', at: nameAvailableAt }),
+      teams.renameTeam({ captainId: captain.id, name: 'Équipe deux', at: nameAvailableAt }),
+    ]);
+    const isRefusal = (result: unknown) =>
+      typeof result === 'object' && result !== null && 'refusal' in result;
+    expect(concurrent.filter((result) => !isRefusal(result))).toHaveLength(1);
+    expect(concurrent.filter(isRefusal)).toEqual([
+      { refusal: 'name-cooldown', availableAt: new Date('2026-12-16T12:00:00.001Z') },
+    ]);
+  });
+
   it('programme le sport au lundi suivant 00:00 UTC, quel que soit le fuseau de la session', async () => {
     const farTeams = new PgTeamRepository(farPool);
     const lea = await create('fuseau');
@@ -458,16 +519,23 @@ describe.skipIf(!url)('équipes en PostgreSQL', () => {
     expect(await search(`100% ${tag}`)).toEqual([percent.teamId]);
     expect(await search(`${tag}_N`)).toEqual([underscore.teamId]);
     expect(await teams.searchOpponents(reader.id, `Club ${tag}`, WEEK.start, 10)).toEqual([
-      { id: rapides.teamId, name: `Club ${tag} Rapides`, memberCount: 1, sport: 'bike' },
+      { id: rapides.teamId, name: `Club ${tag} Rapides`, avatarUrl: null, memberCount: 1, sport: 'bike' },
     ]);
 
     // Ordre par nom sans tenir compte de la casse, filtre de blocage appliqué avant la limite.
     const alpha = await captainOf(`Ordre ${tag} alpha`);
     const beta = await captainOf(`Ordre ${tag} Beta`);
-    await captainOf(`Ordre ${tag} gamma`);
+    const gamma = await captainOf(`Ordre ${tag} gamma`);
+    await join(gamma.captain.id, (await create('membretri')).id);
     const first = await captainOf(`Ordre ${tag} aaa`);
     await moderation.block(first.captain.id, reader.id);
     expect(await search(`Ordre ${tag}`, 2)).toEqual([alpha.teamId, beta.teamId]);
+    expect(
+      (await teams.searchOpponents(reader.id, `Ordre ${tag}`, WEEK.start, 2, 'members')).map(({ id }) => id),
+    ).toEqual([gamma.teamId, alpha.teamId]);
+    expect(
+      (await teams.searchOpponents(reader.id, `Ordre ${tag}`, WEEK.start, 2, 'members', 2)).map(({ id }) => id),
+    ).toEqual([beta.teamId]);
   });
 
   it('relit sous le verrou les refus du capitaine, l’annulation et le refus d’une invitation', async () => {

@@ -3,6 +3,7 @@ import { activeAccountRestriction, toPublicPlayer, type PublicPlayer } from '../
 import {
   normalizeTeamName,
   TEAM_MAX_PENDING_INVITATIONS,
+  TEAM_PROFILE_CHANGE_COOLDOWN_MS,
   TEAM_RECEIVED_INVITATIONS_LIMIT,
   TEAM_SEARCH_LIMIT,
   type Team,
@@ -14,6 +15,7 @@ import type { IModerationRepository } from '../ports/moderationRepository.js';
 import type { INotificationRepository } from '../ports/notificationRepository.js';
 import type { IPlayerRepository } from '../ports/playerRepository.js';
 import type { ISocialRepository } from '../ports/socialRepository.js';
+import type { StoredAvatar } from '../ports/avatarRepository.js';
 import type {
   CreatedTeamInvitation,
   ITeamRepository,
@@ -21,9 +23,12 @@ import type {
   SentTeamInvitation,
   TeamMemberView,
   TeamMembership,
+  TeamProfileChangeResult,
+  TeamProfileView,
   TeamSummary,
 } from '../ports/teamRepository.js';
 import { rankByDistance } from './distanceRanking.js';
+import { decodeAvatar } from './avatarService.js';
 import { canSeeActivities, canSeeTeamDistance } from './profileVisibility.js';
 import { teamWeek } from './teamWeek.js';
 
@@ -56,6 +61,16 @@ export class TeamActionError extends Error {
   }
 }
 
+export class TeamProfileCooldownError extends Error {
+  constructor(
+    readonly field: 'name' | 'avatar',
+    readonly availableAt: Date,
+  ) {
+    super(`Modification du champ ${field} disponible à ${availableAt.toISOString()}`);
+    this.name = 'TeamProfileCooldownError';
+  }
+}
+
 /** Membre de mon équipe tel que je le vois : jamais de distance ici. */
 export interface TeamMemberEntry {
   player: PublicPlayer;
@@ -70,6 +85,10 @@ export interface MyTeamView {
   myRole: TeamRole;
   sport: TeamSportSchedule;
   members: TeamMemberEntry[];
+  /** `null` signifie disponible maintenant ; sinon instant serveur du prochain changement. */
+  nameEditableAt: Date | null;
+  /** `null` signifie disponible maintenant ; sinon instant serveur du prochain changement. */
+  avatarEditableAt: Date | null;
 }
 
 /** Ligne classée : distance visible du lecteur, rang de compétition (1, 1, 3). */
@@ -98,6 +117,12 @@ export interface TeamServiceOptions {
 }
 
 const compareIds = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+function editableAt(changedAt: Date | null, now: Date): Date | null {
+  if (!changedAt) return null;
+  const availableAt = new Date(changedAt.getTime() + TEAM_PROFILE_CHANGE_COOLDOWN_MS);
+  return availableAt.getTime() <= now.getTime() ? null : availableAt;
+}
 
 /** Pseudo sans tenir compte de la casse, puis identifiant : ordre des membres non classés. */
 const byUsernameThenId = (a: { player: PublicPlayer }, b: { player: PublicPlayer }) =>
@@ -164,7 +189,43 @@ export class TeamService {
       members: [
         { player: toPublicPlayer(player), role: created.role, joinedAt: created.joinedAt, isMe: true },
       ],
+      nameEditableAt: null,
+      avatarEditableAt: null,
     };
+  }
+
+  async publicProfile(viewerId: string, teamId: string): Promise<TeamProfileView | null> {
+    const hiddenIds = await this.moderation.hiddenPlayerIds(viewerId);
+    return this.teams.findPublicProfile(teamId, viewerId, hiddenIds, teamWeek(this.now()).start);
+  }
+
+  async publicAvatar(viewerId: string, teamId: string): Promise<StoredAvatar | null> {
+    const hiddenIds = await this.moderation.hiddenPlayerIds(viewerId);
+    return this.teams.findPublicAvatar(teamId, viewerId, hiddenIds);
+  }
+
+  async renameTeam(captainId: string, rawName: string): Promise<MyTeamView> {
+    const name = normalizeTeamName(rawName);
+    if (name === null) throw new TeamActionError('invalid-team-name');
+    await this.requireCaptain(captainId);
+    const result = await this.teams.renameTeam({ captainId, name, at: this.now() });
+    this.throwProfileChangeRefusal(result, 'name');
+    return this.updatedMyTeam(captainId);
+  }
+
+  async uploadTeamAvatar(captainId: string, dataUrl: string): Promise<MyTeamView> {
+    await this.requireCaptain(captainId);
+    const image = decodeAvatar(dataUrl);
+    const result = await this.teams.saveTeamAvatar({ captainId, image, at: this.now() });
+    this.throwProfileChangeRefusal(result, 'avatar');
+    return this.updatedMyTeam(captainId);
+  }
+
+  async removeTeamAvatar(captainId: string): Promise<MyTeamView> {
+    await this.requireCaptain(captainId);
+    const result = await this.teams.removeTeamAvatar({ captainId, at: this.now() });
+    this.throwProfileChangeRefusal(result, 'avatar');
+    return this.updatedMyTeam(captainId);
   }
 
   /**
@@ -342,9 +403,33 @@ export class TeamService {
   }
 
   /** Équipes adverses dont le nom contient `query` (membre d'une équipe). */
-  async searchOpponents(playerId: string, query: string): Promise<TeamSummary[]> {
+  async searchOpponents(
+    playerId: string,
+    query: string,
+    sort: 'name' | 'members',
+    page: number,
+  ): Promise<{ teams: TeamSummary[]; hasMore: boolean }> {
     await this.requireMembership(playerId);
-    return this.teams.searchOpponents(playerId, query, teamWeek(this.now()).start, TEAM_SEARCH_LIMIT);
+    const teams = await this.teams.searchOpponents(
+      playerId, query, teamWeek(this.now()).start, TEAM_SEARCH_LIMIT + 1,
+      sort, (page - 1) * TEAM_SEARCH_LIMIT,
+    );
+    return { teams: teams.slice(0, TEAM_SEARCH_LIMIT), hasMore: teams.length > TEAM_SEARCH_LIMIT };
+  }
+
+  private async updatedMyTeam(playerId: string): Promise<MyTeamView> {
+    const team = await this.myTeam(playerId);
+    if (!team) throw new TeamActionError('no-team');
+    return team;
+  }
+
+  private throwProfileChangeRefusal(result: TeamProfileChangeResult, field: 'name' | 'avatar'): void {
+    if (typeof result === 'string') throw new TeamActionError(result);
+    if (!('refusal' in result)) return;
+    if (result.refusal !== `${field}-cooldown`) {
+      throw new Error(`Refus d'équipe incohérent pour le champ ${field} : ${result.refusal}`);
+    }
+    throw new TeamProfileCooldownError(field, result.availableAt);
   }
 
   private async requireMembership(playerId: string): Promise<TeamMembership> {
@@ -371,10 +456,11 @@ export class TeamService {
     membership: TeamMembership,
     hiddenIds?: readonly string[],
   ): Promise<MyTeamView> {
+    const now = this.now();
     const hidden = hiddenIds ?? (await this.moderation.hiddenPlayerIds(playerId));
     const [members, sport] = await Promise.all([
       this.teams.listVisibleMembers(playerId, hidden),
-      this.teams.sportSchedule(membership.team.id, teamWeek(this.now()).start),
+      this.teams.sportSchedule(membership.team.id, teamWeek(now).start),
     ]);
     const entries = members.map((member) => ({
       player: member.player,
@@ -384,7 +470,14 @@ export class TeamService {
     }));
     // Rôle lu avec la liste : la réponse reste cohérente si le rôle vient d'être transmis.
     const myRole = entries.find((entry) => entry.isMe)?.role ?? membership.role;
-    return { team: membership.team, myRole, sport, members: entries };
+    return {
+      team: membership.team,
+      myRole,
+      sport,
+      members: entries,
+      nameEditableAt: editableAt(membership.team.nameChangedAt, now),
+      avatarEditableAt: editableAt(membership.team.avatarChangedAt, now),
+    };
   }
 
   private async notifyInvitation(inviteeId: string, created: CreatedTeamInvitation): Promise<void> {

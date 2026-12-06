@@ -171,9 +171,8 @@ describe("onglet Équipes", () => {
     vi.spyOn(apiClient, "leaveTeam").mockResolvedValue();
     renderPanel();
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Quitter l’équipe" }),
-    );
+    fireEvent.click(await screen.findByRole("tab", { name: "Membres" }));
+    fireEvent.click(screen.getByRole("button", { name: "Quitter l’équipe" }));
     fireEvent.click(screen.getByRole("button", { name: "Quitter" }));
 
     expect(

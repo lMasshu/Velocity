@@ -1,3 +1,5 @@
+import { IonIcon } from "@ionic/react";
+import { closeOutline, searchOutline } from "ionicons/icons";
 import {
   useEffect,
   useId,
@@ -51,7 +53,7 @@ export interface DuelProposalFormProps {
 type SearchState =
   | { status: "idle" }
   | { status: "searching" }
-  | { status: "done"; query: string; teams: TeamSummaryDto[] }
+  | { status: "done"; query: string; teams: TeamSummaryDto[]; hasMore: boolean }
   | { status: "failed"; message: string };
 
 /** Nombre de participants le plus grand qu'acceptent les deux équipes. */
@@ -84,11 +86,15 @@ export default function DuelProposalForm({
   const titleId = useId();
   const searchId = useId();
   const searchHintId = useId();
+  const sortId = useId();
   const countId = useId();
   const countHintId = useId();
   const searchInput = useRef<HTMLInputElement>(null);
   const opponentRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<"name" | "members">("name");
+  const [page, setPage] = useState(1);
+  const [searchAttempt, setSearchAttempt] = useState(0);
   const [results, setResults] = useState<SearchState>({ status: "idle" });
   const [opponent, setOpponent] = useState<TeamSummaryDto | null>(null);
   const [sport, setSport] = useState<SportType>(team.sport.current);
@@ -99,7 +105,7 @@ export default function DuelProposalForm({
   const [focusRequest, setFocusRequest] = useState<{
     target: "opponent" | "search";
   } | null>(null);
-  const search = normalizeTeamSearch(query);
+  const search = query.trim() === "" ? "" : normalizeTeamSearch(query);
   const max = maxParticipants(team, opponent);
   const participantCount = Math.min(count, max);
 
@@ -110,37 +116,40 @@ export default function DuelProposalForm({
       setResults({ status: "idle" });
       return;
     }
-    if (!active) return;
+    if (!active || opponent) return;
 
     const controller = new AbortController();
     setResults({ status: "searching" });
-    const timer = window.setTimeout(() => {
-      apiClient.searchTeams(search, controller.signal).then(
-        (teams) => {
-          if (!controller.signal.aborted) {
-            setResults({ status: "done", query: search, teams });
-          }
-        },
-        (failure: unknown) => {
-          if (controller.signal.aborted) return;
-          const message = teamErrorMessage(
-            failure,
-            "Recherche impossible pour le moment.",
-          );
-          if (teamErrorCode(failure) === "NO_TEAM") {
-            onTeamChanged(message);
-            return;
-          }
-          setResults({ status: "failed", message });
-        },
-      );
-    }, DUEL_SEARCH_DEBOUNCE_MS);
+    const timer = window.setTimeout(
+      () => {
+        apiClient.searchTeams(search, controller.signal, sort, page).then(
+          ({ teams, hasMore }) => {
+            if (!controller.signal.aborted) {
+              setResults({ status: "done", query: search, teams, hasMore });
+            }
+          },
+          (failure: unknown) => {
+            if (controller.signal.aborted) return;
+            const message = teamErrorMessage(
+              failure,
+              "Recherche impossible pour le moment.",
+            );
+            if (teamErrorCode(failure) === "NO_TEAM") {
+              onTeamChanged(message);
+              return;
+            }
+            setResults({ status: "failed", message });
+          },
+        );
+      },
+      search === "" ? 0 : DUEL_SEARCH_DEBOUNCE_MS,
+    );
 
     return () => {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [active, search, onTeamChanged]);
+  }, [active, search, sort, page, opponent, onTeamChanged, searchAttempt]);
 
   useLayoutEffect(() => {
     if (focusRequest === null) return;
@@ -249,26 +258,67 @@ export default function DuelProposalForm({
             <label className="sq-team-field-label" htmlFor={searchId}>
               Rechercher l’équipe adverse
             </label>
-            <input
-              ref={searchInput}
-              id={searchId}
-              className="sq-team-input"
-              type="search"
-              autoComplete="off"
-              enterKeyHint="search"
-              placeholder="Nom de l’équipe"
-              maxLength={TEAM_SEARCH_MAX_LENGTH}
-              value={query}
-              aria-describedby={searchHintId}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                // La recherche part pendant la frappe : Entrée n'envoie pas la proposition.
-                if (event.key === "Enter") event.preventDefault();
-              }}
-            />
+            <div className="sq-duel-search">
+              <IonIcon icon={searchOutline} aria-hidden="true" />
+              <input
+                ref={searchInput}
+                id={searchId}
+                className="sq-team-input"
+                type="search"
+                autoComplete="off"
+                enterKeyHint="search"
+                placeholder="Nom de l’équipe"
+                maxLength={TEAM_SEARCH_MAX_LENGTH}
+                value={query}
+                aria-describedby={searchHintId}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setPage(1);
+                }}
+                onKeyDown={(event) => {
+                  // La recherche part pendant la frappe : Entrée n'envoie pas la proposition.
+                  if (event.key === "Enter") event.preventDefault();
+                }}
+              />
+              {query !== "" && (
+                <button
+                  type="button"
+                  className="sq-duel-search-clear"
+                  aria-label="Effacer la recherche"
+                  onClick={() => {
+                    setQuery("");
+                    setPage(1);
+                    searchInput.current?.focus();
+                  }}
+                >
+                  <IonIcon icon={closeOutline} aria-hidden="true" />
+                </button>
+              )}
+            </div>
             <p id={searchHintId} className="sq-team-hint">
-              Au moins {TEAM_SEARCH_MIN_LENGTH} caractères du nom de l’équipe.
+              Parcours la liste ou filtre-la par nom, dès{" "}
+              {TEAM_SEARCH_MIN_LENGTH} caractères.
             </p>
+
+            <div className="sq-duel-search-sort">
+              <label className="sq-team-field-label" htmlFor={sortId}>
+                Trier par
+              </label>
+              <select
+                id={sortId}
+                className="sq-team-input sq-duel-select"
+                value={sort}
+                onChange={(event) => {
+                  setSort(
+                    event.target.value === "members" ? "members" : "name",
+                  );
+                  setPage(1);
+                }}
+              >
+                <option value="name">Nom (A à Z)</option>
+                <option value="members">Plus de membres</option>
+              </select>
+            </div>
 
             {results.status === "searching" && (
               <p className="sq-team-status" role="status">
@@ -277,15 +327,54 @@ export default function DuelProposalForm({
             )}
 
             {results.status === "failed" && (
-              <p className="sq-team-error" role="alert">
-                {results.message}
-              </p>
+              <div className="sq-team-error" role="alert">
+                <p>{results.message}</p>
+                <button
+                  type="button"
+                  className="sq-team-button"
+                  onClick={() => {
+                    searchInput.current?.focus();
+                    setSearchAttempt((attempt) => attempt + 1);
+                  }}
+                >
+                  Réessayer la recherche
+                </button>
+              </div>
             )}
 
             {results.status === "done" && results.teams.length === 0 && (
               <p className="sq-team-status" role="status">
-                Aucune équipe ne correspond à « {results.query} ».
+                {results.query
+                  ? `Aucune équipe ne correspond à « ${results.query} ».`
+                  : "Aucune équipe adverse à afficher."}
               </p>
+            )}
+            {(page > 1 || (results.status === "done" && results.hasMore)) && (
+              <div
+                className="sq-team-actions"
+                aria-label="Pages des équipes"
+                role="group"
+              >
+                <button
+                  type="button"
+                  className="sq-team-button"
+                  disabled={page === 1 || results.status === "searching"}
+                  onClick={() => setPage(page - 1)}
+                >
+                  Précédent
+                </button>
+                <span className="sq-team-hint" role="status">
+                  Page {formatMetricNumber(page)}
+                </span>
+                <button
+                  type="button"
+                  className="sq-team-button"
+                  disabled={results.status !== "done" || !results.hasMore}
+                  onClick={() => setPage(page + 1)}
+                >
+                  Suivant
+                </button>
+              </div>
             )}
 
             {results.status === "done" && results.teams.length > 0 && (

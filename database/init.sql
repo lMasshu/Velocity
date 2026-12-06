@@ -557,6 +557,20 @@ CREATE TABLE IF NOT EXISTS teams (
     -- Nom libre et non unique, 3 à 40 caractères (l'API le stocke sans espaces autour)
     name VARCHAR(40) NOT NULL CHECK (char_length(btrim(name)) BETWEEN 3 AND 40),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- Dernier changement réel du nom ; NULL avant la première modification
+    name_changed_at TIMESTAMPTZ,
+    -- Photo de l'équipe ; le délai de modification survit au retrait de la photo
+    avatar_image BYTEA,
+    avatar_mime VARCHAR(20),
+    avatar_updated_at TIMESTAMPTZ,
+    avatar_changed_at TIMESTAMPTZ,
+    CONSTRAINT teams_profile_avatar_check CHECK (
+        (avatar_image IS NULL AND avatar_mime IS NULL AND avatar_updated_at IS NULL)
+        OR
+        (avatar_image IS NOT NULL
+         AND avatar_mime IN ('image/jpeg', 'image/png', 'image/webp')
+         AND avatar_updated_at IS NOT NULL)
+    ),
     -- Renseignée au départ du dernier membre ; une équipe fermée n'est jamais rouverte
     closed_at TIMESTAMPTZ
 );

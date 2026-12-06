@@ -17,6 +17,13 @@ export function ongletEquipes() {
   return cy.get("#friends-panel-teams");
 }
 
+export function ouvrirSectionEquipe(nom: "Classement" | "Duels" | "Membres") {
+  return ongletEquipes()
+    .contains('[role="tab"]', nom)
+    .click()
+    .should("have.attr", "aria-selected", "true");
+}
+
 /** Champ désigné par son libellé, comme le trouve un lecteur d'écran. */
 export function champ(libelle: string) {
   return cy

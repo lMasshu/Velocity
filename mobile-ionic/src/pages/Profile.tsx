@@ -1,4 +1,5 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { TEAMS_TAB_PATH } from "../services/teamsDto";
 import React, {
   lazy,
   Suspense,
@@ -440,6 +441,13 @@ const Profile: React.FC = () => {
 
                   <h1 className="sq-profile-username">{displayName}</h1>
 
+                  {accountPlayer?.teamName && (
+                    <Link to={TEAMS_TAB_PATH} className="sq-profile-team-label">
+                      <IonIcon icon={peopleOutline} aria-hidden="true" />
+                      <span>Équipe : {accountPlayer.teamName}</span>
+                    </Link>
+                  )}
+
                   {accountPlayer?.email && (
                     <div className="sq-profile-email-chip">
                       <IonIcon icon={mailOutline} />
@@ -475,7 +483,7 @@ const Profile: React.FC = () => {
                 </div>
                 <div className="sq-progress">
                   <div
-                    className="sq-progress-bar sq-progress-gold"
+                    className="sq-progress-bar sq-progress-green"
                     style={{ width: `${progress.percent}%` }}
                     role="progressbar"
                     aria-label="Progression vers le niveau suivant"

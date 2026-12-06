@@ -1,8 +1,9 @@
 import { IonIcon } from "@ionic/react";
 import { lockClosedOutline } from "ionicons/icons";
 import { useId, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import type { PublicPlayerDto } from "../../services/apiClient";
+import { teamSectionFromSearch } from "../../services/teamsDto";
 import PlayerAvatar from "../PlayerAvatar";
 import { teammateProfilePath } from "./teamFormat";
 
@@ -28,6 +29,7 @@ export default function TeamPlayerIdentity({
   linked = false,
 }: TeamPlayerIdentityProps) {
   const metaId = useId();
+  const { search } = useLocation();
   const isPrivate = player.accountVisibility === "private";
   const hasMeta = meta !== undefined || isPrivate;
 
@@ -66,10 +68,11 @@ export default function TeamPlayerIdentity({
 
   if (!linked || isMe) return <div className="sq-team-player">{content}</div>;
 
+  const section = teamSectionFromSearch(search);
   return (
     <Link
       className="sq-team-player"
-      to={teammateProfilePath(player.id)}
+      to={`${teammateProfilePath(player.id)}${section === "classement" ? "" : `&section=${section}`}`}
       aria-label={`Voir le profil de ${player.username}`}
       aria-describedby={hasMeta ? metaId : undefined}
     >

@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { ActivityType } from '../../../core/entities/activity.js';
 import { activeAccountRestriction, toPublicPlayer, type Player } from '../../../core/entities/player.js';
+import type { AvatarImage, StoredAvatar } from '../../../core/ports/avatarRepository.js';
 import {
   TEAM_MAX_MEMBERS,
   TEAM_MAX_PENDING_INVITATIONS,
+  TEAM_PROFILE_CHANGE_COOLDOWN_MS,
+  teamAvatarPath,
   type Team,
   type TeamInvitationStatus,
   type TeamRole,
@@ -24,6 +27,8 @@ import type {
   TeamInvitationRequest,
   TeamMemberView,
   TeamMembership,
+  TeamProfileChangeResult,
+  TeamProfileView,
   TeamSportChoice,
   TeamSummary,
   TeamWeekDistance,
@@ -91,6 +96,9 @@ const copyTeam = (team: Team): Team => ({
   id: team.id,
   name: team.name,
   createdAt: new Date(team.createdAt),
+  nameChangedAt: team.nameChangedAt && new Date(team.nameChangedAt),
+  avatarChangedAt: team.avatarChangedAt && new Date(team.avatarChangedAt),
+  avatarUpdatedAt: team.avatarUpdatedAt && new Date(team.avatarUpdatedAt),
   closedAt: team.closedAt && new Date(team.closedAt),
 });
 
@@ -102,6 +110,7 @@ const copyTeam = (team: Team): Team => ({
  */
 export class InMemoryTeamRepository implements ITeamRepository {
   private readonly teams = new Map<string, Team>();
+  private readonly avatars = new Map<string, StoredAvatar>();
   /** Clé : joueur (une seule appartenance, comme la clé primaire `team_members.player_id`). */
   private readonly members = new Map<string, StoredMember>();
   private readonly invitations = new Map<string, StoredInvitation>();
@@ -157,6 +166,36 @@ export class InMemoryTeamRepository implements ITeamRepository {
     const team = member && this.teams.get(member.teamId);
     if (!member || !team) return null;
     return { team: copyTeam(team), role: member.role, joinedAt: new Date(member.joinedAt) };
+  }
+
+  async findPublicProfile(
+    teamId: string,
+    viewerId: string,
+    hiddenIds: readonly string[],
+    weekStart: Date,
+  ): Promise<TeamProfileView | null> {
+    const team = this.teams.get(teamId);
+    if (!team || !(await this.isTeamVisibleTo(teamId, viewerId, hiddenIds))) return null;
+    return {
+      id: team.id,
+      name: team.name,
+      avatarUrl: teamAvatarPath(team.id, team.avatarUpdatedAt),
+      createdAt: new Date(team.createdAt),
+      memberCount: this.visibleMemberCount(team.id),
+      sport: this.schedule(team.id, weekStart).current,
+    };
+  }
+
+  async findPublicAvatar(
+    teamId: string,
+    viewerId: string,
+    hiddenIds: readonly string[],
+  ): Promise<StoredAvatar | null> {
+    if (!(await this.isTeamVisibleTo(teamId, viewerId, hiddenIds))) return null;
+    const avatar = this.avatars.get(teamId);
+    return avatar
+      ? { ...avatar, bytes: Buffer.from(avatar.bytes), updatedAt: new Date(avatar.updatedAt) }
+      : null;
   }
 
   async listVisibleMembers(viewerId: string, hiddenIds: readonly string[]): Promise<TeamMemberView[]> {
@@ -256,6 +295,8 @@ export class InMemoryTeamRepository implements ITeamRepository {
     query: string,
     weekStart: Date,
     limit: number,
+    sort: 'name' | 'members' = 'name',
+    offset = 0,
   ): Promise<TeamSummary[]> {
     const mine = this.members.get(viewerId);
     if (!mine) return [];
@@ -275,15 +316,88 @@ export class InMemoryTeamRepository implements ITeamRepository {
           team.name.toLowerCase().includes(wanted) &&
           !this.memberIdsOf(team.id).some((memberId) => blocked.has(memberId)),
       )
-      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || compareIds(a.id, b.id))
-      .slice(0, limit)
-      .map((team) => this.summary(team, weekStart));
+      .map((team) => this.summary(team, weekStart))
+      .sort((a, b) =>
+        (sort === 'members' ? b.memberCount - a.memberCount : 0) ||
+        a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || compareIds(a.id, b.id),
+      )
+      .slice(offset, offset + limit);
+  }
+
+  renameTeam(request: { captainId: string; name: string; at: Date }): Promise<TeamProfileChangeResult> {
+    return this.exclusive((): TeamProfileChangeResult => {
+      const captain = this.captainTeam(request.captainId);
+      if (typeof captain === 'string') return captain;
+      if (captain.team.name === request.name) return copyTeam(captain.team);
+
+      const availableAt = captain.team.nameChangedAt
+        ? new Date(captain.team.nameChangedAt.getTime() + TEAM_PROFILE_CHANGE_COOLDOWN_MS)
+        : null;
+      if (availableAt && request.at.getTime() < availableAt.getTime()) {
+        return { refusal: 'name-cooldown', availableAt };
+      }
+
+      captain.team.name = request.name;
+      captain.team.nameChangedAt = new Date(request.at);
+      return copyTeam(captain.team);
+    });
+  }
+
+  saveTeamAvatar(request: { captainId: string; image: AvatarImage; at: Date }): Promise<TeamProfileChangeResult> {
+    return this.exclusive((): TeamProfileChangeResult => {
+      const captain = this.captainTeam(request.captainId);
+      if (typeof captain === 'string') return captain;
+
+      const availableAt = captain.team.avatarChangedAt
+        ? new Date(captain.team.avatarChangedAt.getTime() + TEAM_PROFILE_CHANGE_COOLDOWN_MS)
+        : null;
+      if (availableAt && request.at.getTime() < availableAt.getTime()) {
+        return { refusal: 'avatar-cooldown', availableAt };
+      }
+
+      const updatedAt = new Date(request.at);
+      captain.team.avatarChangedAt = updatedAt;
+      captain.team.avatarUpdatedAt = updatedAt;
+      this.avatars.set(captain.team.id, {
+        bytes: Buffer.from(request.image.bytes),
+        mime: request.image.mime,
+        updatedAt,
+      });
+      return copyTeam(captain.team);
+    });
+  }
+
+  removeTeamAvatar(request: { captainId: string; at: Date }): Promise<TeamProfileChangeResult> {
+    return this.exclusive((): TeamProfileChangeResult => {
+      const captain = this.captainTeam(request.captainId);
+      if (typeof captain === 'string') return captain;
+
+      const availableAt = captain.team.avatarChangedAt
+        ? new Date(captain.team.avatarChangedAt.getTime() + TEAM_PROFILE_CHANGE_COOLDOWN_MS)
+        : null;
+      if (availableAt && request.at.getTime() < availableAt.getTime()) {
+        return { refusal: 'avatar-cooldown', availableAt };
+      }
+
+      this.avatars.delete(captain.team.id);
+      captain.team.avatarChangedAt = new Date(request.at);
+      captain.team.avatarUpdatedAt = null;
+      return copyTeam(captain.team);
+    });
   }
 
   create(team: NewTeam): Promise<TeamMembership | 'already-in-team'> {
     return this.exclusive((): TeamMembership | 'already-in-team' => {
       if (this.members.has(team.captainId)) return 'already-in-team';
-      const created: Team = { id: randomUUID(), name: team.name, createdAt: new Date(team.at), closedAt: null };
+      const created: Team = {
+        id: randomUUID(),
+        name: team.name,
+        createdAt: new Date(team.at),
+        nameChangedAt: null,
+        avatarChangedAt: null,
+        avatarUpdatedAt: null,
+        closedAt: null,
+      };
       this.teams.set(created.id, created);
       this.members.set(team.captainId, {
         playerId: team.captainId,
@@ -475,6 +589,26 @@ export class InMemoryTeamRepository implements ITeamRepository {
     });
   }
 
+  private async isTeamVisibleTo(
+    teamId: string,
+    viewerId: string,
+    hiddenIds: readonly string[],
+  ): Promise<boolean> {
+    if (!this.teams.has(teamId)) return false;
+    const viewerMembership = this.members.get(viewerId);
+    if (!viewerMembership) {
+      const hidden = new Set(hiddenIds);
+      return !this.memberIdsOf(teamId).some((memberId) => hidden.has(memberId));
+    }
+    if (viewerMembership.teamId === teamId) return true;
+
+    const blocked = new Set<string>();
+    for (const memberId of this.memberIdsOf(viewerMembership.teamId)) {
+      for (const hiddenId of await this.moderation.hiddenPlayerIds(memberId)) blocked.add(hiddenId);
+    }
+    return !this.memberIdsOf(teamId).some((memberId) => blocked.has(memberId));
+  }
+
   private playersById(): Map<string, Player> {
     return new Map(this.players.all().map((player) => [player.id, player]));
   }
@@ -520,6 +654,7 @@ export class InMemoryTeamRepository implements ITeamRepository {
     return {
       id: team.id,
       name: team.name,
+      avatarUrl: teamAvatarPath(team.id, team.avatarUpdatedAt),
       memberCount: this.visibleMemberCount(team.id),
       sport: this.schedule(team.id, weekStart).current,
     };

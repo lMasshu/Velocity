@@ -204,6 +204,7 @@ export interface CoachWeeklyReportDto {
  * Profil du joueur connecté (renvoyé uniquement à son propriétaire).
  */
 export interface PlayerProfileDto {
+  teamName?: string;
   id: string;
   username: string;
   email: string;
@@ -360,6 +361,7 @@ export interface SearchedPlayerDto extends PublicPlayerDto {
 }
 
 export interface FriendProfileDto {
+  teamName?: string;
   featuredAchievements?: FeaturedAchievement[];
   player: PublicPlayerDto;
   following: boolean;
@@ -1514,6 +1516,9 @@ export class ApiClient {
       followerCount: data.followerCount,
       followingCount: data.followingCount,
       activitySummary: data.activitySummary,
+      ...("teamName" in data && typeof data.teamName === "string"
+        ? { teamName: data.teamName }
+        : {}),
       ...("featuredAchievements" in data &&
       Array.isArray(data.featuredAchievements)
         ? {
@@ -2076,17 +2081,26 @@ export class ApiClient {
   async searchTeams(
     search: string,
     signal?: AbortSignal,
-  ): Promise<TeamSummaryDto[]> {
-    const query = new URLSearchParams({ search: search.trim() });
-    const response = await this.authorizedFetch(`/api/teams?${query}`, {
+    sort: "name" | "members" = "name",
+    page = 1,
+  ): Promise<{ teams: TeamSummaryDto[]; hasMore: boolean }> {
+    const query = new URLSearchParams();
+    if (search.trim()) query.set("search", search.trim());
+    if (sort !== "name") query.set("sort", sort);
+    if (page !== 1) query.set("page", String(page));
+    const suffix = query.size ? `?${query}` : "";
+    const response = await this.authorizedFetch(`/api/teams${suffix}`, {
       method: "GET",
       signal,
     });
     const data: unknown = await response.json();
-    return requireValid(
-      toValidList(responseField(data, "teams"), toTeamSummary),
-      "Recherche d’équipes invalide.",
-    );
+    return {
+      teams: requireValid(
+        toValidList(responseField(data, "teams"), toTeamSummary),
+        "Recherche d’équipes invalide.",
+      ),
+      hasMore: responseField(data, "hasMore") === true,
+    };
   }
 
   /** Duels de mon équipe et ceux où je participe : les ouverts, puis les terminés. */

@@ -11,6 +11,9 @@ import { TeamService } from './teamService.js';
 /** Un mercredi : semaine d'équipe du lundi 30 novembre au lundi 7 décembre 2026 (UTC). */
 const NOW = new Date('2026-12-02T12:00:00.000Z');
 const HOUR_MS = 60 * 60 * 1000;
+const TEAM_PROFILE_PNG_1PX =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const PROFILE_COOLDOWN_END = new Date('2026-12-09T12:00:00.000Z');
 
 interface Notified {
   recipientId: string;
@@ -65,6 +68,81 @@ function setup(
 }
 
 describe('TeamService', () => {
+  it('autorise la première modification du nom puis applique le délai glissant exact sans bloquer un no-op', async () => {
+    const { service, newPlayer, setClock } = setup();
+    const lea = await newPlayer('lea');
+    await service.create(lea, 'Les Foulées', 'run');
+
+    const renamed = await service.renameTeam(lea, 'Les Accélérés');
+    expect(renamed.team.name).toBe('Les Accélérés');
+    expect(renamed.nameEditableAt).toEqual(PROFILE_COOLDOWN_END);
+
+    setClock(new Date(NOW.getTime() + 1));
+    const unchanged = await service.renameTeam(lea, 'Les Accélérés');
+    expect(unchanged.team.name).toBe('Les Accélérés');
+    expect(unchanged.nameEditableAt).toEqual(PROFILE_COOLDOWN_END);
+
+    setClock(new Date('2026-12-09T11:59:59.999Z'));
+    await expect(service.renameTeam(lea, 'Les Relais')).rejects.toMatchObject({
+      name: 'TeamProfileCooldownError',
+      field: 'name',
+      availableAt: PROFILE_COOLDOWN_END,
+    });
+
+    setClock(PROFILE_COOLDOWN_END);
+    const available = await service.renameTeam(lea, 'Les Relais');
+    expect(available.team.name).toBe('Les Relais');
+    expect(available.nameEditableAt).toEqual(new Date('2026-12-16T12:00:00.000Z'));
+  });
+
+  it('garde le délai de la photo indépendant et consomme le délai lors de son retrait', async () => {
+    const { service, newPlayer, setClock } = setup();
+    const lea = await newPlayer('lea');
+    const created = await service.create(lea, 'Les Foulées', 'run');
+
+    const withPhoto = await service.uploadTeamAvatar(lea, TEAM_PROFILE_PNG_1PX);
+    expect(withPhoto.avatarEditableAt).toEqual(PROFILE_COOLDOWN_END);
+    expect(withPhoto.nameEditableAt).toBeNull();
+    expect(await service.publicProfile(lea, created.team.id)).toMatchObject({
+      avatarUrl: expect.stringMatching(new RegExp(`^/api/teams/${created.team.id}/avatar\\?v=\\d+$`)),
+    });
+
+    setClock(new Date(NOW.getTime() + 1));
+    const renamed = await service.renameTeam(lea, 'Les Accélérés');
+    expect(renamed.nameEditableAt).toEqual(new Date('2026-12-09T12:00:00.001Z'));
+    expect(renamed.avatarEditableAt).toEqual(PROFILE_COOLDOWN_END);
+
+    setClock(PROFILE_COOLDOWN_END);
+    const withoutPhoto = await service.removeTeamAvatar(lea);
+    expect(withoutPhoto.team.avatarUpdatedAt).toBeNull();
+    expect(withoutPhoto.avatarEditableAt).toEqual(new Date('2026-12-16T12:00:00.000Z'));
+
+    setClock(new Date('2026-12-16T11:59:59.999Z'));
+    await expect(service.uploadTeamAvatar(lea, TEAM_PROFILE_PNG_1PX)).rejects.toMatchObject({
+      name: 'TeamProfileCooldownError',
+      field: 'avatar',
+      availableAt: new Date('2026-12-16T12:00:00.000Z'),
+    });
+  });
+
+  it('sérialise deux renommages simultanés et revalide le rôle de capitaine', async () => {
+    const { service, newPlayer, join } = setup();
+    const lea = await newPlayer('lea');
+    const hugo = await newPlayer('hugo');
+    await service.create(lea, 'Les Foulées', 'run');
+    await join(lea, hugo);
+
+    const results = await Promise.allSettled([
+      service.renameTeam(lea, 'Les Accélérés'),
+      service.renameTeam(lea, 'Les Relais'),
+    ]);
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter(({ status }) => status === 'rejected')).toMatchObject([
+      { reason: { name: 'TeamProfileCooldownError', field: 'name' } },
+    ]);
+    await expect(service.renameTeam(hugo, 'Les Membres')).rejects.toMatchObject({ refusal: 'not-captain' });
+  });
+
   it('refuse un nom invalide et un compte disparu', async () => {
     const { service } = setup();
     await expect(service.create(randomUUID(), '  ab  ', 'run')).rejects.toMatchObject({

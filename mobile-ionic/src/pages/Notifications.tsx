@@ -31,7 +31,7 @@ import {
   useNotificationReadState,
 } from "../data/notificationReadState";
 import { formatRelativeTime } from "../services/relativeTime";
-import { TEAMS_TAB_PATH } from "../services/teamsDto";
+import { TEAM_DUELS_PATH, TEAMS_TAB_PATH } from "../services/teamsDto";
 import { useToasts } from "../hooks/useToasts";
 import ScrollRail from "../components/ScrollRail";
 
@@ -107,9 +107,9 @@ const DESTINATION_OF: Record<NotificationType, string | null> = {
   quest_completed: null,
   achievement: null,
   team_invitation: TEAMS_TAB_PATH,
-  duel_received: TEAMS_TAB_PATH,
-  duel_selected: TEAMS_TAB_PATH,
-  duel_closed: TEAMS_TAB_PATH,
+  duel_received: TEAM_DUELS_PATH,
+  duel_selected: TEAM_DUELS_PATH,
+  duel_closed: TEAM_DUELS_PATH,
 };
 
 const Notifications: React.FC = () => {

@@ -13,6 +13,7 @@ import {
   champ,
   menuOuvert,
   ongletEquipes,
+  ouvrirSectionEquipe,
   REGLAGE_DES_SUITES,
 } from "../support/equipes";
 
@@ -476,10 +477,11 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
   it("distingue une panne d’un onglet vide, valide le nom, crée l’équipe et gère ses invitations", () => {
     const etat = etatSansEquipe();
     simulerOngletEquipes(etat);
-    cy.intercept(
-      { method: "GET", pathname: "/api/teams/me", times: 1 },
-      { statusCode: 503, body: { error: "Service Unavailable" } },
-    );
+    // Le premier GET peut être annulé en développement par StrictMode.
+    let equipeEnPanne = true;
+    cy.intercept({ method: "GET", pathname: "/api/teams/me" }, (req) => {
+      if (equipeEnPanne) req.reply(503, { error: "Service Unavailable" });
+    });
 
     let creations = 0;
     cy.intercept({ method: "POST", pathname: "/api/teams" }, (req) => {
@@ -536,6 +538,9 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
     ongletEquipes()
       .contains('[role="alert"]', "Impossible de charger ton équipe.")
       .contains("button", "Réessayer")
+      .then(() => {
+        equipeEnPanne = false;
+      })
       .click();
 
     ongletEquipes()
@@ -583,12 +588,14 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
       cy.contains("Tu es seul dans le classement pour le moment.").should(
         "be.visible",
       );
-      cy.contains("Aucun duel pour le moment.").should("be.visible");
-      cy.contains("Défie une autre équipe avec « Proposer un duel »").should(
-        "be.visible",
-      );
-      cy.contains("Aucune invitation en attente.").should("be.visible");
     });
+    ouvrirSectionEquipe("Duels");
+    cy.contains("Aucun duel pour le moment.").should("be.visible");
+    cy.contains("Défie une autre équipe avec « Proposer un duel »").should(
+      "be.visible",
+    );
+    ouvrirSectionEquipe("Membres");
+    cy.contains("Aucune invitation en attente.").should("be.visible");
 
     champ("Rechercher un joueur à inviter").type("Lea");
     cy.get('[aria-label="Joueurs trouvés"] > li').should("have.length", 1);
@@ -767,6 +774,7 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
     });
 
     // Membre simple : ni gestion des membres, ni invitations, ni proposition de duel.
+    ouvrirSectionEquipe("Membres");
     cy.get('[aria-label="Membres de l’équipe"] > li').should(($membres) => {
       expect($membres).to.have.length(4);
       expect($membres.eq(0).text()).to.contain("Lea").and.contain("Capitaine");
@@ -774,6 +782,7 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
     });
     cy.get('button[aria-label^="Gérer"]').should("not.exist");
     ongletEquipes().contains("Inviter des joueurs").should("not.exist");
+    ouvrirSectionEquipe("Duels");
     ongletEquipes().contains("button", "Proposer un duel").should("not.exist");
     ongletEquipes()
       .contains("Ton capitaine peut défier une autre équipe")
@@ -781,6 +790,7 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
     verifierSansDefilementHorizontal();
 
     // Profil d'un coéquipier : son bouton de retour ramène à l'onglet Équipes.
+    ouvrirSectionEquipe("Classement");
     cy.get('[aria-label="Distances privées"]')
       .find(`a[aria-label="Voir le profil de ${ZOE.username}"]`)
       .click();
@@ -795,6 +805,7 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
     cy.get("#friends-tab-teams").should("have.attr", "aria-selected", "true");
     cy.contains("h2", "Mon équipe Les Foulées").should("be.visible");
 
+    ouvrirSectionEquipe("Membres");
     cy.contains("button", "Quitter l’équipe").click();
     alerteOuverte()
       .should("contain.text", "Quitter l’équipe Les Foulées ?")
@@ -836,7 +847,7 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
           team.name.toLowerCase().includes(recherche),
         ),
       });
-    });
+    }).as("rechercheAdversaires");
 
     let propositions = 0;
     cy.intercept({ method: "POST", pathname: "/api/duels" }, (req) => {
@@ -868,12 +879,32 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
     ).as("transmission");
 
     visit("/amis?onglet=equipes");
+    cy.viewport(1280, 900);
+    cy.get(".sq-team-section-panel:visible")
+      .should("have.length", 1)
+      .and("contain.text", "Classement hebdomadaire");
+    ouvrirSectionEquipe("Duels");
     ongletEquipes().contains("Aucun duel pour le moment.").should("be.visible");
+    cy.viewport(390, 844);
+    cy.get(".sq-team-section-panel:visible")
+      .should("have.length", 1)
+      .and("contain.text", "Duels");
+    verifierSansDefilementHorizontal();
     cy.contains("button", "Proposer un duel")
       .should("have.attr", "aria-expanded", "false")
       .click()
       .should("have.attr", "aria-expanded", "true");
 
+    cy.get('button[aria-label="Choisir l’équipe Club des Rapides"]').should(
+      "be.visible",
+    );
+    cy.wait("@rechercheAdversaires")
+      .its("request.query")
+      .should("deep.equal", {});
+    champ("Trier par").select("members");
+    cy.wait("@rechercheAdversaires")
+      .its("request.query")
+      .should("deep.equal", { sort: "members" });
     champ("Rechercher l’équipe adverse").type("Zz");
     cy.contains(
       '[role="status"]',
@@ -913,6 +944,7 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
       cy.contains("Réponse attendue avant le").should("be.visible");
     });
 
+    ouvrirSectionEquipe("Membres");
     cy.get('button[aria-label="Gérer Lea"]').click();
     menuOuvert().contains("button", "Transmettre le rôle de capitaine").click();
     alerteOuverte()
@@ -1013,7 +1045,7 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
       },
     ).as("confirmation");
 
-    visit("/amis?onglet=equipes");
+    visit("/amis?onglet=equipes&section=duels");
     cy.contains(".sq-duel-card", "Contre Club des Rapides").within(() => {
       cy.get(".sq-duel-badge").should("have.text", "Proposé");
       cy.contains("À toi de répondre.").should("be.visible");
@@ -1266,10 +1298,10 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
       }),
     ];
     simulerOngletEquipes(etat);
-    cy.intercept(
-      { method: "GET", pathname: "/api/duels", times: 1 },
-      { statusCode: 503, body: { error: "Service Unavailable" } },
-    );
+    let duelsEnPanne = true;
+    cy.intercept({ method: "GET", pathname: "/api/duels" }, (req) => {
+      if (duelsEnPanne) req.reply(503, { error: "Service Unavailable" });
+    });
     // Duel devenu inaccessible entre la liste et son ouverture.
     cy.intercept(
       { method: "GET", pathname: `/api/duels/${DUEL_REFUSE}` },
@@ -1284,10 +1316,13 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
       },
     );
 
-    visit("/amis?onglet=equipes");
+    visit("/amis?onglet=equipes&section=duels");
     ongletEquipes()
       .contains('[role="alert"]', "Impossible de charger les duels.")
       .contains("button", "Réessayer")
+      .then(() => {
+        duelsEnPanne = false;
+      })
       .click();
 
     cy.contains(".sq-duel-group", "En cours et à venir")

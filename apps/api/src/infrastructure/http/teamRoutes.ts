@@ -43,7 +43,9 @@ const playerBody = z.strictObject({ playerId: identifier });
 const invitationParams = z.object({ invitationId: identifier });
 const memberParams = z.object({ playerId: identifier });
 const teamSearchQuery = z.object({
-  search: z.string().trim().min(TEAM_SEARCH_MIN_LENGTH).max(TEAM_SEARCH_MAX_LENGTH),
+  search: z.string().trim().min(TEAM_SEARCH_MIN_LENGTH).max(TEAM_SEARCH_MAX_LENGTH).optional(),
+  sort: z.enum(['name', 'members']).default('name'),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
 });
 
 const INVALID_TEAM = `Nom d’équipe (${TEAM_NAME_MIN_LENGTH} à ${TEAM_NAME_MAX_LENGTH} caractères) ou sport invalide.`;
@@ -362,10 +364,16 @@ export function registerTeamRoutes(
 
   app.get('/api/teams', limitedOptions(30, '1 minute'), async (req, reply) => {
     const query = teamSearchQuery.safeParse(req.query);
-    if (!query.success) return reply.code(400).send({ error: INVALID_SEARCH });
+    if (!query.success) {
+      const error = query.error.issues[0]?.path[0] === 'search'
+        ? INVALID_SEARCH
+        : 'Tri ou page invalide.';
+      return reply.code(400).send({ error });
+    }
     try {
-      const found = await teams.searchOpponents(req.user.sub, query.data.search);
-      return { teams: found.map(teamSummaryResponse) };
+      const { search = '', sort, page } = query.data;
+      const found = await teams.searchOpponents(req.user.sub, search, sort, page);
+      return { teams: found.teams.map(teamSummaryResponse), hasMore: found.hasMore };
     } catch (error) {
       return sendRefusal(reply, error);
     }

@@ -117,7 +117,7 @@ export default function TeamMembers({
     <section
       ref={sectionRef}
       tabIndex={-1}
-      className="sq-team-section"
+      className="sq-team-card"
       aria-labelledby={titleId}
     >
       <FriendsSectionHeading

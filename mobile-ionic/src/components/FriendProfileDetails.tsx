@@ -110,6 +110,13 @@ export default function FriendProfileDetails({
 
             <h1 id={nameId}>{player.username}</h1>
 
+            {!restricted && profile.teamName && (
+              <p className="sq-profile-team-label">
+                <IonIcon icon={peopleOutline} aria-hidden="true" />
+                <span>Équipe : {profile.teamName}</span>
+              </p>
+            )}
+
             <p className="friend-profile-since">
               <IonIcon icon={calendarOutline} aria-hidden="true" />
               <span>
@@ -193,7 +200,7 @@ export default function FriendProfileDetails({
           </div>
           <div className="sq-progress friend-profile-xp-track">
             <div
-              className="sq-progress-bar sq-progress-gold"
+              className="sq-progress-bar sq-progress-green"
               style={{ width: `${progress.percent}%` }}
               role="progressbar"
               aria-label={`Progression vers le niveau ${progress.level + 1}`}

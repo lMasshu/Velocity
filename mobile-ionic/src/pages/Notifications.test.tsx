@@ -391,7 +391,7 @@ describe("page Notifications", () => {
       ["une sélection", 2, /Confirme ta participation/],
       ["un duel terminé", 3, /Découvre le résultat/],
     ])(
-      "Entrée sur %s la lit et ouvre aussi l'onglet Équipes",
+      "Entrée sur %s la lit et ouvre la section Duels",
       async (_cas, index, message) => {
         const notification = TEAM_NOTIFICATIONS[index];
         const { api } = setup([notification]);
@@ -405,7 +405,7 @@ describe("page Notifications", () => {
           true,
         );
         expect(window.location.pathname).toBe("/amis");
-        expect(window.location.search).toBe("?onglet=equipes");
+        expect(window.location.search).toBe("?onglet=equipes&section=duels");
       },
     );
 

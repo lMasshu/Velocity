@@ -73,21 +73,24 @@ describe("retour depuis le profil d'un joueur", () => {
     vi.restoreAllMocks();
   });
 
-  it("revient à l'onglet Équipes pour un profil ouvert depuis une équipe", async () => {
-    const user = userEvent.setup();
-    renderAt(`/amis/${LEA_ID}?retour=equipe`);
-    await blockButton();
+  it.each(["", "&section=membres"])(
+    "revient à la section d’équipe d’origine (%s)",
+    async (section) => {
+      const user = userEvent.setup();
+      renderAt(`/amis/${LEA_ID}?retour=equipe${section}`);
+      await blockButton();
 
-    const back = screen.getByRole("button", { name: "Retour aux équipes" });
-    expect(back).toHaveTextContent("Équipes");
-    await user.click(back);
+      const back = screen.getByRole("button", { name: "Retour aux équipes" });
+      expect(back).toHaveTextContent("Équipes");
+      await user.click(back);
 
-    expect(push).toHaveBeenCalledExactlyOnceWith(
-      "/amis?onglet=equipes",
-      "back",
-      "replace",
-    );
-  });
+      expect(push).toHaveBeenCalledExactlyOnceWith(
+        `/amis?onglet=equipes${section}`,
+        "back",
+        "replace",
+      );
+    },
+  );
 
   it("referme sur l'onglet Équipes le profil d'un joueur bloqué depuis une équipe", async () => {
     const user = userEvent.setup();

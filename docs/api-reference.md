@@ -35,7 +35,8 @@ Vérifie la disponibilité du serveur HTTP.
 
 #### `GET /api/players/me`
 Récupère le profil du joueur actuellement identifié.
-- **En-têtes** : `x-player-id: <uuid>`
+- **En-têtes** : `Authorization: Bearer <jeton>`
+- `teamName` est présent lorsque le joueur appartient à une équipe.
 - **Réponse (200 OK)** :
   ```json
   {
@@ -210,6 +211,7 @@ En mode worker, `POST /api/raids/batches/async` accepte le lot GPS authentifié 
 - `POST /api/players/me/achievements/:id/claim` (session requise, sans corps) renvoie `{ achievementId, claimedAt, xpAwarded, newlyClaimed }`. Au réessai, le même reçu est renvoyé avec `newlyClaimed: false`, sans nouveau crédit. Un trophée inconnu donne `404` ; un trophée verrouillé donne `409` (`ACHIEVEMENT_LOCKED`).
 - `GET /api/players/me/featured-achievements` renvoie `{ featuredAchievements }`. `PUT` sur la même route remplace la sélection ordonnée (`{ achievementIds }`, zéro à trois identifiants distincts) et renvoie `{ achievementIds, featuredAchievements }`. Les familles de paliers utilisent leur `familyId`. Une sélection invalide renvoie `400` et un trophée verrouillé `409`. Récupérer les points de progression d’un trophée gagné n’est pas nécessaire pour l’épingler.
 - `GET /api/friends/:id` renvoie aussi `featuredAchievements` aux visiteurs autorisés à voir le profil complet. Chaque médaille expose `id`, `name`, `rarity` et la `description` de son objectif. Pour une famille, `id` reste l’identifiant de la sélection et `tierId` identifie le meilleur palier débloqué, notamment pour afficher son icône.
+- Si le joueur appartient à une équipe, `teamName` figure aussi dans le profil complet. Il est absent du profil restreint d’un compte privé.
 - `GET /api/friends/:id/achievements` (session requise) renvoie la vitrine d’un autre joueur : `{ trophies, collectionSize, exploits }`. `trophies` ne liste que les trophées acquis, au meilleur palier de chaque famille, avec `id`, `name`, `description`, `rarity` et `sport` (`null` pour Toutes disciplines), de Légendaire à Commune puis par nom. `collectionSize` compte les cartes de la collection, une par famille de paliers. `exploits` contient `longestDistance` et `biggestClimb` (`{ sport, value }` en mètres sur une sortie, ou `null`), `bestWeeklyStreak` (meilleure série de semaines consécutives avec au moins une sortie) et `questsCompleted` (nombre de défis du jour réussis). La route est réservée aux abonnés du joueur, et à ses amis réciproques si son compte est privé : sinon `403`. Son propre identifiant (lire `/api/players/me/achievements`) ou un identifiant invalide donne `400` ; un joueur inconnu, banni, suspendu ou bloqué (dans un sens ou dans l’autre) donne `404`. La réponse n’expose ni progression, ni points de progression à récupérer, ni date d’obtention, et porte `Cache-Control: no-store`.
 - Les distances et durées utilisent les valeurs enregistrées côté serveur. Les jours et mois de pratique sont comptés en UTC, et les semaines commencent le lundi en UTC ; les séries et la diversité mensuelle retiennent le meilleur résultat historique. Le semi-marathon est un palier propre à 21 100 m : les anciens reçus du 20 km restent valides.
 - **Matinal du bitume** et **Marche digestive** utilisent l’heure de fin en `Europe/Paris` (heure d’été comprise). Le premier exige une course terminée avant 7 h ; le second une marche de 20 à 40 minutes actives terminée entre 18 h inclus et 22 h exclu. Les activités historiques avec une heure de fin comptent.
@@ -579,11 +581,11 @@ interface Duel {
 - Erreurs : `404` `NO_TEAM`.
 - Débit : 30 par minute.
 
-### `GET /api/teams?search=…`
+### `GET /api/teams`
 
-- Membre d’une équipe, pour trouver un adversaire. `search` : 2 à 40 caractères après retrait des espaces de début et de fin.
-- `200` `{ "teams": TeamSummary[] }` : équipes ouvertes dont le nom contient `search` (casse ignorée ; `%`, `_` et la barre oblique inverse sont cherchés tels quels), sauf la sienne et toute équipe dont un membre a un blocage, dans un sens ou l’autre, avec un membre de la sienne. Par nom (casse ignorée), puis identifiant, 10 au plus. Exemple : `{ "teams": [{ "id": "b2d4e6f8-1a3c-4e5f-8a7b-9c0d1e2f3a4b", "name": "Club des Rapides", "memberCount": 7, "sport": "bike" }] }`.
-- Erreurs : `400` « La recherche doit contenir de 2 à 40 caractères. » ; `404` `NO_TEAM`.
+- Membre d’une équipe, pour parcourir les adversaires. `search` est facultatif : 2 à 40 caractères après retrait des espaces de début et de fin. `sort=name` (par défaut) trie du A au Z ; `sort=members` trie par nombre de membres visibles décroissant, puis par nom. L’identifiant départage les égalités. `page` va de 1 à 100 000 (1 par défaut).
+- `200` `{ "teams": TeamSummary[], "hasMore": boolean }` : jusqu’à 10 équipes ouvertes par page. Le filtre sur le nom ignore la casse ; `%`, `_` et `\` sont cherchés tels quels. L’équipe du lecteur et les équipes dont un membre a un blocage, dans un sens ou dans l’autre, avec un membre de la sienne sont exclues avant la pagination. `hasMore` indique qu’il reste des résultats.
+- Erreurs : `400` « La recherche doit contenir de 2 à 40 caractères. » ou « Tri ou page invalide. » ; `404` `NO_TEAM`.
 - Débit : 30 par minute.
 
 ## Duels
@@ -713,7 +715,11 @@ const teamSportBody = z.strictObject({ sport });
 const playerBody = z.strictObject({ playerId: identifier });
 const invitationParams = z.object({ invitationId: identifier });
 const memberParams = z.object({ playerId: identifier });
-const teamSearchQuery = z.object({ search: z.string().trim().min(2).max(40) });
+const teamSearchQuery = z.object({
+  search: z.string().trim().min(2).max(40).optional(),
+  sort: z.enum(['name', 'members']).default('name'),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+});
 
 const duelParams = z.object({ id: identifier });
 const proposeDuelBody = z.strictObject({

@@ -350,7 +350,10 @@ describe("ApiClient : équipes et duels", () => {
         }),
       );
 
-      expect(await client.searchTeams("  Club des  ")).toEqual([RAPIDES]);
+      expect(await client.searchTeams("  Club des  ")).toEqual({
+        teams: [RAPIDES],
+        hasMore: false,
+      });
       expect(request().url).toBe(`${API}/api/teams?search=Club+des`);
     });
   });

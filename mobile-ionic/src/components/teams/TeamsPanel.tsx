@@ -77,9 +77,9 @@ export default function TeamsPanel({ active }: TeamsPanelProps) {
       )}
 
       {resource.status === "loading" && (
-        <p className="sq-team-status" role="status">
-          Chargement de ton équipe…
-        </p>
+        <div className="sq-team-card sq-team-loading" role="status">
+          <p className="sq-team-status">Chargement de ton équipe…</p>
+        </div>
       )}
 
       {resource.status === "failed" && (

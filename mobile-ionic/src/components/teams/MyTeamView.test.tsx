@@ -57,6 +57,7 @@ function leaveButton() {
 
 /** Ouvre la confirmation du départ et renvoie la fenêtre. */
 function askToLeave(team: MyTeamDto) {
+  fireEvent.click(screen.getByRole("tab", { name: "Membres" }));
   fireEvent.click(leaveButton());
   return screen.getByRole("alertdialog", {
     name: `Quitter l’équipe ${team.name} ?`,
@@ -66,21 +67,15 @@ function askToLeave(team: MyTeamDto) {
 describe("écran Mon équipe", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("présente l'équipe du capitaine et ses sections dans l'ordre", async () => {
-    const { leaderboard, sent } = mockReads();
+  it("affiche le classement par défaut sans charger les autres sections", async () => {
+    const { leaderboard, sent, duels } = mockReads();
     renderView(captainTeam());
 
     expect(
       screen
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual([
-      "Mon équipe Les Foulées",
-      "Classement hebdomadaire",
-      "Duels",
-      "Membres",
-      "Inviter des joueurs",
-    ]);
+    ).toEqual(["Mon équipe Les Foulées", "Classement hebdomadaire"]);
     const facts = screen.getAllByRole("list")[0];
     expect(facts).toHaveTextContent(/Tu es capitaine\s*3 membres/);
     expect(
@@ -89,12 +84,42 @@ describe("écran Mon équipe", () => {
 
     await screen.findByRole("list", { name: "Classement de la semaine" });
     expect(leaderboard).toHaveBeenCalledOnce();
+    expect(sent).not.toHaveBeenCalled();
+    expect(duels).not.toHaveBeenCalled();
+  });
+
+  it("affiche uniquement le panneau sélectionné, aussi au clavier", async () => {
+    const { sent, duels } = mockReads();
+    renderView(captainTeam());
+    await screen.findByRole("list", { name: "Classement de la semaine" });
+
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Classement" }), {
+      key: "ArrowRight",
+    });
+    expect(screen.getByRole("tab", { name: "Duels" })).toHaveFocus();
+    await screen.findByText("Aucun duel pour le moment.");
+    expect(screen.getByRole("tabpanel", { name: "Duels" })).toBeVisible();
+    expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
+    expect(
+      screen.queryByRole("heading", { name: "Membres" }),
+    ).not.toBeInTheDocument();
+    expect(duels).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Membres" }));
+    expect(screen.getByRole("tabpanel", { name: "Membres" })).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Inviter des joueurs" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Proposer un duel" }),
+    ).not.toBeInTheDocument();
     expect(sent).toHaveBeenCalledOnce();
   });
 
   it("réserve au capitaine le sport et les invitations", async () => {
     const { sent } = mockReads();
     renderView(memberTeam());
+    fireEvent.click(screen.getByRole("tab", { name: "Membres" }));
 
     expect(screen.getByText("Tu es membre")).toBeInTheDocument();
     expect(
@@ -103,7 +128,6 @@ describe("écran Mon équipe", () => {
     expect(
       screen.queryByRole("button", { name: "Changer le sport" }),
     ).not.toBeInTheDocument();
-    await screen.findByRole("list", { name: "Classement de la semaine" });
     expect(sent).not.toHaveBeenCalled();
   });
 
@@ -141,14 +165,17 @@ describe("écran Mon équipe", () => {
     const { onTeamChanged } = renderView(captainTeam());
     await screen.findByRole("list", { name: "Classement de la semaine" });
 
+    fireEvent.click(screen.getByRole("tab", { name: "Membres" }));
     fireEvent.click(screen.getByRole("button", { name: "Gérer Noé" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Retirer de l’équipe" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Retirer" }));
 
+    await waitFor(() => expect(onTeamChanged).toHaveBeenCalledWith());
+    expect(leaderboard).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("tab", { name: "Classement" }));
     await waitFor(() => expect(leaderboard).toHaveBeenCalledTimes(2));
-    expect(onTeamChanged).toHaveBeenCalledWith();
   });
 
   it("annonce au capitaine la succession avant son départ, puis quitte l'équipe", async () => {
