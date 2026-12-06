@@ -140,18 +140,21 @@ export default function AchievementsPanel({
     setPending(id);
     setClaimError(undefined);
     const session = apiClient.authSessionVersion;
-    try {
-      await apiClient.claimAchievement(id);
-      if (session !== apiClient.authSessionVersion) return;
+    // Réclamation optimiste : le bouton se ferme tout de suite, la requête suit.
+    const setStatus = (status: "claimable" | "claimed") =>
       setCollection(
         (current) =>
           current && {
             ...current,
             achievements: current.achievements.map((item) =>
-              item.id === id ? { ...item, status: "claimed" } : item,
+              item.id === id ? { ...item, status } : item,
             ),
           },
       );
+    setStatus("claimed");
+    try {
+      await apiClient.claimAchievement(id);
+      if (session !== apiClient.authSessionVersion) return;
       setRetry((value) => value + 1);
       // Confirme la récompense tout de suite : le rechargement peut dépasser 400 ms.
       showToast({
@@ -160,7 +163,10 @@ export default function AchievementsPanel({
       });
       onReward();
     } catch {
-      if (session === apiClient.authSessionVersion) setClaimError(id);
+      if (session === apiClient.authSessionVersion) {
+        setStatus("claimable");
+        setClaimError(id);
+      }
     } finally {
       sending.current = false;
       setPending(undefined);
