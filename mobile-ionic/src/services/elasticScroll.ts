@@ -2,9 +2,10 @@
  * Défilement élastique : quand une surface est déjà à son bord, tirer plus loin
  * étire son contenu sous le doigt puis le relâche d'un ressort.
  *
- * Les rails horizontaux gèrent leur propre étirement et appellent
- * `preventDefault` ; ce module ne touche donc qu'au défilement vertical des
- * pages, et jamais à un sous-conteneur qui défile déjà.
+ * S'applique à la surface la plus proche qui défile : la page Ionic, ou la
+ * liste imbriquée sous le doigt (conversation, panneau défilant). Les rails
+ * horizontaux gèrent leur propre étirement et appellent `preventDefault` ; les
+ * champs de saisie gardent leur défilement.
  */
 
 /** Étirement maximal, en pixels, d'un contenu tiré au-delà de son bord. */
@@ -118,14 +119,20 @@ export function installElasticScroll(): () => void {
 
   const onStart = (event: TouchEvent) => {
     if (event.touches.length !== 1) return;
-    const content = (event.target as Element | null)?.closest?.("ion-content");
-    if (!content) return;
-    const element = scrollElementOf(content);
-    // Une page plus courte que l'écran, ou verrouillée, ne rebondit pas.
+    const target = event.target as Element | null;
+    const content = target?.closest?.("ion-content");
+    if (!target || !content) return;
+    // Un champ de saisie garde son défilement et son curseur.
+    if (target.closest("textarea, input, select, [contenteditable='true']")) {
+      return;
+    }
+    // La surface la plus proche qui défile : une liste imbriquée (conversation,
+    // panneau) ou, à défaut, la page elle-même.
+    const element = nestedScroller(target, content) ?? scrollElementOf(content);
+    // Une surface plus courte que son cadre, ou verrouillée, ne rebondit pas.
     if (!element || element.scrollHeight <= element.clientHeight + 1) return;
     const { overflowY } = getComputedStyle(element);
     if (overflowY !== "auto" && overflowY !== "scroll") return;
-    if (nestedScroller(event.target as Element, content)) return;
     window.clearTimeout(resetTimer);
     element.style.transition = "";
     scroller = element;

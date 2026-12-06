@@ -70,4 +70,36 @@ describe("défilement élastique", () => {
     expect(scroller.style.transform).toBe("");
     stop();
   });
+
+  it("étire la liste imbriquée sous le doigt plutôt que la page", () => {
+    const { inner, scroller } = fakePage();
+    const list = document.createElement("div");
+    list.style.overflowY = "auto";
+    Object.defineProperty(list, "scrollHeight", { value: 800 });
+    Object.defineProperty(list, "clientHeight", { value: 300 });
+    const row = document.createElement("div");
+    list.append(row);
+    inner.append(list);
+    const stop = installElasticScroll();
+
+    touch("touchstart", row, 100);
+    touch("touchmove", row, 200);
+
+    expect(list.style.transform).toMatch(/^translate3d\(0, [\d.]+px, 0\)$/);
+    expect(scroller.style.transform).toBe("");
+    stop();
+  });
+
+  it("laisse un champ de saisie garder son défilement", () => {
+    const { inner, scroller } = fakePage();
+    const field = document.createElement("textarea");
+    inner.append(field);
+    const stop = installElasticScroll();
+
+    touch("touchstart", field, 100);
+    touch("touchmove", field, 200);
+
+    expect(scroller.style.transform).toBe("");
+    stop();
+  });
 });
