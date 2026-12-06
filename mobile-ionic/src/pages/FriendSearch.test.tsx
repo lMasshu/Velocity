@@ -300,6 +300,32 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       );
       expect(screen.getByText("Mes amis • 0")).toBeInTheDocument();
     });
+
+    it("bascule le bouton avant la réponse du serveur", async () => {
+      let resolveFollow: () => void = () => {};
+      follow.mockImplementation(
+        (id: string) =>
+          new Promise<void>((resolve) => {
+            resolveFollow = () => {
+              friends.push(registered.find((p) => p.id === id)!);
+              resolve();
+            };
+          }),
+      );
+      renderPage();
+
+      const members = await screen.findByRole("list", { name: "Membres" });
+      fireEvent.click(await followButton(members, "test", "Suivre"));
+
+      // La carte répond tout de suite, sans attendre la requête ni les listes.
+      expect(
+        await followButton(members, "test", "Ne plus suivre"),
+      ).toBeInTheDocument();
+
+      resolveFollow();
+      await waitFor(() => expect(follow).toHaveBeenCalledWith("p-test"));
+      expect(await screen.findByText("Mes amis • 1")).toBeInTheDocument();
+    });
   });
 
   describe("spécialité", () => {

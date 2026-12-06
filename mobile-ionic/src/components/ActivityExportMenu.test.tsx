@@ -51,7 +51,10 @@ function renderMenu(activityId: string) {
             path="/"
             element={<ActivityExportMenu activityId={activityId} />}
           />
-          <Route path="/parametres" element={<h1>Paramètres</h1>} />
+          <Route
+            path="/parametres/applications"
+            element={<h1>Paramètres</h1>}
+          />
         </Routes>
       </MemoryRouter>
     </ToastHost>,

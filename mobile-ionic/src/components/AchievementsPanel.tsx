@@ -15,6 +15,7 @@ import {
 } from "../services/apiClient";
 import { formatMetricNumber } from "../services/formatMetricNumber";
 import { formatProgressPoints } from "../services/progressPoints";
+import { useToasts } from "../hooks/useToasts";
 import "./AchievementsPanel.css";
 
 // Les autres trophées affichent la description du catalogue de l'API, comme le profil public.
@@ -107,6 +108,7 @@ export default function AchievementsPanel({
   const [pending, setPending] = useState<string>();
   const [claimError, setClaimError] = useState<string>();
   const sending = useRef(false);
+  const { showToast } = useToasts();
 
   useEffect(() => {
     if (!account) return;
@@ -132,28 +134,39 @@ export default function AchievementsPanel({
     return () => controller.abort();
   }, [account, refresh, retry]);
 
-  async function claim(id: string) {
+  async function claim(id: string, xpReward: number) {
     if (sending.current) return;
     sending.current = true;
     setPending(id);
     setClaimError(undefined);
     const session = apiClient.authSessionVersion;
-    try {
-      await apiClient.claimAchievement(id);
-      if (session !== apiClient.authSessionVersion) return;
+    // Réclamation optimiste : le bouton se ferme tout de suite, la requête suit.
+    const setStatus = (status: "claimable" | "claimed") =>
       setCollection(
         (current) =>
           current && {
             ...current,
             achievements: current.achievements.map((item) =>
-              item.id === id ? { ...item, status: "claimed" } : item,
+              item.id === id ? { ...item, status } : item,
             ),
           },
       );
+    setStatus("claimed");
+    try {
+      await apiClient.claimAchievement(id);
+      if (session !== apiClient.authSessionVersion) return;
       setRetry((value) => value + 1);
+      // Confirme la récompense tout de suite : le rechargement peut dépasser 400 ms.
+      showToast({
+        tone: "success",
+        message: `Trophée récupéré : ${formatProgressPoints(xpReward)}`,
+      });
       onReward();
     } catch {
-      if (session === apiClient.authSessionVersion) setClaimError(id);
+      if (session === apiClient.authSessionVersion) {
+        setStatus("claimable");
+        setClaimError(id);
+      }
     } finally {
       sending.current = false;
       setPending(undefined);
@@ -170,7 +183,7 @@ export default function AchievementsPanel({
           type="button"
           className="sq-trophy-action"
           disabled={pending !== undefined}
-          onClick={() => void claim(item.id)}
+          onClick={() => void claim(item.id, item.xpReward)}
           aria-label={`${claimLabel} : ${item.name}`}
         >
           {pending === item.id ? "Récupération…" : claimLabel}

@@ -81,6 +81,65 @@
   border-radius: 50%;
   background: #ffffff26;
 }
+/* Le contenu prend la place du squelette en fondu : pas de remplacement sec. */
+.sq-content-in > :not(.sq-visually-hidden) {
+  animation: sq-fade-in 220ms ease-out both;
+}
+/* Focus : la page reste visible mais floue derrière une modale. */
+ion-modal::part(backdrop) {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+/* Entrée par balayage : un masque découvre l'élément au lieu d'un simple fondu. */
+.sq-reveal-mask {
+  animation: sq-reveal-mask 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+/* Confirmation : l'élément pulse sur place, il ne clignote pas. */
+.sq-confirm-pulse {
+  animation: sq-confirm-pulse 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes sq-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes sq-reveal-mask {
+  from {
+    clip-path: inset(0 0 100% 0);
+    opacity: 0.4;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+@keyframes sq-confirm-pulse {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes sq-trophy-in {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    transform: scale(0.86);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: scale(1);
+  }
+}
 @keyframes sq-change {
   from {
     opacity: 0.4;
