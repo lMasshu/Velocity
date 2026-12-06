@@ -34,6 +34,8 @@ dependencies {
     implementation platform('com.google.firebase:firebase-bom:34.7.0')
     implementation 'com.google.firebase:firebase-messaging'
     implementation 'androidx.work:work-runtime:2.11.2'
+    implementation 'androidx.credentials:credentials:1.6.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'
     // Worker's Java API exposes ListenableFuture; the runtime already brings Guava through Health Connect.
     implementation 'com.google.guava:guava:33.5.0-android'
     implementation fileTree(include: ['*.jar'], dir: 'libs')

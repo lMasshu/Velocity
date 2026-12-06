@@ -97,6 +97,8 @@ mobile-ionic/android/app/build/outputs/apk/debug/app-debug.apk
 
 ## 5. Débogage & Consultation des Logs Natifs
 
+Les traces du bridge Capacitor sont désactivées sur Android : certaines requêtes d’identité transportent un mot de passe. Utilisez les journaux propres aux plugins pour le diagnostic.
+
 Pour inspecter la télémétrie GPS en direct ou observer les échanges réseau depuis le smartphone :
 
 ```bash
@@ -109,6 +111,15 @@ Vous pouvez également ouvrir le projet dans Android Studio pour profiter du pro
 cd mobile-ionic
 npx cap open android
 ```
+
+### Recette du Gestionnaire d’identifiants Android (#157)
+
+Le parcours des mots de passe est désactivé par défaut. Pour un APK de recette, définir `VITE_ANDROID_PASSWORD_CREDENTIALS=true` avant le build web, puis synchroniser Capacitor et compiler l’APK. Utiliser une API HTTPS de recette et un compte de test.
+
+1. Depuis le formulaire, réussir une inscription ou une connexion manuelle et accepter la proposition d’enregistrer le mot de passe. Vérifier qu’un seul dialogue de sauvegarde apparaît.
+2. Se déconnecter, puis appuyer sur « Utiliser un mot de passe enregistré » et choisir le mot de passe. Vérifier que le compte s’ouvre sans nouvelle proposition de sauvegarde.
+3. Refaire le parcours en refusant la sauvegarde : la session doit rester ouverte. Avec Retour ou sans identifiant enregistré, le formulaire doit rester utilisable.
+4. Répéter sur Android 8 (API 26–27) avec les services Google Play à jour et sur Android 14+ avec un fournisseur tiers si disponible. Sur un appareil sans fournisseur compatible, le formulaire doit rester utilisable.
 
 ---
 

@@ -131,7 +131,7 @@
 }
 
 .sq-auth-password input {
-  padding-right: 48px;
+  padding-right: 52px;
 }
 
 .sq-auth-eye {
@@ -140,8 +140,8 @@
   right: 4px;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   font-size: 1.2rem;
   color: var(--sq-text-muted);
   background: transparent;
@@ -154,6 +154,7 @@
 .sq-auth-eye:focus-visible,
 .sq-auth-switch button:focus-visible,
 .sq-auth-submit:focus-visible,
+.sq-auth-quick:focus-visible,
 .sq-auth-google:focus-visible {
   outline: 3px solid var(--sq-border-highlight);
   outline-offset: 2px;
@@ -183,9 +184,28 @@
 }
 
 .sq-auth-submit:disabled,
+.sq-auth-quick:disabled,
 .sq-auth-google:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+.sq-auth-quick {
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--sq-border-highlight);
+  border-radius: var(--sq-radius-md, 12px);
+  background: var(--sq-bg-base);
+  color: var(--sq-text-main);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sq-auth-credential-hint {
+  margin: 0;
+  color: var(--sq-text-muted);
+  font-size: 0.9rem;
 }
 
 .sq-auth-divider {
@@ -219,6 +239,29 @@
   border-radius: 50%;
   box-shadow: var(--sq-shadow-sm);
   cursor: pointer;
+}
+
+@media (max-height: 650px) {
+  .sq-auth-container {
+    gap: 12px;
+    padding-block: calc(12px + env(safe-area-inset-top))
+      calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .sq-auth-logo {
+    width: 32px;
+    height: 32px;
+  }
+
+  .sq-auth-brand h1 {
+    margin-top: 4px;
+    font-size: 1.5rem;
+  }
+
+  .sq-auth-card {
+    gap: 12px;
+    padding: 16px;
+  }
 }
 
 /* Indicateur dynamique de force du mot de passe */

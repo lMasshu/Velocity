@@ -7,6 +7,9 @@ export interface AuthContextValue {
   status: AuthStatus;
   player: PlayerProfileDto | null;
   login: (email: string, password: string) => Promise<void>;
+  loginWithStoredPassword?: () => Promise<
+    "signedIn" | "cancelled" | "noCredential" | "unavailable"
+  >;
   register: (data: RegisterDto) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   logout: () => void;

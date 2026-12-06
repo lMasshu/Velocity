@@ -44,23 +44,55 @@ describe("AuthPage", () => {
       "true",
     );
   });
-  it("propose par défaut la connexion par e-mail, Google en simple logo", () => {
+  it("propose la connexion par e-mail sans alternative Google non configurée", () => {
     renderPage();
 
     expect(
       screen.getByRole("heading", { name: "Se connecter" }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("E-mail")).toHaveAttribute("type", "email");
+    expect(screen.getByLabelText("E-mail")).toHaveAttribute(
+      "autocomplete",
+      "username",
+    );
     expect(screen.getByLabelText("Mot de passe")).toHaveAttribute(
       "type",
       "password",
     );
     expect(screen.queryByLabelText("Pseudo")).toBeNull();
-    const google = screen.getByRole("button", {
-      name: "Continuer avec Google",
-    });
-    expect(google).not.toHaveTextContent(/\w/);
+    expect(
+      screen.queryByRole("button", {
+        name: "Utiliser un mot de passe enregistré",
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Continuer avec Google" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("ou", { exact: true })).not.toBeInTheDocument();
   });
+
+  it.each(["cancelled", "noCredential", "unavailable"])(
+    "rend la main à la saisie manuelle après %s",
+    async (result) => {
+      renderPage({
+        ...fakeAuth({ status: "anonymous", player: null }),
+        loginWithStoredPassword: vi.fn().mockResolvedValue(result),
+      });
+
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Utiliser un mot de passe enregistré",
+        }),
+      );
+
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Se connecter" }),
+        ).toBeEnabled(),
+      );
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    },
+  );
 
   it("présente une promesse sportive, sans vocabulaire de jeu de rôle", () => {
     renderPage();
@@ -235,14 +267,10 @@ describe("AuthPage", () => {
       fakeAuth({
         status: "anonymous",
         player: null,
+        googleAvailable: true,
         loginWithGoogle: vi
           .fn()
-          .mockRejectedValue(
-            new ApiError(
-              "La connexion Google n'est pas encore configurée.",
-              503,
-            ),
-          ),
+          .mockRejectedValue(new ApiError("Connexion Google annulée.", 401)),
       }),
     );
 
@@ -251,7 +279,7 @@ describe("AuthPage", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /pas encore configurée/,
+      /Connexion Google annulée/,
     );
     expect(auth.loginWithGoogle).toHaveBeenCalledOnce();
   });

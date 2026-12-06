@@ -11,6 +11,10 @@ import {
 import { AuthContext, AuthContextValue, AuthStatus } from "./authContext";
 import { disarmPush, isAndroidPush } from "../services/androidPush";
 import {
+  androidCredentials,
+  canUseAndroidPasswords,
+} from "./androidCredentials";
+import {
   clearSessionToken,
   readSessionToken,
   readSessionPlayer,
@@ -47,6 +51,7 @@ function AuthProvider({
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [player, setPlayer] = useState<PlayerProfileDto | null>(null);
   const googleAvailable = isAuth0Configured();
+  const storedPasswordAvailable = canUseAndroidPasswords();
 
   const endSession = useCallback(
     (pushDisarmed = false) => {
@@ -121,17 +126,36 @@ function AuthProvider({
 
   const login = useCallback(
     async (email: string, password: string) => {
-      startSession(await client.login(email, password));
+      const session = await client.login(email, password);
+      startSession(session);
+      if (storedPasswordAvailable) {
+        void androidCredentials
+          .createPassword({ id: session.player.email, password })
+          .catch(() => undefined);
+      }
     },
-    [client, startSession],
+    [client, startSession, storedPasswordAvailable],
   );
 
   const register = useCallback(
     async (data: RegisterDto) => {
-      startSession(await client.register(data));
+      const session = await client.register(data);
+      startSession(session);
+      if (storedPasswordAvailable) {
+        void androidCredentials
+          .createPassword({ id: session.player.email, password: data.password })
+          .catch(() => undefined);
+      }
     },
-    [client, startSession],
+    [client, startSession, storedPasswordAvailable],
   );
+
+  const loginWithStoredPassword = useCallback(async () => {
+    const result = await androidCredentials.getCredential();
+    if (result.type !== "password") return result.type;
+    startSession(await client.login(result.id, result.password));
+    return "signedIn" as const;
+  }, [client, startSession]);
 
   const loginWithGoogle = useCallback(async () => {
     if (!googleAvailable) {
@@ -151,6 +175,9 @@ function AuthProvider({
   const logout = useCallback(() => {
     const finish = () => {
       endSession(isAndroidPush());
+      if (storedPasswordAvailable) {
+        void androidCredentials.clearCredentialState().catch(() => undefined);
+      }
       if (googleAvailable) {
         void Promise.resolve(auth0Logout({ openUrl: false })).catch(
           () => undefined,
@@ -162,7 +189,7 @@ function AuthProvider({
         .catch(() => undefined)
         .then(finish);
     else finish();
-  }, [auth0Logout, endSession, googleAvailable]);
+  }, [auth0Logout, endSession, googleAvailable, storedPasswordAvailable]);
 
   const refreshPlayer = useCallback(async () => {
     const profile = await client.getCurrentPlayer();
@@ -175,6 +202,9 @@ function AuthProvider({
       status,
       player,
       login,
+      loginWithStoredPassword: storedPasswordAvailable
+        ? loginWithStoredPassword
+        : undefined,
       register,
       loginWithGoogle,
       logout,
@@ -185,6 +215,8 @@ function AuthProvider({
       status,
       player,
       login,
+      loginWithStoredPassword,
+      storedPasswordAvailable,
       register,
       loginWithGoogle,
       logout,
