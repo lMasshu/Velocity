@@ -1,4 +1,4 @@
-import type { Activity } from '../entities/activity.js';
+import type { Activity, ActivityType } from '../entities/activity.js';
 import type { ActivityRecording } from '../entities/activityRecording.js';
 
 const decimal = new Intl.NumberFormat('en-US', { useGrouping: false, maximumFractionDigits: 20 });
@@ -7,16 +7,29 @@ function isGpsSegment(recording: ActivityRecording, indices: number[]): boolean 
   return indices.length >= 2 && indices.every((index) => recording.samples[index].source === 'gps');
 }
 
+/** Type d'activité Strava (`sport_type` de l'envoi) de chaque sport de l'appli. */
+export const STRAVA_SPORT_TYPES: Record<ActivityType, string> = {
+  run: 'Run',
+  trail: 'TrailRun',
+  walk: 'Walk',
+  hike: 'Hike',
+  bike: 'Ride',
+  mtb: 'MountainBikeRide',
+  swim: 'Swim',
+  'cross-country-ski': 'NordicSki',
+};
+
+/** Toute sortie, quel que soit le sport, qui garde au moins un segment GPS horodaté. */
 export function canExportActivityGpx(activity: Activity): boolean {
   const { recording } = activity;
-  return activity.activityType === 'run' && Boolean(
+  return Boolean(
     recording?.segments.some(({ sampleIndices }) => isGpsSegment(recording, sampleIndices)),
   );
 }
 
 export function activityGpx(activity: Activity): string | null {
   const { recording } = activity;
-  if (activity.activityType !== 'run' || !recording) return null;
+  if (!recording) return null;
 
   const segments = recording.segments
     .filter(({ sampleIndices }) => isGpsSegment(recording, sampleIndices));
