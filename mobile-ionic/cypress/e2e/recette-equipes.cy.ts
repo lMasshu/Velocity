@@ -599,5 +599,70 @@ describe(
       cy.get(".sq-duel-score.is-mine dd").should("have.text", "2,5 km");
       cy.get(".sq-duel-score:not(.is-mine) dd").should("have.text", "4,0 km");
     });
+
+    it("le capitaine modifie le nom et la photo séparément ; le blocage masque la fiche et sa photo", () => {
+      const nouveauNom = `Relais ${RUN}`;
+      const photo = 'input[aria-label="Choisir une photo d’équipe"]';
+      visiter(bob, "/amis?onglet=equipes");
+      cy.contains("button", "Modifier le profil de l’équipe").click();
+      champ("Nom de l’équipe").clear().type(nouveauNom);
+      cy.contains("button", "Enregistrer le nom").click();
+      cy.contains('[role="status"]', "Nom de l’équipe mis à jour.").should(
+        "be.visible",
+      );
+      champ("Nom de l’équipe").should("be.disabled");
+      cy.contains("button", "Ajouter une photo").should("be.enabled");
+      cy.get(photo).selectFile("public/favicon.png", { force: true });
+      cy.contains('[role="status"]', "Photo de l’équipe mise à jour.").should(
+        "be.visible",
+      );
+      cy.contains("button", "Retirer la photo").should("be.disabled");
+
+      cy.contains("a", nouveauNom)
+        .invoke("attr", "href")
+        .then((chemin) => {
+          expect(chemin).to.match(/^\/equipes\/[\w-]+$/);
+          const route = `/teams/${chemin!.split("/").pop()}`;
+          cy.contains("a", nouveauNom).click();
+          cy.contains(".sq-team-profile-card h1", nouveauNom).should(
+            "be.visible",
+          );
+          cy.get(".sq-team-profile-card img").should(($image) => {
+            expect(
+              ($image[0] as HTMLImageElement).naturalWidth,
+            ).to.be.greaterThan(0);
+          });
+          appeler(dan, "GET", route).then(({ status, body }) => {
+            expect(status).to.eq(200);
+            expect(body.team).to.have.keys(
+              "id",
+              "name",
+              "avatarUrl",
+              "createdAt",
+              "memberCount",
+              "sport",
+            );
+          });
+          visiter(dan, "/amis?onglet=equipes");
+          cy.contains(".sq-team-fact", "Tu es membre").should("be.visible");
+          cy.contains("button", "Modifier le profil de l’équipe").should(
+            "not.exist",
+          );
+          appeler(dan, "PUT", "/teams/me/name", { name: ALPHA })
+            .its("status")
+            .should("eq", 403);
+
+          appeler(hugo, "POST", `/players/${bob.id}/block`)
+            .its("status")
+            .should("eq", 204);
+          visiter(hugo, chemin!);
+          cy.contains('[role="alert"]', "Équipe introuvable.").should(
+            "be.visible",
+          );
+          appeler(hugo, "GET", `${route}/avatar`)
+            .its("status")
+            .should("eq", 404);
+        });
+    });
   },
 );

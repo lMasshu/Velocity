@@ -42,8 +42,11 @@ interface Membre {
 interface MonEquipe {
   id: string;
   name: string;
+  avatarUrl: null;
   createdAt: string;
   myRole: Role;
+  nameEditableAt: null;
+  avatarEditableAt: null;
   maxMembers: number;
   sport: { current: Sport; next: null };
   members: Membre[];
@@ -52,6 +55,7 @@ interface MonEquipe {
 interface ResumeEquipe {
   id: string;
   name: string;
+  avatarUrl: null;
   memberCount: number;
   sport: Sport;
 }
@@ -229,11 +233,13 @@ const LENTS = { id: "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d", name: "Les Lents" };
 
 const RESUME_RAPIDES: ResumeEquipe = {
   ...RAPIDES,
+  avatarUrl: null,
   memberCount: 2,
   sport: "bike",
 };
 const RESUME_FOULEES: ResumeEquipe = {
   ...FOULEES,
+  avatarUrl: null,
   memberCount: 3,
   sport: "run",
 };
@@ -274,8 +280,11 @@ function equipeFoulees(
 ): MonEquipe {
   return {
     ...FOULEES,
+    avatarUrl: null,
     createdAt: instant(-10 * JOUR),
     myRole,
+    nameEditableAt: null,
+    avatarEditableAt: null,
     maxMembers: 20,
     sport: { current: sport, next: null },
     members,
@@ -825,6 +834,39 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
       .contains("Aucune invitation pour le moment.")
       .should("be.visible");
     cy.contains("button", "Créer l’équipe").should("be.visible");
+  });
+
+  it("ouvre la fiche d’un adversaire et revient à la section Duels", () => {
+    const etat = etatSansEquipe();
+    etat.equipe = equipeFoulees("captain", [membre(MOI, "captain")]);
+    simulerOngletEquipes(etat);
+    cy.intercept(
+      { method: "GET", pathname: "/api/teams" },
+      {
+        teams: [RESUME_RAPIDES],
+        hasMore: false,
+      },
+    );
+    cy.intercept("GET", `**/api/teams/${RAPIDES.id}`, {
+      team: { ...RESUME_RAPIDES, createdAt: instant(-10 * JOUR) },
+    });
+
+    cy.viewport(390, 844);
+    visit("/amis?onglet=equipes&section=duels");
+    cy.contains("button", "Proposer un duel").click();
+    cy.get(`a[href="/equipes/${RAPIDES.id}"]`).click();
+    cy.contains(".sq-team-profile-card h1", RAPIDES.name).should("be.visible");
+    cy.contains(".sq-team-profile-card", "2 membres").should("be.visible");
+    cy.get("ion-tab-bar").should("not.be.visible");
+    verifierSansDefilementHorizontal();
+    cy.viewport(1280, 900);
+    cy.get(".sq-team-profile-card").should("be.visible");
+    verifierSansDefilementHorizontal();
+    cy.get('button[aria-label="Retour aux équipes"]').click();
+    cy.location("search").should("eq", "?onglet=equipes&section=duels");
+    cy.contains('[role="tab"][aria-selected="true"]', "Duels").should(
+      "be.visible",
+    );
   });
 
   it("propose un duel à une équipe trouvée par son nom, puis transmet le rôle de capitaine", () => {

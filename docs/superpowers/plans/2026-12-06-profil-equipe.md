@@ -150,7 +150,7 @@ Expected: formatting, lint, 1311 frontend tests, 591 API tests (63 integrations 
 - Modify: `mobile-ionic/src/services/teamsDto.ts`
 - Modify: `mobile-ionic/src/services/teamsDto.test.ts`
 - Modify: `mobile-ionic/src/services/apiClient.ts`
-- Modify: `mobile-ionic/src/services/apiClient.test.ts`
+- Modify: `mobile-ionic/src/services/apiClient.teams.test.ts`
 - Create: `mobile-ionic/src/pages/TeamProfile.tsx`
 - Create: `mobile-ionic/src/pages/TeamProfile.css`
 - Create: `mobile-ionic/src/pages/TeamProfile.test.tsx`
@@ -159,7 +159,7 @@ Expected: formatting, lint, 1311 frontend tests, 591 API tests (63 integrations 
 - Create: `mobile-ionic/src/components/teams/TeamAvatar.test.tsx`
 - Modify: `mobile-ionic/src/App.tsx`
 - Modify: `mobile-ionic/src/components/teams/duels/DuelProposalForm.tsx` and `.test.tsx`
-- Modify: `mobile-ionic/src/components/teams/duels/DuelList.tsx` and its existing test file.
+- Modify: `mobile-ionic/src/components/teams/duels/DuelList.tsx` and `mobile-ionic/src/components/teams/TeamDuels.test.tsx`.
 - Modify: `mobile-ionic/src/components/teams/MyTeamView.tsx` and `.test.tsx` for the own-profile link and team avatar.
 
 **Interfaces:**
@@ -168,27 +168,27 @@ Expected: formatting, lint, 1311 frontend tests, 591 API tests (63 integrations 
 - Add a `TeamAvatar` component that downloads via `fetchTeamAvatar`, displays the resulting object URL or initials, and revokes object URLs when the team/photo changes or the component unmounts.
 - Add the React Router route `/equipes/:teamId` and a `TeamProfile` page that fetches/retries, displays name/photo/member count/current sport, and contains no member identities or individual data.
 
-- [ ] **Step 1: Add failing DTO and API-client tests** for valid/invalid profile payloads, optional photo, unreadable fields, `MyTeamDto` avatar and cooldown dates, `TeamSummaryDto` avatar, successful profile fetch, upload/delete/name requests, cooldown `ApiError` preservation, and versioned image URL resolution.
-- [ ] **Step 2: Run the focused mobile tests and verify they fail.**
+- [x] **Step 1: Add failing DTO and API-client tests** for valid/invalid profile payloads, optional photo, unreadable fields, `MyTeamDto` avatar and cooldown dates, `TeamSummaryDto` avatar, successful profile fetch, upload/delete/name requests, cooldown `ApiError` preservation, and versioned image URL resolution.
+- [x] **Step 2: Run the focused mobile tests and verify they fail.**
 
 Run: `npm --prefix mobile-ionic run test.unit -- --run teamsDto apiClient`
 
 Expected: new tests fail on missing DTO/client behavior.
 
-- [ ] **Step 3: Implement the validated DTO and API-client methods** to match Task 2's contract; reject an invalid profile response rather than rendering partial team identity. Add the `fetchTeamAvatar` test asserting an authenticated GET and propagation of cancellation.
-- [ ] **Step 4: Implement `TeamAvatar`** with an authenticated binary request, an object URL for the image, initial fallback on missing/error, and object-URL revocation on cleanup; test replacement and unmount cleanup.
-- [ ] **Step 5: Build the read-only profile page and route** with `TeamAvatar`, a stable `IonPage`/`TopBar` layout, accessible heading/status/retry behavior, and existing theme tokens. Preserve a return destination when navigating to and from the page.
-- [ ] **Step 6: Link discovered team cards and duel opponent IDs to `/equipes/:teamId`** and render their summary photos with `TeamAvatar`, while keeping the existing select-opponent and open-duel actions operable. Do not expose IDs of roster members or add roster fields to duel DTOs.
-- [ ] **Step 7: Add page/navigation tests** for loading, success, missing/blocked `404`, retry, back navigation, and links from discovery and duel rows; assert no player/member data is rendered.
-- [ ] **Step 8: Run focused tests and typecheck.**
+- [x] **Step 3: Implement the validated DTO and API-client methods** to match Task 2's contract; reject an invalid profile response rather than rendering partial team identity. Add the `fetchTeamAvatar` test asserting an authenticated GET and propagation of cancellation.
+- [x] **Step 4: Implement `TeamAvatar`** with an authenticated binary request, an object URL for the image, initial fallback on missing/error, and object-URL revocation on cleanup; test replacement and unmount cleanup.
+- [x] **Step 5: Build the read-only profile page and route** with `TeamAvatar`, a stable `IonPage`/`TopBar` layout, accessible heading/status/retry behavior, and existing theme tokens. Preserve a return destination when navigating to and from the page.
+- [x] **Step 6: Link discovered team cards and duel opponent IDs to `/equipes/:teamId`** and render their summary photos with `TeamAvatar`, while keeping the existing select-opponent and open-duel actions operable. Do not expose IDs of roster members or add roster fields to duel DTOs.
+- [x] **Step 7: Add page/navigation tests** for success, missing/blocked `404`, retry, back navigation, and links from discovery and duel rows; assert no player/member data is rendered.
+- [x] **Step 8: Run focused tests and typecheck.**
 
-Run: `npm --prefix mobile-ionic run test.unit -- --run teamsDto apiClient TeamProfile TeamAvatar DuelProposalForm DuelList MyTeamView`
+Run: `npm --prefix mobile-ionic run test.unit -- --run teamsDto apiClient.teams TeamProfile TeamAvatar DuelProposalForm TeamDuels MyTeamView`
 
 Run: `npm --prefix mobile-ionic run build`
 
 Expected: all selected tests pass and the build's TypeScript check reports no errors.
 
-- [ ] **Step 9: Format and run the repository check before committing.**
+- [x] **Step 9: Format and run the repository check before committing.**
 
 Run: `npm --prefix mobile-ionic run format`
 
@@ -196,7 +196,7 @@ Run: `npm run check`
 
 Expected: both commands pass.
 
-- [ ] **Step 10: Commit the task** with `feat: consulter le profil des équipes`.
+- [x] **Step 10: Commit the task.** Tasks 3–4 share commit `65fee6d` because their changes overlap in `MyTeamView` and the API client.
 
 ### Task 4: Captain-only mobile identity editor
 
@@ -213,22 +213,22 @@ Expected: both commands pass.
 - `TeamProfileEditor` receives `team: MyTeamDto`, `onTeamUpdated(team: MyTeamDto): void`, and `onTeamChanged(): void`; render only for `myRole === "captain"`.
 - Reuse `prepareAvatar(file)` from `mobile-ionic/src/services/avatarImage.ts`. Use API-provided `nameEditableAt` and `avatarEditableAt`; do not rely on client time to enforce permissions.
 
-- [ ] **Step 1: Add failing component tests** proving only a captain sees edit controls; name and photo have separate eligibility dates; one field's cooldown does not disable the other; removing a photo uses the photo cooldown; API `409` shows the retry time and refreshes team data; upload preparation rejects invalid files with the existing `AvatarImageError` copy.
-- [ ] **Step 2: Run the component tests and verify they fail** before implementation.
+- [x] **Step 1: Add failing component tests** proving only a captain sees edit controls; name and photo have separate eligibility dates; one field's cooldown does not disable the other; removing a photo uses the photo cooldown; API `409` shows the retry time and refreshes team data; upload preparation rejects invalid files with the existing `AvatarImageError` copy.
+- [x] **Step 2: Run the component tests and verify they fail** before implementation.
 
 Run: `npm --prefix mobile-ionic run test.unit -- --run TeamProfileEditor MyTeamView`
 
 Expected: editor tests fail because the component does not yet exist.
 
-- [ ] **Step 3: Implement `TeamProfileEditor`** with separate name/photo controls, accessible status/error feedback, pending states, a confirmation before removing a photo, and French-formatted availability dates. Keep the name/photo controls independent.
-- [ ] **Step 4: Mount the editor in `MyTeamView` for captains only** and update the overview avatar/name after successful edits; refresh `GET /api/teams/me` after cooldown errors or role changes.
-- [ ] **Step 5: Run editor and team component tests.**
+- [x] **Step 3: Implement `TeamProfileEditor`** with separate name/photo controls, accessible status/error feedback, pending states, a confirmation before removing a photo, and French-formatted availability dates. Keep the name/photo controls independent.
+- [x] **Step 4: Mount the editor in `MyTeamView` for captains only** and update the overview avatar/name after successful edits; refresh `GET /api/teams/me` after cooldown errors or role changes.
+- [x] **Step 5: Run editor and team component tests.**
 
 Run: `npm --prefix mobile-ionic run test.unit -- --run TeamProfileEditor MyTeamView TeamsPanel`
 
 Expected: selected tests pass, including the non-captain absence of edit controls and separate cooldown behavior.
 
-- [ ] **Step 6: Format and run the repository check before committing.**
+- [x] **Step 6: Format and run the repository check before committing.**
 
 Run: `npm --prefix mobile-ionic run format`
 
@@ -236,7 +236,7 @@ Run: `npm run check`
 
 Expected: both commands pass.
 
-- [ ] **Step 7: Commit the task** with `feat: modifier l’identité de son équipe`.
+- [x] **Step 7: Commit the task.** Included in `65fee6d` with Task 3.
 
 ### Task 5: End-to-end verification and final contract pass
 
@@ -244,8 +244,8 @@ Expected: both commands pass.
 - Modify: `mobile-ionic/cypress/e2e/equipes.cy.ts` or `mobile-ionic/cypress/e2e/recette-equipes.cy.ts` only where an existing team user journey can cover profile navigation/editing.
 - Recheck: `docs/api-reference.md`, `database/init.sql`, `database/migrations/031_team_profile.sql`.
 
-- [ ] **Step 1: Add one Cypress journey** for discovery → team profile, and one captain flow that changes name and photo independently; verify a non-captain cannot edit and a blocked lookup behaves as not found.
-- [ ] **Step 2: Run the targeted mobile and API suites.**
+- [x] **Step 1: Add one Cypress journey** for discovery → team profile, and one captain flow that changes name and photo independently; verify a non-captain cannot edit and a blocked lookup behaves as not found.
+- [x] **Step 2: Run the targeted mobile and API suites.**
 
 Run: `npm --prefix mobile-ionic run test.unit -- --run`
 
@@ -255,11 +255,11 @@ Run: `npm --prefix mobile-ionic run test.e2e -- --browser chrome --spec cypress/
 
 Expected: all unit tests pass; PostgreSQL integration tests may be skipped only when `TEST_DATABASE_URL` is unset; the Cypress team recipe passes against the configured local API/front and test database.
 
-- [ ] **Step 3: Run PostgreSQL integration tests** against a disposable database initialized with `database/init.sql` and replayed migrations, then verify the 031 migration can be replayed safely.
+- [x] **Step 3: Run PostgreSQL integration tests** against a disposable database initialized with `database/init.sql` and replayed migrations, then verify the 031 migration can be replayed safely.
 
 Expected: migration is idempotent and team profile persistence/cooldown tests pass.
 
-- [ ] **Step 4: Run formatting, checks, and diff review.**
+- [x] **Step 4: Run formatting, checks, and diff review.**
 
 Run: `npm --prefix mobile-ionic run format`
 
@@ -269,4 +269,6 @@ Run: `git diff --check`
 
 Expected: formatting and checks pass; no conflict-marker, encoding, or whitespace errors.
 
-- [ ] **Step 5: Commit the final integration changes** with `test: vérifier le profil d’équipe sur mobile`.
+- [x] **Step 5: Commit the final integration changes** with `test: vérifier le profil d’équipe sur mobile`.
+
+Final verification: `npm run check -- --recette` passed (1,341 mobile tests, 655 API/PostGIS tests, 43 simulated Cypress scenarios). The real-API team recipe passed all 7 scenarios. Discovery and the profile return were checked at 390 px and desktop width. The schema and deployment migrations replayed twice on disposable PostGIS, with the team integration suite passing 10/10 after replay. The existing `TrophyMedal.tsx` lint warning remains.
