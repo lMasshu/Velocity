@@ -170,7 +170,7 @@ function ExportMenu({ activityId }: { activityId: string }) {
     state === "not-linked" || state === "unavailable"
       ? {
           text: "Connecter Strava dans les paramètres",
-          handler: () => navigate("/parametres"),
+          handler: () => navigate("/parametres/applications"),
         }
       : publishedId
         ? {

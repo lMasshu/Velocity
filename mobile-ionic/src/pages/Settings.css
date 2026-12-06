@@ -12,29 +12,17 @@
 .settings-container {
   width: min(100%, 720px);
   margin: 0 auto;
-  padding: 28px 20px calc(40px + env(safe-area-inset-bottom));
+  padding: 24px 16px calc(32px + env(safe-area-inset-bottom));
   color: var(--sq-text-main);
 }
 
-.settings-intro {
-  margin-bottom: 32px;
+.settings-title {
+  margin: 0;
+  font: inherit;
+  white-space: normal;
+  text-wrap: balance;
 }
 
-.settings-eyebrow {
-  color: var(--sq-green-athletic);
-  font-size: 0.75rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.settings-intro h1 {
-  margin: 8px 0;
-  font-size: clamp(2rem, 8vw, 3rem);
-  letter-spacing: -0.04em;
-}
-
-.settings-intro p,
 .settings-section-heading p {
   margin: 0;
   color: var(--sq-text-muted);
@@ -184,64 +172,68 @@
   border-radius: var(--sq-radius-md);
 }
 
-/* Sections repliées : moins de choix visibles, le contenu reste dans le DOM. */
-.settings-group {
-  margin-bottom: 24px;
+.settings-menu {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-lg);
-  box-shadow: var(--sq-shadow-sm);
 }
 
-.settings-group > summary {
-  display: flex;
+.settings-menu li + li {
+  border-top: 1px solid var(--sq-border);
+}
+
+.settings-menu-link {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 16px;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  min-height: 52px;
-  padding: 14px 16px;
-  list-style: none;
-  cursor: pointer;
+  min-height: 64px;
+  padding: 12px 16px;
+  color: var(--sq-text-main);
+  text-decoration: none;
 }
 
-.settings-group > summary::-webkit-details-marker {
-  display: none;
-}
-
-.settings-group-label {
+.settings-menu-link span {
   display: grid;
   gap: 4px;
 }
 
-.settings-group-label strong {
-  font-size: 1.05rem;
+.settings-menu-link strong {
+  font-size: 1rem;
+  line-height: 1.2;
 }
 
-.settings-group-label small {
+.settings-menu-link small,
+.settings-menu-link ion-icon:last-child {
   color: var(--sq-text-muted);
-  font-size: 0.82rem;
 }
 
-.settings-group-arrow {
-  flex-shrink: 0;
-  width: 10px;
-  height: 10px;
-  border-right: 2px solid var(--sq-text-muted);
-  border-bottom: 2px solid var(--sq-text-muted);
-  transform: rotate(45deg);
-  transition: transform 180ms ease;
+.settings-menu-link small {
+  font-size: 0.875rem;
 }
 
-.settings-group[open] .settings-group-arrow {
-  transform: rotate(-135deg);
+.settings-menu-icon {
+  color: var(--sq-accent-text);
+  font-size: 1.25rem;
 }
 
-.settings-group > :not(summary) {
-  padding-inline: 16px;
+.settings-menu-link:hover strong,
+.settings-menu-link:active strong {
+  color: var(--sq-accent-text);
 }
 
-.settings-group > :last-child {
-  padding-bottom: 8px;
+.settings-menu-link:focus-visible {
+  outline: 2px solid var(--sq-accent-text);
+  outline-offset: -4px;
+  border-radius: var(--sq-radius-md);
+}
+
+.settings-section-stack {
+  display: grid;
+  gap: 16px;
 }
 
 /* Le temps de charger une section à l'ouverture de la page. */

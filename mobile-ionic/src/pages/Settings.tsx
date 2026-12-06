@@ -8,8 +8,18 @@ import {
   IonToggle,
   IonToolbar,
 } from "@ionic/react";
-import { checkmarkCircle } from "ionicons/icons";
+import {
+  bulbOutline,
+  checkmarkCircle,
+  chevronForward,
+  linkOutline,
+  notificationsOutline,
+  personOutline,
+  shieldCheckmarkOutline,
+  sunnyOutline,
+} from "ionicons/icons";
 import { lazy, Suspense } from "react";
+import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import StravaSettingsSection from "../components/StravaSettingsSection";
 import PushSettingsSection from "../components/PushSettingsSection";
 import { useAuth } from "../auth/authContext";
@@ -65,7 +75,160 @@ const PALETTES: PaletteOption[] = [
   },
 ];
 
-const Settings: React.FC = () => {
+const sections = [
+  {
+    id: "compte",
+    title: "Compte",
+    description: "Informations et connexion",
+    icon: personOutline,
+  },
+  {
+    id: "apparence",
+    title: "Apparence",
+    description: "Mode sombre, carte et couleurs",
+    icon: sunnyOutline,
+  },
+  {
+    id: "confidentialite",
+    title: "Confidentialité",
+    description: "Visibilité et comptes bloqués",
+    icon: shieldCheckmarkOutline,
+  },
+  {
+    id: "notifications",
+    title: "Notifications",
+    description: "Préférences de notifications push",
+    icon: notificationsOutline,
+  },
+  {
+    id: "applications",
+    title: "Applications connectées",
+    description: "Strava et montre connectée",
+    icon: linkOutline,
+  },
+  {
+    id: "coach",
+    title: "Coach IA",
+    description: "Activation et objectifs sportifs",
+    icon: bulbOutline,
+  },
+];
+
+export default function Settings() {
+  const { section } = useParams();
+  const { pathname, search } = useLocation();
+  const current = sections.find(({ id }) => id === section);
+
+  if (section && !current) return <Navigate to="/parametres" replace />;
+  // Les URL de retour OAuth configurées sur les serveurs pointent encore vers le menu.
+  const strava = new URLSearchParams(search).get("strava");
+  if (
+    pathname === "/parametres" &&
+    (strava === "failed" || strava === "connected")
+  ) {
+    return <Navigate to={`/parametres/applications${search}`} replace />;
+  }
+
+  return (
+    <>
+      <IonHeader className="top-bar" translucent>
+        <IonToolbar>
+          <IonButtons slot="start">
+            <IonBackButton
+              defaultHref={current ? "/parametres" : "/accueil"}
+              text=""
+              aria-label="Retour"
+            />
+          </IonButtons>
+          <IonTitle>
+            <h1 className="settings-title">{current?.title ?? "Paramètres"}</h1>
+          </IonTitle>
+        </IonToolbar>
+      </IonHeader>
+      <IonContent className="settings-page-content">
+        <main className="settings-container">
+          {current ? (
+            <Suspense fallback={sectionFallback}>
+              <SettingsSection section={current.id} />
+            </Suspense>
+          ) : (
+            <nav aria-label="Rubriques des paramètres">
+              <ul className="settings-menu">
+                {sections.map(({ id, title, description, icon }) => (
+                  <li key={id}>
+                    <Link
+                      className="settings-menu-link"
+                      to={`/parametres/${id}`}
+                    >
+                      <IonIcon
+                        className="settings-menu-icon"
+                        icon={icon}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        <strong>{title}</strong>
+                        <small>{description}</small>
+                      </span>
+                      <IonIcon icon={chevronForward} aria-hidden="true" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+        </main>
+      </IonContent>
+    </>
+  );
+}
+
+function SettingsSection({ section }: { section: string }) {
+  const { player, logout, refreshPlayer } = useAuth();
+
+  switch (section) {
+    case "compte":
+      return <AccountSection player={player} onLogout={logout} />;
+    case "confidentialite":
+      return (
+        <div className="settings-section-stack" key={player?.id}>
+          <AccountVisibilitySection player={player} onChanged={refreshPlayer} />
+          <BlockedPlayersSection />
+        </div>
+      );
+    case "notifications":
+      return player ? (
+        <PushSettingsSection key={player.id} playerId={player.id} />
+      ) : null;
+    case "applications":
+      return <ConnectedApps />;
+    case "coach":
+      return <CoachSettingsSection />;
+    case "apparence":
+      return <AppearanceSettings />;
+    default:
+      return null;
+  }
+}
+
+function ConnectedApps() {
+  const watch = useWatchLink();
+  return (
+    <div className="settings-section-stack">
+      <StravaSettingsSection />
+      <Suspense fallback={sectionFallback}>
+        <WatchLinkSection
+          status={watch.status}
+          isBusy={watch.isBusy}
+          error={watch.error}
+          onLink={() => void watch.link()}
+          onOpenSettings={() => void watch.openSettings()}
+        />
+      </Suspense>
+    </div>
+  );
+}
+
+function AppearanceSettings() {
   const {
     palette,
     setPalette,
@@ -74,160 +237,73 @@ const Settings: React.FC = () => {
     mapTheme,
     setMapTheme,
   } = useThemeMode();
-  const watch = useWatchLink();
-  const { player, logout, refreshPlayer } = useAuth();
 
   return (
-    <>
-      <IonHeader className="top-bar" translucent>
-        <IonToolbar>
-          <IonButtons slot="start">
-            <IonBackButton defaultHref="/accueil" text="" aria-label="Retour" />
-          </IonButtons>
-          <IonTitle>Paramètres</IonTitle>
-        </IonToolbar>
-      </IonHeader>
+    <section aria-labelledby="palette-heading">
+      <div className="settings-section-heading">
+        <h2 id="palette-heading">Thème de l’interface</h2>
+      </div>
 
-      <IonContent fullscreen className="settings-page-content">
-        <main className="settings-container">
-          <header className="settings-intro">
-            <span className="settings-eyebrow">Personnalisation</span>
-            <h1>Paramètres</h1>
-            <p>Adaptez Velocity à votre pratique sportive.</p>
-          </header>
+      <IonToggle
+        className="settings-theme-toggle"
+        justify="space-between"
+        checked={resolvedTheme === "dark"}
+        onIonChange={(event) =>
+          setTheme(event.detail.checked ? "dark" : "light")
+        }
+      >
+        Mode sombre
+      </IonToggle>
 
-          <Suspense fallback={sectionFallback}>
-            {/* La déconnexion efface la session : l'appli affiche alors la page de connexion. */}
-            <AccountSection player={player} onLogout={logout} />
-          </Suspense>
+      <label className="settings-map-theme">
+        <span>Thème de la carte</span>
+        <select
+          value={mapTheme}
+          onChange={({ currentTarget: { value } }) =>
+            setMapTheme(value === "light" || value === "dark" ? value : "app")
+          }
+        >
+          <option value="app">Suivre l’application</option>
+          <option value="light">Clair</option>
+          <option value="dark">Sombre</option>
+        </select>
+      </label>
 
-          {/* Regroupé pour ne pas noyer le compte et le thème parmi huit sections. */}
-          <details className="settings-group">
-            <summary>
-              <span className="settings-group-label">
-                <strong>Confidentialité</strong>
-                <small>Visibilité du compte et joueurs bloqués</small>
-              </span>
-              <span className="settings-group-arrow" aria-hidden="true" />
-            </summary>
-            <Suspense fallback={sectionFallback}>
-              {/* Compte public ou privé : ce que les autres joueurs voient du profil */}
-              <AccountVisibilitySection
-                key={`visibilite-${player?.id ?? "anonyme"}`}
-                player={player}
-                onChanged={refreshPlayer}
-              />
+      <div
+        className="settings-palette-grid"
+        role="radiogroup"
+        aria-label="Palette de couleurs"
+      >
+        {PALETTES.map((option) => {
+          const isSelected = palette === option.id;
 
-              {/* Comptes bloqués : la liste et le bouton « Débloquer » */}
-              <BlockedPlayersSection
-                key={`bloques-${player?.id ?? "anonyme"}`}
-              />
-            </Suspense>
-          </details>
-
-          {/* Configuration du Coach IA */}
-          <Suspense fallback={sectionFallback}>
-            <CoachSettingsSection />
-          </Suspense>
-
-          <details className="settings-group">
-            <summary>
-              <span className="settings-group-label">
-                <strong>Applications et services</strong>
-                <small>Strava, notifications et montre connectée</small>
-              </span>
-              <span className="settings-group-arrow" aria-hidden="true" />
-            </summary>
-            <StravaSettingsSection />
-            {player && (
-              <PushSettingsSection key={player.id} playerId={player.id} />
-            )}
-            <Suspense fallback={sectionFallback}>
-              <WatchLinkSection
-                status={watch.status}
-                isBusy={watch.isBusy}
-                error={watch.error}
-                onLink={() => void watch.link()}
-                onOpenSettings={() => void watch.openSettings()}
-              />
-            </Suspense>
-          </details>
-
-          <section aria-labelledby="palette-heading">
-            <div className="settings-section-heading">
-              <h2 id="palette-heading">Thème de l’interface</h2>
-            </div>
-
-            <IonToggle
-              className="settings-theme-toggle"
-              justify="space-between"
-              checked={resolvedTheme === "dark"}
-              onIonChange={(event) =>
-                setTheme(event.detail.checked ? "dark" : "light")
-              }
+          return (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={isSelected}
+              className={`settings-palette-card ${isSelected ? "is-selected" : ""}`}
+              onClick={() => setPalette(option.id)}
             >
-              Mode sombre
-            </IonToggle>
-
-            <label className="settings-map-theme">
-              <span>Thème de la carte</span>
-              <select
-                value={mapTheme}
-                onChange={({ currentTarget: { value } }) =>
-                  setMapTheme(
-                    value === "light" || value === "dark" ? value : "app",
-                  )
-                }
-              >
-                <option value="app">Suivre l’application</option>
-                <option value="light">Clair</option>
-                <option value="dark">Sombre</option>
-              </select>
-            </label>
-
-            <div
-              className="settings-palette-grid"
-              role="radiogroup"
-              aria-label="Palette de couleurs"
-            >
-              {PALETTES.map((option) => {
-                const isSelected = palette === option.id;
-
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    className={`settings-palette-card ${isSelected ? "is-selected" : ""}`}
-                    onClick={() => setPalette(option.id)}
-                  >
-                    <span
-                      className="settings-palette-preview"
-                      aria-hidden="true"
-                    >
-                      {option.colors.map((color) => (
-                        <span key={color} style={{ backgroundColor: color }} />
-                      ))}
-                    </span>
-                    <span className="settings-palette-copy">
-                      <strong>{option.name}</strong>
-                      <small>{option.description}</small>
-                    </span>
-                    <IonIcon
-                      className="settings-palette-check"
-                      icon={checkmarkCircle}
-                      aria-hidden="true"
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        </main>
-      </IonContent>
-    </>
+              <span className="settings-palette-preview" aria-hidden="true">
+                {option.colors.map((color) => (
+                  <span key={color} style={{ backgroundColor: color }} />
+                ))}
+              </span>
+              <span className="settings-palette-copy">
+                <strong>{option.name}</strong>
+                <small>{option.description}</small>
+              </span>
+              <IonIcon
+                className="settings-palette-check"
+                icon={checkmarkCircle}
+                aria-hidden="true"
+              />
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
-};
-
-export default Settings;
+}

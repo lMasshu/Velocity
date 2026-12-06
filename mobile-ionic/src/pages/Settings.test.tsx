@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { IonReactRouter } from "@ionic/react-router";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import Settings from "./Settings";
 import { apiClient } from "../services/apiClient";
 import { fakeAuth, withAuth } from "../test/authTestUtils";
@@ -10,6 +10,22 @@ const auth = fakeAuth();
 // le chargement dépasse parfois la seconde d'attente par défaut.
 const LAZY_SECTION = { timeout: 10_000 };
 
+function renderSettings(section: string, session = auth) {
+  return render(
+    <MemoryRouter
+      initialEntries={[`/parametres${section ? `/${section}` : ""}`]}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <Routes>
+        <Route
+          path="/parametres/:section?"
+          element={withAuth(<Settings />, session)}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
 describe("Settings page", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -18,19 +34,10 @@ describe("Settings page", () => {
   });
 
   it("presents the three interface palettes as an accessible radio group", () => {
-    render(
-      <IonReactRouter
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-      >
-        {withAuth(<Settings />, auth)}
-      </IonReactRouter>,
-    );
+    renderSettings("apparence");
 
     expect(
-      screen.getByRole("heading", { name: "Paramètres" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Adaptez Velocity à votre pratique sportive."),
+      screen.getByRole("heading", { name: "Apparence" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/aventure/i)).toBeNull();
     expect(
@@ -53,13 +60,7 @@ describe("Settings page", () => {
   });
 
   it("applies the selected palette immediately", () => {
-    render(
-      <IonReactRouter
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-      >
-        {withAuth(<Settings />, auth)}
-      </IonReactRouter>,
-    );
+    renderSettings("apparence");
 
     fireEvent.click(screen.getByRole("radio", { name: /Violet Bloom/i }));
 
@@ -80,13 +81,7 @@ describe("Settings page", () => {
         googleLinked: true,
       },
     });
-    render(
-      <IonReactRouter
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-      >
-        {withAuth(<Settings />, session)}
-      </IonReactRouter>,
-    );
+    renderSettings("compte", session);
 
     // Section chargée à l'ouverture de la page.
     const account = await screen.findByRole(
@@ -112,13 +107,7 @@ describe("Settings page", () => {
   });
 
   it("propose de rendre le compte public ou privé", async () => {
-    render(
-      <IonReactRouter
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-      >
-        {withAuth(<Settings />, auth)}
-      </IonReactRouter>,
-    );
+    renderSettings("confidentialite");
     expect(
       await screen.findByRole(
         "radiogroup",
@@ -128,34 +117,23 @@ describe("Settings page", () => {
     ).toBeInTheDocument();
   });
 
-  it("regroupe les réglages secondaires pour réduire les choix visibles", () => {
-    const { container } = render(
-      <IonReactRouter
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-      >
-        {withAuth(<Settings />, auth)}
-      </IonReactRouter>,
-    );
-
-    const groups = container.querySelectorAll<HTMLDetailsElement>(
-      "details.settings-group",
-    );
-    expect(groups).toHaveLength(2);
-    // Repliés : la page ouvre sur le compte, le Coach et le thème.
-    groups.forEach((group) => expect(group.open).toBe(false));
-    expect(screen.getByText("Confidentialité")).toBeInTheDocument();
-    expect(screen.getByText("Applications et services")).toBeInTheDocument();
+  it("présente les six rubriques dans le menu des paramètres", () => {
+    renderSettings("");
+    expect(
+      screen.getAllByRole("link").map((link) => link.getAttribute("href")),
+    ).toEqual([
+      "/parametres/compte",
+      "/parametres/apparence",
+      "/parametres/confidentialite",
+      "/parametres/notifications",
+      "/parametres/applications",
+      "/parametres/coach",
+    ]);
   });
 
   it("liste les comptes bloqués", async () => {
     vi.spyOn(apiClient, "getBlockedPlayers").mockResolvedValue([]);
-    render(
-      <IonReactRouter
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-      >
-        {withAuth(<Settings />, auth)}
-      </IonReactRouter>,
-    );
+    renderSettings("confidentialite");
     expect(
       await screen.findByRole(
         "heading",
