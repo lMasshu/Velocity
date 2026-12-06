@@ -227,6 +227,8 @@ describe("Navigation et contrôle utilisateur", () => {
       });
     }
     cy.get('[aria-label="Paramètres"]').click();
+    cy.get('a[href="/parametres/apparence"]').click();
+    cy.location("pathname").should("eq", "/parametres/apparence");
     cy.get("html").then(($html) => {
       const attendu = $html.attr("data-theme") === "dark" ? "light" : "dark";
       cy.contains("ion-toggle", "Mode sombre").click();

@@ -15,6 +15,7 @@
 .sq-activity-splits-scroll {
   min-width: 0;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 /* 13 px à 320 px, 14 px dès 390 px : une randonnée raide (« 62'03"/km », « 1:02:03 »)

@@ -75,6 +75,7 @@ import {
   useWorkoutInProgress,
 } from "./hooks/useWorkoutInProgress";
 import { useThemeMode } from "./hooks/useThemeMode";
+import { installElasticScroll } from "./services/elasticScroll";
 import type { RaidReceipt } from "./data/liveRaid";
 import { RAID_RECEIPT } from "./services/workoutOutbox";
 import { useNotificationPolling } from "./data/notificationReadState";
@@ -211,6 +212,7 @@ const AppTabs: React.FC = () => {
   }, [pathname, playerId]);
   const hideTabBar =
     ROUTES_WITHOUT_TAB_BAR.includes(pathname) ||
+    pathname.startsWith("/parametres/") ||
     pathname.startsWith("/amis/") ||
     pathname.startsWith("/activites/");
 
@@ -294,20 +296,26 @@ const AppTabs: React.FC = () => {
 
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/messages" element={<Messages />} />
-        <Route
-          path="/parametres"
-          element={
-            <IonPage>
-              <Suspense
-                fallback={
-                  <PageSkeleton insidePage label="Chargement des paramètres" />
-                }
-              >
-                <Settings />
-              </Suspense>
-            </IonPage>
-          }
-        />
+        {["/parametres", "/parametres/:section"].map((path) => (
+          <Route
+            key={path}
+            path={path}
+            element={
+              <IonPage>
+                <Suspense
+                  fallback={
+                    <PageSkeleton
+                      insidePage
+                      label="Chargement des paramètres"
+                    />
+                  }
+                >
+                  <Settings />
+                </Suspense>
+              </IonPage>
+            }
+          />
+        ))}
         {/* Déjà connecté : les anciennes URLs de connexion ramènent à l'accueil */}
         <Route path="/login" element={<Navigate to="/accueil" replace />} />
         <Route path="/connexion" element={<Navigate to="/accueil" replace />} />
@@ -407,22 +415,26 @@ export const AuthGate: React.FC = () => {
   );
 };
 
-const App: React.FC = () => (
-  // Auth0 ne sert qu'au bouton « Continuer avec Google » ; les comptes sont gérés par l'API.
-  <Auth0Provider
-    domain={auth0Domain}
-    clientId={auth0ClientId}
-    authorizationParams={{
-      redirect_uri: redirectUri,
-      ...(auth0Audience ? { audience: auth0Audience } : {}),
-    }}
-  >
-    <AuthProvider onSignIn={goToHome}>
-      <IonApp>
-        <AuthGate />
-      </IonApp>
-    </AuthProvider>
-  </Auth0Provider>
-);
+const App: React.FC = () => {
+  // Étirement élastique des pages, au-delà de leur premier et dernier élément.
+  useEffect(() => installElasticScroll(), []);
+  return (
+    // Auth0 ne sert qu'au bouton « Continuer avec Google » ; les comptes sont gérés par l'API.
+    <Auth0Provider
+      domain={auth0Domain}
+      clientId={auth0ClientId}
+      authorizationParams={{
+        redirect_uri: redirectUri,
+        ...(auth0Audience ? { audience: auth0Audience } : {}),
+      }}
+    >
+      <AuthProvider onSignIn={goToHome}>
+        <IonApp>
+          <AuthGate />
+        </IonApp>
+      </AuthProvider>
+    </Auth0Provider>
+  );
+};
 
 export default App;

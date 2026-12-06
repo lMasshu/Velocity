@@ -137,27 +137,27 @@ function FriendProfilePage({
 
   async function changeFollow(): Promise<void> {
     if (!profile || pending) return;
+    const previous = profile;
     const following = !profile.following;
     setPending(true);
     setError(null);
+    // Bascule immédiate : le bouton et le compteur répondent avant la requête.
+    setProfile({
+      ...profile,
+      following,
+      // Compte privé hors amis : pas de compteur à ajuster.
+      followerCount:
+        profile.followerCount === undefined
+          ? undefined
+          : Math.max(0, profile.followerCount + (following ? 1 : -1)),
+      activitySummary: following ? profile.activitySummary : null,
+    });
     try {
       if (following) await apiClient.followPlayer(playerId);
       else await apiClient.unfollowPlayer(playerId);
-      setProfile(
-        (current) =>
-          current && {
-            ...current,
-            following,
-            // Compte privé hors amis : pas de compteur à ajuster.
-            followerCount:
-              current.followerCount === undefined
-                ? undefined
-                : Math.max(0, current.followerCount + (following ? 1 : -1)),
-            activitySummary: following ? current.activitySummary : null,
-          },
-      );
       setRetry((value) => value + 1);
     } catch {
+      setProfile(previous);
       setError("Impossible de modifier le suivi. Réessaie.");
     } finally {
       setPending(false);
