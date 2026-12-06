@@ -25,6 +25,7 @@ import PushSettingsSection from "../components/PushSettingsSection";
 import { useAuth } from "../auth/authContext";
 import { ColorPalette, useThemeMode } from "../hooks/useThemeMode";
 import { useWatchLink } from "../hooks/useWatchLink";
+import { isAndroidPush } from "../services/androidPush";
 import "./Settings.css";
 
 // Sections chargées à l'ouverture des Paramètres : elles sortent du bundle principal
@@ -196,6 +197,19 @@ function SettingsSection({ section }: { section: string }) {
         </div>
       );
     case "notifications":
+      if (!isAndroidPush()) {
+        return (
+          <>
+            <div className="settings-section-heading">
+              <p>
+                Les réglages des notifications push sont disponibles dans
+                l’application Android.
+              </p>
+            </div>
+            <Link to="/notifications">Voir mes notifications</Link>
+          </>
+        );
+      }
       return player ? (
         <PushSettingsSection key={player.id} playerId={player.id} />
       ) : null;

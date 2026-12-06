@@ -131,6 +131,14 @@ describe("Settings page", () => {
     ]);
   });
 
+  it("explique la disponibilité des notifications push sur le web", () => {
+    renderSettings("notifications");
+    expect(screen.getByText(/application Android/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Voir mes notifications" }),
+    ).toHaveAttribute("href", "/notifications");
+  });
+
   it("liste les comptes bloqués", async () => {
     vi.spyOn(apiClient, "getBlockedPlayers").mockResolvedValue([]);
     renderSettings("confidentialite");
