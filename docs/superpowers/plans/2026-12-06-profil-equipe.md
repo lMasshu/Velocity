@@ -77,30 +77,30 @@
 - Add repository methods `findPublicProfile(teamId: string, viewerId: string, hiddenIds: readonly string[], weekStart: Date): Promise<TeamProfileView | null>`, `findPublicAvatar(teamId: string, viewerId: string, hiddenIds: readonly string[]): Promise<StoredAvatar | null>`, `renameTeam({ captainId, name, at })`, `saveTeamAvatar({ captainId, image: AvatarImage, at })`, and `removeTeamAvatar({ captainId, at })`. Mutations return either the updated `Team`, a `CaptainRefusal`, or a cooldown refusal carrying `availableAt`; use `AvatarImage`/`StoredAvatar` from the existing avatar repository port.
 - Add `TeamProfileCooldownError` in `teamService.ts`, carrying `field: "name" | "avatar"` and the server-computed `availableAt`. Add `TeamService.publicProfile(viewerId, teamId)`, `publicAvatar(viewerId, teamId)`, `renameTeam(captainId, name)`, `uploadTeamAvatar(captainId, dataUrl)`, and `removeTeamAvatar(captainId)`, returning the filtered profile/image or the refreshed `MyTeamView`.
 
-- [ ] **Step 1: Write failing service/memory and PostgreSQL tests**: `autorise_la_premiere_modification_puis_respecte_les_sept_jours_par_champ` asserts initial eligibility, refusal one millisecond before `changedAt + 7 days`, acceptance exactly at the boundary, and independent name/photo windows; `suppression_photo_consomme_le_delai` asserts deletion sets `avatarChangedAt` even when `avatarUpdatedAt` becomes null; `nom_identique_ne_consomme_pas_le_delai` asserts a no-op preserves eligibility; `deux_modifications_concurrentes_ne_passent_pas_le_meme_delai` asserts one same-field write wins; `remplacement_photo_change_url_versionnee` asserts the avatar URL version changes.
-- [ ] **Step 2: Run the focused tests and verify they fail** with missing repository operations or schema columns.
+- [x] **Step 1: Write failing service/memory and PostgreSQL tests**: `autorise_la_premiere_modification_puis_respecte_les_sept_jours_par_champ` asserts initial eligibility, refusal one millisecond before `changedAt + 7 days`, acceptance exactly at the boundary, and independent name/photo windows; `suppression_photo_consomme_le_delai` asserts deletion sets `avatarChangedAt` even when `avatarUpdatedAt` becomes null; `nom_identique_ne_consomme_pas_le_delai` asserts a no-op preserves eligibility; `deux_modifications_concurrentes_ne_passent_pas_le_meme_delai` asserts one same-field write wins; `remplacement_photo_change_url_versionnee` asserts the avatar URL version changes.
+- [x] **Step 2: Run the focused tests and verify they fail** with missing repository operations or schema columns.
 
 Run: `npm run api:test -- teamService pgTeamRepo`
 
-Expected: new service and repository cases fail (or PostgreSQL integration cases skip without `TEST_DATABASE_URL`); existing repository tests remain runnable.
+Expected: service tests failed on missing methods; PostgreSQL cases first skipped without `TEST_DATABASE_URL` and later passed via `npm run check -- --recette`.
 
-- [ ] **Step 3: Add the replayable schema change** to `database/migrations/031_team_profile.sql` and mirror it in the `teams` definition in `database/init.sql`: independent nullable name/photo change timestamps, nullable image bytes/MIME/version, and a check that image bytes and MIME are either both present or both absent. New teams start with both change timestamps null. Keep `avatar_changed_at` after removal so cooldown state survives.
-- [ ] **Step 4: Implement profile/image domain types, repository operations, and service methods** in both adapters and `TeamService`. PostgreSQL mutations must begin with `SELECT … FROM teams … FOR UPDATE`, then re-read the membership and captain role under the lock before comparing the field timestamp and writing. Store the accepted change timestamp from the injected `at`; compare `at >= changedAt + TEAM_PROFILE_CHANGE_COOLDOWN_MS`. The memory adapter must serialize the same operations. `TeamService` validates names with `normalizeTeamName`, decodes images with `decodeAvatar`, exposes `nameEditableAt`/`avatarEditableAt` (`null` if immediately available), and translates a repository cooldown refusal into `TeamProfileCooldownError`. An unchanged name succeeds without changing its timestamp. Profile/image reads apply the existing discovery block predicate and visible-member count (`memberCountSql`); expose only team-level fields.
-- [ ] **Step 5: Run focused unit and PostgreSQL tests** and verify equivalent results for memory and PostgreSQL, including a former captain and a blocked viewer.
+- [x] **Step 3: Add the replayable schema change** to `database/migrations/031_team_profile.sql` and mirror it in the `teams` definition in `database/init.sql`: independent nullable name/photo change timestamps, nullable image bytes/MIME/version, and a check that image bytes and MIME are either both present or both absent. New teams start with both change timestamps null. Keep `avatar_changed_at` after removal so cooldown state survives.
+- [x] **Step 4: Implement profile/image domain types, repository operations, and service methods** in both adapters and `TeamService`. PostgreSQL mutations must begin with `SELECT … FROM teams … FOR UPDATE`, then re-read the membership and captain role under the lock before comparing the field timestamp and writing. Store the accepted change timestamp from the injected `at`; compare `at >= changedAt + TEAM_PROFILE_CHANGE_COOLDOWN_MS`. The memory adapter must serialize the same operations. `TeamService` validates names with `normalizeTeamName`, decodes images with `decodeAvatar`, exposes `nameEditableAt`/`avatarEditableAt` (`null` if immediately available), and translates a repository cooldown refusal into `TeamProfileCooldownError`. An unchanged name succeeds without changing its timestamp. Profile/image reads apply the existing discovery block predicate and visible-member count (`memberCountSql`); expose only team-level fields.
+- [x] **Step 5: Run focused unit and PostgreSQL tests** and verify equivalent results for memory and PostgreSQL, including a former captain and a blocked viewer.
 
 Run: `npm run api:test -- teamService pgTeamRepo`
 
-Expected: all selected tests pass; PostgreSQL integration cases run when `TEST_DATABASE_URL` points to a disposable database initialized with the migration.
+Expected: focused tests passed; Postgres integration, including the new persistence/cooldown test, passed in the full disposable-PostGIS recipe.
 
-- [ ] **Step 6: Format and run the repository check before committing.**
+- [x] **Step 6: Format and run the repository check before committing.**
 
 Run: `npm --prefix mobile-ionic run format`
 
-Run: `npm run check`
+Run: `npm run check -- --recette`
 
-Expected: both commands pass.
+Expected: both commands passed; one existing ESLint warning remains at `TrophyMedal.tsx:105`.
 
-- [ ] **Step 7: Commit the task and the restored PR #154 changes in one coherent feature commit** (`feat: améliorer l’expérience des équipes et des profils`). The original worktree arrived with those related changes uncommitted; staging only Task 1 paths would leave an incomplete PR snapshot.
+- [x] **Step 7: Commit the task and the restored PR #154 changes in one coherent feature commit** (`feat: améliorer l’expérience des équipes et des profils`). The original worktree arrived with those related changes uncommitted; staging only Task 1 paths would leave an incomplete PR snapshot.
 
 ### Task 2: Team profile HTTP contract and API documentation
 
@@ -117,32 +117,32 @@ Expected: both commands pass.
 - `PUT /api/teams/me/avatar` accepts strict `{ image: dataUrl }`; `DELETE /api/teams/me/avatar` removes it. Both return `{ team: MyTeamView }`. Reuse `decodeAvatar()` and `AVATAR_MAX_BYTES` from `avatarService.ts`.
 - Cooldown refusal is HTTP `409` with `{ code: "TEAM_PROFILE_COOLDOWN", field: "name" | "avatar", availableAt: ISODate, error: string }`. Invalid name/image is `400`; `NO_TEAM` is `404`; `NOT_CAPTAIN` is `403`.
 
-- [ ] **Step 1: Add failing HTTP tests** for authenticated profile retrieval, no roster/player details, blocked direct profile/avatar `404`, closed-team profile retention with edits refused, missing/invalid UUID, non-captain edit refusal, invalid name, spoofed/oversized image, versioned image URL, cooldown response shape, and deletion cooldown.
-- [ ] **Step 2: Run `teamRoutes` tests and verify the new cases fail** before route implementation.
+- [x] **Step 1: Add failing HTTP tests** for authenticated profile retrieval, no roster/player details, blocked direct profile/avatar `404`, closed-team profile retention with edits refused, missing/invalid UUID, non-captain edit refusal, invalid name, spoofed/oversized image, versioned image URL, cooldown response shape, and deletion cooldown.
+- [x] **Step 2: Run `teamRoutes` tests and verify the new cases fail** before route implementation.
 
 Run: `npm run api:test -- teamRoutes`
 
-Expected: new route cases fail because routes/contracts are not implemented.
+Expected: new route cases failed with missing-route `404`s before implementation.
 
-- [ ] **Step 3: Implement the authenticated Fastify routes** by calling the Task 1 `TeamService` methods and using existing `noStore`, `perPlayerLimit`, and error mapping conventions. For uploads, set a 512 KiB body limit and a per-player rate limit of 20/minute; return only explicit team fields. Apply the same blocked-team predicate to profile and image reads. Keep JSON responses `no-store`; the versioned image response may override this with `private, max-age=300`, while image errors remain `no-store`.
-- [ ] **Step 4: Document the endpoints and response examples** in `docs/api-reference.md`, including the seven-day rolling rule, independent fields, deletion behavior, authenticated-only image, and block-driven `404`.
-- [ ] **Step 5: Run focused HTTP and API typecheck verification.**
+- [x] **Step 3: Implement the authenticated Fastify routes** by calling the Task 1 `TeamService` methods and using existing `noStore`, `perPlayerLimit`, and error mapping conventions. For uploads, set a 512 KiB body limit and a per-player rate limit of 20/minute; return only explicit team fields. Apply the same blocked-team predicate to profile and image reads. Keep JSON responses `no-store`; the versioned image response may override this with `private, max-age=300`, while image errors remain `no-store`.
+- [x] **Step 4: Document the endpoints and response examples** in `docs/api-reference.md`, including the seven-day rolling rule, independent fields, deletion behavior, authenticated-only image, and block-driven `404`.
+- [x] **Step 5: Run focused HTTP and API typecheck verification.**
 
 Run: `npm run api:test -- teamRoutes`
 
 Run: `npm --prefix apps/api run typecheck:tests`
 
-Expected: all focused tests pass and test TypeScript compiles without errors.
+Expected: 17 team HTTP tests pass and test TypeScript compiles without errors.
 
-- [ ] **Step 6: Format and run the repository check before committing.**
+- [x] **Step 6: Format and run the repository check before committing.**
 
 Run: `npm --prefix mobile-ionic run format`
 
 Run: `npm run check`
 
-Expected: both commands pass.
+Expected: formatting, lint, 1311 frontend tests, 591 API tests (63 integrations skipped), and both builds pass; one existing TrophyMedal lint warning remains.
 
-- [ ] **Step 7: Commit the task** with `feat: exposer le profil public des équipes`.
+- [x] **Step 7: Commit the task** with `feat: exposer le profil public des équipes`.
 
 ### Task 3: Mobile DTOs, client methods and read-only team profile navigation
 

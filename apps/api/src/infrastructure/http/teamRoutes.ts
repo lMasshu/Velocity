@@ -11,6 +11,7 @@ import { ACTIVITY_TYPES } from '../../core/entities/activity.js';
 import type { PublicPlayer } from '../../core/entities/player.js';
 import {
   isValidTeamName,
+  teamAvatarPath,
   TEAM_MAX_MEMBERS,
   TEAM_MAX_PENDING_INVITATIONS,
   TEAM_NAME_MAX_LENGTH,
@@ -22,10 +23,13 @@ import {
 import type {
   ReceivedTeamInvitation,
   SentTeamInvitation,
+  TeamProfileView,
   TeamSummary,
 } from '../../core/ports/teamRepository.js';
+import { AVATAR_MAX_BYTES, InvalidAvatarError } from '../../core/services/avatarService.js';
 import {
   TeamActionError,
+  TeamProfileCooldownError,
   type MyTeamView,
   type TeamLeaderboardView,
   type TeamRefusal,
@@ -37,6 +41,11 @@ const identifier = z.string().uuid().transform((value) => value.toLowerCase());
 const sport = z.enum(ACTIVITY_TYPES);
 
 const createTeamBody = z.strictObject({ name: z.string().trim().refine(isValidTeamName), sport });
+const teamNameBody = z.strictObject({ name: z.string().trim().refine(isValidTeamName) });
+const teamAvatarBody = z.strictObject({
+  image: z.string({ error: "L'image est obligatoire." }).max(400_000, `Image trop lourde (${AVATAR_MAX_BYTES / 1024} Ko maximum).`),
+});
+const teamParams = z.object({ teamId: identifier });
 const teamSportBody = z.strictObject({ sport });
 // Invitation et transfert du rôle ; son propre identifiant donne ensuite le même 400.
 const playerBody = z.strictObject({ playerId: identifier });
@@ -53,6 +62,9 @@ const INVALID_SPORT = 'Sport invalide.';
 const INVALID_PLAYER = 'Identifiant du joueur invalide.';
 const INVALID_INVITATION = 'Identifiant d’invitation invalide.';
 const INVALID_SEARCH = `La recherche doit contenir de ${TEAM_SEARCH_MIN_LENGTH} à ${TEAM_SEARCH_MAX_LENGTH} caractères.`;
+const INVALID_TEAM_ID = 'Identifiant d’équipe invalide.';
+const TEAM_NOT_FOUND = { error: 'Équipe introuvable.' };
+const TEAM_AVATAR_NOT_FOUND = { error: 'Photo d’équipe introuvable.' };
 
 /** Corps d'erreur du contrat : le `code` précède le message quand l'erreur en a un. */
 export interface TeamErrorReply {
@@ -143,7 +155,18 @@ export function teamPlayerResponse(player: PublicPlayer) {
 }
 
 export function teamSummaryResponse(team: TeamSummary) {
-  return { id: team.id, name: team.name, memberCount: team.memberCount, sport: team.sport };
+  return { id: team.id, name: team.name, avatarUrl: team.avatarUrl, memberCount: team.memberCount, sport: team.sport };
+}
+
+function teamProfileResponse(team: TeamProfileView) {
+  return {
+    id: team.id,
+    name: team.name,
+    avatarUrl: team.avatarUrl,
+    createdAt: team.createdAt.toISOString(),
+    memberCount: team.memberCount,
+    sport: team.sport,
+  };
 }
 
 function sportScheduleResponse(schedule: TeamSportSchedule) {
@@ -159,8 +182,11 @@ function myTeamResponse(view: MyTeamView) {
   return {
     id: view.team.id,
     name: view.team.name,
+    avatarUrl: teamAvatarPath(view.team.id, view.team.avatarUpdatedAt),
     createdAt: view.team.createdAt.toISOString(),
     myRole: view.myRole,
+    nameEditableAt: view.nameEditableAt?.toISOString() ?? null,
+    avatarEditableAt: view.avatarEditableAt?.toISOString() ?? null,
     maxMembers: TEAM_MAX_MEMBERS,
     sport: sportScheduleResponse(view.sport),
     members: view.members.map((member) => ({
@@ -211,6 +237,15 @@ function receivedInvitationResponse(invitation: ReceivedTeamInvitation) {
 
 /** Traduit un refus du service ; toute autre erreur remonte (500). */
 function sendRefusal(reply: FastifyReply, error: unknown) {
+  if (error instanceof TeamProfileCooldownError) {
+    return reply.code(409).send({
+      code: 'TEAM_PROFILE_COOLDOWN',
+      field: error.field,
+      availableAt: error.availableAt.toISOString(),
+      error: `Ce champ sera modifiable à partir du ${error.availableAt.toISOString()}.`,
+    });
+  }
+  if (error instanceof InvalidAvatarError) return reply.code(400).send({ error: error.message });
   if (!(error instanceof TeamActionError)) throw error;
   const { status, body } = TEAM_REFUSAL_REPLIES[error.refusal];
   return reply.code(status).send(body);
@@ -234,6 +269,59 @@ export function registerTeamRoutes(
   app.get('/api/teams/me', readOptions, async (req) => {
     const team = await teams.myTeam(req.user.sub);
     return { team: team ? myTeamResponse(team) : null };
+  });
+
+  app.get('/api/teams/:teamId', readOptions, async (req, reply) => {
+    const params = teamParams.safeParse(req.params);
+    if (!params.success) return reply.code(400).send({ error: INVALID_TEAM_ID });
+    const team = await teams.publicProfile(req.user.sub, params.data.teamId);
+    if (!team) return reply.code(404).send(TEAM_NOT_FOUND);
+    return { team: teamProfileResponse(team) };
+  });
+
+  app.get('/api/teams/:teamId/avatar', readOptions, async (req, reply) => {
+    const params = teamParams.safeParse(req.params);
+    if (!params.success) return reply.code(400).send({ error: INVALID_TEAM_ID });
+    const image = await teams.publicAvatar(req.user.sub, params.data.teamId);
+    if (!image) return reply.code(404).send(TEAM_AVATAR_NOT_FOUND);
+    return reply
+      .header('Content-Type', image.mime)
+      .header('Cache-Control', 'private, max-age=300')
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Content-Security-Policy', "default-src 'none'")
+      .send(image.bytes);
+  });
+
+  app.put('/api/teams/me/name', limitedOptions(30, '1 minute'), async (req, reply) => {
+    const body = teamNameBody.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: INVALID_TEAM });
+    try {
+      return { team: myTeamResponse(await teams.renameTeam(req.user.sub, body.data.name)) };
+    } catch (error) {
+      return sendRefusal(reply, error);
+    }
+  });
+
+  app.put(
+    '/api/teams/me/avatar',
+    { ...limitedOptions(20, '1 minute'), bodyLimit: 512 * 1024 },
+    async (req, reply) => {
+      const body = teamAvatarBody.safeParse(req.body);
+      if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? 'Image invalide.' });
+      try {
+        return { team: myTeamResponse(await teams.uploadTeamAvatar(req.user.sub, body.data.image)) };
+      } catch (error) {
+        return sendRefusal(reply, error);
+      }
+    },
+  );
+
+  app.delete('/api/teams/me/avatar', limitedOptions(20, '1 minute'), async (req, reply) => {
+    try {
+      return { team: myTeamResponse(await teams.removeTeamAvatar(req.user.sub)) };
+    } catch (error) {
+      return sendRefusal(reply, error);
+    }
   });
 
   app.post('/api/teams', limitedOptions(5, '1 hour'), async (req, reply) => {

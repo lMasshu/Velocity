@@ -18,6 +18,9 @@ import { InMemorySocialRepository } from '../repositories/inMemory/inMemorySocia
 const NOW = new Date('2026-12-02T12:00:00.000Z');
 const WEEK = { start: '2026-11-30T00:00:00.000Z', end: '2026-12-07T00:00:00.000Z' };
 const HOUR_MS = 60 * 60 * 1000;
+const TEAM_PNG_1PX =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const TEAM_PNG_DATA_URL = `data:image/png;base64,${TEAM_PNG_1PX}`;
 
 /** Liste blanche des champs d'un joueur dans les réponses d'équipe (ordre alphabétique). */
 const PLAYER_KEYS = [
@@ -69,6 +72,9 @@ interface PlayerBody {
 interface MyTeamBody {
   id: string;
   name: string;
+  avatarUrl?: string | null;
+  nameEditableAt?: string | null;
+  avatarEditableAt?: string | null;
   myRole: string;
   sport: { current: string; next: { sport: string; startsAt: string } | null };
   members: { player: PlayerBody; role: string; joinedAt: string; isMe: boolean }[];
@@ -84,7 +90,7 @@ interface LeaderboardBody {
 interface ReceivedInvitationBody {
   id: string;
   createdAt: string;
-  team: { id: string; name: string; memberCount: number; sport: string };
+  team: { id: string; name: string; avatarUrl: string | null; memberCount: number; sport: string };
   inviter: PlayerBody;
 }
 
@@ -269,8 +275,11 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
     expect(team).toEqual({
       id: expect.any(String),
       name: 'Les Foulées',
+      avatarUrl: null,
       createdAt: NOW.toISOString(),
       myRole: 'captain',
+      nameEditableAt: null,
+      avatarEditableAt: null,
       maxMembers: 20,
       sport: { current: 'run', next: null },
       members: [
@@ -282,7 +291,18 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
         },
       ],
     });
-    expect(Object.keys(team)).toEqual(['id', 'name', 'createdAt', 'myRole', 'maxMembers', 'sport', 'members']);
+    expect(Object.keys(team)).toEqual([
+      'id',
+      'name',
+      'avatarUrl',
+      'createdAt',
+      'myRole',
+      'nameEditableAt',
+      'avatarEditableAt',
+      'maxMembers',
+      'sport',
+      'members',
+    ]);
     expect(Object.keys(team.members[0].player).sort()).toEqual(PLAYER_KEYS);
     expect(await myTeam(lea)).toEqual(team);
 
@@ -472,7 +492,7 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
     expect(received[1]).toEqual({
       id: second,
       createdAt: new Date(NOW.getTime() + 2_000).toISOString(),
-      team: { id: rapides.id, name: 'Club des Rapides', memberCount: 1, sport: 'bike' },
+      team: { id: rapides.id, name: 'Club des Rapides', avatarUrl: null, memberCount: 1, sport: 'bike' },
       inviter: expect.objectContaining({ id: sam.playerId, username: 'Sam' }),
     });
     expect(Object.keys(received[1].inviter).sort()).toEqual(PLAYER_KEYS);
@@ -790,7 +810,7 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
 
     const found = await search(lea, 'CLUB DES');
     expect(found.json()).toEqual({
-      teams: [{ id: rapides.team.id, name: 'Club des Rapides', memberCount: 1, sport: 'bike' }],
+      teams: [{ id: rapides.team.id, name: 'Club des Rapides', avatarUrl: null, memberCount: 1, sport: 'bike' }],
       hasMore: false,
     });
     expect(found.body).not.toMatch(GPS);
@@ -836,6 +856,127 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
 
     expectReply(await leave(captain), 204);
     expect((await send(captain, 'GET', '/api/players/me')).json()).not.toHaveProperty('teamName');
+  });
+
+  it('sert une fiche whitelistée, accessible seulement si les blocages la laissent visible', async () => {
+    const [captain, visitor] = [await newPlayer('Capitaine'), await newPlayer('Visiteur')];
+    const team = await createTeam(captain, 'Les Sentinelles');
+
+    expectReply(await send(null, 'GET', `/api/teams/${team.id}`), 401, UNAUTHENTICATED);
+    const visible = await send(visitor, 'GET', `/api/teams/${team.id}`);
+    expectReply(visible, 200);
+    expect(visible.json()).toEqual({
+      team: {
+        id: team.id,
+        name: 'Les Sentinelles',
+        avatarUrl: null,
+        createdAt: NOW.toISOString(),
+        memberCount: 1,
+        sport: 'run',
+      },
+    });
+    expect(visible.body).not.toMatch(/members|username|distance|latitude|longitude/i);
+
+    await moderation.block(visitor.playerId, captain.playerId);
+    expectReply(await send(visitor, 'GET', `/api/teams/${team.id}`), 404, { error: 'Équipe introuvable.' });
+    expectReply(await send(captain, 'GET', `/api/teams/${randomUUID()}`), 404, { error: 'Équipe introuvable.' });
+    expectReply(await send(captain, 'GET', '/api/teams/not-a-uuid'), 400, {
+      error: 'Identifiant d’équipe invalide.',
+    });
+  });
+
+  it('protège la photo, vérifie son contenu et renvoie une URL versionnée', async () => {
+    const [captain, member] = [await newPlayer('Capitaine'), await newPlayer('Membre')];
+    const team = await createTeam(captain, 'Les Relais');
+    await join(captain, member);
+
+    expect((await send(null, 'GET', `/api/teams/${team.id}/avatar`)).statusCode).toBe(401);
+    expectReply(await send(captain, 'PUT', '/api/teams/me/avatar', {
+      image: 'data:image/png;base64,AAAA',
+    }), 400);
+    expectReply(await send(captain, 'PUT', '/api/teams/me/avatar', {
+      image: `data:image/png;base64,${'A'.repeat(350_000)}`,
+    }), 400);
+    expectReply(await send(captain, 'GET', `/api/teams/${team.id}/avatar`), 404, {
+      error: 'Photo d’équipe introuvable.',
+    });
+
+    const saved = await send(captain, 'PUT', '/api/teams/me/avatar', { image: TEAM_PNG_DATA_URL });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const avatarUrl = saved.json<{ team: { avatarUrl: string } }>().team.avatarUrl;
+    expect(avatarUrl).toMatch(new RegExp(`^/api/teams/${team.id}/avatar\\?v=\\d+$`));
+
+    const image = await send(member, 'GET', avatarUrl);
+    expect(image.statusCode).toBe(200);
+    expect(image.headers['content-type']).toBe('image/png');
+    expect(image.headers['cache-control']).toBe('private, max-age=300');
+    expect(image.headers['x-content-type-options']).toBe('nosniff');
+    expect(image.headers['content-security-policy']).toBe("default-src 'none'");
+    expect(image.rawPayload.equals(Buffer.from(TEAM_PNG_1PX, 'base64'))).toBe(true);
+
+    const targetCaptain = await newPlayer('Cible');
+    const target = await createTeam(targetCaptain, 'Les Cibles');
+    const targetPhoto = await send(targetCaptain, 'PUT', '/api/teams/me/avatar', { image: TEAM_PNG_DATA_URL });
+    const targetAvatarUrl = targetPhoto.json<{ team: { avatarUrl: string } }>().team.avatarUrl;
+    await moderation.block(member.playerId, targetCaptain.playerId);
+    expectReply(await send(member, 'GET', `/api/teams/${target.id}`), 404, { error: 'Équipe introuvable.' });
+    expectReply(await send(member, 'GET', targetAvatarUrl), 404, { error: 'Photo d’équipe introuvable.' });
+  });
+
+  it('réserve les modifications au capitaine et applique les délais de nom et de photo séparément', async () => {
+    const [captain, member] = [await newPlayer('Capitaine'), await newPlayer('Membre')];
+    await createTeam(captain, 'Les Foulées');
+    await join(captain, member);
+
+    expectReply(await send(member, 'PUT', '/api/teams/me/name', { name: 'Les Relais' }), 403, NOT_CAPTAIN);
+    expectReply(await send(captain, 'PUT', '/api/teams/me/name', { name: 'ab' }), 400, INVALID_TEAM);
+
+    const renamed = await send(captain, 'PUT', '/api/teams/me/name', { name: 'Les Accélérés' });
+    expect(renamed.statusCode).toBe(200);
+    expect(renamed.json().team).toMatchObject({
+      name: 'Les Accélérés',
+      nameEditableAt: '2026-12-09T12:00:00.000Z',
+      avatarEditableAt: null,
+    });
+
+    clock = new Date('2026-12-02T12:00:00.001Z');
+    const nameCooldown = await send(captain, 'PUT', '/api/teams/me/name', { name: 'Les Relais' });
+    expect(nameCooldown.statusCode).toBe(409);
+    expect(nameCooldown.json()).toMatchObject({
+      code: 'TEAM_PROFILE_COOLDOWN',
+      field: 'name',
+      availableAt: '2026-12-09T12:00:00.000Z',
+    });
+
+    // La modification de la photo reste disponible malgré le délai du nom.
+    const withPhoto = await send(captain, 'PUT', '/api/teams/me/avatar', { image: TEAM_PNG_DATA_URL });
+    expect(withPhoto.statusCode).toBe(200);
+    expect(withPhoto.json().team).toMatchObject({
+      name: 'Les Accélérés',
+      avatarEditableAt: '2026-12-09T12:00:00.001Z',
+    });
+    const removeTooSoon = await send(captain, 'DELETE', '/api/teams/me/avatar');
+    expect(removeTooSoon.statusCode).toBe(409);
+    expect(removeTooSoon.json()).toMatchObject({ field: 'avatar', availableAt: '2026-12-09T12:00:00.001Z' });
+
+    clock = new Date('2026-12-09T12:00:00.001Z');
+    const removed = await send(captain, 'DELETE', '/api/teams/me/avatar');
+    expect(removed.statusCode).toBe(200);
+    expect(removed.json().team).toMatchObject({
+      avatarUrl: null,
+      avatarEditableAt: '2026-12-16T12:00:00.001Z',
+    });
+  });
+
+  it('garde la fiche historique d’une équipe fermée sans autoriser sa modification', async () => {
+    const [captain, visitor] = [await newPlayer('Capitaine'), await newPlayer('Visiteur')];
+    const team = await createTeam(captain, 'Les Anciens');
+    expectReply(await leave(captain), 204);
+
+    expect((await send(visitor, 'GET', `/api/teams/${team.id}`)).json()).toMatchObject({
+      team: { id: team.id, name: 'Les Anciens', memberCount: 0 },
+    });
+    expectReply(await send(captain, 'PUT', '/api/teams/me/name', { name: 'Les Nouveaux' }), 404, NO_TEAM);
   });
 
   it('limite le débit par joueur et par route, avec un 429 non mis en cache', async () => {

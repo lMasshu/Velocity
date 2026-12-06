@@ -251,17 +251,17 @@ Disponible sur une API avec `FCM_PROJECT_ID` configuré. Ces routes ne modifient
 
 # Équipes et duels
 
-Un joueur appartient à une seule équipe à la fois. Ses membres se mesurent chaque semaine au classement hebdomadaire, sur le sport choisi par le capitaine, et deux équipes s’affrontent en duel sur la distance cumulée de leurs participants confirmés (#150). Règles métier : `apps/api/src/core/entities/team.ts` et `duel.ts`, `core/services/teamWeek.ts`, `duelRules.ts` et `canSeeTeamDistance` (`profileVisibility.ts`) ; services `teamService.ts` et `duelService.ts`, routes `infrastructure/http/teamRoutes.ts` et `duelRoutes.ts`. Garanties de stockage (transactions, verrous, filtres) : ports `core/ports/teamRepository.ts` et `duelRepository.ts`. Schéma : section 11 de `database/init.sql`, et `database/migrations/030_equipes_duels.sql` pour une base existante.
+Un joueur appartient à une seule équipe à la fois. Ses membres se mesurent chaque semaine au classement hebdomadaire, sur le sport choisi par le capitaine, et deux équipes s’affrontent en duel sur la distance cumulée de leurs participants confirmés (#150). Règles métier : `apps/api/src/core/entities/team.ts` et `duel.ts`, `core/services/teamWeek.ts`, `duelRules.ts` et `canSeeTeamDistance` (`profileVisibility.ts`) ; services `teamService.ts` et `duelService.ts`, routes `infrastructure/http/teamRoutes.ts` et `duelRoutes.ts`. Garanties de stockage (transactions, verrous, filtres) : ports `core/ports/teamRepository.ts` et `duelRepository.ts`. Schéma : section 11 de `database/init.sql`, migrations `030_equipes_duels.sql` et `031_team_profile.sql` pour une base existante.
 
 ## Règles communes
 
 - **Session** : chaque route exige `Authorization: Bearer <jeton>`. Sans jeton valide : `401` `{ "error": "Authentification requise" }`. Compte banni ou suspendu : `403` avec le corps de la sanction, comme ailleurs (`{ "code": "ACCOUNT_BANNED", "error": "…" }` ou `{ "code": "ACCOUNT_SUSPENDED", "error": "…", "suspendedUntil": "…" }`, `suspendedUntil` valant `null` pour une suspension sans fin).
-- **Identité** : le joueur est toujours celui du jeton (`req.user.sub`), jamais un identifiant du corps, de l’URL ou d’un en-tête. Les routes `/api/teams/me…` visent l’équipe du joueur authentifié : aucune route ne lit une équipe par son identifiant.
-- **Cache** : toutes les réponses, erreurs comprises (`400`, `401`, `403`, `404`, `409`, `429`), portent `Cache-Control: no-store`. Poser l’en-tête dans un crochet `onRequest` des routes, qui précède `authenticate` et le limiteur.
+- **Identité** : le joueur est toujours celui du jeton (`req.user.sub`), jamais un identifiant du corps ou d’un en-tête. Les routes `/api/teams/me…` visent l’équipe du joueur authentifié ; le profil public `GET /api/teams/:teamId` n’expose que les champs d’identité de l’équipe et applique la même règle de blocage que la découverte.
+- **Cache** : les réponses JSON et erreurs portent `Cache-Control: no-store`. La photo d’équipe versionnée peut être mise en cache privé 5 minutes après une lecture authentifiée ; ses erreurs restent `no-store`.
 - **Validation** (schémas en fin de section) : corps en `z.strictObject` (un champ inconnu donne `400`), paramètres d’URL et requête en `z.object`. Les identifiants sont des UUID, convertis en minuscules ; les identifiants renvoyés sont en minuscules. Sports : `walk`, `run`, `trail`, `bike`, `mtb`, `hike`, `swim`, `cross-country-ski` (`ACTIVITY_TYPES`). Un paramètre d’URL invalide l’emporte sur un corps invalide. Chaque route a un message `400` fixe, donné avec elle.
 - **Routes sans corps** (`POST …/accept`, `POST …/decline`, `PUT /api/duels/:id/confirmation` et tous les `DELETE`) : envoyer la requête sans corps ni en-tête `Content-Type`. Fastify refuse en `400` un corps vide annoncé comme JSON ; un corps envoyé quand même est ignoré.
 - **Erreurs** : `{ "error": "<message>" }`, précédé d’un `code` quand l’erreur en a un (`{ "code": "NOT_CAPTAIN", "error": "Action réservée au capitaine." }`). Les messages sont en français, avec l’apostrophe typographique (’), et peuvent s’afficher tels quels. Chaque route liste ses erreurs dans l’ordre de ses contrôles : seule la première rencontrée est renvoyée.
-- **Débit** : limites par joueur (`keyGenerator: (req) => req.user.sub`, `hook: 'preHandler'`, donc après `authenticate`), avec un compteur par route : `POST /api/teams` 5 par heure, `POST /api/teams/me/invitations` 30 par heure, `POST /api/duels` 10 par heure, `GET /api/teams?search=` 30 par minute, et 30 par minute pour chacune des autres routes d’écriture (`PUT`, `DELETE`, `POST …/accept` et `…/decline`). Les autres lectures ne sont pas limitées. Le compteur passe avant la validation de la requête (paramètres d’URL, recherche et corps) : une requête authentifiée compte même si la route la refuse ensuite (`400`, `403`, `404` ou `409`), d’où la validation faite par l’application avant l’envoi. Au-delà : `429` avec le corps du limiteur, en anglais (`{ "statusCode": 429, "error": "Too Many Requests", "message": "Rate limit exceeded, retry in 1 minute" }`, durée variable) et l’en-tête `retry-after` en secondes ; l’application affiche son propre message.
+- **Débit** : limites par joueur (`keyGenerator: (req) => req.user.sub`, `hook: 'preHandler'`, donc après `authenticate`), avec un compteur par route : `POST /api/teams` 5 par heure, `POST /api/teams/me/invitations` 30 par heure, `POST /api/duels` 10 par heure, `GET /api/teams?search=` 30 par minute, `PUT /api/teams/me/name` 30 par minute, `PUT` et `DELETE /api/teams/me/avatar` 20 par minute, et 30 par minute pour chacune des autres routes d’écriture (`PUT`, `DELETE`, `POST …/accept` et `…/decline`). Les autres lectures ne sont pas limitées. Le compteur passe avant la validation de la requête (paramètres d’URL, recherche et corps) : une requête authentifiée compte même si la route la refuse ensuite (`400`, `403`, `404` ou `409`), d’où la validation faite par l’application avant l’envoi. Au-delà : `429` avec le corps du limiteur, en anglais (`{ "statusCode": 429, "error": "Too Many Requests", "message": "Rate limit exceeded, retry in 1 minute" }`, durée variable) et l’en-tête `retry-after` en secondes ; l’application affiche son propre message.
 - **Dates** : ISO 8601 en UTC, avec millisecondes (`2026-12-07T00:00:00.000Z`). L’application les affiche dans le fuseau de l’appareil.
 - **Distances** : mètres entiers. Elles additionnent les distances enregistrées des sorties, arrondies au mètre à l’enregistrement. Une sortie rejouée avec le même `clientActivityId` compte une fois. Les sorties simulées (`origin: "simulation"`, en développement seulement) comptent, comme au classement entre amis.
 - **Joueurs masqués** : un compte banni ou suspendu (sanction en cours) et un joueur bloqué dans un sens ou dans l’autre n’apparaissent dans aucune liste de ces routes (filtre avant la limite), et une action qui le vise répond comme pour un joueur inconnu. Rien n’est supprimé : tout revient à la levée de la sanction ou du blocage. Un blocage ne change pas l’appartenance : deux coéquipiers qui se bloquent disparaissent seulement des vues d’équipe l’un de l’autre.
@@ -316,8 +316,11 @@ interface TeamSportSchedule {
 interface MyTeam {
   id: string;
   name: string;
+  avatarUrl: string | null; // `/api/teams/:teamId/avatar?v=...`, null sans photo
   createdAt: string;
   myRole: TeamRole;
+  nameEditableAt: string | null; // prochaine modification permise, null si disponible maintenant
+  avatarEditableAt: string | null; // prochaine modification permise, null si disponible maintenant
   maxMembers: 20;
   sport: TeamSportSchedule;
   members: { player: TeamPlayer; role: TeamRole; joinedAt: string; isMe: boolean }[];
@@ -327,8 +330,19 @@ interface MyTeam {
 interface TeamSummary {
   id: string;
   name: string;
+  avatarUrl: string | null;
   memberCount: number; // membres non sanctionnés, ceux que compte le plafond de 20
   sport: Sport; // sport de la semaine en cours
+}
+
+/** Profil d'équipe consultable ; ne contient aucune donnée individuelle des membres. */
+interface TeamProfile {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  createdAt: string;
+  memberCount: number;
+  sport: Sport;
 }
 
 interface TeamLeaderboard {
@@ -408,6 +422,7 @@ interface Duel {
 ### `GET /api/teams/me`
 
 - Tout joueur. `200` `{ "team": null }` sans équipe, sinon `{ "team": MyTeam }`.
+- `avatarUrl` est le chemin versionné de la photo d’équipe ou `null`. `nameEditableAt` et `avatarEditableAt` sont les prochaines dates permises, ou `null` si le champ peut changer maintenant.
 - `members` : le lecteur et les membres actuels qu’il peut voir, le capitaine en tête, puis par pseudo (casse ignorée), puis par identifiant. La liste peut ne montrer aucun capitaine (capitaine bloqué ou sanctionné). Aucune distance ici.
 - Exemple, vu par Lea, capitaine :
 
@@ -416,8 +431,11 @@ interface Duel {
     "team": {
       "id": "6f1c2a90-3b1e-4d7a-9c5e-2f8b7a1d4e60",
       "name": "Les Foulées",
+      "avatarUrl": null,
       "createdAt": "2026-11-02T18:04:11.532Z",
       "myRole": "captain",
+      "nameEditableAt": null,
+      "avatarEditableAt": null,
       "maxMembers": 20,
       "sport": { "current": "run", "next": { "sport": "trail", "startsAt": "2026-12-07T00:00:00.000Z" } },
       "members": [
@@ -443,6 +461,29 @@ interface Duel {
     }
   }
   ```
+
+### `GET /api/teams/:teamId`
+
+- Tout joueur authentifié. Renvoie `{ "team": TeamProfile }` : nom, photo versionnée, date de création, nombre de membres non sanctionnés et sport courant. N’inclut ni la liste des membres, ni leurs profils, distances ou activités.
+- Accessible depuis la découverte et les duels, y compris pour l’identité historique d’une équipe fermée. Une équipe inconnue ou cachée par la règle de blocage répond au même `404` `{ "error": "Équipe introuvable." }`.
+- `avatarUrl` vaut `null` sans photo. Sinon, l’application la charge avec une requête authentifiée sur la route photo ci-dessous.
+
+### `GET /api/teams/:teamId/avatar`
+
+- Tout joueur authentifié qui peut voir l’équipe. Retourne uniquement les octets de l’image, avec son `Content-Type`, `X-Content-Type-Options: nosniff` et une CSP restrictive. Une photo absente, équipe inconnue ou masquée par un blocage répond `404` `{ "error": "Photo d’équipe introuvable." }`.
+- L’URL est versionnée (`?v=<millisecondes>`). La réponse réussie peut être gardée en cache privé 5 minutes ; les erreurs ne sont pas mises en cache. Pas d’accès anonyme.
+
+### `PUT /api/teams/me/name`
+
+- Capitaine actuel. Corps strict : `{ "name": "Les Foulées" }`, avec les mêmes règles de longueur et caractères que la création. `200` `{ "team": MyTeam }` avec les informations et échéances actualisées.
+- Le premier changement est immédiat ; après chaque vrai changement, le nom est modifiable à nouveau 7 jours plus tard (délai glissant, UTC). Renvoyer le nom actuel est un succès sans consommer le délai.
+
+### `PUT /api/teams/me/avatar` et `DELETE /api/teams/me/avatar`
+
+- Capitaine actuel. Remplacement : corps strict `{ "image": "data:image/jpeg;base64,..." }`. Formats acceptés : JPEG, PNG, WebP ; le serveur vérifie les octets réels et limite la photo décodée à 256 Ko. `PUT` et `DELETE` répondent `200` `{ "team": MyTeam }` avec l’URL et l’échéance actualisées.
+- Le premier changement est immédiat ; les remplacements et le retrait (retour à l’avatar à initiales) partagent un délai photo indépendant de 7 jours, glissant et UTC.
+- Erreurs communes des mutations : `400` nom/image invalide, `403` `NOT_CAPTAIN`, `404` `NO_TEAM`. Avant l’échéance, `409` `{ "code": "TEAM_PROFILE_COOLDOWN", "field": "name", "availableAt": "2026-12-09T12:00:00.000Z", "error": "…" }` (ou `"field": "avatar"`).
+- Débits : nom 30/minute ; photo 20/minute par joueur. Le téléversement accepte un corps HTTP de 512 Ko au plus.
 
 ### `POST /api/teams`
 
@@ -710,6 +751,9 @@ const identifier = z.string().uuid().transform((value) => value.toLowerCase());
 const sport = z.enum(ACTIVITY_TYPES);
 
 const createTeamBody = z.strictObject({ name: z.string().trim().refine(isValidTeamName), sport });
+const teamNameBody = z.strictObject({ name: z.string().trim().refine(isValidTeamName) });
+const teamAvatarBody = z.strictObject({ image: z.string().max(400_000) });
+const teamParams = z.object({ teamId: identifier });
 const teamSportBody = z.strictObject({ sport });
 // Invitation et transfert du rôle ; son propre identifiant donne ensuite le même 400.
 const playerBody = z.strictObject({ playerId: identifier });
