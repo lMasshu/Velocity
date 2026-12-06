@@ -55,7 +55,7 @@
   height: 100%;
   border: 2px solid var(--sq-surface-card);
   background: var(--sq-surface-card-subtle);
-  color: var(--sq-gold-rpg-text);
+  color: var(--sq-accent-text);
   font-size: 1.9rem;
   letter-spacing: -0.02em;
 }
@@ -65,12 +65,12 @@
   right: -6px;
   bottom: -4px;
   padding: 2px 7px;
-  border: 1px solid var(--sq-gold-rpg-shade);
+  border: 1px solid var(--sq-border-highlight);
   border-radius: var(--sq-radius-full);
   background:
-    linear-gradient(var(--sq-gold-rpg-bg), var(--sq-gold-rpg-bg)),
+    linear-gradient(var(--sq-green-athletic-bg), var(--sq-green-athletic-bg)),
     var(--sq-surface-card);
-  color: var(--sq-gold-rpg-text);
+  color: var(--sq-accent-text);
   box-shadow: var(--sq-shadow-sm);
   font-size: 0.68rem;
   font-weight: 800;
@@ -258,7 +258,7 @@
 }
 
 .friend-profile-xp-value {
-  color: var(--sq-gold-rpg-text);
+  color: var(--sq-accent-text);
   font-size: 0.85rem;
   font-weight: 750;
   font-variant-numeric: tabular-nums;

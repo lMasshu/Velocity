@@ -20,6 +20,7 @@ import {
   SearchedPlayerDto,
   SuggestedPlayerDto,
 } from "../services/apiClient";
+import { captainTeam, teamLeaderboard } from "../components/teams/teamTestData";
 
 const player = (id: string, username: string, level = 1): PublicPlayerDto => ({
   id,
@@ -70,6 +71,10 @@ function openActivitiesTab() {
   fireEvent.click(screen.getByRole("tab", { name: /Activités des amis/ }));
 }
 
+function openTeamsTab() {
+  fireEvent.click(screen.getByRole("tab", { name: /Équipes/ }));
+}
+
 function renderPage(path = "/amis") {
   window.history.replaceState(null, "", path);
   return render(
@@ -106,6 +111,7 @@ describe("FriendSearch : amis, communauté et recherche", () => {
   let unfollow: ReturnType<typeof vi.spyOn>;
   let leaderboard: ReturnType<typeof vi.spyOn>;
   let feed: ReturnType<typeof vi.spyOn>;
+  let myTeam: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     registered = [HUGO, LUCAS, TEST];
@@ -143,6 +149,9 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       .mockImplementation(async (id) => {
         friends = friends.filter((f) => f.id !== id);
       });
+    // Onglet Équipes : joueur sans équipe ni invitation, sauf mention contraire.
+    myTeam = vi.spyOn(apiClient, "getMyTeam").mockResolvedValue(null);
+    vi.spyOn(apiClient, "getReceivedTeamInvitations").mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -507,6 +516,64 @@ describe("FriendSearch : amis, communauté et recherche", () => {
         "aria-selected",
         "true",
       );
+    });
+
+    it("ne lit les équipes qu'à l'ouverture de l'onglet Équipes, reflété dans l'adresse", async () => {
+      renderPage();
+      await screen.findByRole("list", { name: "Membres" });
+      openActivitiesTab();
+      await screen.findByRole("heading", { name: "Classement entre amis" });
+      expect(myTeam).not.toHaveBeenCalled();
+
+      openTeamsTab();
+
+      expect(screen.getByRole("tab", { name: /Équipes/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      await waitFor(() =>
+        expect(window.location.search).toBe("?onglet=equipes"),
+      );
+      expect(
+        await screen.findByRole("heading", { name: "Créer une équipe" }),
+      ).toBeInTheDocument();
+      expect(myTeam).toHaveBeenCalledOnce();
+      expect(
+        screen.queryByRole("heading", { name: "Classement entre amis" }),
+      ).toBeNull();
+      expect(screen.queryByRole("list", { name: "Membres" })).toBeNull();
+    });
+
+    it("rouvre Équipes depuis l'adresse et y affiche mon équipe", async () => {
+      myTeam.mockResolvedValue(captainTeam());
+      vi.spyOn(apiClient, "getTeamLeaderboard").mockResolvedValue(
+        teamLeaderboard(),
+      );
+      vi.spyOn(apiClient, "getSentTeamInvitations").mockResolvedValue([]);
+      // Mon équipe affiche aussi ses duels : sans réponse simulée, le test appellerait l'API.
+      vi.spyOn(apiClient, "getDuels").mockResolvedValue([]);
+      renderPage("/amis?onglet=equipes");
+
+      expect(screen.getByRole("tab", { name: /Équipes/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      expect(
+        await screen.findByRole("heading", { name: "Mon équipe Les Foulées" }),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByRole("list", { name: "Classement de la semaine" }),
+      ).toBeInTheDocument();
+    });
+
+    it("ignore « onglet=equipes » sur une autre page, sans lire les équipes", () => {
+      renderPage("/profil?onglet=equipes");
+
+      expect(screen.getByRole("tab", { name: /Communauté/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      expect(myTeam).not.toHaveBeenCalled();
     });
   });
 

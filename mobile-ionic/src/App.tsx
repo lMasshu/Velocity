@@ -39,6 +39,7 @@ const MapPage = lazy(loadMap);
 const Defis = lazy(loadDefis);
 import Parcours from "./pages/Parcours";
 import ParcoursDetail from "./pages/ParcoursDetail";
+import TeamProfile from "./pages/TeamProfile";
 const ActivityDetail = lazy(() => import("./pages/ActivityDetail"));
 import Profile from "./pages/Profile";
 import Notifications from "./pages/Notifications";
@@ -214,7 +215,8 @@ const AppTabs: React.FC = () => {
     ROUTES_WITHOUT_TAB_BAR.includes(pathname) ||
     pathname.startsWith("/parametres/") ||
     pathname.startsWith("/amis/") ||
-    pathname.startsWith("/activites/");
+    pathname.startsWith("/activites/") ||
+    pathname.startsWith("/equipes/");
 
   const isActive = (path: string) => pathname === path;
   // « Enregistrer » : choix du sport, ou retour à la sortie déjà en cours.
@@ -229,6 +231,7 @@ const AppTabs: React.FC = () => {
         <Route path="/accueil" element={<Home />} />
         <Route path="/parcours" element={<Parcours />} />
         <Route path="/parcours/:routeId" element={<ParcoursDetail />} />
+        <Route path="/equipes/:teamId" element={<TeamProfile />} />
         <Route
           path="/enregistrer"
           element={

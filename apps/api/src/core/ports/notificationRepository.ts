@@ -11,7 +11,16 @@ export type GameNotification =
   | { type: 'raid_started'; data: { raidId: string; bossName: string; national: boolean } }
   | { type: 'raid_defeated'; data: { raidId: string; bossName: string; xp: number } }
   | { type: 'quest_completed'; data: { questId: string; xp: number; trophies: NotifiedTrophy[] } }
-  | { type: 'achievement'; data: { trophy: NotifiedTrophy } };
+  | { type: 'achievement'; data: { trophy: NotifiedTrophy } }
+  // Invitation dans une équipe (#150) : jamais de nom de joueur, le nom d'équipe est figé à l'envoi.
+  | { type: 'team_invitation'; data: { invitationId: string; teamName: string } }
+  // Duels (#150), dédoublonnés par l'identifiant du duel : jamais de distance ni de nom de joueur.
+  // Duel reçu par le capitaine défié (`teamName` : équipe qui défie).
+  | { type: 'duel_received'; data: { duelId: string; teamName: string } }
+  // Joueur ajouté à une sélection (`teamName` : équipe adverse).
+  | { type: 'duel_selected'; data: { duelId: string; teamName: string } }
+  // Duel clos, pour chaque participant : insérée dans la transaction de clôture.
+  | { type: 'duel_closed'; data: { duelId: string } };
 
 export type NotificationType = 'follow' | GameNotification['type'];
 

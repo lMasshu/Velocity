@@ -75,6 +75,7 @@ describe("profil détaillé d’un joueur", () => {
       following: false,
       followsMe: false,
       restricted: true,
+      teamName: "Ennemis",
     });
     expect(screen.getByRole("heading", { name: "Léa" })).toBeInTheDocument();
     expect(sportBadge("Trail")).toHaveTextContent("Sport pratiqué : Trail");
@@ -83,6 +84,7 @@ describe("profil détaillé d’un joueur", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText("Compte privé").length).toBeGreaterThan(0);
     expect(screen.queryByText("Abonnés")).not.toBeInTheDocument();
+    expect(screen.queryByText("Équipe : Ennemis")).not.toBeInTheDocument();
     expect(screen.queryByText("Abonnements")).not.toBeInTheDocument();
     expect(screen.queryByText("Activité récente")).not.toBeInTheDocument();
     expect(
@@ -100,8 +102,10 @@ describe("profil détaillé d’un joueur", () => {
   it("affiche le sport pratiqué du joueur, s’il l’a renseigné", () => {
     const { unmount } = renderProfile({
       ...profile,
+      teamName: "Ennemis",
       player: { ...profile.player, practicedSport: "biathlon" },
     });
+    expect(screen.getByText("Équipe : Ennemis")).toBeVisible();
     expect(sportBadge("Biathlon")).toHaveTextContent(
       "Sport pratiqué : Biathlon",
     );

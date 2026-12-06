@@ -46,6 +46,14 @@ import type { PgPushRepository } from '../repositories/postgres/pgPushRepo.js';
 import { createInboxCursor } from './inboxCursor.js';
 import { registerAdminRoutes } from './adminRoutes.js';
 import { registerRouteLibraryRoutes } from './routeLibraryRoutes.js';
+import { registerTeamRoutes } from './teamRoutes.js';
+import { TeamService } from '../../core/services/teamService.js';
+import type { ITeamRepository } from '../../core/ports/teamRepository.js';
+import { InMemoryTeamRepository } from '../repositories/inMemory/inMemoryTeamRepo.js';
+import { registerDuelRoutes } from './duelRoutes.js';
+import { DuelService } from '../../core/services/duelService.js';
+import type { IDuelRepository } from '../../core/ports/duelRepository.js';
+import { InMemoryDuelRepository } from '../repositories/inMemory/inMemoryDuelRepo.js';
 import { RouteLibraryService } from '../../core/services/routeLibrary.js';
 import type { RouteActivity, RouteLibraryRepository } from '../../core/ports/routeLibraryRepository.js';
 import { InMemoryRouteLibraryRepository } from '../repositories/inMemory/inMemoryRouteLibraryRepo.js';
@@ -134,6 +142,15 @@ export interface AppDependencies {
   adminRepo?: AdminRepository;
   /** Bibliothèque de parcours ; obligatoire avec des activités autres qu'en mémoire. */
   routeLibraryRepo?: RouteLibraryRepository;
+  /** Équipes (#150) ; obligatoire avec des joueurs, sorties ou suivis autres qu'en mémoire. */
+  teamRepo?: ITeamRepository;
+  /** Duels (#150) ; obligatoire avec des équipes, joueurs ou sorties autres qu'en mémoire. */
+  duelRepo?: IDuelRepository;
+  /**
+   * Horloge des équipes et des duels (semaine UTC, heure des écritures, échéances et statut
+   * présenté des duels) ; `new Date()` par défaut. Pour les tests.
+   */
+  teamClock?: () => Date;
   /** Journalisation best-effort des refus AntiCheatService (défaut : adminRepo si fourni). */
   rejectionLogger?: IActivityRejectionLogger;
   /** Vérificateur Auth0 pour « Continuer avec Google » ; absent = connexion Google désactivée. */
@@ -387,6 +404,17 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     moderationRepo,
   );
   const moderationService = new ModerationService(moderationRepo, playerRepo, notificationRepo);
+  const teamRepo = defaultTeamRepo(deps, playerRepo, activityRepo, socialRepo, moderationRepo);
+  const teamService = new TeamService(
+    teamRepo,
+    playerRepo,
+    socialRepo,
+    moderationRepo,
+    notificationRepo,
+    { now: deps.teamClock },
+  );
+  const duelRepo = defaultDuelRepo(deps, teamRepo, playerRepo, activityRepo, moderationRepo, notificationRepo);
+  const duelService = new DuelService(duelRepo, moderationRepo, notificationRepo, { now: deps.teamClock });
   const notificationService = new NotificationService(notificationRepo, deps.achievementRepo);
   const avatarService = new AvatarService(defaultAvatarRepo(deps, playerRepo));
   const routeLibrary = new RouteLibraryService(defaultRouteLibraryRepo(deps, activityRepo));
@@ -630,12 +658,18 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
 
   // 3. Player routes
   app.get('/api/players/me', { preHandler: authenticate }, async (req, reply) => {
-    const player = await playerRepo.findById(req.user.sub);
+    const [player, membership] = await Promise.all([
+      playerRepo.findById(req.user.sub),
+      teamRepo.findMembership(req.user.sub),
+    ]);
     if (!player) {
       // Compte supprimé alors que la session était encore valide.
       return reply.status(401).send({ error: 'Authentification requise' });
     }
-    return toPlayerProfile(player);
+    return {
+      ...toPlayerProfile(player),
+      ...(membership ? { teamName: membership.team.name } : {}),
+    };
   });
 
   app.put('/api/players/me/visibility', { preHandler: authenticate }, async (req, reply) => {
@@ -868,6 +902,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     moderationRepo,
     activityRepo,
     createInboxCursor(deps.jwtSecret),
+    teamService,
     deps.achievementRepo,
   );
 
@@ -937,6 +972,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   registerStravaRoutes(app, authenticate, deps.strava);
   registerAdminRoutes(app, authenticate, deps.adminRepo, playerRepo, refreshRaids);
   registerRouteLibraryRoutes(app, authenticate, routeLibrary);
+  registerTeamRoutes(app, authenticate, teamService);
+  registerDuelRoutes(app, authenticate, duelService);
 
   // 3 ter. Notifications du joueur connecté (la plus récente en premier)
   app.get('/api/notifications', { preHandler: authenticate }, async (req, reply) => {
@@ -1272,6 +1309,44 @@ function defaultRouteLibraryRepo(
   if (deps.routeLibraryRepo) return deps.routeLibraryRepo;
   if (activityRepo instanceof InMemoryActivityRepository) return new InMemoryRouteLibraryRepository();
   throw new Error('routeLibraryRepo requis quand les activités ne sont pas en mémoire');
+}
+
+function defaultTeamRepo(
+  deps: AppDependencies,
+  playerRepo: IPlayerRepository,
+  activityRepo: IActivityRepository,
+  socialRepo: ISocialRepository,
+  moderationRepo: IModerationRepository,
+): ITeamRepository {
+  if (deps.teamRepo) return deps.teamRepo;
+  if (
+    playerRepo instanceof InMemoryPlayerRepository &&
+    activityRepo instanceof InMemoryActivityRepository &&
+    socialRepo instanceof InMemorySocialRepository
+  ) {
+    return new InMemoryTeamRepository(playerRepo, activityRepo, socialRepo, moderationRepo);
+  }
+  throw new Error('teamRepo requis quand les joueurs, les sorties ou les suivis ne sont pas en mémoire');
+}
+
+/** Duels en mémoire : ils partagent la file d'écriture et les appartenances des équipes en mémoire. */
+function defaultDuelRepo(
+  deps: AppDependencies,
+  teamRepo: ITeamRepository,
+  playerRepo: IPlayerRepository,
+  activityRepo: IActivityRepository,
+  moderationRepo: IModerationRepository,
+  notificationRepo: INotificationRepository,
+): IDuelRepository {
+  if (deps.duelRepo) return deps.duelRepo;
+  if (
+    teamRepo instanceof InMemoryTeamRepository &&
+    playerRepo instanceof InMemoryPlayerRepository &&
+    activityRepo instanceof InMemoryActivityRepository
+  ) {
+    return new InMemoryDuelRepository(teamRepo, playerRepo, activityRepo, moderationRepo, notificationRepo);
+  }
+  throw new Error('duelRepo requis quand les équipes, les joueurs ou les sorties ne sont pas en mémoire');
 }
 
 function defaultSocialRepo(

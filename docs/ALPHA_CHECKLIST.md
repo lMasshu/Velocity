@@ -6,7 +6,8 @@
 - Réussir un défi du jour.
 - Contribuer à un défi collectif.
 - Discuter avec ses amis.
-- Découvrir des personnes via les suggestions existantes, sans ajouter de groupes ni de sorties organisées.
+- Découvrir des personnes via les suggestions existantes, sans sorties organisées.
+- Former une équipe, se mesurer au classement hebdomadaire et affronter une autre équipe en duel ([#150](https://github.com/lMasshu/strave-like-rpg/issues/150)). La discussion d’équipe, les saisons et les récompenses viendront dans une itération ultérieure.
 
 ## Règle obligatoire de clôture
 
@@ -148,11 +149,23 @@ Recette sur l’instance IUT à valider après publication de la version. Travai
 
 **Fait par : @lMasshu** · **IA / modèles : GPT-6.2 Sol, puis DeepSeek V4.1 Flash Free (OpenCode)**. Voir le [guide Android](build-android.md#notifications-push-android-fcm).
 
-### 6. Valider la version candidate
+### 6. Former une équipe et affronter une autre équipe
+
+Livré sur `feature/equipes-duels` ([#150](https://github.com/lMasshu/strave-like-rpg/issues/150)), dans **Amis → Équipes** (`/amis?onglet=equipes`) : création d’équipe, invitations, rôle de capitaine, classement hebdomadaire et duels. Règles et routes : [« Équipes et duels »](api-reference.md#équipes-et-duels). Schéma : section 11 de `database/init.sql`, et `030_equipes_duels.sql` sur une base existante.
+
+- [x] **Tests ciblés en mémoire (06/12/2026).** Sur la copie de travail non commitée, avant synchronisation avec `develop`. API : 121 tests réussis dans 10 fichiers (`npm run api:test -- team Team duel Duel distanceRanking profileVisibility socialService`, 16 tests PostGIS ignorés sans `TEST_DATABASE_URL`). Les tests HTTP couvrent le `404` d’un duel inconnu renvoyé à un tiers et le `403` réservé à un membre, les blocages entre équipes à la proposition et à l’acceptation, une seule équipe par joueur malgré des acceptations simultanées, le départ à effectifs confirmés égaux, la liste figée après le départ, les filtres du score, une sortie envoyée deux fois comptée une seule fois, l’égalité lue de la même façon par les deux équipes, le classement sans distance privée, l’absence de données GPS dans les réponses et le `429` non mis en cache. Mobile : 409 tests réussis dans 26 fichiers (composants d’équipe et de duel, `FriendSearch`, validateurs, `apiClient`, messages et écran des notifications, `FriendProfile`).
+- [x] **Intégrations PostGIS (06/12/2026).** `pgTeamRepo` et `pgDuelRepo` : 16 tests réussis sur une base `postgis/postgis:16-3.4` jetable, initialisée par `init.sql` puis toutes les migrations dans l’ordre (`030_equipes_duels.sql` rejouée sans erreur sur le schéma neuf). Ils couvrent les acceptations simultanées (une seule appartenance, une seule entrée pour la dernière place), deux derniers départs simultanés (une seule fermeture), la succession du capitaine, le classement sans compte sanctionné, joueur bloqué ni distance privée, le sport programmé au lundi suivant 00:00 UTC, les filtres appliqués avant la limite, un seul duel ouvert par paire d’équipes, deux dernières confirmations simultanées (un seul départ), deux règlements simultanés (une seule clôture), la reprise d’un règlement interrompu avant le COMMIT, la lecture réservée aux membres actuels et aux participants figés, et les notifications d’équipe et de duel, sans auteur, une fois par événement.
+- [ ] **Vérification complète.** Formatage, `npm run check -- --recette` avec `equipes.cy.ts` (API simulée) et job CI `recette-equipes.cy.ts` (API réelle), après synchronisation avec `develop` : pas encore exécutés.
+- [ ] **Recette navigateur à deux équipes.** Un profil de navigateur par compte. A et B créent chacun une équipe ; C refuse une première invitation d’A puis accepte la suivante, D rejoint l’équipe de B. Vérifier le classement hebdomadaire des deux équipes, dont « Distance privée », sans rang, pour un membre au compte privé vu par un coéquipier qui n’est pas son ami réciproque. A transmet le rôle de capitaine à C, qui le lui rend. A propose un duel à deux contre deux et B l’accepte : le duel reste en préparation tant qu’un participant sélectionné n’a pas confirmé, puis démarre avec deux listes figées (un participant qui quitte son équipe continue de compter). Un compte E hors des deux équipes reçoit `404` « Duel introuvable. » sur `GET /api/duels/:id`.
+- [ ] **Recette Android à deux comptes.** Sur téléphone, A et B capitaines de deux équipes. Les notifications d’invitation et de duel ouvrent **Amis → Équipes**. Dans un duel à un contre un, l’écran de confirmation annonce 7 jours de compétition puis 24 h de synchronisation, avec les dates en heure locale, et prévient que l’équipe adverse verra exactement la distance du joueur. Une sortie enregistrée hors ligne pendant la compétition ne change pas le score avant son envoi, puis augmente le total et la contribution individuelle une seule fois, même après relance de l’application. Après la fin de la synchronisation, 8 jours après le départ, les deux comptes voient le même résultat, ou « Égalité ».
+
+**Fait par : @AlexisPonceyValdemar** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
+
+### 7. Valider la version candidate
 
 - [ ] **À faire — Exécuter la CI et la recette complète sur le même commit.**
-  - **Dépendances** : environnement de recette disponible et parcours 2 à 5 prêts.
-  - **Validation attendue** : chaîne CI pré-push de `AGENTS.md` sans erreur ni avertissement, intégration PostgreSQL exécutée avec une base de test, puis passage des cinq parcours sur le build candidat. Consigner le commit, la version du build, le téléphone utilisé et les résultats de chaque parcours. Corriger et retester tout échec bloquant avant diffusion.
+  - **Dépendances** : environnement de recette disponible et parcours 2 à 6 prêts.
+  - **Validation attendue** : chaîne CI pré-push de `AGENTS.md` sans erreur ni avertissement, intégration PostgreSQL exécutée avec une base de test, puis passage des six parcours sur le build candidat. Consigner le commit, la version du build, le téléphone utilisé et les résultats de chaque parcours. Corriger et retester tout échec bloquant avant diffusion.
 
 ## Modèle de tâche
 

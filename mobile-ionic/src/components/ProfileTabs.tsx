@@ -16,6 +16,7 @@ export interface ProfileTabsProps<T extends string> {
   /** Préfixe des identifiants DOM, pour relier chaque onglet à son panneau. */
   idPrefix: string;
   label: string;
+  showAllLabels?: boolean;
 }
 
 /** Barre d'onglets accessible (motif ARIA « tabs », navigation aux flèches). */
@@ -25,6 +26,7 @@ function ProfileTabs<T extends string>({
   onChange,
   idPrefix,
   label,
+  showAllLabels = false,
 }: ProfileTabsProps<T>) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -68,9 +70,8 @@ function ProfileTabs<T extends string>({
             onKeyDown={(event) => handleKeyDown(event, index)}
           >
             <IonIcon icon={tab.icon} aria-hidden="true" />
-            {/* Toujours présent pour les lecteurs d'écran, visible seulement sur l'onglet actif. */}
             <span
-              className={`sq-profile-tab-label ${selected ? "" : "sq-visually-hidden"}`}
+              className={`sq-profile-tab-label ${selected || showAllLabels ? "" : "sq-visually-hidden"}`}
             >
               {tab.label}
             </span>
