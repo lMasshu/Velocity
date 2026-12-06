@@ -19,6 +19,9 @@ npm-debug.log*
 .env.local
 .env.*.local
 
+# GPX importés d'OpenStreetMap (relançables par `npm --prefix apps/api run routes:import`)
+.gpx-import/
+
 # Knowledge Graph & Artifacts
 graphify-out/
 .opencode/

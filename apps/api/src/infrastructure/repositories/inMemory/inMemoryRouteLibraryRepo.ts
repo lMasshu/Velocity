@@ -3,12 +3,13 @@ import type { ActivityType, CoordinatePair } from '../../../core/entities/activi
 import type { LibraryRoute, NearbyLibraryRoute } from '../../../core/entities/libraryRoute.js';
 import type {
   AssignActivityInput,
+  ImportedRouteInput,
   NearbyRoutesQuery,
   RouteActivity,
   RouteAssignment,
   RouteLibraryRepository,
 } from '../../../core/ports/routeLibraryRepository.js';
-import { metersBetween } from '../../../core/services/routeLibrary.js';
+import { isPublishedRoute, metersBetween } from '../../../core/services/routeLibrary.js';
 
 interface Completion {
   activityId: string;
@@ -21,8 +22,12 @@ interface Completion {
 interface StoredRoute {
   id: string;
   activityType: ActivityType;
+  name: string | null;
+  importRef: string | null;
   coordinates: CoordinatePair[];
   isLoop: boolean;
+  /** Valeurs d'un parcours importé, qui n'a aucun passage. */
+  imported?: { distanceMeters: number; elevationGainMeters: number; durationSeconds: number };
   completions: Completion[];
 }
 
@@ -33,14 +38,18 @@ function median(values: number[]): number {
 }
 
 function toRoute(stored: StoredRoute): LibraryRoute {
-  const { completions } = stored;
+  const { completions, imported } = stored;
+  const medianOf = (pick: (completion: Completion) => number) =>
+    imported ? 0 : median(completions.map(pick));
   return {
     id: stored.id,
     activityType: stored.activityType,
+    name: stored.name,
+    source: stored.importRef === null ? 'community' : 'imported',
     coordinates: structuredClone(stored.coordinates),
-    distanceMeters: median(completions.map((c) => c.distanceMeters)),
-    elevationGainMeters: median(completions.map((c) => c.elevationGainMeters)),
-    medianDurationSeconds: median(completions.map((c) => c.durationSeconds)),
+    distanceMeters: imported?.distanceMeters ?? medianOf((c) => c.distanceMeters),
+    elevationGainMeters: imported?.elevationGainMeters ?? medianOf((c) => c.elevationGainMeters),
+    medianDurationSeconds: imported?.durationSeconds ?? medianOf((c) => c.durationSeconds),
     isLoop: stored.isLoop,
     playerCount: new Set(completions.map((c) => c.playerId)).size,
     completionCount: completions.length,
@@ -82,6 +91,8 @@ export class InMemoryRouteLibraryRepository implements RouteLibraryRepository {
       route = {
         id: randomUUID(),
         activityType: activity.activityType,
+        name: null,
+        importRef: null,
         coordinates: structuredClone(created.coordinates),
         isLoop: created.isLoop,
         completions: [],
@@ -99,6 +110,26 @@ export class InMemoryRouteLibraryRepository implements RouteLibraryRepository {
     return outcome;
   }
 
+  async saveImportedRoute(input: ImportedRouteInput): Promise<'created' | 'exists'> {
+    if ([...this.routes.values()].some((route) => route.importRef === input.importRef)) return 'exists';
+    const id = randomUUID();
+    this.routes.set(id, {
+      id,
+      activityType: input.activityType,
+      name: input.name,
+      importRef: input.importRef,
+      coordinates: structuredClone(input.coordinates),
+      isLoop: input.isLoop,
+      imported: {
+        distanceMeters: Math.round(input.distanceMeters),
+        elevationGainMeters: Math.round(input.elevationGainMeters),
+        durationSeconds: 0,
+      },
+      completions: [],
+    });
+    return 'created';
+  }
+
   async findNearby(query: NearbyRoutesQuery): Promise<NearbyLibraryRoute[]> {
     const origin: CoordinatePair = [query.origin.longitude, query.origin.latitude];
     return [...this.routes.values()]
@@ -108,7 +139,7 @@ export class InMemoryRouteLibraryRepository implements RouteLibraryRepository {
       }))
       .filter(
         (route) =>
-          route.playerCount >= query.minPlayers &&
+          isPublishedRoute(route, query.minPlayers) &&
           query.sports.includes(route.activityType) &&
           route.distanceFromOriginMeters <= query.radiusMeters,
       )
@@ -123,7 +154,7 @@ export class InMemoryRouteLibraryRepository implements RouteLibraryRepository {
     const stored = this.routes.get(id);
     if (!stored) return null;
     const route = toRoute(stored);
-    return route.playerCount >= minPlayers ? route : null;
+    return isPublishedRoute(route, minPlayers) ? route : null;
   }
 
   /** Les sorties en mémoire sont rattachées dès leur enregistrement : rien à rattraper. */

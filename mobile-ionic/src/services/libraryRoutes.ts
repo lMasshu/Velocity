@@ -5,12 +5,21 @@ import { isRecordableSport } from "./workoutSport";
 export type RouteDifficulty = "easy" | "medium" | "hard";
 
 /**
+ * Provenance d'un parcours : passages de joueurs (`community`) ou itinéraire balisé
+ * importé d'OpenStreetMap (`imported`), qui n'a encore été fait par personne.
+ */
+export type LibraryRouteSource = "community" | "imported";
+
+/**
  * Parcours de la bibliothèque : publié dès que 3 personnes différentes l'ont fait.
  * Aucun joueur n'y est nommé.
  */
 export interface LibraryRouteDto {
   id: string;
   activityType: SportType;
+  /** Nom de l'itinéraire importé, `null` pour un parcours communautaire. */
+  name: string | null;
+  source: LibraryRouteSource;
   /** Tracé simplifié [longitude, latitude]. */
   coordinates: [number, number][];
   /** Médianes des sorties qui ont suivi le parcours. */
@@ -60,6 +69,8 @@ export function isLibraryRoute(value: unknown): value is LibraryRouteDto {
   return (
     typeof route.id === "string" &&
     isRecordableSport(route.activityType) &&
+    (route.name === null || typeof route.name === "string") &&
+    (route.source === "community" || route.source === "imported") &&
     Array.isArray(route.coordinates) &&
     route.coordinates.length >= 2 &&
     route.coordinates.every(position) &&
@@ -97,6 +108,13 @@ export function routeTitle(
   route: Pick<LibraryRouteDto, "isLoop" | "distanceMeters">,
 ): string {
   return `${route.isLoop ? "Boucle" : "Parcours"} de ${formatKm(route.distanceMeters)}`;
+}
+
+/** Nom de l'itinéraire importé, sinon le libellé calculé depuis la forme et la distance. */
+export function routeDisplayTitle(
+  route: Pick<LibraryRouteDto, "name" | "isLoop" | "distanceMeters">,
+): string {
+  return route.name?.trim() || routeTitle(route);
 }
 
 /** « 1 personne », « 12 personnes ». */

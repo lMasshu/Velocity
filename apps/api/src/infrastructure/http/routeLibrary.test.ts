@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { CoordinatePair } from '../../core/entities/activity.js';
+import { InMemoryRouteLibraryRepository } from '../repositories/inMemory/inMemoryRouteLibraryRepo.js';
 import { buildTestApp, registerPlayer, type TestSession } from '../../test/testApp.js';
 
 const LAT = 45.7578;
@@ -70,6 +71,8 @@ describe('bibliothèque de parcours (HTTP)', () => {
       expect(route).toEqual({
         id: expect.any(String),
         activityType: 'run',
+        name: null,
+        source: 'community',
         coordinates: expect.any(Array),
         distanceMeters: 2000,
         elevationGainMeters: 25,
@@ -88,6 +91,44 @@ describe('bibliothèque de parcours (HTTP)', () => {
       expect(detail.json()).toEqual(published);
 
       expect((await app.inject({ url: `${listUrl}&sport=bike`, headers: lea.headers })).json().routes).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('expose un itinéraire importé, nommé et publié sans aucun joueur', async () => {
+    const repo = new InMemoryRouteLibraryRepository();
+    await repo.saveImportedRoute({
+      importRef: 'osm:relation/31867',
+      name: 'Centre-ville – Salouël',
+      activityType: 'bike',
+      coordinates: loop(),
+      distanceMeters: 2000,
+      elevationGainMeters: 35,
+      isLoop: true,
+    });
+    const app = await buildTestApp({ routeLibraryRepo: repo });
+    try {
+      const lea = await registerPlayer(app);
+      const list = await app.inject({ url: listUrl, headers: lea.headers });
+      expect(list.statusCode).toBe(200);
+      expect(list.json().routes).toEqual([
+        {
+          id: expect.any(String),
+          activityType: 'bike',
+          name: 'Centre-ville – Salouël',
+          source: 'imported',
+          coordinates: expect.any(Array),
+          distanceMeters: 2000,
+          elevationGainMeters: 35,
+          medianDurationSeconds: 0,
+          isLoop: true,
+          playerCount: 0,
+          completionCount: 0,
+          difficulty: 'easy',
+          distanceFromOriginMeters: expect.any(Number),
+        },
+      ]);
     } finally {
       await app.close();
     }

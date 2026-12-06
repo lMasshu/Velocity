@@ -3,6 +3,7 @@ import type { ActivityType, CoordinatePair } from '../../../core/entities/activi
 import type { LibraryRoute, NearbyLibraryRoute } from '../../../core/entities/libraryRoute.js';
 import type {
   AssignActivityInput,
+  ImportedRouteInput,
   NearbyRoutesQuery,
   PendingActivityCursor,
   RouteActivity,
@@ -15,6 +16,8 @@ import { isUuid } from './pgErrors.js';
 interface RouteRow {
   id: string;
   activity_type: ActivityType;
+  name: string | null;
+  import_ref: string | null;
   track: string;
   distance_meters: number;
   elevation_gain_meters: number;
@@ -24,8 +27,9 @@ interface RouteRow {
   completion_count: number;
 }
 
-const ROUTE_COLUMNS = `id, activity_type, ST_AsGeoJSON(track) AS track, distance_meters,
-  elevation_gain_meters, median_duration_seconds, is_loop, player_count, completion_count`;
+const ROUTE_COLUMNS = `id, activity_type, name, import_ref, ST_AsGeoJSON(track) AS track,
+  distance_meters, elevation_gain_meters, median_duration_seconds, is_loop, player_count,
+  completion_count`;
 
 /** Verrou de transaction partagé par tous les rattachements (voir assignActivity). */
 const ASSIGN_LOCK = "hashtext('library_routes.assign')";
@@ -40,6 +44,8 @@ function toRoute(row: RouteRow): LibraryRoute {
   return {
     id: row.id,
     activityType: row.activity_type,
+    name: row.name,
+    source: row.import_ref === null ? 'community' : 'imported',
     coordinates: parseLine(row.track),
     distanceMeters: row.distance_meters,
     elevationGainMeters: row.elevation_gain_meters,
@@ -148,13 +154,39 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
     return outcome;
   }
 
+  async saveImportedRoute(route: ImportedRouteInput): Promise<'created' | 'exists'> {
+    const { rows } = await this.pool.query<{ id: string }>(
+      `WITH line AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($7::text), 4326) AS track)
+       INSERT INTO library_routes (
+         activity_type, name, import_ref, track, start_point, end_point, is_loop,
+         distance_meters, elevation_gain_meters, median_duration_seconds,
+         player_count, completion_count
+       )
+       SELECT $1, $2, $3, track, ST_StartPoint(track)::geography, ST_EndPoint(track)::geography,
+              $4, $5, $6, 0, 0, 0
+         FROM line
+       ON CONFLICT (import_ref) DO NOTHING
+       RETURNING id`,
+      [
+        route.activityType,
+        route.name,
+        route.importRef,
+        route.isLoop,
+        Math.round(route.distanceMeters),
+        Math.round(route.elevationGainMeters),
+        toLineStringGeoJson(route.coordinates),
+      ],
+    );
+    return rows.length > 0 ? 'created' : 'exists';
+  }
+
   async findNearby(query: NearbyRoutesQuery): Promise<NearbyLibraryRoute[]> {
     const { rows } = await this.pool.query<RouteRow & { distance_from_origin: number }>(
       `SELECT ${ROUTE_COLUMNS},
               round(ST_Distance(start_point, origin))::int AS distance_from_origin
          FROM library_routes,
               (SELECT ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography AS origin) o
-        WHERE player_count >= $3
+        WHERE (player_count >= $3 OR import_ref IS NOT NULL)
           AND activity_type = ANY($4::text[])
           AND ST_DWithin(start_point, origin, $5)
         ORDER BY distance_from_origin, player_count DESC, id
@@ -174,7 +206,8 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
   async findPublished(id: string, minPlayers: number): Promise<LibraryRoute | null> {
     if (!isUuid(id)) return null;
     const { rows } = await this.pool.query<RouteRow>(
-      `SELECT ${ROUTE_COLUMNS} FROM library_routes WHERE id = $1 AND player_count >= $2`,
+      `SELECT ${ROUTE_COLUMNS} FROM library_routes
+        WHERE id = $1 AND (player_count >= $2 OR import_ref IS NOT NULL)`,
       [id, minPlayers],
     );
     return rows[0] ? toRoute(rows[0]) : null;

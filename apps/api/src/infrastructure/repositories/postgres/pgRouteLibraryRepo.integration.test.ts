@@ -110,6 +110,31 @@ describe.skipIf(!url)('bibliothèque de parcours PostGIS', () => {
       expect(await service.listNearby({ ...near, sport: 'bike' })).toEqual([]);
       expect(await repo.findPublished('pas-un-uuid', 3)).toBeNull();
 
+      // Itinéraire importé : publié sans passage, et réimporté sans doublon.
+      const imported = {
+        importRef: 'osm:relation/31867',
+        name: 'Centre-ville – Salouël',
+        activityType: 'bike' as const,
+        coordinates: loop(5),
+        distanceMeters: 2000,
+        elevationGainMeters: 35,
+      };
+      expect(await service.addImportedRoute(imported)).toBe('created');
+      expect(await service.addImportedRoute(imported)).toBe('exists');
+      const importedRoute = (await service.listNearby(near)).find((item) => item.source === 'imported');
+      expect(importedRoute).toMatchObject({
+        name: 'Centre-ville – Salouël',
+        source: 'imported',
+        playerCount: 0,
+        completionCount: 0,
+        difficulty: 'easy',
+      });
+      expect((await service.getRoute(importedRoute!.id))?.source).toBe('imported');
+      const importedCount = await pool.query(
+        `SELECT count(*)::int AS count FROM library_routes WHERE import_ref IS NOT NULL`,
+      );
+      expect(importedCount.rows[0].count).toBe(1);
+
       // Rejouer le rattachement d'une sortie ne la compte pas deux fois.
       const replay = await service.recordActivity({
         id: sarahRun,

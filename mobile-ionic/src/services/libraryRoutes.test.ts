@@ -6,6 +6,7 @@ import {
   isNearbyLibraryRoute,
   isRouteRadius,
   peopleLabel,
+  routeDisplayTitle,
   routeTitle,
   type NearbyLibraryRouteDto,
 } from "./libraryRoutes";
@@ -13,6 +14,8 @@ import {
 const route: NearbyLibraryRouteDto = {
   id: "r1",
   activityType: "run",
+  name: null,
+  source: "community",
   coordinates: [
     [4.83, 45.75],
     [4.84, 45.76],
@@ -49,6 +52,8 @@ describe("parcours de la bibliothèque", () => {
       }),
     ).toBe(false);
     expect(isLibraryRoute({ ...route, playerCount: -1 })).toBe(false);
+    expect(isLibraryRoute({ ...route, source: "osm" })).toBe(false);
+    expect(isLibraryRoute({ ...route, name: 3 })).toBe(false);
     expect(isLibraryRoute(null)).toBe(false);
   });
 
@@ -58,6 +63,16 @@ describe("parcours de la bibliothèque", () => {
       "Parcours de 12 km",
     );
     expect(formatKm(950)).toBe("1 km");
+  });
+
+  it("préfère le nom d'un itinéraire importé", () => {
+    expect(
+      routeDisplayTitle({ ...route, name: "Centre-ville – Salouël" }),
+    ).toBe("Centre-ville – Salouël");
+    expect(routeDisplayTitle({ ...route, name: "  " })).toBe(
+      "Boucle de 5,2 km",
+    );
+    expect(routeDisplayTitle(route)).toBe("Boucle de 5,2 km");
   });
 
   it("accorde les libellés", () => {

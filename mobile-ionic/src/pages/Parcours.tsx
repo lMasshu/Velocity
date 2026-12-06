@@ -22,7 +22,7 @@ import {
   isRouteRadius,
   peopleLabel,
   ROUTE_RADIUS_KM,
-  routeTitle,
+  routeDisplayTitle,
   type NearbyLibraryRouteDto,
   type RouteRadiusKm,
 } from "../services/libraryRoutes";
@@ -172,7 +172,8 @@ const Parcours: React.FC = () => {
           <header className="sq-parcours-header">
             <h1 className="sq-parcours-title">Bibliothèque de parcours</h1>
             <p className="sq-parcours-subtitle">
-              Les parcours faits par au moins 3 personnes autour de vous.
+              Les parcours faits par au moins 3 personnes autour de vous, et les
+              itinéraires balisés importés d’OpenStreetMap.
             </p>
           </header>
 
@@ -274,13 +275,13 @@ const Parcours: React.FC = () => {
                 >
                   <ActivityTrace
                     coordinates={route.coordinates}
-                    label={`Tracé : ${routeTitle(route)}`}
+                    label={`Tracé : ${routeDisplayTitle(route)}`}
                     className="sq-parcours-trace"
                   />
                   <div className="sq-parcours-info-col">
                     <div className="sq-parcours-item-heading">
                       <h2 className="sq-parcours-item-title">
-                        {routeTitle(route)}
+                        {routeDisplayTitle(route)}
                       </h2>
                       <span
                         className={`sq-parcours-difficulty is-${route.difficulty}`}
@@ -299,8 +300,14 @@ const Parcours: React.FC = () => {
                         {distanceFromMeLabel(route.distanceFromOriginMeters)}
                       </span>
                       <span className="sq-parcours-people">
-                        <IonIcon icon={peopleOutline} aria-hidden="true" />
-                        {peopleLabel(route.playerCount)}
+                        {route.source === "imported" ? (
+                          "Itinéraire importé"
+                        ) : (
+                          <>
+                            <IonIcon icon={peopleOutline} aria-hidden="true" />
+                            {peopleLabel(route.playerCount)}
+                          </>
+                        )}
                       </span>
                     </p>
                   </div>
@@ -323,7 +330,8 @@ const Parcours: React.FC = () => {
                   </p>
                   <p className="sq-parcours-empty-hint">
                     Un parcours apparaît ici dès que 3 personnes différentes
-                    l’ont fait.
+                    l’ont fait ; les itinéraires balisés d’OpenStreetMap y
+                    figurent déjà.
                   </p>
                   {nextRadius && (
                     <button

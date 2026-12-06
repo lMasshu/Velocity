@@ -35,6 +35,8 @@ const gps = (
 const ROUTE: NearbyLibraryRouteDto = {
   id: "8b7f6a2e-0000-4000-8000-000000000001",
   activityType: "run",
+  name: null,
+  source: "community",
   coordinates: [
     [4.832, 45.7578],
     [4.838, 45.7578],
@@ -100,6 +102,25 @@ describe("Bibliothèque de parcours", () => {
     expect(
       vi.mocked(geolocation.useGeolocationTracker),
     ).toHaveBeenLastCalledWith(false);
+  });
+
+  it("nomme un itinéraire importé et ne prétend pas qu'il a des passages", async () => {
+    const imported: NearbyLibraryRouteDto = {
+      ...ROUTE,
+      name: "Centre-ville – Salouël",
+      source: "imported",
+      playerCount: 0,
+      completionCount: 0,
+    };
+    vi.spyOn(apiClient, "getLibraryRoutes").mockResolvedValue([imported]);
+    renderList();
+
+    const card = await screen.findByRole("link", {
+      name: /Centre-ville – Salouël/,
+    });
+    expect(card).toHaveTextContent("Centre-ville – Salouël");
+    expect(card).toHaveTextContent("Itinéraire importé");
+    expect(card).not.toHaveTextContent("0 personne");
   });
 
   it("filtre par sport et par rayon, filtres gardés dans l'URL", async () => {

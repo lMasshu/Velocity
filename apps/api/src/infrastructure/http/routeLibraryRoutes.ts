@@ -25,6 +25,8 @@ function routeResponse(route: PublishedRoute) {
   return {
     id: route.id,
     activityType: route.activityType,
+    name: route.name,
+    source: route.source,
     coordinates: route.coordinates,
     distanceMeters: route.distanceMeters,
     elevationGainMeters: route.elevationGainMeters,

@@ -17,6 +17,7 @@ import type {
   RouteDifficulty,
 } from '../entities/libraryRoute.js';
 import type {
+  ImportedRouteInput,
   RouteActivity,
   RouteAssignment,
   RouteLibraryRepository,
@@ -208,6 +209,17 @@ export function isLoop(coordinates: CoordinatePair[]): boolean {
   );
 }
 
+/**
+ * Un parcours communautaire n'est publié qu'à partir de `minPlayers` personnes
+ * différentes ; un itinéraire importé l'est dès son enregistrement.
+ */
+export function isPublishedRoute(
+  route: Pick<LibraryRoute, 'playerCount' | 'source'>,
+  minPlayers: number,
+): boolean {
+  return route.source === 'imported' || route.playerCount >= minPlayers;
+}
+
 // ---------------------------------------------------------------------------
 // Rattachement d'une sortie
 // ---------------------------------------------------------------------------
@@ -301,6 +313,20 @@ export class RouteLibraryService {
         coordinates: simplifyTrack(activity.coordinates),
         isLoop: isLoop(activity.coordinates),
       }),
+    });
+  }
+
+  /**
+   * Enregistre un itinéraire importé (OpenStreetMap). Le tracé est allégé comme celui
+   * d'un parcours communautaire ; l'idempotence tient à `importRef`.
+   */
+  async addImportedRoute(
+    route: Omit<ImportedRouteInput, 'coordinates' | 'isLoop'> & { coordinates: CoordinatePair[] },
+  ): Promise<'created' | 'exists'> {
+    return this.repo.saveImportedRoute({
+      ...route,
+      coordinates: simplifyTrack(route.coordinates),
+      isLoop: isLoop(route.coordinates),
     });
   }
 

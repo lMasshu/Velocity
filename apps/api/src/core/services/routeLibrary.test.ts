@@ -234,6 +234,34 @@ describe('RouteLibraryService', () => {
     expect(await service.recordActivity(outing('léa', track(SQUARE), 'swim'))).toBe('ineligible');
   });
 
+  it('publie tout de suite un itinéraire importé, sans passage, et une seule fois', async () => {
+    const service = new RouteLibraryService(new InMemoryRouteLibraryRepository());
+    const imported = {
+      importRef: 'osm:relation/31867',
+      name: 'Centre-ville – Salouël',
+      activityType: 'bike' as const,
+      coordinates: track(SQUARE),
+      distanceMeters: 2000,
+      elevationGainMeters: 35,
+    };
+    expect(await service.addImportedRoute(imported)).toBe('created');
+    expect(await service.addImportedRoute(imported)).toBe('exists');
+
+    const [route] = await service.listNearby({ ...NEAR, sport: 'bike' });
+    expect(route).toMatchObject({
+      name: 'Centre-ville – Salouël',
+      source: 'imported',
+      playerCount: 0,
+      completionCount: 0,
+      distanceMeters: 2000,
+      elevationGainMeters: 35,
+      difficulty: 'easy',
+    });
+    // Le tracé importé est allégé comme celui d'un parcours communautaire.
+    expect(route.coordinates.length).toBeLessThan(10);
+    expect((await service.getRoute(route.id))?.source).toBe('imported');
+  });
+
   it('le rattrapage parcourt toutes les pages et passe une sortie en échec', async () => {
     const pending = Array.from({ length: 5 }, (_, i) => ({
       ...outing(`p${i}`, track(SQUARE)),
@@ -251,6 +279,9 @@ describe('RouteLibraryService', () => {
       },
       async findPublished() {
         return null;
+      },
+      async saveImportedRoute() {
+        return 'created';
       },
       async findUnassignedActivities(_sports, _min, after, limit) {
         const start = after ? pending.findIndex((a) => a.id === after.id) + 1 : 0;

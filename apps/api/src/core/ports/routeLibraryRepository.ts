@@ -20,6 +20,18 @@ export interface NewLibraryRoute {
   isLoop: boolean;
 }
 
+/** Itinéraire balisé importé d'OpenStreetMap, sans aucun passage de joueur. */
+export interface ImportedRouteInput {
+  /** Référence stable de la source (`osm:relation/123`), clé d'idempotence. */
+  importRef: string;
+  name: string;
+  activityType: ActivityType;
+  coordinates: CoordinatePair[];
+  distanceMeters: number;
+  elevationGainMeters: number;
+  isLoop: boolean;
+}
+
 export interface AssignActivityInput {
   activity: RouteActivity;
   /** Départ et arrivée des candidats à moins de cette distance de ceux de la sortie. */
@@ -51,6 +63,11 @@ export interface RouteLibraryRepository {
    * pour que deux sorties simultanées sur un nouveau tracé ne créent pas deux parcours.
    */
   assignActivity(input: AssignActivityInput): Promise<RouteAssignment>;
+  /**
+   * Enregistre un itinéraire importé, publié sans passage. Une même référence
+   * d'import n'est enregistrée qu'une fois.
+   */
+  saveImportedRoute(input: ImportedRouteInput): Promise<'created' | 'exists'>;
   /** Parcours publiés dont le départ est dans le rayon, du plus proche au plus lointain. */
   findNearby(query: NearbyRoutesQuery): Promise<NearbyLibraryRoute[]>;
   /** Parcours publié (au moins `minPlayers` personnes), sinon `null`. */

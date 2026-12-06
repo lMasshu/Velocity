@@ -3,12 +3,21 @@ import type { ActivityType, CoordinatePair } from './activity.js';
 export type RouteDifficulty = 'easy' | 'medium' | 'hard';
 
 /**
+ * Provenance d'un parcours : passages de joueurs (`community`) ou itinéraire balisé
+ * importé d'OpenStreetMap (`imported`), qui n'a encore été fait par personne.
+ */
+export type RouteSource = 'community' | 'imported';
+
+/**
  * Parcours de la bibliothèque : un tracé que plusieurs sorties ont suivi. Aucun joueur
  * n'y est nommé ; seuls les passages et le nombre de personnes sont comptés.
  */
 export interface LibraryRoute {
   id: string;
   activityType: ActivityType;
+  /** Nom de l'itinéraire importé, `null` pour un parcours communautaire. */
+  name: string | null;
+  source: RouteSource;
   /** Tracé simplifié de la première sortie qui a créé le parcours. */
   coordinates: CoordinatePair[];
   /** Médianes des sorties rattachées au parcours. */

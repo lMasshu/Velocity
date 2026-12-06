@@ -443,6 +443,11 @@ CREATE TABLE IF NOT EXISTS library_routes (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Parcours importés d'OpenStreetMap (ODbL) : nom et référence d'import, sans passage.
+ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS name TEXT;
+ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS import_ref TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS library_routes_import_ref_uniq ON library_routes (import_ref);
+
 CREATE INDEX IF NOT EXISTS library_routes_start_gist_idx ON library_routes USING GIST (start_point);
 CREATE INDEX IF NOT EXISTS library_routes_end_gist_idx ON library_routes USING GIST (end_point);
 
