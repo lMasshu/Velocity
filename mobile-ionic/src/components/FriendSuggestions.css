@@ -10,6 +10,7 @@
   /* Marge pour le contour de focus des cartes */
   padding: 2px 2px 6px;
   scrollbar-width: none;
+  overscroll-behavior-x: contain;
 }
 
 .friend-suggestion-rail::-webkit-scrollbar {

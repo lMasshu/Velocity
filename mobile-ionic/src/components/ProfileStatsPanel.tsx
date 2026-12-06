@@ -144,7 +144,7 @@ const ProfileStatsPanel: React.FC<ProfileStatsPanelProps> = ({
         )}
 
         <div
-          className={`sq-profile-stats-grid ${loading && activities.length === 0 ? "sq-skeleton-region" : ""}`}
+          className={`sq-profile-stats-grid ${loading && activities.length === 0 ? "sq-skeleton-region" : "sq-content-in"}`}
           aria-busy={loading}
         >
           <StatMetric

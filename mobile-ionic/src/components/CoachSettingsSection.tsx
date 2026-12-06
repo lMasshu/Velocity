@@ -91,7 +91,7 @@ const CoachSettingsSection: React.FC = () => {
         {isLoading ? "Chargement de vos préférences…" : ""}
       </span>
       <div
-        className={`coach-settings-card ${isLoading ? "sq-skeleton-region" : ""}`}
+        className={`coach-settings-card ${isLoading ? "sq-skeleton-region" : "sq-content-in"}`}
         aria-busy={isLoading}
       >
         {/* Ligne principale Activation */}

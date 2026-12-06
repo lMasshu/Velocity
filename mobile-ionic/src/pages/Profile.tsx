@@ -506,7 +506,6 @@ const Profile: React.FC = () => {
             {playerId && editingAccount === playerId && (
               <IonModal
                 isOpen
-                className="sq-profile-edit-modal"
                 aria-labelledby="edit-profile-title"
                 onDidDismiss={() => setEditingAccount(undefined)}
               >
