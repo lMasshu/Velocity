@@ -451,9 +451,11 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
     const at = later(MINUTE_MS, duelSchedule(T0).syncEndsAt);
 
     // Première instance : elle verrouille son lot, commence la clôture, puis s'arrête net.
-    const crashed = await pool.connect();
+    // Une connexion dédiée évite que le pool relaie l'erreur si elle arrive pendant la fermeture.
+    const crashed = new pg.Client({ connectionString: url });
     crashed.on('error', () => undefined); // la coupure de la connexion est attendue
     try {
+      await crashed.connect();
       await crashed.query('BEGIN');
       const { rows: locked } = await crashed.query(
         'SELECT id FROM duels WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
@@ -478,7 +480,7 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
         await wait(50);
       }
     } finally {
-      crashed.release(true);
+      await crashed.end();
     }
 
     // Rien n'a été validé ; la nouvelle instance reprend tout au passage suivant.
