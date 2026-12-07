@@ -47,6 +47,7 @@ import {
   generateRandomQuest,
 } from "../services/questGenerator";
 import { useActiveWorkout } from "../hooks/useActiveWorkout";
+import { useDeviceHeading } from "../hooks/useDeviceHeading";
 import { useThemeMode } from "../hooks/useThemeMode";
 import { apiClient, type DailyQuestFix } from "../services/apiClient";
 import { AuthContext } from "../auth/authContext";
@@ -67,6 +68,14 @@ import { createActivityPayload } from "../services/activityPayload";
 import { createWorkoutTrackFeature } from "../services/workoutTrack";
 import { addRouteArrowLayer } from "../services/mapRouteArrows";
 import "./Map.css";
+
+// Flèche orientée par le cap du téléphone, pastille neutre sans cap fiable.
+// Avec rotationAlignment "map", la rotation part du nord de la carte : la
+// flèche garde sa direction géographique quand la carte pivote.
+function showMarkerHeading(marker: mapboxgl.Marker, heading: number | null) {
+  marker.getElement().classList.toggle("has-heading", heading !== null);
+  marker.setRotation(heading ?? 0);
+}
 
 function formatDuration(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -790,6 +799,21 @@ const MapPage: React.FC = () => {
     renderWorkoutTrackOnMap(workout.metrics.trackSegments);
   }, [workout.metrics.trackSegments, renderWorkoutTrackOnMap]);
 
+  // Cap du téléphone, écouté seulement quand la carte et le marqueur sont visibles.
+  // Il est appliqué directement au marqueur, sans rendu React à chaque relevé.
+  const headingRef = useRef<number | null>(null);
+  const showHeading = useCallback((heading: number | null) => {
+    headingRef.current = heading;
+    const marker = workoutPlayerMarkerRef.current;
+    if (marker) showMarkerHeading(marker, heading);
+  }, []);
+  useDeviceHeading(
+    pageActive &&
+      workoutSegment === "map" &&
+      workout.metrics.currentPosition !== null,
+    showHeading,
+  );
+
   // Pastille du joueur animée en direct sur la carte
   useEffect(() => {
     const map = mapInstance.current;
@@ -808,18 +832,20 @@ const MapPage: React.FC = () => {
       const el = document.createElement("div");
       el.className = "workout-player-marker";
       el.innerHTML =
-        '<div class="workout-marker-pulse"></div><div class="workout-marker-dot"></div>';
-      workoutPlayerMarkerRef.current = new mapboxgl.Marker({
+        '<div class="workout-marker-pulse"></div><div class="workout-marker-dot"></div>' +
+        '<svg class="workout-marker-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 21 12 16.5 4 21Z"/></svg>';
+      const marker = new mapboxgl.Marker({
         element: el,
         rotationAlignment: "map",
       })
         .setLngLat(currentPos.coords)
         .addTo(map);
+      workoutPlayerMarkerRef.current = marker;
+      if (headingRef.current !== null) {
+        showMarkerHeading(marker, headingRef.current);
+      }
     } else {
       workoutPlayerMarkerRef.current.setLngLat(currentPos.coords);
-      if (typeof currentPos.heading === "number") {
-        workoutPlayerMarkerRef.current.setRotation(currentPos.heading);
-      }
     }
   }, [workout.metrics.currentPosition]);
 

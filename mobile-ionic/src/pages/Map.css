@@ -1022,14 +1022,41 @@
   animation: workoutPulse 2s infinite ease-out;
 }
 
+/* Pastille et flèche blanches cernées de sombre : elles se détachent du tracé
+   lime sur fond clair comme sombre. La flèche remplace la pastille quand le cap
+   du téléphone est fiable. */
 .workout-marker-dot {
   position: relative;
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--sq-green-athletic, #aff33e);
-  border: 3px solid #000000;
-  box-shadow: 0 0 10px rgba(175, 243, 62, 0.9);
+  background: #ffffff;
+  border: 3px solid #020617;
+  box-shadow: 0 1px 3px rgba(2, 6, 23, 0.6);
+}
+
+.workout-marker-arrow {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  display: none;
+  overflow: visible;
+  filter: drop-shadow(0 1px 2px rgba(2, 6, 23, 0.6));
+}
+
+.workout-marker-arrow path {
+  fill: #ffffff;
+  stroke: #020617;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.workout-player-marker.has-heading .workout-marker-arrow {
+  display: block;
+}
+
+.workout-player-marker.has-heading .workout-marker-dot {
+  display: none;
 }
 
 /* Badge Qualité Signal GPS */
