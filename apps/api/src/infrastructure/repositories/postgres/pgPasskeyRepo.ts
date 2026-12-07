@@ -52,14 +52,14 @@ export class PgPasskeyRepository {
     return rowCount === 1;
   }
 
-  async remove(playerId: string, id: string): Promise<'removed' | 'missing' | 'last'> {
+  async remove(playerId: string, id: string, googleLoginAvailable = false): Promise<'removed' | 'missing' | 'last'> {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       const { rows } = await client.query<{ fallback: boolean }>(
-        `SELECT (password_hash IS NOT NULL OR auth0_sub IS NOT NULL) AS fallback
+        `SELECT (password_hash IS NOT NULL OR ($2 AND starts_with(auth0_sub, 'google-oauth2|'))) AS fallback
          FROM players WHERE id = $1 FOR UPDATE`,
-        [playerId],
+        [playerId, googleLoginAvailable],
       );
       const keys = await client.query<{ credential_id: string }>(
         'SELECT credential_id FROM player_passkeys WHERE player_id = $1',

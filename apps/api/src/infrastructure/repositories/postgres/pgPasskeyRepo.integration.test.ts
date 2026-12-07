@@ -1,11 +1,14 @@
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { isoCBOR } from '@simplewebauthn/server/helpers';
+import { generateKeyPair, SignJWT } from 'jose';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { AuthChallenges } from '../../../core/services/authChallenges.js';
 import { PgAuthChallengeRepository } from './pgAuthChallengeRepo.js';
 import { PgPasskeyRepository } from './pgPasskeyRepo.js';
 import { buildTestApp, registerPlayer } from '../../../test/testApp.js';
+import { Auth0IdentityVerifier } from '../../auth/auth0IdentityVerifier.js';
+import { InMemoryAuthChallengeRepository } from '../inMemory/inMemoryAuthChallengeRepo.js';
 
 const database = process.env.TEST_DATABASE_URL;
 
@@ -43,6 +46,62 @@ describe.skipIf(!database)('Clés d’accès PostgreSQL', () => {
       expect(await keys.find(credential.id)).toBeNull();
     } finally {
       await pool.query('DELETE FROM players WHERE id = ANY($1::uuid[])', [[playerId, otherId]]);
+    }
+  });
+
+  it('conserve la dernière clé quand Google n’est pas disponible', async () => {
+    const playerId = randomUUID();
+    const credential = { id: randomUUID(), publicKey: new Uint8Array([1, 2, 3]), counter: 0 };
+    await pool.query(
+      'INSERT INTO players (id, username, email, auth0_sub) VALUES ($1, $2, $3, $4)',
+      [playerId, playerId, `${playerId}@example.com`, `google-oauth2|${playerId}`],
+    );
+    try {
+      const attempt = await challenges.issue('passkey-registration', playerId);
+      expect(await keys.register(attempt.id, playerId, credential, new Date())).toBe(true);
+      expect(await keys.remove(playerId, credential.id)).toBe('last');
+      expect(await keys.find(credential.id)).not.toBeNull();
+      expect(await keys.remove(playerId, credential.id, true)).toBe('removed');
+    } finally {
+      await pool.query('DELETE FROM players WHERE id = $1', [playerId]);
+    }
+  });
+
+  it('accepte une session Auth0 ordinaire sans preuve récente, mais pas la gestion des clés', async () => {
+    const { publicKey, privateKey } = await generateKeyPair('RS256');
+    const domain = 'tenant.example';
+    const clientId = 'recette';
+    const app = await buildTestApp({
+      googleVerifier: new Auth0IdentityVerifier({ domain, clientId }, async () => publicKey),
+      authChallengeRepo: new InMemoryAuthChallengeRepository(),
+      passkeys: { repository: keys, rpID: 'recette.example', origins: [] },
+    });
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const options = async (authTime?: number) => {
+        const idToken = await new SignJWT({
+          email: 'google-test@example.com',
+          email_verified: true,
+          ...(authTime === undefined ? {} : { auth_time: authTime }),
+        })
+          .setProtectedHeader({ alg: 'RS256' })
+          .setIssuer(`https://${domain}/`).setAudience(clientId)
+          .setSubject('google-oauth2|42').setIssuedAt(now)
+          .setExpirationTime(now + 600).sign(privateKey);
+        const login = await app.inject({
+          method: 'POST', url: '/api/auth/google', payload: { idToken },
+        });
+        expect(login.statusCode).toBe(200);
+        return app.inject({
+          method: 'POST', url: '/api/players/me/passkeys/options',
+          headers: { authorization: `Bearer ${login.json().token}` },
+        });
+      };
+      expect((await options(now - 600)).json().code).toBe('RECENT_SIGN_IN_REQUIRED');
+      expect((await options()).statusCode).toBe(403);
+      expect((await options(now)).statusCode).toBe(200);
+    } finally {
+      await app.close();
     }
   });
 

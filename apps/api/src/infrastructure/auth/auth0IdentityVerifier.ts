@@ -29,7 +29,7 @@ export class Auth0IdentityVerifier implements IGoogleIdentityVerifier {
     this.keys = keys ?? createRemoteJWKSet(new URL(`${this.issuer}.well-known/jwks.json`));
   }
 
-  async verify(idToken: string, recent = false): Promise<GoogleIdentity> {
+  async verify(idToken: string, recent = false): Promise<GoogleIdentity & { authenticatedAt?: number }> {
     const { payload } = await jwtVerify(idToken, this.keys, {
       issuer: this.issuer,
       audience: this.config.clientId,
@@ -45,6 +45,9 @@ export class Auth0IdentityVerifier implements IGoogleIdentityVerifier {
       email: payload.email,
       emailVerified: payload.email_verified === true,
       name: typeof payload.name === 'string' ? payload.name : undefined,
+      authenticatedAt: typeof payload.auth_time === 'number' && Number.isSafeInteger(payload.auth_time)
+        ? payload.auth_time
+        : undefined,
     };
   }
 }

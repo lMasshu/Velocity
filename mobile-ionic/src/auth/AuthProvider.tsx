@@ -271,7 +271,10 @@ function AuthProvider({
       );
     }
     await loginWithPopup({
-      authorizationParams: { connection: "google-oauth2" },
+      authorizationParams: {
+        connection: "google-oauth2",
+        ...(passkeysAvailable ? { max_age: 0 } : {}),
+      },
     });
     const idToken = (await getIdTokenClaims())?.__raw;
     if (!idToken) throw new ApiError("Connexion Google annulée.", 401);

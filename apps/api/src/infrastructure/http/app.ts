@@ -112,8 +112,8 @@ import type { PlayerSuggestion } from '../../core/services/playerSuggestions.js'
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
-    payload: { sub: string };
-    user: { sub: string; iat?: number };
+    payload: { sub: string; authenticatedAt?: number | null };
+    user: { sub: string; authenticatedAt?: number | null };
   }
 }
 
@@ -458,8 +458,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     }
   };
 
-  const sessionFor = (player: Player) => ({
-    token: app.jwt.sign({ sub: player.id }),
+  const sessionFor = (player: Player, authenticatedAt: number | null = Math.floor(Date.now() / 1000)) => ({
+    token: app.jwt.sign({ sub: player.id, authenticatedAt }),
     player: toPlayerProfile(player),
   });
   if (deps.pushRepo) registerPushRoutes(app, authenticate, deps.pushRepo);
@@ -655,7 +655,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       if (restriction) {
         return reply.status(403).send(restriction);
       }
-      return sessionFor(player);
+      return sessionFor(player, identity.authenticatedAt ?? null);
     } catch (err) {
       if (err instanceof EmailAlreadyUsedError) {
         return reply.status(409).send({
@@ -768,6 +768,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       players: playerRepo,
       authenticate,
       sessionFor,
+      googleLoginAvailable: Boolean(googleVerifier || nativeGoogleVerifier),
       rateLimit: deps.authRateLimitPerMinute ?? 10,
     });
   }

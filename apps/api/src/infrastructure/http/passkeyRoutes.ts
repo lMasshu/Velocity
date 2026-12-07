@@ -44,6 +44,7 @@ export function registerPasskeyRoutes(app: FastifyInstance, deps: {
   players: IPlayerRepository;
   authenticate: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
   sessionFor: (player: Player) => unknown;
+  googleLoginAvailable: boolean;
   rateLimit: number;
 }) {
   const { rpID, origins, challenges, passkeys, players, authenticate, sessionFor } = deps;
@@ -51,8 +52,7 @@ export function registerPasskeyRoutes(app: FastifyInstance, deps: {
   const recent = async (request: FastifyRequest, reply: FastifyReply) => {
     await authenticate(request, reply);
     if (reply.sent) return;
-    const issued = request.user.iat;
-    const age = Math.floor(Date.now() / 1000) - (issued ?? 0);
+    const age = Math.floor(Date.now() / 1000) - (request.user.authenticatedAt ?? 0);
     if (age < 0 || age > 5 * 60) {
       return reply.status(403).send({
         code: 'RECENT_SIGN_IN_REQUIRED',
@@ -149,7 +149,9 @@ export function registerPasskeyRoutes(app: FastifyInstance, deps: {
 
   app.delete('/api/players/me/passkeys/:id', management, async (req, reply) => {
     const parsed = z.object({ id: encoded }).safeParse(req.params);
-    const result = parsed.success ? await passkeys.remove(req.user.sub, parsed.data.id) : 'missing';
+    const result = parsed.success
+      ? await passkeys.remove(req.user.sub, parsed.data.id, deps.googleLoginAvailable)
+      : 'missing';
     if (result === 'removed') return reply.status(204).send();
     if (result === 'last') return reply.status(409).send({ error: 'Conservez au moins une méthode de connexion.' });
     return reply.status(404).send({ error: 'Clé d’accès introuvable.' });

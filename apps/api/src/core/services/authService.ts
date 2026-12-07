@@ -16,7 +16,7 @@ export interface GoogleIdentity {
 
 /** Vérifie un jeton d'identité Auth0 (connexion Google) ; lève si invalide. */
 export interface IGoogleIdentityVerifier {
-  verify(idToken: string, recent?: boolean): Promise<GoogleIdentity>;
+  verify(idToken: string, recent?: boolean): Promise<GoogleIdentity & { authenticatedAt?: number }>;
 }
 
 export class EmailAlreadyUsedError extends Error {
