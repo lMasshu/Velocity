@@ -1145,6 +1145,88 @@ export class ApiClient {
     return this.authRequest("/api/auth/google", { idToken });
   }
 
+  nativeGoogleOptions(): Promise<{ attemptId: string; nonce: string }> {
+    return this.authRequest("/api/auth/google/native/options", {});
+  }
+
+  async nativeGoogleLinkOptions(): Promise<{
+    attemptId: string;
+    nonce: string;
+  }> {
+    const response = await this.authorizedFetch(
+      "/api/auth/google/link/options",
+      { method: "POST" },
+    );
+    return response.json();
+  }
+
+  async linkGoogle(
+    password: string,
+    idToken: string,
+    attemptId?: string,
+  ): Promise<PlayerProfileDto> {
+    const response = await this.authorizedFetch("/api/auth/google/link", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password, idToken, attemptId }),
+    });
+    return response.json();
+  }
+
+  loginWithNativeGoogle(
+    attemptId: string,
+    idToken: string,
+  ): Promise<AuthSession & { created: boolean }> {
+    return this.authRequest("/api/auth/google/native", { attemptId, idToken });
+  }
+
+  passkeyLoginOptions(): Promise<{ attemptId: string; publicKey: unknown }> {
+    return this.authRequest("/api/auth/passkeys/login/options", {});
+  }
+
+  loginWithPasskey(
+    attemptId: string,
+    credential: unknown,
+  ): Promise<AuthSession> {
+    return this.authRequest("/api/auth/passkeys/login/verify", {
+      attemptId,
+      credential,
+    });
+  }
+
+  async listPasskeys(): Promise<{ id: string; createdAt: string }[]> {
+    const response = await this.authorizedFetch("/api/players/me/passkeys", {
+      method: "GET",
+    });
+    return response.json();
+  }
+
+  async passkeyRegistrationOptions(): Promise<{
+    attemptId: string;
+    publicKey: unknown;
+  }> {
+    const response = await this.authorizedFetch(
+      "/api/players/me/passkeys/options",
+      { method: "POST" },
+    );
+    return response.json();
+  }
+
+  async registerPasskey(attemptId: string, credential: unknown): Promise<void> {
+    await this.authorizedFetch("/api/players/me/passkeys/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ attemptId, credential }),
+    });
+  }
+
+  async removePasskey(id: string): Promise<void> {
+    await this.authorizedFetch(
+      `/api/players/me/passkeys/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    );
+  }
+
   /**
    * Récupère le profil du joueur connecté.
    */
@@ -2264,7 +2346,10 @@ export class ApiClient {
     return readDuelResponse(response, duelId);
   }
 
-  private async authRequest(path: string, body: unknown): Promise<AuthSession> {
+  private async authRequest<T = AuthSession>(
+    path: string,
+    body: unknown,
+  ): Promise<T> {
     const res = await fetch(`${this.baseUrl}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

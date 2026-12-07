@@ -34,7 +34,14 @@ const GoogleLogo: React.FC = () => (
 );
 
 const AuthPage: React.FC = () => {
-  const { login, register, loginWithGoogle, googleAvailable } = useAuth();
+  const {
+    login,
+    register,
+    loginWithGoogle,
+    loginWithStoredPassword,
+    googleAvailable,
+    androidCredentialSelector,
+  } = useAuth();
   const [mode, setMode] = useState<Mode>("login");
   const [values, setValues] = useState<FormValues>({
     username: "",
@@ -43,8 +50,9 @@ const AuthPage: React.FC = () => {
     confirm: "",
   });
   const [showPassword, setShowPassword] = useState(false);
-  const [busy, setBusy] = useState<"form" | "google" | null>(null);
+  const [busy, setBusy] = useState<"form" | "google" | "quick" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [credentialHint, setCredentialHint] = useState<string | null>(null);
   const [touched, setTouched] = useState<
     Partial<Record<keyof FormValues, boolean>>
   >({});
@@ -83,6 +91,7 @@ const AuthPage: React.FC = () => {
     setShowPassword(false);
     setTouched({});
     setError(null);
+    setCredentialHint(null);
     setValues((current) => ({ ...current, password: "", confirm: "" }));
   };
 
@@ -103,6 +112,7 @@ const AuthPage: React.FC = () => {
     submitting.current = true;
     setBusy("form");
     setError(null);
+    setCredentialHint(null);
     try {
       if (isRegister) {
         await register({
@@ -125,13 +135,38 @@ const AuthPage: React.FC = () => {
     submitting.current = true;
     setBusy("google");
     setError(null);
+    setCredentialHint(null);
     try {
       await loginWithGoogle();
     } catch (err) {
       setError(authErrorMessage(err));
+    } finally {
       setBusy(null);
       submitting.current = false;
     }
+  };
+
+  const handleQuickSignIn = async () => {
+    if (submitting.current || !loginWithStoredPassword) return;
+    submitting.current = true;
+    setBusy("quick");
+    setError(null);
+    setCredentialHint(null);
+    try {
+      const result = await loginWithStoredPassword();
+      if (result === "signedIn") return;
+      if (result === "noCredential") {
+        setCredentialHint(
+          "Aucun identifiant enregistré pour cette application.",
+        );
+      } else if (result === "unavailable") {
+        setCredentialHint("Le gestionnaire d’identifiants est indisponible.");
+      }
+    } catch (err) {
+      setError(authErrorMessage(err));
+    }
+    setBusy(null);
+    submitting.current = false;
   };
 
   return (
@@ -180,6 +215,30 @@ const AuthPage: React.FC = () => {
               {isRegister ? "Créer un compte" : "Se connecter"}
             </h2>
 
+            {!isRegister && loginWithStoredPassword && (
+              <>
+                <button
+                  type="button"
+                  className="sq-auth-quick"
+                  onClick={handleQuickSignIn}
+                  disabled={busy !== null}
+                  aria-busy={busy === "quick"}
+                >
+                  {androidCredentialSelector
+                    ? "Connexion rapide"
+                    : "Utiliser un mot de passe enregistré"}
+                </button>
+                {credentialHint && (
+                  <p className="sq-auth-credential-hint" role="status">
+                    {credentialHint}
+                  </p>
+                )}
+                <div className="sq-auth-divider" aria-hidden="true">
+                  <span>ou</span>
+                </div>
+              </>
+            )}
+
             <form
               className="sq-auth-form"
               key={mode}
@@ -211,7 +270,7 @@ const AuthPage: React.FC = () => {
                   type="email"
                   name="email"
                   inputMode="email"
-                  autoComplete="email"
+                  autoComplete={isRegister ? "email" : "username"}
                   autoCapitalize="none"
                   value={values.email}
                   onChange={update("email")}
@@ -376,30 +435,29 @@ const AuthPage: React.FC = () => {
               </button>
             </form>
 
-            <div className="sq-auth-divider" aria-hidden="true">
-              <span>ou</span>
-            </div>
-
-            <div className="sq-auth-alt">
-              <button
-                type="button"
-                className="sq-auth-google"
-                onClick={handleGoogle}
-                disabled={busy !== null}
-                aria-label="Continuer avec Google"
-                title={
-                  googleAvailable
-                    ? "Continuer avec Google"
-                    : "Connexion Google bientôt disponible"
-                }
-              >
-                {busy === "google" ? (
-                  <IonSpinner name="crescent" aria-label="Chargement" />
-                ) : (
-                  <GoogleLogo />
-                )}
-              </button>
-            </div>
+            {googleAvailable && (
+              <>
+                <div className="sq-auth-divider" aria-hidden="true">
+                  <span>ou</span>
+                </div>
+                <div className="sq-auth-alt">
+                  <button
+                    type="button"
+                    className="sq-auth-google"
+                    onClick={handleGoogle}
+                    disabled={busy !== null}
+                    aria-label="Continuer avec Google"
+                    title="Continuer avec Google"
+                  >
+                    {busy === "google" ? (
+                      <IonSpinner name="crescent" aria-label="Chargement" />
+                    ) : (
+                      <GoogleLogo />
+                    )}
+                  </button>
+                </div>
+              </>
+            )}
           </section>
         </main>
       </IonContent>

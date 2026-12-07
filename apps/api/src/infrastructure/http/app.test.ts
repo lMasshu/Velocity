@@ -5,6 +5,7 @@ import { buildApp } from './app.js';
 import { InMemoryActivityRepository } from '../repositories/inMemory/inMemoryActivityRepo.js';
 import { InMemoryNotificationRepository } from '../repositories/inMemory/inMemoryNotificationRepo.js';
 import { InMemoryPlayerRepository } from '../repositories/inMemory/inMemoryPlayerRepo.js';
+import { InMemoryAuthChallengeRepository } from '../repositories/inMemory/inMemoryAuthChallengeRepo.js';
 import { InMemorySocialRepository } from '../repositories/inMemory/inMemorySocialRepo.js';
 import type { IGoogleIdentityVerifier } from '../../core/services/authService.js';
 import {
@@ -773,10 +774,21 @@ describe('connexion Google (Auth0)', () => {
     await app.close();
   });
 
-  it('rattache Google au compte e-mail existant au lieu d’en créer un second', async () => {
+  it('associe Google au compte existant seulement après confirmation du mot de passe', async () => {
     const { app } = await googleApp(vi.fn().mockResolvedValue(identity));
     const existing = await registerPlayer(app, { email: 'hugo@gmail.com' });
 
+    const collision = await loginWithGoogle(app);
+    expect(collision.statusCode).toBe(409);
+    expect(collision.json().code).toBe('GOOGLE_LINK_REQUIRED');
+    const link = (password: string) => app.inject({
+      method: 'POST',
+      url: '/api/auth/google/link',
+      headers: existing.headers,
+      payload: { idToken: 'header.payload.signature-du-jeton', password },
+    });
+    expect((await link('mauvais')).statusCode).toBe(403);
+    expect((await link('Motdepasse-solide1!')).statusCode).toBe(200);
     const response = await loginWithGoogle(app);
 
     expect(response.json().player).toMatchObject({
@@ -785,6 +797,34 @@ describe('connexion Google (Auth0)', () => {
       googleLinked: true,
     });
     await app.close();
+  });
+
+  it('Google natif : une seule requête consomme le défi et retrouve le joueur Auth0', async () => {
+    const playerRepo = new InMemoryPlayerRepository();
+    const app = await buildTestApp({
+      playerRepo,
+      authChallengeRepo: new InMemoryAuthChallengeRepository(),
+      nativeGoogleVerifier: { verify: async (idToken, nonce) => {
+        if (idToken !== nonce) throw new Error('nonce incorrect');
+        return identity;
+      } },
+      googleVerifier: { verify: async () => identity },
+    });
+    try {
+      const { player } = (await loginWithGoogle(app)).json();
+      const attempt = await app.inject({ method: 'POST', url: '/api/auth/google/native/options' });
+      expect(attempt.statusCode).toBe(200);
+      const { attemptId, nonce } = attempt.json();
+      const login = (idToken: string) => app.inject({
+        method: 'POST', url: '/api/auth/google/native', payload: { attemptId, idToken },
+      });
+      expect((await login('un-autre-nonce-invalide')).statusCode).toBe(401);
+      const results = await Promise.all([login(nonce), login(nonce)]);
+      expect(results.map((result) => result.statusCode).sort()).toEqual([200, 401]);
+      expect(results.find((result) => result.statusCode === 200)?.json().player.id).toBe(player.id);
+    } finally {
+      await app.close();
+    }
   });
 
   it('refuse un e-mail Google non vérifié et un jeton invalide', async () => {

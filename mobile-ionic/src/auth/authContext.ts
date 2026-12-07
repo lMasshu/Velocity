@@ -7,8 +7,16 @@ export interface AuthContextValue {
   status: AuthStatus;
   player: PlayerProfileDto | null;
   login: (email: string, password: string) => Promise<void>;
+  loginWithStoredPassword?: () => Promise<
+    "signedIn" | "cancelled" | "noCredential" | "unavailable"
+  >;
+  androidCredentialSelector?: boolean;
+  passkeysAvailable?: boolean;
+  passkeyOffer?: boolean;
+  dismissPasskeyOffer?: () => void;
   register: (data: RegisterDto) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
+  linkGoogle?: (password: string) => Promise<void>;
   logout: () => void;
   /** Recharge le profil (XP, niveau) après une activité. */
   refreshPlayer: () => Promise<void>;
