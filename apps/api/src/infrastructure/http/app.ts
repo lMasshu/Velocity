@@ -1,4 +1,8 @@
 import fastify, { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { AuthChallenges, type AuthChallengeRepository } from '../../core/services/authChallenges.js';
+import type { NativeGoogleVerifier } from '../auth/googleNativeIdentityVerifier.js';
+import type { PgPasskeyRepository } from '../repositories/postgres/pgPasskeyRepo.js';
+import { registerPasskeyRoutes } from './passkeyRoutes.js';
 import { achievementProgress, achievements, achievementViews, readFeaturedAchievements, selectFeaturedAchievements } from '../../core/services/achievements.js';
 import type { AchievementRepository } from '../../core/ports/achievementRepository.js';
 import cors from '@fastify/cors';
@@ -18,6 +22,7 @@ import {
 } from '../../core/services/activityService.js';
 import {
   AuthService,
+  GoogleIdentityConflictError,
   EmailAlreadyUsedError,
   type IGoogleIdentityVerifier,
   InvalidCredentialsError,
@@ -108,7 +113,7 @@ import type { PlayerSuggestion } from '../../core/services/playerSuggestions.js'
 declare module '@fastify/jwt' {
   interface FastifyJWT {
     payload: { sub: string };
-    user: { sub: string };
+    user: { sub: string; iat?: number };
   }
 }
 
@@ -155,6 +160,9 @@ export interface AppDependencies {
   rejectionLogger?: IActivityRejectionLogger;
   /** Vérificateur Auth0 pour « Continuer avec Google » ; absent = connexion Google désactivée. */
   googleVerifier?: IGoogleIdentityVerifier | null;
+  nativeGoogleVerifier?: NativeGoogleVerifier;
+  authChallengeRepo?: AuthChallengeRepository;
+  passkeys?: { repository: PgPasskeyRepository; rpID: string; origins: string[] };
   /** Tentatives d'authentification autorisées par minute et par adresse IP. */
   authRateLimitPerMinute?: number;
   /** Origines CORS autorisées ; absent = toutes (développement local). */
@@ -649,12 +657,120 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       }
       return sessionFor(player);
     } catch (err) {
+      if (err instanceof EmailAlreadyUsedError) {
+        return reply.status(409).send({
+          code: 'GOOGLE_LINK_REQUIRED',
+          error: 'Connectez-vous avec votre méthode habituelle, puis associez Google dans les paramètres du compte.',
+        });
+      }
       if (err instanceof UnverifiedGoogleEmailError) {
         return reply.status(403).send({ error: err.message });
       }
       throw err;
     }
   });
+
+  const nativeGoogleVerifier = deps.nativeGoogleVerifier;
+  const challenges = deps.authChallengeRepo && new AuthChallenges(deps.authChallengeRepo);
+  if (nativeGoogleVerifier && challenges) {
+    app.post('/api/auth/google/native/options', { config: authRateLimit }, async (_req, reply) => {
+      const { id, nonce } = await challenges.issue('google-login', null);
+      return reply.header('Cache-Control', 'no-store').send({ attemptId: id, nonce });
+    });
+
+    app.post('/api/auth/google/native', { config: authRateLimit }, async (req, reply) => {
+      const parsed = googleSchema.extend({ attemptId: z.uuid() }).safeParse(req.body);
+      if (!parsed.success) return reply.status(400).send({ error: 'Preuve Google manquante.' });
+
+      const { attemptId, idToken } = parsed.data;
+      const challenge = await challenges.read(attemptId, 'google-login', null);
+      const invalid = () => reply.status(401).send({ error: 'Preuve Google invalide ou expirée.' });
+      if (!challenge) return invalid();
+      let identity;
+      try {
+        identity = await nativeGoogleVerifier.verify(idToken, challenge.nonce);
+      } catch {
+        return invalid();
+      }
+      if (!(await challenges.consume(attemptId, 'google-login', null))) return invalid();
+
+      try {
+        const { player, created } = await authService.loginWithNativeGoogle(identity);
+        const restriction = activeAccountRestriction(player);
+        return restriction ? reply.status(403).send(restriction) : { ...sessionFor(player), created };
+      } catch (error) {
+        if (error instanceof EmailAlreadyUsedError) {
+          return reply.status(409).send({
+            code: 'GOOGLE_LINK_REQUIRED',
+            error: 'Connectez-vous avec votre méthode habituelle, puis associez Google dans les paramètres du compte.',
+          });
+        }
+        if (error instanceof UnverifiedGoogleEmailError) {
+          return reply.status(403).send({ error: error.message });
+        }
+        throw error;
+      }
+    });
+
+    app.post('/api/auth/google/link/options', { config: authRateLimit, preHandler: authenticate }, async (req, reply) => {
+      if (!(await playerRepo.findById(req.user.sub))) {
+        return reply.status(401).send({ error: 'Authentification requise.' });
+      }
+      const { id, nonce } = await challenges.issue('google-link', req.user.sub);
+      return reply.header('Cache-Control', 'no-store').send({ attemptId: id, nonce });
+    });
+  }
+
+  app.post('/api/auth/google/link', { config: authRateLimit, preHandler: authenticate }, async (req, reply) => {
+    const parsed = googleSchema.extend({
+      attemptId: z.uuid().optional(),
+      password: loginSchema.shape.password,
+    }).safeParse(req.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Confirmation Google manquante.' });
+
+    const { attemptId, idToken, password } = parsed.data;
+    const player = await playerRepo.findById(req.user.sub);
+    if (!player) return reply.status(401).send({ error: 'Authentification requise.' });
+    const invalid = () => reply.status(403).send({ error: 'Impossible de confirmer cette association Google.' });
+    let identity;
+    try {
+      const confirmed = await authService.login(player.email, password);
+      if (confirmed.id !== player.id || activeAccountRestriction(confirmed)) return invalid();
+      if (attemptId) {
+        const attempt = await challenges?.read(attemptId, 'google-link', player.id);
+        if (!attempt || !nativeGoogleVerifier || !challenges) return invalid();
+        identity = await nativeGoogleVerifier.verify(idToken, attempt.nonce);
+        if (!(await challenges.consume(attemptId, 'google-link', player.id))) return invalid();
+      } else {
+        if (!googleVerifier) return invalid();
+        identity = await googleVerifier.verify(idToken, true);
+      }
+    } catch {
+      return invalid();
+    }
+
+    try {
+      return toPlayerProfile(await authService.linkGoogle(player, identity));
+    } catch (error) {
+      if (error instanceof GoogleIdentityConflictError || error instanceof UnverifiedGoogleEmailError) {
+        return reply.status(409).send({ error: error.message });
+      }
+      throw error;
+    }
+  });
+
+  if (deps.passkeys && deps.authChallengeRepo) {
+    registerPasskeyRoutes(app, {
+      rpID: deps.passkeys.rpID,
+      origins: deps.passkeys.origins,
+      challenges: new AuthChallenges(deps.authChallengeRepo),
+      passkeys: deps.passkeys.repository,
+      players: playerRepo,
+      authenticate,
+      sessionFor,
+      rateLimit: deps.authRateLimitPerMinute ?? 10,
+    });
+  }
 
   // 3. Player routes
   app.get('/api/players/me', { preHandler: authenticate }, async (req, reply) => {

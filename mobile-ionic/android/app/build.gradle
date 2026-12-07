@@ -17,10 +17,19 @@ android {
         }
     }
     buildTypes {
+        recette {
+            initWith debug
+            matchingFallbacks = ['debug']
+            applicationIdSuffix = '.recette'
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+    }
+    // matchingFallbacks sélectionne les bibliothèques debug, pas les ressources de l’app.
+    sourceSets {
+        recette.res.srcDir 'src/debug/res'
     }
 }
 
@@ -36,6 +45,7 @@ dependencies {
     implementation 'androidx.work:work-runtime:2.11.2'
     implementation 'androidx.credentials:credentials:1.6.0'
     implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
     // Worker's Java API exposes ListenableFuture; the runtime already brings Guava through Health Connect.
     implementation 'com.google.guava:guava:33.5.0-android'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
@@ -55,6 +65,10 @@ try {
     def servicesJSON = file('google-services.json')
     if (servicesJSON.text) {
         apply plugin: 'com.google.gms.google-services'
+        // La recette d’identité n’utilise pas le fichier Firebase de l’APK standard.
+        tasks.matching { it.name == 'processRecetteGoogleServices' }.configureEach {
+            enabled = false
+        }
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")

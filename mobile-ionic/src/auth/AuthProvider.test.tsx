@@ -14,6 +14,7 @@ vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth0 }));
 
 const credentials = vi.hoisted(() => ({
   getCredential: vi.fn(),
+  supportsPasskeys: vi.fn(),
   createPassword: vi.fn(),
   clearCredentialState: vi.fn(),
 }));
@@ -116,6 +117,73 @@ describe("AuthProvider", () => {
       password: "mot-de-passe",
     });
     expect(current.status).toBe("authenticated");
+  });
+
+  it("réunit les trois méthodes et ouvre la session de la clé sélectionnée", async () => {
+    platform.mockReturnValue("android");
+    vi.stubEnv("VITE_ANDROID_GOOGLE_CLIENT_ID", "client-web");
+    vi.stubEnv("VITE_ANDROID_PASSWORD_CREDENTIALS", "true");
+    vi.stubEnv("VITE_ANDROID_PASSKEYS", "true");
+    credentials.supportsPasskeys.mockResolvedValue({ supported: true });
+    credentials.getCredential.mockResolvedValue({
+      type: "passkey",
+      response: JSON.stringify({ id: "clé-test" }),
+    });
+    const client = makeClient();
+    vi.spyOn(client, "nativeGoogleOptions").mockResolvedValue({
+      attemptId: "google-attempt",
+      nonce: "google-nonce",
+    });
+    vi.spyOn(client, "passkeyLoginOptions").mockResolvedValue({
+      attemptId: "key-attempt",
+      publicKey: { challenge: "key-challenge" },
+    });
+    const login = vi
+      .spyOn(client, "loginWithPasskey")
+      .mockResolvedValue(SESSION);
+    renderProvider(client);
+    await waitFor(() => expect(current.passkeysAvailable).toBe(true));
+
+    await act(async () => {
+      await current.loginWithStoredPassword?.();
+    });
+
+    expect(credentials.getCredential).toHaveBeenCalledOnce();
+    expect(credentials.getCredential).toHaveBeenCalledWith({
+      password: true,
+      googleClientId: "client-web",
+      googleNonce: "google-nonce",
+      passkey: JSON.stringify({ challenge: "key-challenge" }),
+    });
+    expect(login).toHaveBeenCalledWith("key-attempt", { id: "clé-test" });
+    expect(current.status).toBe("authenticated");
+  });
+
+  it("propose une clé seulement après la création d’un compte Google natif", async () => {
+    platform.mockReturnValue("android");
+    vi.stubEnv("VITE_ANDROID_GOOGLE_CLIENT_ID", "client-web");
+    vi.stubEnv("VITE_ANDROID_PASSKEYS", "true");
+    credentials.supportsPasskeys.mockResolvedValue({ supported: true });
+    credentials.getCredential.mockResolvedValue({
+      type: "google",
+      idToken: "preuve-google",
+    });
+    const client = makeClient();
+    vi.spyOn(client, "nativeGoogleOptions").mockResolvedValue({
+      attemptId: "google-attempt",
+      nonce: "google-nonce",
+    });
+    const login = vi
+      .spyOn(client, "loginWithNativeGoogle")
+      .mockResolvedValue({ ...SESSION, created: true });
+    renderProvider(client);
+    await waitFor(() => expect(current.passkeysAvailable).toBe(true));
+
+    await act(() => current.loginWithGoogle());
+
+    expect(login).toHaveBeenCalledWith("google-attempt", "preuve-google");
+    expect(current.passkeyOffer).toBe(true);
+    expect(auth0.loginWithPopup).not.toHaveBeenCalled();
   });
 
   it("ne transmet pas au gestionnaire un mot de passe refusé à l'inscription", async () => {

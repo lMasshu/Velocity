@@ -29,14 +29,15 @@ export class Auth0IdentityVerifier implements IGoogleIdentityVerifier {
     this.keys = keys ?? createRemoteJWKSet(new URL(`${this.issuer}.well-known/jwks.json`));
   }
 
-  async verify(idToken: string): Promise<GoogleIdentity> {
+  async verify(idToken: string, recent = false): Promise<GoogleIdentity> {
     const { payload } = await jwtVerify(idToken, this.keys, {
       issuer: this.issuer,
       audience: this.config.clientId,
       algorithms: ['RS256'],
+      ...(recent ? { maxTokenAge: '5 minutes', requiredClaims: ['exp'] } : {}),
     });
 
-    if (typeof payload.sub !== 'string' || typeof payload.email !== 'string') {
+    if (!payload.sub?.startsWith('google-oauth2|') || typeof payload.email !== 'string') {
       throw new Error('ID token sans identifiant ni e-mail');
     }
     return {

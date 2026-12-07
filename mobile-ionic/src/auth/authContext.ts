@@ -10,8 +10,13 @@ export interface AuthContextValue {
   loginWithStoredPassword?: () => Promise<
     "signedIn" | "cancelled" | "noCredential" | "unavailable"
   >;
+  androidCredentialSelector?: boolean;
+  passkeysAvailable?: boolean;
+  passkeyOffer?: boolean;
+  dismissPasskeyOffer?: () => void;
   register: (data: RegisterDto) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
+  linkGoogle?: (password: string) => Promise<void>;
   logout: () => void;
   /** Recharge le profil (XP, niveau) après une activité. */
   refreshPlayer: () => Promise<void>;

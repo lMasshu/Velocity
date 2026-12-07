@@ -40,6 +40,7 @@ const AuthPage: React.FC = () => {
     loginWithGoogle,
     loginWithStoredPassword,
     googleAvailable,
+    androidCredentialSelector,
   } = useAuth();
   const [mode, setMode] = useState<Mode>("login");
   const [values, setValues] = useState<FormValues>({
@@ -139,6 +140,7 @@ const AuthPage: React.FC = () => {
       await loginWithGoogle();
     } catch (err) {
       setError(authErrorMessage(err));
+    } finally {
       setBusy(null);
       submitting.current = false;
     }
@@ -222,7 +224,9 @@ const AuthPage: React.FC = () => {
                   disabled={busy !== null}
                   aria-busy={busy === "quick"}
                 >
-                  Utiliser un mot de passe enregistré
+                  {androidCredentialSelector
+                    ? "Connexion rapide"
+                    : "Utiliser un mot de passe enregistré"}
                 </button>
                 {credentialHint && (
                   <p className="sq-auth-credential-hint" role="status">

@@ -184,11 +184,19 @@ export default function Settings() {
 }
 
 function SettingsSection({ section }: { section: string }) {
-  const { player, logout, refreshPlayer } = useAuth();
+  const { player, logout, refreshPlayer, passkeysAvailable, linkGoogle } =
+    useAuth();
 
   switch (section) {
     case "compte":
-      return <AccountSection player={player} onLogout={logout} />;
+      return (
+        <AccountSection
+          player={player}
+          onLogout={logout}
+          passkeysAvailable={passkeysAvailable}
+          onLinkGoogle={linkGoogle}
+        />
+      );
     case "confidentialite":
       return (
         <div className="settings-section-stack" key={player?.id}>

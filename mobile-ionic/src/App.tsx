@@ -63,6 +63,7 @@ import "@ionic/react/css/flex-utils.css";
 import "@ionic/react/css/display.css";
 import "@ionic/react/css/palettes/dark.system.css";
 
+import PasskeyOffer from "./components/PasskeyOffer";
 import "./theme/variables.css";
 import "./theme/design-system.css";
 import "./theme/navigation.css";
@@ -411,6 +412,7 @@ export const AuthGate: React.FC = () => {
         <MessageUnreadProvider key={player?.id}>
           {player && <AndroidPushBridge playerId={player.id} />}
           <MessageArrivalNotice />
+          <PasskeyOffer key={player?.id} />
           <AppTabs />
         </MessageUnreadProvider>
       </IonReactRouter>

@@ -4,6 +4,9 @@ import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { buildApp, type AppDependencies } from './infrastructure/http/app.js';
 import { Auth0IdentityVerifier } from './infrastructure/auth/auth0IdentityVerifier.js';
+import { GoogleNativeIdentityVerifier } from './infrastructure/auth/googleNativeIdentityVerifier.js';
+import { PgAuthChallengeRepository } from './infrastructure/repositories/postgres/pgAuthChallengeRepo.js';
+import { PgPasskeyRepository } from './infrastructure/repositories/postgres/pgPasskeyRepo.js';
 import { PgActivityRepository } from './infrastructure/repositories/postgres/pgActivityRepo.js';
 import { PgPlayerRepository } from './infrastructure/repositories/postgres/pgPlayerRepo.js';
 import { PgCoachRepository } from './infrastructure/repositories/postgres/pgCoachRepo.js';
@@ -46,6 +49,8 @@ function jwtSecret(): string {
 async function storage(): Promise<
   Pick<AppDependencies, 'achievementRepo' | 'adminRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'routeLibraryRepo' | 'teamRepo' | 'duelRepo' | 'strava'> & {
     pushRepo?: PgPushRepository;
+    authChallengeRepo?: PgAuthChallengeRepository;
+    passkeys?: AppDependencies['passkeys'];
     stravaExports?: PgStravaExports;
     close?: () => Promise<void>;
   }
@@ -102,6 +107,8 @@ async function storage(): Promise<
     strava,
     stravaExports: strava ? new PgStravaExports(pool, activityRepo, strava) : undefined,
     playerRepo: new PgPlayerRepository(pool),
+    authChallengeRepo: new PgAuthChallengeRepository(pool),
+    passkeys: passkeyConfig(pool),
     activityRepo,
     persistActivity: activityRepo.createWithExperience,
     coachRepo: new PgCoachRepository(pool),
@@ -163,6 +170,18 @@ async function storage(): Promise<
   };
 }
 
+function passkeyConfig(pool: pg.Pool): AppDependencies['passkeys'] {
+  const rpID = process.env.PASSKEY_RP_ID?.trim();
+  const rawOrigins = process.env.PASSKEY_ANDROID_ORIGINS?.trim();
+  if (!rpID && !rawOrigins) return undefined;
+  const origins = rawOrigins?.split(',').map((origin) => origin.trim()) ?? [];
+  if (!rpID || !/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/i.test(rpID) || !origins.length ||
+    origins.some((origin) => !/^android:apk-key-hash:[A-Za-z0-9_-]{43}$/.test(origin))) {
+    throw new Error('Domaine ou origines Android des clés d’accès invalides.');
+  }
+  return { repository: new PgPasskeyRepository(pool), rpID, origins };
+}
+
 function googleVerifier(): Auth0IdentityVerifier | null {
   const domain = process.env.AUTH0_DOMAIN;
   const clientId = process.env.AUTH0_CLIENT_ID;
@@ -178,6 +197,10 @@ async function main() {
   const app = await buildApp({
     jwtSecret: jwtSecret(),
     googleVerifier: googleVerifier(),
+    nativeGoogleVerifier:
+      process.env.GOOGLE_NATIVE_AUTH0_SUB_CONFIRMED === 'true' && process.env.GOOGLE_NATIVE_CLIENT_ID
+        ? new GoogleNativeIdentityVerifier(process.env.GOOGLE_NATIVE_CLIENT_ID)
+        : undefined,
     corsOrigins: process.env.CORS_ORIGINS?.split(',').map((o) => o.trim()).filter(Boolean),
     trustProxy: process.env.TRUST_PROXY === 'true',
     ...repos,

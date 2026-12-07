@@ -76,6 +76,28 @@ CREATE TABLE IF NOT EXISTS raids (
 CREATE INDEX IF NOT EXISTS raids_location_gist_idx ON raids USING GIST (location);
 CREATE INDEX IF NOT EXISTS raids_status_idx ON raids (status);
 
+-- Défis d’authentification et clés d’accès
+CREATE TABLE IF NOT EXISTS auth_challenges (
+    id UUID PRIMARY KEY,
+    nonce TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('google-login', 'google-link', 'passkey-login', 'passkey-registration')),
+    player_id UUID REFERENCES players(id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    CHECK ((kind IN ('google-link', 'passkey-registration')) = (player_id IS NOT NULL))
+);
+
+CREATE INDEX IF NOT EXISTS auth_challenges_expiry_idx ON auth_challenges(expires_at);
+
+CREATE TABLE IF NOT EXISTS player_passkeys (
+    credential_id TEXT PRIMARY KEY,
+    player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    public_key BYTEA NOT NULL,
+    counter BIGINT NOT NULL CHECK (counter BETWEEN 0 AND 4294967295),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS player_passkeys_player_idx ON player_passkeys(player_id);
+
 -- 3. Table des activités sportives
 CREATE TABLE IF NOT EXISTS activities (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
