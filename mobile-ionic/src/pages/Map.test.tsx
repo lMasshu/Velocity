@@ -31,7 +31,10 @@ vi.mock("../hooks/useGeolocationTracker", () => ({
     error: null,
   })),
 }));
-const mapCalls = vi.hoisted(() => ({ fitBounds: [] as unknown[][] }));
+const mapCalls = vi.hoisted(() => ({
+  fitBounds: [] as unknown[][],
+  markers: [] as { element: HTMLElement; rotation: number }[],
+}));
 vi.mock("mapbox-gl", () => ({
   default: {
     Map: class {
@@ -56,6 +59,12 @@ vi.mock("mapbox-gl", () => ({
       }
     },
     Marker: class {
+      element: HTMLElement;
+      rotation = 0;
+      constructor(options?: { element?: HTMLElement }) {
+        this.element = options?.element ?? document.createElement("div");
+        mapCalls.markers.push(this);
+      }
       setLngLat() {
         return this;
       }
@@ -63,6 +72,13 @@ vi.mock("mapbox-gl", () => ({
         return this;
       }
       remove() {}
+      getElement() {
+        return this.element;
+      }
+      setRotation(rotation: number) {
+        this.rotation = rotation;
+        return this;
+      }
     },
   },
 }));
@@ -487,6 +503,75 @@ it("should not render obsolete test pins A and B", () => {
   expect(screen.queryByText("Point A (Départ)")).not.toBeInTheDocument();
   expect(screen.queryByText("Point B (Objectif)")).not.toBeInTheDocument();
   expect(screen.queryByText("Départ (A)")).not.toBeInTheDocument();
+});
+
+it("oriente le marqueur selon le cap du téléphone, sans écouter hors de la carte", () => {
+  Object.defineProperty(window, "ondeviceorientationabsolute", {
+    value: null,
+    configurable: true,
+    writable: true,
+  });
+  mapCalls.markers.length = 0;
+  vi.spyOn(geolocation, "useGeolocationTracker").mockReturnValue({
+    position: {
+      coords: [2, 49],
+      latitude: 49,
+      longitude: 2,
+      altitude: null,
+      speed: null,
+      accuracy: 5,
+      heading: 45,
+      timestamp: 100000,
+    },
+    status: "tracking",
+    error: null,
+    resetSpeedHistory: vi.fn(),
+    retry: vi.fn(),
+  });
+  const orient = (alpha: number) =>
+    act(() => {
+      window.dispatchEvent(
+        Object.assign(new Event("deviceorientationabsolute"), {
+          alpha,
+          beta: 0,
+          gamma: 0,
+          absolute: true,
+        }),
+      );
+    });
+
+  try {
+    render(
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/enregistrer"]}
+      >
+        <MapPage />
+      </MemoryRouter>,
+    );
+    const marker = mapCalls.markers.find(({ element }) =>
+      element.classList.contains("workout-player-marker"),
+    )!;
+    // Sans cap du téléphone : pastille neutre, jamais le sens du déplacement GPS.
+    expect(marker.element).not.toHaveClass("has-heading");
+    expect(marker.rotation).toBe(0);
+
+    orient(90);
+    expect(marker.element).toHaveClass("has-heading");
+    expect(marker.rotation).toBeCloseTo(270);
+
+    fireEvent.click(screen.getByText("Statistiques"));
+    expect(marker.element).not.toHaveClass("has-heading");
+    orient(0);
+    expect(marker.element).not.toHaveClass("has-heading");
+
+    fireEvent.click(screen.getByText("Carte GPS"));
+    orient(0);
+    expect(marker.element).toHaveClass("has-heading");
+    expect(marker.rotation).toBeCloseTo(0);
+  } finally {
+    Reflect.deleteProperty(window, "ondeviceorientationabsolute");
+  }
 });
 
 it("should render follow-me locate button", () => {
