@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { apiClient, NotificationDto } from "../services/apiClient";
+import { formatProgressPoints } from "../services/progressPoints";
 
 /** Types produits par l'API : un suivi, ou un événement de jeu. */
 export type NotificationType = NotificationDto["type"];
@@ -55,7 +56,49 @@ export const NOTIFICATION_POLL_MS = 30_000;
 const quoted = (names: string[]) =>
   names.map((name) => `« ${name} »`).join(", ");
 
-/** Texte de la notification ; `null` si elle est incomplète ou d'un type inconnu. */
+/**
+ * Noms des trophées cités par un défi du jour réussi. L'API renvoie le `payload`
+ * stocké tel quel : un élément sans nom (null, nombre, texte) est ignoré, au lieu
+ * de faire échouer toute la réponse, liste et pastille comprises.
+ */
+function trophyNames(trophies: unknown): string[] {
+  if (!Array.isArray(trophies)) return [];
+
+  return trophies.flatMap((trophy: unknown) =>
+    typeof trophy === "object" &&
+    trophy !== null &&
+    "name" in trophy &&
+    typeof trophy.name === "string" &&
+    trophy.name !== ""
+      ? [trophy.name]
+      : [],
+  );
+}
+
+/**
+ * Nom de l'équipe figé dans une notification d'équipe ou de duel ; `null` s'il manque ou
+ * s'il est illisible : le message reste alors générique, sans écarter la notification.
+ */
+function teamNameOf(data: unknown): string | null {
+  if (typeof data !== "object" || data === null || !("teamName" in data)) {
+    return null;
+  }
+  const { teamName } = data;
+  if (typeof teamName !== "string") return null;
+
+  const name = teamName.trim();
+  return name === "" ? null : name;
+}
+
+/**
+ * Texte de la notification ; `null` si elle est incomplète ou d'un type inconnu.
+ * Les défis collectifs ont des textes génériques : le nom figé dans les anciennes
+ * notifications (`bossName`) n'est plus affiché. Le message d'un défi du jour
+ * s'affiche sous l'étiquette « Défi du jour » de sa carte : il ne la répète pas
+ * (« Réussi : +50 points de progression. »). Les équipes et les duels ne citent
+ * qu'un nom d'équipe, jamais un joueur ni une distance : l'onglet Équipes, ouvert au
+ * clic, fait foi.
+ */
 function notificationMessage(dto: NotificationDto): string | null {
   switch (dto.type) {
     case "follow":
@@ -63,26 +106,48 @@ function notificationMessage(dto: NotificationDto): string | null {
         ? `${dto.actor.username} a commencé à te suivre.`
         : null;
     case "raid_started":
-      if (!dto.data?.bossName) return null;
+      if (!dto.data) return null;
       return dto.data.national
-        ? `${dto.data.bossName} est apparu : un nouveau raid national commence !`
-        : `${dto.data.bossName} est apparu dans ta région : un nouveau raid commence !`;
+        ? "Un nouveau défi collectif national commence !"
+        : "Un nouveau défi collectif commence dans ta région !";
     case "raid_defeated":
-      if (!dto.data?.bossName) return null;
-      return `${dto.data.bossName} est vaincu ! Tu gagnes ${dto.data.xp} XP pour ta participation.`;
+      if (!dto.data) return null;
+      return dto.data.xp > 0
+        ? `Objectif collectif atteint ! Tu gagnes ${formatProgressPoints(dto.data.xp)} pour ta participation.`
+        : "Objectif collectif atteint !";
     case "quest_completed": {
       if (!dto.data) return null;
       const reward =
         dto.data.xp > 0
-          ? `Quête du jour terminée : +${dto.data.xp} XP.`
-          : "Quête du jour terminée.";
-      const trophies = (dto.data.trophies ?? []).map(({ name }) => name);
+          ? `Réussi : ${formatProgressPoints(dto.data.xp, { signed: true })}.`
+          : "Réussi.";
+      const trophies = trophyNames(dto.data.trophies);
       if (trophies.length === 0) return reward;
       return `${reward} ${trophies.length > 1 ? "Trophées débloqués" : "Trophée débloqué"} : ${quoted(trophies)} !`;
     }
     case "achievement":
       if (!dto.data?.trophy?.name) return null;
-      return `Trophée débloqué : ${quoted([dto.data.trophy.name])} ! Récupère son XP dans ton profil.`;
+      return `Trophée débloqué : ${quoted([dto.data.trophy.name])} ! Récupère ses points de progression dans ton profil.`;
+    case "team_invitation": {
+      const team = teamNameOf(dto.data);
+      return team
+        ? `L’équipe ${quoted([team])} t’invite à la rejoindre.`
+        : "Une équipe t’invite à la rejoindre.";
+    }
+    case "duel_received": {
+      const team = teamNameOf(dto.data);
+      return team
+        ? `L’équipe ${quoted([team])} propose un duel à ton équipe.`
+        : "Une équipe propose un duel à ton équipe.";
+    }
+    case "duel_selected": {
+      const team = teamNameOf(dto.data);
+      return team
+        ? `Tu fais partie de la sélection du duel contre l’équipe ${quoted([team])}. Confirme ta participation.`
+        : "Tu fais partie de la sélection d’un duel. Confirme ta participation.";
+    }
+    case "duel_closed":
+      return "Un duel auquel tu as participé est terminé. Découvre le résultat.";
     default:
       return null;
   }

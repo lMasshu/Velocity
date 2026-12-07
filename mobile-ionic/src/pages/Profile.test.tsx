@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { IonReactRouter } from "@ionic/react-router";
+import { useLocation, useNavigate } from "react-router-dom";
 import Profile from "./Profile";
 import { apiClient, ActivityDto } from "../services/apiClient";
 import * as workoutOutbox from "../services/workoutOutbox";
@@ -38,19 +39,25 @@ function openTab(name: RegExp) {
   fireEvent.click(screen.getByRole("tab", { name }));
 }
 
-describe("Profile Page (Adventurer Card)", () => {
+/** Ouvre le fil des amis sans démonter le profil, comme le font les onglets Ionic. */
+function FriendsFeedLink() {
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  return (
+    <button type="button" onClick={() => navigate("/amis?onglet=activites")}>
+      Fil des amis ({pathname}
+      {search})
+    </button>
+  );
+}
+
+describe("Profile Page", () => {
   it("ouvre la modification du profil depuis le crayon", async () => {
     renderProfile();
     openTab(/Statistiques/);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Modifier le profil" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Modifier le profil" }));
     expect(
-      await screen.findByRole(
-        "button",
-        { name: "Ajouter une photo" },
-        { timeout: 5000 },
-      ),
+      await screen.findByText("Modifier le profil", { selector: "ion-title" }),
     ).toBeInTheDocument();
   });
   let getActivities: ReturnType<typeof vi.spyOn>;
@@ -85,9 +92,11 @@ describe("Profile Page (Adventurer Card)", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    // Une adresse laissée par un test ne doit pas choisir l'onglet du suivant.
+    window.history.replaceState(null, "", "/");
   });
 
-  it("affiche le refus et son motif dans l’historique sans promettre d’XP", async () => {
+  it("affiche le refus et son motif dans l’historique sans promettre de points de progression", async () => {
     vi.spyOn(workoutOutbox, "getLocalActivities").mockResolvedValue([
       {
         ...REAL_RUN,
@@ -101,9 +110,45 @@ describe("Profile Page (Adventurer Card)", () => {
     const refusal = await screen.findByText("Synchronisation refusée");
     const card = refusal.closest("article");
     expect(card).toHaveTextContent("Le tracé GPS est incomplet.");
+    // Ni gain en forme courte ou longue, ni ancien « XP ».
     expect(card).not.toHaveTextContent(
-      /\+\d+ XP|En attente de synchronisation/,
+      /\bpts?\b|points? de progression|\bXP\b|En attente de synchronisation/,
     );
+    expect(
+      screen.getByRole("link", { name: /détail de la sortie/ }),
+    ).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("affiche le gain d'une sortie en forme courte, lu en toutes lettres", async () => {
+    getActivities.mockResolvedValue([
+      { ...REAL_RUN, xpEarned: 31 },
+      {
+        ...REAL_RUN,
+        id: "real-act-2",
+        activityType: "bike",
+        startedAt: "2026-11-16T08:00:00.000Z",
+        xpEarned: 12,
+      },
+    ]);
+    renderProfile();
+    openTab(/Activités/);
+
+    const gain = await screen.findByText("+31 pts");
+    expect(gain).toHaveAttribute("aria-hidden", "true");
+    expect(gain.closest("article")).toHaveTextContent(
+      "+31 points de progression",
+    );
+    expect(gain.closest("article")).not.toHaveTextContent(/\bXP\b/);
+    expect(screen.getByText("Vos dernières sorties")).toBeInTheDocument();
+
+    // L'aria-label remplace le contenu du lien : chaque sortie associe son propre
+    // gain en toutes lettres par aria-describedby, jamais « pts ».
+    expect(
+      screen.getByRole("link", { name: /sortie « Course d'endurance »/ }),
+    ).toHaveAccessibleDescription(/^\+31\spoints de progression$/);
+    expect(
+      screen.getByRole("link", { name: /sortie « Sortie vélo »/ }),
+    ).toHaveAccessibleDescription(/^\+12\spoints de progression$/);
   });
 
   it("ouvre le détail d’une sortie depuis l’historique", async () => {
@@ -168,7 +213,7 @@ describe("Profile Page (Adventurer Card)", () => {
     ).toBeInTheDocument();
   });
 
-  it("affiche le nom, l'e-mail, le niveau et l'XP du compte connecté", async () => {
+  it("affiche le nom, l'e-mail, le niveau et les points de progression du compte connecté", async () => {
     const account = {
       ...TEST_PLAYER,
       username: "Compte_Inscrit",
@@ -182,8 +227,17 @@ describe("Profile Page (Adventurer Card)", () => {
       screen.getByRole("heading", { name: "Compte_Inscrit" }),
     ).toBeInTheDocument();
     expect(screen.getByText("inscrit@example.com")).toBeInTheDocument();
-    // 820 XP : niveau 1, 820 XP sur les 1 000 du niveau
-    expect(screen.getByText("820 / 1 000 XP")).toBeInTheDocument();
+    // 820 points : niveau 1, 820 points sur les 1 000 du niveau. À l'écran la forme
+    // courte, pour les lecteurs d'écran la forme longue.
+    expect(screen.getByText("Points de progression")).toBeInTheDocument();
+    expect(screen.getByText("820 / 1 000 pts")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    expect(screen.getByText("820 points de progression sur 1 000")).toHaveClass(
+      "sq-visually-hidden",
+    );
+    expect(screen.queryByText(/\bXP\b/)).not.toBeInTheDocument();
     expect(screen.getByText("Niv. 1")).toBeInTheDocument();
     expect(screen.queryByText("Niveau 1")).not.toBeInTheDocument();
     expect(screen.queryByText(/Novice des Sentiers/i)).not.toBeInTheDocument();
@@ -196,15 +250,28 @@ describe("Profile Page (Adventurer Card)", () => {
     ).toBeInTheDocument();
   });
 
-  it("les sorties font monter le niveau : 7 000 XP donnent le niveau 8", async () => {
+  it("affiche l’équipe sur mon profil avec un lien vers l’onglet Équipes", async () => {
+    getPlayer.mockResolvedValue({ ...TEST_PLAYER, teamName: "VelocityDev" });
+    renderProfile(fakeAuth({ player: TEST_PLAYER }));
+
+    expect(
+      await screen.findByRole("link", { name: "Équipe : VelocityDev" }),
+    ).toHaveAttribute("href", "/amis?onglet=equipes");
+  });
+
+  it("les sorties font monter le niveau : 7 000 points de progression donnent le niveau 8", async () => {
     const account = { ...TEST_PLAYER, level: 8, experience: 7000 };
     getPlayer.mockResolvedValue(account);
 
     renderProfile(fakeAuth({ player: account }));
 
     expect(await screen.findByText("Niv. 8")).toBeInTheDocument();
-    expect(screen.getByText("0 / 1 000 XP")).toBeInTheDocument();
-    expect(screen.getByText("1 000 XP avant le rang 9")).toBeInTheDocument();
+    expect(screen.getByText("0 / 1 000 pts")).toBeInTheDocument();
+    expect(screen.getByText("1 000 pts avant le niveau 9")).toBeInTheDocument();
+    expect(
+      screen.getByText("1 000 points de progression avant le niveau 9"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/\brang\b/)).not.toBeInTheDocument();
     expect(
       screen.getByRole("progressbar", {
         name: "Progression vers le niveau suivant",
@@ -223,7 +290,8 @@ describe("Profile Page (Adventurer Card)", () => {
     getFriends.mockResolvedValue([friend]);
     renderProfile();
 
-    expect(await screen.findByText("1 compagnon")).toBeInTheDocument();
+    expect(await screen.findByText("1 ami")).toBeInTheDocument();
+    expect(screen.queryByText(/compagnon/)).not.toBeInTheDocument();
   });
 
   it("ouvre directement l'historique en arrivant de l'enregistrement d'une sortie", async () => {
@@ -242,6 +310,47 @@ describe("Profile Page (Adventurer Card)", () => {
       ),
     );
     window.history.replaceState(null, "", "/");
+  });
+
+  it("rouvre l'historique depuis « /profil?onglet=activites », au retour du détail d'une sortie", async () => {
+    window.history.replaceState(null, "", "/profil?onglet=activites");
+    renderProfile();
+
+    expect(screen.getByRole("tab", { name: /Activités/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await waitFor(() => expect(getSummaries).toHaveBeenCalled());
+  });
+
+  it("ignore le même paramètre sur une autre route (la page Profil reste montée)", async () => {
+    window.history.replaceState(null, "", "/profil");
+    render(
+      <IonReactRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        {withAuth(
+          <>
+            <Profile />
+            <FriendsFeedLink />
+          </>,
+        )}
+      </IonReactRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^Fil des amis/ }));
+
+    // L'onglet Amis utilise aussi « ?onglet=activites » : le profil garde son onglet.
+    expect(
+      await screen.findByRole("button", {
+        name: "Fil des amis (/amis?onglet=activites)",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Statistiques/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await waitFor(() => expect(getSummaries).toHaveBeenCalled());
   });
 
   it("organise le profil en trois onglets sous la fiche, Statistiques par défaut", async () => {
@@ -438,6 +547,37 @@ describe("Profile Page (Adventurer Card)", () => {
     expect(screen.getByText(/120 m \/ 400 m/)).toBeInTheDocument();
   });
 
+  it("affiche la description du catalogue pour la première contribution collective", async () => {
+    vi.mocked(apiClient.getAchievements).mockResolvedValue({
+      longestRunMeters: 0,
+      achievements: [
+        {
+          id: "first-raid-hit",
+          name: "Première contribution collective",
+          sport: null,
+          rarity: "common",
+          status: "claimed",
+          description: "Contribuer à la progression d’un défi collectif.",
+          progress: 1,
+          target: 1,
+          xpReward: 100,
+          familyId: null,
+        },
+      ],
+    });
+    renderProfile();
+    openTab(/Accomplissements/);
+
+    const title = await screen.findByRole("heading", {
+      name: "Première contribution collective",
+    });
+    const card = title.closest(".sq-badge-card");
+    expect(card).toHaveTextContent(
+      "Contribuer à la progression d’un défi collectif.",
+    );
+    expect(card).not.toHaveTextContent(/boss|dégâts|raid/i);
+  });
+
   it("regroupe les paliers et permet de récupérer un bonus", async () => {
     const achievements = [
       {
@@ -482,12 +622,24 @@ describe("Profile Page (Adventurer Card)", () => {
         name: "Cap sur la distance",
       }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Récupérer \+150 XP/ }));
+    // Forme longue visible et nom accessible qui commence par ce texte (WCAG 2.5.3).
+    const claimButton = screen.getByRole("button", {
+      name: /^Récupérer 150\spoints de progression : 10 km$/,
+    });
+    expect(claimButton).toHaveTextContent(
+      /^Récupérer 150 points de progression$/,
+    );
+    fireEvent.click(claimButton);
     await waitFor(() =>
       expect(
-        screen.queryByRole("button", { name: /Récupérer \+150 XP/ }),
+        screen.queryByRole("button", {
+          name: /Récupérer 150\spoints de progression/,
+        }),
       ).not.toBeInTheDocument(),
     );
+    expect(
+      screen.queryByRole("button", { name: /\bXP\b|\bpts\b/ }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("Récompense récupérée")).not.toBeInTheDocument();
     expect(claim).toHaveBeenCalledWith("first-run-10k");
     expect(
@@ -653,7 +805,7 @@ describe("Profile Page (Adventurer Card)", () => {
     expect(titles).toEqual([
       "Sortie vélo",
       "Marche active",
-      "Quête d'exploration",
+      "Sortie randonnée",
       "Course d'endurance",
     ]);
   });

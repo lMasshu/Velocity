@@ -1,18 +1,49 @@
+/* Couleur de la portée, tirée des jetons du thème : la couleur principale de la
+   palette pour un défi régional (par défaut), l'or pour le national et le cyan
+   pour un événement. Le rouge --sq-danger-raid reste réservé aux erreurs.
+   --raid-accent-fill remplit la barre : le lime et l'or vifs se confondaient
+   avec la piste claire (--sq-surface-muted), ces teintes gardent au moins 3:1
+   de contraste avec elle dans chaque palette et chaque mode. */
 .sq-raid-boss-card {
+  --raid-accent: var(--sq-green-athletic);
+  --raid-accent-bg: var(--sq-green-athletic-bg);
+  --raid-accent-text: var(--sq-accent-text);
+  --raid-accent-icon: var(--sq-accent-text);
+  --raid-accent-fill: var(--sq-accent-text);
+
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
-  border-left: 3px solid var(--sq-danger-raid, #ef4444);
+  border-left: 3px solid var(--raid-accent);
   box-shadow: var(--sq-shadow-sm);
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
+.sq-raid-boss-card--national {
+  --raid-accent: var(--sq-gold-rpg);
+  --raid-accent-bg: var(--sq-gold-rpg-bg);
+  --raid-accent-text: var(--sq-gold-rpg-text);
+  --raid-accent-icon: var(--sq-gold-rpg-text);
+  --raid-accent-fill: var(--sq-gold-rpg-text);
+}
+
+/* Aucun jeton cyan n'est lisible en petit texte sur fond clair : le badge d'un
+   événement garde la couleur du texte, le cyan va au pictogramme et à la barre. */
+.sq-raid-boss-card--event {
+  --raid-accent: var(--sq-accent-cyan);
+  --raid-accent-bg: var(--sq-accent-cyan-bg);
+  --raid-accent-text: var(--sq-text-main);
+  --raid-accent-icon: var(--sq-accent-cyan);
+  --raid-accent-fill: var(--sq-accent-cyan);
+}
+
+/* Image téléversée par l'administration : surface sombre et fondu. */
 .sq-card.sq-raid-boss-card--illustrated {
   --raid-art-height: clamp(230px, 66vw, 350px);
   --raid-surface: #151d17;
   --raid-text-muted: #bdc9bc;
-  --raid-hp-accent: #ffc1af;
+  --raid-accent-text: #f5f7ef;
 
   background: var(--raid-surface);
   border: 1px solid #485646;
@@ -20,10 +51,6 @@
   isolation: isolate;
   overflow: hidden;
   position: relative;
-}
-
-.sq-raid-boss-card--forest-dragon {
-  --raid-artwork: url("../assets/raid-forest-dragon.jpg");
 }
 
 .sq-raid-boss-card--illustrated::before {
@@ -43,8 +70,27 @@
     var(--raid-artwork) center 48% / cover no-repeat;
 }
 
+.sq-raid-boss-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .sq-raid-boss-card--illustrated .sq-raid-boss-header {
+  align-items: flex-start;
   min-height: calc(var(--raid-art-height) - 24px);
+}
+
+.sq-raid-boss-emblem {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: var(--sq-radius-full);
+  background: var(--raid-accent-bg);
+  color: var(--raid-accent-icon);
+  font-size: 1.25rem;
 }
 
 .sq-raid-boss-meta {
@@ -54,14 +100,22 @@
   flex-wrap: wrap;
 }
 
+.sq-raid-boss-scope {
+  background-color: var(--raid-accent-bg);
+  color: var(--raid-accent-text);
+  border: 1px solid color-mix(in srgb, var(--raid-accent) 45%, transparent);
+}
+
+/* L'échéance est une phrase (« Objectif collectif atteint · Nouveau défi dans
+   2 j 3 h ») : en majuscules, elle prenait trois lignes sur un écran de 320 px. */
+.sq-raid-boss-card .sq-raid-boss-deadline {
+  text-transform: none;
+}
+
 .sq-raid-boss-card--illustrated .sq-badge {
   background: #19241c;
   border-color: #687567;
   color: #f5f7ef;
-}
-
-.sq-raid-boss-card--illustrated .sq-badge-danger {
-  color: var(--raid-hp-accent);
 }
 
 .sq-raid-boss-identity {
@@ -84,6 +138,13 @@
   color: inherit;
 }
 
+.sq-raid-boss-goal {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--sq-text-muted);
+}
+
 .sq-raid-boss-card--illustrated .sq-raid-boss-identity > p {
   margin: 0;
   color: var(--raid-text-muted);
@@ -95,7 +156,7 @@
   align-items: center;
   gap: 4px;
   font-size: 0.85rem;
-  color: var(--sq-text-muted);
+  color: var(--raid-text-muted, var(--sq-text-muted));
 }
 
 .sq-raid-boss-hp-section {
@@ -122,7 +183,13 @@
 .sq-raid-hp-percent {
   font-size: 0.95rem;
   font-weight: 700;
-  color: var(--raid-hp-accent, var(--sq-danger-raid-tint));
+  color: var(--raid-accent-text);
+}
+
+/* La barre se remplit avec la progression, dans la teinte de remplissage de la
+   portée (contraste d'au moins 3:1 avec la piste). */
+.sq-raid-boss-card .sq-progress-raid {
+  background-color: var(--raid-accent-fill);
 }
 
 .sq-raid-boss-hp-details {
@@ -130,10 +197,5 @@
   align-items: center;
   justify-content: space-between;
   font-size: 0.75rem;
-  color: var(--raid-text-muted, var(--sq-text-subtle));
-}
-
-.sq-raid-boss-cta {
-  width: 100%;
-  margin-top: 4px;
+  color: var(--raid-text-muted, var(--sq-text-muted));
 }

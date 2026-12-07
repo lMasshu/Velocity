@@ -1,4 +1,4 @@
-import type { PublicPlayer } from '../entities/player.js';
+import { activeAccountRestriction, type PublicPlayer } from '../entities/player.js';
 import type { IModerationRepository } from '../ports/moderationRepository.js';
 import type { INotificationRepository } from '../ports/notificationRepository.js';
 import type { IPlayerRepository } from '../ports/playerRepository.js';
@@ -8,6 +8,7 @@ import type {
   ISocialRepository,
   PlayerDistance,
 } from '../ports/socialRepository.js';
+import { rankByDistance } from './distanceRanking.js';
 import {
   type HomeZones,
   homeZones,
@@ -53,6 +54,12 @@ export interface LeaderboardEntry extends PlayerDistance {
 /** Sorties GPS prises en compte pour déterminer mes zones. */
 const STARTS_LIMIT = 200;
 
+/**
+ * Amis, recherche, fil, classement et suggestions. Un compte restreint par la modération
+ * (banni, ou suspendu sans fin ou jusqu'à une date future, voir `activeAccountRestriction`)
+ * est introuvable pour les autres joueurs : les dépôts l'écartent de chaque liste avant la
+ * limite, sans rien supprimer, pour qu'il réapparaisse tel quel à la levée de la sanction.
+ */
 export class SocialService {
   constructor(
     private readonly social: ISocialRepository,
@@ -68,7 +75,9 @@ export class SocialService {
 
   async follow(playerId: string, targetId: string): Promise<void> {
     if (playerId === targetId) throw new CannotFollowSelfError();
-    if (!(await this.players.findById(targetId))) throw new PlayerNotFoundError();
+    const target = await this.players.findById(targetId);
+    // Compte banni ou suspendu : introuvable, exactement comme un compte inexistant.
+    if (!target || activeAccountRestriction(target)) throw new PlayerNotFoundError();
     // Bloqué dans un sens ou l'autre : le joueur est introuvable pour l'autre.
     if ((await this.hiddenFrom(playerId)).has(targetId)) throw new PlayerNotFoundError();
     // Seul un nouveau suivi prévient le joueur suivi (un double clic ne renotifie pas).
@@ -123,16 +132,7 @@ export class SocialService {
   async leaderboard(playerId: string, from: Date, to: Date): Promise<LeaderboardEntry[]> {
     const hidden = await this.hiddenFrom(playerId);
     const rows = await this.social.friendsDistanceBetween(playerId, [...hidden], from, to);
-    const sorted = [...rows].sort(
-      (a, b) =>
-        b.distanceMeters - a.distanceMeters ||
-        a.player.username.toLowerCase().localeCompare(b.player.username.toLowerCase()),
-    );
-    let rank = 0;
-    return sorted.map((row, index) => {
-      if (index === 0 || row.distanceMeters < sorted[index - 1].distanceMeters) rank = index + 1;
-      return { ...row, rank, isMe: row.player.id === playerId };
-    });
+    return rankByDistance(rows).map((row) => ({ ...row, isMe: row.player.id === playerId }));
   }
 
   /**

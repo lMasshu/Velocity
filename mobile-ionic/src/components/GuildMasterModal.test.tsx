@@ -52,7 +52,7 @@ describe("GuildMasterModal", () => {
           actions: ["Garde au moins 1 jour de repos complet."],
           warnings: [],
         },
-        reportText: "Très bon travail aventurier ! Votre endurance progresse.",
+        reportText: "Très bon travail ! Votre endurance progresse.",
         createdAt: "2026-11-18T10:00:00Z",
       },
     });
@@ -67,14 +67,17 @@ describe("GuildMasterModal", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(
-          "Très bon travail aventurier ! Votre endurance progresse.",
-        ),
+        screen.getByText("Très bon travail ! Votre endurance progresse."),
       ).toBeInTheDocument();
     });
 
+    expect(screen.getByText("Coach IA")).toBeInTheDocument();
+    expect(screen.getByText("Message du Coach IA")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Maître|Guilde|parchemin/i),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("Semaine 47 • 2026")).toBeInTheDocument();
-    expect(screen.getByText("18.5")).toBeInTheDocument();
+    expect(screen.getByText("18,5")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Choisir un objectif" }),
     ).toBeInTheDocument();
@@ -224,15 +227,37 @@ describe("GuildMasterModal", () => {
     );
 
     await waitFor(() => {
-      expect(
-        screen.getByText("Le Maître de Guilde se repose"),
-      ).toBeInTheDocument();
+      expect(screen.getByText("Le Coach IA est désactivé")).toBeInTheDocument();
     });
 
+    expect(
+      screen.getByText(/Pour que le Coach IA analyse vos kilomètres/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Maître|Guilde/)).not.toBeInTheDocument();
     expect(screen.getByText("Ouvrir les Paramètres")).toBeInTheDocument();
   });
 
-  it("ne propose plus de discussion avec le Maître", async () => {
+  it("annonce un bilan indisponible quand le coach ne répond pas", async () => {
+    vi.mocked(apiClient.getCoachWeeklyReport).mockRejectedValueOnce(
+      "hors ligne",
+    );
+
+    render(
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <GuildMasterModal isOpen={true} onClose={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Bilan indisponible")).toBeInTheDocument();
+    expect(
+      screen.getByText("Impossible de joindre le Coach IA."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/parchemin/i)).not.toBeInTheDocument();
+  });
+
+  it("ne propose plus de discussion avec le coach", async () => {
     vi.mocked(apiClient.getCoachWeeklyReport).mockResolvedValueOnce({
       enabled: false,
       report: null,
@@ -246,7 +271,7 @@ describe("GuildMasterModal", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Le Maître de Guilde se repose");
+    await screen.findByText("Le Coach IA est désactivé");
     expect(screen.queryByText("Discussion")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("textbox", { name: "Votre question" }),

@@ -25,7 +25,7 @@ import {
 } from "ionicons/icons";
 import { Auth0Provider } from "@auth0/auth0-react";
 import Home from "./pages/Home";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { apiClient, DAILY_QUEST_COMPLETED_EVENT } from "./services/apiClient";
 import {
   recoverQuestProofs,
@@ -39,6 +39,7 @@ const MapPage = lazy(loadMap);
 const Defis = lazy(loadDefis);
 import Parcours from "./pages/Parcours";
 import ParcoursDetail from "./pages/ParcoursDetail";
+import TeamProfile from "./pages/TeamProfile";
 const ActivityDetail = lazy(() => import("./pages/ActivityDetail"));
 import Profile from "./pages/Profile";
 import Notifications from "./pages/Notifications";
@@ -75,28 +76,33 @@ import {
   useWorkoutInProgress,
 } from "./hooks/useWorkoutInProgress";
 import { useThemeMode } from "./hooks/useThemeMode";
+import { installElasticScroll } from "./services/elasticScroll";
 import type { RaidReceipt } from "./data/liveRaid";
 import { RAID_RECEIPT } from "./services/workoutOutbox";
 import { useNotificationPolling } from "./data/notificationReadState";
 import MessageUnreadProvider from "./data/MessageUnreadProvider";
 import MessageArrivalNotice from "./components/MessageArrivalNotice";
+import AndroidPushBridge from "./components/AndroidPushBridge";
+import { formatChallengePoints } from "./services/collectiveChallenge";
 
 setupIonicReact();
 
 // Pages "poussées" où la barre d'onglets est masquée
 const ROUTES_WITHOUT_TAB_BAR = ["/notifications", "/parametres", "/messages"];
 
+/**
+ * Points confirmés après la fin du défi collectif : ils comptent dans la contribution
+ * du joueur. Accord au singulier pour 1 point (0 point ne produit pas de message).
+ */
+function lateContributionMessage(points: number): string {
+  const added =
+    points > 1 ? "confirmés ont été ajoutés" : "confirmé a été ajouté";
+
+  return `Le défi collectif est terminé. ${formatChallengePoints(points)} ${added} à ta contribution.`;
+}
+
 const AppTabs: React.FC = () => {
   const { pathname } = useLocation();
-  const conteneurPages = useRef<HTMLIonRouterOutletElement>(null);
-
-  function animerChangementOnglet() {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    conteneurPages.current?.animate([{ opacity: 0.35 }, { opacity: 1 }], {
-      duration: 180,
-      easing: "ease-out",
-    });
-  }
 
   // Nouvelles notifications (ex. « X a commencé à te suivre ») : pastille de la cloche.
   useNotificationPolling();
@@ -110,7 +116,7 @@ const AppTabs: React.FC = () => {
       if (expiredContribution)
         showToast({
           message:
-            "Le délai de synchronisation est dépassé pour cette contribution au raid.",
+            "Le délai de synchronisation est dépassé pour cette contribution au défi collectif.",
           tone: "error",
         });
       const late = contributions
@@ -118,7 +124,7 @@ const AppTabs: React.FC = () => {
         .reduce((sum, item) => sum + item.confirmedDamage, 0);
       if (late)
         showToast({
-          message: `Le raid est terminé. ${late} dégâts confirmés ont été ajoutés à ton bilan.`,
+          message: lateContributionMessage(late),
           tone: "success",
         });
     };
@@ -207,8 +213,10 @@ const AppTabs: React.FC = () => {
   }, [pathname, playerId]);
   const hideTabBar =
     ROUTES_WITHOUT_TAB_BAR.includes(pathname) ||
+    pathname.startsWith("/parametres/") ||
     pathname.startsWith("/amis/") ||
-    pathname.startsWith("/activites/");
+    pathname.startsWith("/activites/") ||
+    pathname.startsWith("/equipes/");
 
   const isActive = (path: string) => pathname === path;
   // « Enregistrer » : choix du sport, ou retour à la sortie déjà en cours.
@@ -217,12 +225,13 @@ const AppTabs: React.FC = () => {
     pathname === "/enregistrer" || pathname === NEW_WORKOUT_PATH;
 
   return (
-    <IonTabs onIonTabsWillChange={animerChangementOnglet}>
-      <IonRouterOutlet ref={conteneurPages}>
+    <IonTabs>
+      <IonRouterOutlet>
         <Route path="/" element={<Navigate to="/accueil" replace />} />
         <Route path="/accueil" element={<Home />} />
         <Route path="/parcours" element={<Parcours />} />
         <Route path="/parcours/:routeId" element={<ParcoursDetail />} />
+        <Route path="/equipes/:teamId" element={<TeamProfile />} />
         <Route
           path="/enregistrer"
           element={
@@ -258,6 +267,20 @@ const AppTabs: React.FC = () => {
           path="/amis/:playerId/messages"
           element={<FriendProfile conversation />}
         />
+        <Route
+          path="/amis/:playerId/activites/:activityId"
+          element={
+            <IonPage>
+              <Suspense
+                fallback={
+                  <PageSkeleton insidePage label="Chargement de la sortie" />
+                }
+              >
+                <ActivityDetail />
+              </Suspense>
+            </IonPage>
+          }
+        />
         <Route path="/profil" element={<Profile />} />
         <Route
           path="/activites/:activityId"
@@ -276,20 +299,26 @@ const AppTabs: React.FC = () => {
 
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/messages" element={<Messages />} />
-        <Route
-          path="/parametres"
-          element={
-            <IonPage>
-              <Suspense
-                fallback={
-                  <PageSkeleton insidePage label="Chargement des paramètres" />
-                }
-              >
-                <Settings />
-              </Suspense>
-            </IonPage>
-          }
-        />
+        {["/parametres", "/parametres/:section"].map((path) => (
+          <Route
+            key={path}
+            path={path}
+            element={
+              <IonPage>
+                <Suspense
+                  fallback={
+                    <PageSkeleton
+                      insidePage
+                      label="Chargement des paramètres"
+                    />
+                  }
+                >
+                  <Settings />
+                </Suspense>
+              </IonPage>
+            }
+          />
+        ))}
         {/* Déjà connecté : les anciennes URLs de connexion ramènent à l'accueil */}
         <Route path="/login" element={<Navigate to="/accueil" replace />} />
         <Route path="/connexion" element={<Navigate to="/accueil" replace />} />
@@ -329,7 +358,7 @@ const AppTabs: React.FC = () => {
               <span
                 className="sq-tab-quest-dot"
                 role="img"
-                aria-label="Quête du jour à réaliser"
+                aria-label="Défi du jour à réaliser"
               />
             )}
           </IonLabel>
@@ -380,6 +409,7 @@ export const AuthGate: React.FC = () => {
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       >
         <MessageUnreadProvider key={player?.id}>
+          {player && <AndroidPushBridge playerId={player.id} />}
           <MessageArrivalNotice />
           <AppTabs />
         </MessageUnreadProvider>
@@ -388,22 +418,26 @@ export const AuthGate: React.FC = () => {
   );
 };
 
-const App: React.FC = () => (
-  // Auth0 ne sert qu'au bouton « Continuer avec Google » ; les comptes sont gérés par l'API.
-  <Auth0Provider
-    domain={auth0Domain}
-    clientId={auth0ClientId}
-    authorizationParams={{
-      redirect_uri: redirectUri,
-      ...(auth0Audience ? { audience: auth0Audience } : {}),
-    }}
-  >
-    <AuthProvider onSignIn={goToHome}>
-      <IonApp>
-        <AuthGate />
-      </IonApp>
-    </AuthProvider>
-  </Auth0Provider>
-);
+const App: React.FC = () => {
+  // Étirement élastique des pages, au-delà de leur premier et dernier élément.
+  useEffect(() => installElasticScroll(), []);
+  return (
+    // Auth0 ne sert qu'au bouton « Continuer avec Google » ; les comptes sont gérés par l'API.
+    <Auth0Provider
+      domain={auth0Domain}
+      clientId={auth0ClientId}
+      authorizationParams={{
+        redirect_uri: redirectUri,
+        ...(auth0Audience ? { audience: auth0Audience } : {}),
+      }}
+    >
+      <AuthProvider onSignIn={goToHome}>
+        <IonApp>
+          <AuthGate />
+        </IonApp>
+      </AuthProvider>
+    </Auth0Provider>
+  );
+};
 
 export default App;

@@ -99,12 +99,12 @@ export function buildSuspectSignals(input: SuspectCandidates): SuspectPlayerSign
     }
   }
 
-  // 3. Pics XP sur 24h
+  // 3. Pics de points de progression sur 24h
   for (const spike of input.xpSpikes) {
     if (spike.xpLast24h < XP_24H_SPIKE_THRESHOLD) continue;
     const entry = ensure(spike);
     entry.xpLast24h = spike.xpLast24h;
-    entry.flags.push(`Pic XP 24h (${spike.xpLast24h} XP)`);
+    entry.flags.push(`Pic de points 24h (${spike.xpLast24h} points)`);
     if (spike.xpLast24h >= XP_24H_SPIKE_THRESHOLD * 2) entry.severity = 'high';
   }
 

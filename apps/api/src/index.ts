@@ -20,7 +20,13 @@ import { PgAdminRepository } from './infrastructure/repositories/postgres/pgAdmi
 import { PgStravaConnection } from './infrastructure/repositories/postgres/pgStravaConnection.js';
 import { PgStravaExports } from './infrastructure/repositories/postgres/pgStravaExports.js';
 import { PgRouteLibraryRepository } from './infrastructure/repositories/postgres/pgRouteLibraryRepo.js';
+import { PgTeamRepository } from './infrastructure/repositories/postgres/pgTeamRepo.js';
+import { PgDuelRepository } from './infrastructure/repositories/postgres/pgDuelRepo.js';
+import { settleDueDuels } from './core/services/duelService.js';
+import { DUEL_SETTLE_INTERVAL_MS } from './core/services/duelRules.js';
 import { RouteLibraryService } from './core/services/routeLibrary.js';
+import { PgPushRepository } from './infrastructure/repositories/postgres/pgPushRepo.js';
+import { firebasePushTransport } from './infrastructure/push/firebasePushTransport.js';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -38,7 +44,8 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'achievementRepo' | 'adminRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'routeLibraryRepo' | 'strava'> & {
+  Pick<AppDependencies, 'achievementRepo' | 'adminRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'routeLibraryRepo' | 'teamRepo' | 'duelRepo' | 'strava'> & {
+    pushRepo?: PgPushRepository;
     stravaExports?: PgStravaExports;
     close?: () => Promise<void>;
   }
@@ -65,6 +72,18 @@ async function storage(): Promise<
       .finally(() => { reconciling = undefined; });
   }, 15_000);
   raidTimer.unref();
+  // Duels (#150) : propositions et préparations échues annulées, duels synchronisés clos.
+  // Au démarrage (rattrape un arrêt), puis par la minuterie, un passage à la fois.
+  const duelRepo = new PgDuelRepository(pool);
+  await settleDueDuels(duelRepo, new Date());
+  let settlingDuels: Promise<void> | undefined;
+  const duelTimer = setInterval(() => {
+    settlingDuels ??= settleDueDuels(duelRepo, new Date())
+      .then(() => undefined)
+      .catch((error: unknown) => console.error('Échec du règlement des duels', error))
+      .finally(() => { settlingDuels = undefined; });
+  }, DUEL_SETTLE_INTERVAL_MS);
+  duelTimer.unref();
   console.log('🗄️  PostgreSQL connecté');
   const activityRepo = new PgActivityRepository(pool);
   const { STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, STRAVA_CALLBACK_URL, STRAVA_RETURN_URL, STRAVA_TOKEN_KEY } = process.env;
@@ -79,6 +98,7 @@ async function storage(): Promise<
       })
     : undefined;
   return {
+    pushRepo: process.env.FCM_PROJECT_ID ? new PgPushRepository(pool) : undefined,
     strava,
     stravaExports: strava ? new PgStravaExports(pool, activityRepo, strava) : undefined,
     playerRepo: new PgPlayerRepository(pool),
@@ -94,6 +114,8 @@ async function storage(): Promise<
     achievementRepo: new PgAchievementRepository(pool),
     adminRepo: new PgAdminRepository(pool),
     routeLibraryRepo: new PgRouteLibraryRepository(pool),
+    teamRepo: new PgTeamRepository(pool),
+    duelRepo,
     raidRepo: new PgLiveRaids(pool),
     ...(process.env.RAID_WORKER_ENABLED === 'true' ? {
       raidQueue: new PgRaidQueue(pool),
@@ -133,7 +155,9 @@ async function storage(): Promise<
     } : {}),
     close: async () => {
       clearInterval(raidTimer);
+      clearInterval(duelTimer);
       await reconciling;
+      await settlingDuels;
       await pool.end();
     },
   };
@@ -159,6 +183,31 @@ async function main() {
     ...repos,
   });
   if (close) app.addHook('onClose', close);
+  if (repos.pushRepo && process.env.FCM_PROJECT_ID) {
+    const push = repos.pushRepo;
+    const transport = firebasePushTransport(process.env.FCM_PROJECT_ID);
+    let delivery: Promise<void> | undefined;
+    let scheduling: Promise<void> | undefined;
+    const schedule = () => {
+      scheduling ??= push.scheduleQuests()
+        .catch(() => { app.log.error('Échec de la planification des défis Android'); })
+        .finally(() => { scheduling = undefined; });
+    };
+    const questTimer = setInterval(schedule, 300_000);
+    const deliveryTimer = setInterval(() => {
+      delivery ??= push.dispatch(transport)
+        .catch(() => { app.log.error('Échec du traitement des notifications Android'); })
+        .finally(() => { delivery = undefined; });
+    }, 3_000);
+    questTimer.unref();
+    deliveryTimer.unref();
+    schedule();
+    app.addHook('preClose', async () => {
+      clearInterval(questTimer);
+      clearInterval(deliveryTimer);
+      await Promise.all([delivery, scheduling]);
+    });
+  }
   if (repos.stravaExports) {
     const exports = repos.stravaExports;
     let running: Promise<void> | undefined;

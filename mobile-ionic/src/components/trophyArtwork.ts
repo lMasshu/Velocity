@@ -5,15 +5,12 @@ export const trophyArtwork = new Map<string, string>([
     "first-activity",
     "M16 16c-4 0-5 5-4 9s6 4 7 0-1-9-3-9Zm0 14c-3 0-3 5 0 5s4-5 0-5Zm14-18c-3-1-6 3-6 7s5 5 7 2 3-8-1-9Zm-3 14c-3-1-5 4-2 5s5-4 2-5Z",
   ],
-  ["ten-activities", "M17 15h14l4 4v14H17Zm14 0v5h4m-14 3 2 2 4-4m-6 8h9"],
+  ["ten-activities", "M14 15h20v19H14Zm5-3v6m10-6v6m-15 3h20m-15 6 3 3 7-6"],
   [
     "twenty-five-activities",
-    "M14 16h21v17H14Zm5-4h13m-13 9h11m-11 5h11m-11 4h6M11 20v11",
+    "M15 14h18v20H15Zm4 5h10m-9 5 2 2 4-4m-6 8 2 2 4-4",
   ],
-  [
-    "fifty-activities",
-    "M16 13h16v16H16Zm3 16-2 7 7-3 7 3-2-7m-5-13 1.6 3.2 3.5.5-2.5 2.5.6 3.4-3.2-1.6-3.2 1.6.6-3.4-2.5-2.5 3.5-.5Z",
-  ],
+  ["fifty-activities", "M17 13h14v16H17Zm2 16-2 7 7-3 7 3-2-7m-10-8 3 3 7-7"],
   ["first-run-5k", "M16 34V14m0 1c6-4 10 4 16 0v12c-6 4-10-4-16 0m-4 7h8"],
   [
     "first-run-10k",
@@ -70,7 +67,7 @@ export const trophyArtwork = new Map<string, string>([
     "M24 10v22m-11-7c2 5 6 7 11 7s9-2 11-7M17 18h14m-7-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm-11 15v4m22-4v4",
   ],
   ["quest-hard-5", "M29 11l-2 8h7L20 34l2-11h-8Z"],
-  ["quest-hard-10", "M26 12l-2 8h8L20 34l2-10h-8Zm6 2 3 2v9l-6 7"],
+  ["quest-hard-10", "M24 12l12 21H12Zm0 7v6m0 4h.01"],
   [
     "quest-hard-25",
     "M24 11l11 5v8c0 5-5 9-11 12-6-3-11-7-11-12v-8Zm2 6-7 8h5l-1 5 7-9h-5Z",
@@ -91,12 +88,9 @@ export const trophyArtwork = new Map<string, string>([
   ["walk-150k", "M13 35c1-8 20-5 20-12 0-5-16-2-16-7 0-2 3-3 8-3m2 0h6"],
   [
     "walk-300k",
-    "M12 34c2-7 22-4 22-11 0-5-19-2-19-7 0-3 7-4 15-4m-15 16 4 4m9-14 4 3",
+    "M20 17v-4h8v4m-9 0h10a4 4 0 0 1 4 4v13H15V21a4 4 0 0 1 4-4Zm1 8h8v5h-8Z",
   ],
-  [
-    "walk-500k",
-    "M12 34c4-7 23-5 23-12 0-5-20-2-20-7 0-2 5-3 9-3m4 0V8l7 3-7 3",
-  ],
+  ["walk-500k", "M17 35V17l7-6 7 6v18Zm-3 0h20m-17-13h14m-8 5 4 2-4 2"],
   ["walk-7-days", "M14 15h20v19H14Zm0 6h20m-15-9v6m10-6v6m-10 9 3 3 6-6"],
   [
     "walk-15-days",
@@ -141,15 +135,15 @@ export const trophyArtwork = new Map<string, string>([
   ["trail-climb-150", "M11 33l9-13 7 8 4-4 6 9Zm9-13v-5l6 2-6 2"],
   ["trail-climb-500", "M11 33l13-18 13 18Zm8-11 5 3 5-3"],
   ["trail-climb-1000", "M11 34l5-8 3 3 8-17 10 22Zm12-13 4 3 4-3"],
-  ["trail-climb-1500", "M10 34l8-14 4 5 7-15 9 24Zm15-16 4 3 4-3m-5-8V7"],
-  ["trail-8k-climb", "M12 30l7-1 6-10 5 2-1 5 6 2v5H12Zm0 0h23m-13-6 5 2"],
+  ["trail-climb-1500", "M11 34l13-18 13 18Zm13-18V9h10l-3 3 3 3H24"],
   [
-    "trail-12k-climb",
-    "M12 32l7-1 5-12 6 1-1 7 6 2v6H12Zm4 3v2m8-2v2m7-2v2M24 13l4-4 6 6",
+    "trail-8k-climb",
+    "M15 23c-3 4-2 9 2 11 5 3 8-2 10-6 2-4 8-5 8-10 0-5-5-7-9-5-4 2-6 7-11 10Zm9-5 5 5m-9-1 5 5m-9 0 4 4",
   ],
+  ["trail-12k-climb", "M18 14l-3 20m14-20 4 20m-17-20h4m7 0h4m-18 17h4m14 0h4"],
   [
     "trail-15k-climb",
-    "M13 29l6-1 4-8v-7h9v14l4 2v5H13Zm0 1h23m-13-9h9m-8 4h7m-13 9v2m11-2v2",
+    "M24 12l10 4v8c0 5-5 9-10 12-5-3-10-7-10-12v-8Zm-5 12 3 3 7-7",
   ],
   ["trail-total-climb-750", "M10 33l8-11 5 6 5-7 9 12Zm5-13 3-4 3 4m-3 2v-6"],
   [
@@ -165,8 +159,14 @@ export const trophyArtwork = new Map<string, string>([
     "M10 34l9-13 5 5 6-12 8 20Zm20-20V8l7 3-7 3m-13 20 7-5 5 2",
   ],
   ["trail-10k", "M17 35V13m0 3h12l5 4-5 4H17m-4 11h8m5-7 4 4 5-4"],
-  ["trail-20k", "M11 32l7-12 5 5 6-10 8 17m-26 3c7-4 12 3 18-1m-2-15 2 2 3-2"],
-  ["trail-30k", "M11 32l8-11 5 5 6-13 7 19Zm6 4c1-5 11-2 11-7 0-2-3-3-2-5"],
+  [
+    "trail-20k",
+    "M10 34l8-5 6 4 7-7 7 3M18 24l5-6 4 2h5m-9-2-3-3-4 2m7 1 4 6 4 1m-6-12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
+  ],
+  [
+    "trail-30k",
+    "M24 13a11 11 0 1 0 0 22 11 11 0 0 0 0-22Zm6 5-4 8-8 4 4-8Zm-6-5V9m0 26v4m-11-15H9m26 0h4",
+  ],
 
   // Mountain biking: gradients, gears, time and woodland silhouettes.
   [
@@ -197,15 +197,9 @@ export const trophyArtwork = new Map<string, string>([
     "mtb-1500k",
     "M14 34V13m0 2c6-4 13 4 20 0v13c-7 4-14-4-20 0m7-10v9m6-8v9m-13-8c6-4 13 4 20 0",
   ],
-  ["mtb-1h", "M16 12h16m-16 22h16m-13-22v5l5 6-5 6v5m10-22v5l-5 6 5 6v5"],
-  [
-    "mtb-2h",
-    "M15 12h18m-18 22h18m-14-22v6l5 5-5 6v5m10-22v6l-5 5 5 6v5m-9-4h8",
-  ],
-  [
-    "mtb-4h",
-    "M14 12h20m-20 22h20m-15-22v5l5 6-5 6v5m10-22v5l-5 6 5 6v5m-10-2 5-4 5 4",
-  ],
+  ["mtb-1h", "M24 13a11 11 0 1 0 0 22 11 11 0 0 0 0-22Zm0 4v7l4-3m-7-11h6"],
+  ["mtb-2h", "M24 13a11 11 0 1 0 0 22 11 11 0 0 0 0-22Zm0 4v7l6-1m-9-13h6"],
+  ["mtb-4h", "M24 13a11 11 0 1 0 0 22 11 11 0 0 0 0-22Zm0 4v7l5 4m-8-18h6"],
   ["mtb-climb-1000", "M24 11l-8 10h4l-6 8h20l-6-8h4Zm0 18v6"],
   ["mtb-climb-5000", "M27 10l-6 9h3l-5 8h16l-5-8h3Zm0 17v7m-8-15-5 8h3l-5 5h8"],
   ["mtb-climb", "M24 10l-6 8h3l-6 8h18l-6-8h3Zm0 16v4m0 0-6 5m6-5 6 5m-6-5v6"],
@@ -257,7 +251,10 @@ export const trophyArtwork = new Map<string, string>([
     "ski-90m",
     "M24 13a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-8 11h4l2-5 3 9 3-5h4m-11-12h6",
   ],
-  ["ski-total-25k", "M14 34V18m0 2h15l5 4-5 4H14m6-4h7m-7-10 4-4 4 4"],
+  [
+    "ski-total-25k",
+    "M12 28h20q4 0 5-4m-20 9h15q3 0 5-2m-17-16-3 10m12-10-3 10m-9-2h3m6 0h3",
+  ],
   [
     "ski-total-100k",
     "M11 33h22q4 0 5-3m-23-1 8-7-1-6 6 4h6m-10 9 5-9m-3-6a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm-15 8h5m-6 4h3",

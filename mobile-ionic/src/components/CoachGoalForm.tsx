@@ -33,7 +33,7 @@ export interface CoachGoalFormProps {
 }
 
 /**
- * Objectif libre du Maître de Guilde et date de course facultative. Utilisé dans les
+ * Objectif libre du Coach IA et date de course facultative. Utilisé dans les
  * Paramètres et directement dans le bilan hebdomadaire ; le serveur peut refuser
  * l'objectif (détournement, sujet médical…) et son message s'affiche sous le formulaire.
  */

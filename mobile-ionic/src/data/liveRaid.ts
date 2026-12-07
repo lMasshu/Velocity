@@ -44,7 +44,6 @@ export interface LiveRaid {
   scope?: "national" | "regional" | null;
   regionCode?: string | null;
   regionName?: string;
-  description?: string;
   imageUrl?: string | null;
   expiresAt: string | null;
   runWeight?: number;

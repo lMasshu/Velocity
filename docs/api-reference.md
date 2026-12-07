@@ -35,7 +35,8 @@ Vérifie la disponibilité du serveur HTTP.
 
 #### `GET /api/players/me`
 Récupère le profil du joueur actuellement identifié.
-- **En-têtes** : `x-player-id: <uuid>`
+- **En-têtes** : `Authorization: Bearer <jeton>`
+- `teamName` est présent lorsque le joueur appartient à une équipe.
 - **Réponse (200 OK)** :
   ```json
   {
@@ -55,13 +56,14 @@ Récupère le profil public d'un joueur par son identifiant unique.
   ```json
   { "error": "Player not found" }
   ```
+- Un compte banni ou suspendu donne la même réponse `404` qu’un joueur inconnu, et sa photo (`GET /api/players/:id/avatar`) aussi.
 
 ---
 
 ### C. Activités Sportives
 
 #### `POST /api/activities`
-Enregistre une activité terminée, vérifie l'anti-triche, calcule l'XP gagné, met à jour le joueur et publie l'effort sur RabbitMQ.
+Enregistre une activité terminée, vérifie l'anti-triche, calcule les points de progression gagnés (`xpEarned`), met à jour le joueur et publie l'événement `activity.completed` (voir la section 3).
 
 - **En-têtes** : `x-player-id: <uuid>`, `Content-Type: application/json`
 - **Corps de la requête (JSON)** :
@@ -127,23 +129,33 @@ Renvoie l'historique des dernières sorties enregistrées du joueur connecté.
         "durationSeconds": 1800,
         "elevationGainMeters": 45,
         "coordinates": [[2.3522, 48.8566], [2.3530, 48.8575]],
+        "privacyRadiusMeters": 200,
         "createdAt": "2026-11-09T09:30:05.000Z"
       }
     ]
   }
   ```
 - La liste garde le tracé (`coordinates`) mais jamais l'enregistrement brut (`recording`, un point par seconde) : il n'est renvoyé que par `GET /api/activities/:id`.
+- `privacyRadiusMeters` : rayon, en mètres, à masquer aux amis autour du départ et de l'arrivée de la sortie (`0`, `100`, `200`, `500` ou `1000` ; `0` ne masque rien). Une nouvelle sortie, séance de montre comprise, part avec `200`. Le champ figure aussi dans `GET /api/activities/:id` et `GET /api/activities/me/summary`. Le rayon est enregistré mais pas encore appliqué : en attendant la protection de la carte (#120), les amis ne reçoivent aucune position.
 
 #### `GET /api/activities/:id`
 Récupère le détail complet d'une activité spécifique par son identifiant.
 - **Paramètres d'URL** : `:id` (UUID)
-- **Réponse (200 OK)** : objet `Activity`, avec son enregistrement brut (`recording`) quand elle en a un, ce qui est le cas d'une sortie enregistrée par le téléphone.
+- **Réponse (200 OK)** : objet `Activity`, `privacyRadiusMeters` compris, avec son enregistrement brut (`recording`) quand elle en a un, ce qui est le cas d'une sortie enregistrée par le téléphone. Le propriétaire reçoit toujours le tracé entier.
+
+#### `PUT /api/activities/:id/privacy`
+Change le rayon à masquer aux amis autour du départ et de l'arrivée d'une sortie du joueur connecté. Il est enregistré pour la protection de la carte à venir (#120) : d'ici là, les amis ne reçoivent ni tracé ni position, et l'application n'affiche pas ce réglage.
+- **Paramètres d'URL** : `:id` (UUID)
+- **Corps de la requête (JSON)** : `{ "privacyRadiusMeters": 500 }`, avec `0`, `100`, `200`, `500` ou `1000`. Aucun autre champ n'est accepté.
+- **Réponse (200 OK)** : `{ "privacyRadiusMeters": 500 }`.
+- **Erreurs** : `401` sans session ; `400` pour un identifiant ou un rayon invalide ; `404` `{ "error": "Sortie introuvable." }` pour une sortie inconnue comme pour celle d'un autre joueur.
+- La réponse porte `Cache-Control: no-store`.
 
 ---
 
 ## 3. Bus d'Événements RabbitMQ
 
-Lors de la validation d'une activité par l'API REST, un événement est automatiquement publié sur RabbitMQ pour alimenter les calculs asynchrones des **Workers** de raid.
+Après l'enregistrement d'une activité, `ActivityService` publie l'événement `activity.completed`. Ce bus vient de la conception d'origine : l'API branche aujourd'hui un publieur en mémoire et aucun consommateur n'existe (pas de dossier `apps/workers`). Les défis collectifs n'en dépendent pas : leur progression vient des lots GPS envoyés pendant la sortie (voir « Contrat des défis collectifs en direct »), et RabbitMQ n'y transporte que l'identifiant du lot.
 
 ### Routing Key : `activity.completed`
 
@@ -162,34 +174,45 @@ Lors de la validation d'une activité par l'API REST, un événement est automat
 }
 ```
 
-### Traitement attendu par les Workers (`apps/workers`) :
-1. Recherche du ou des Boss de Raid dont la zone géographique d'influence englobe le point de départ de l'activité.
-2. Application des multiplicateurs de dégâts :
-   - Dégâts de base = distance parcourue en mètres $\times$ multiplicateur de vitesse.
-   - Bonus de dénivelé = dénivelé positif ($D+$) $\times$ sensibilité du boss au relief.
-3. Décrément atomique des points de vie dans Redis :
+### Traitement prévu par la conception d'origine (non implémenté) :
+1. Recherche du ou des défis collectifs dont la zone géographique englobe le point de départ de l'activité.
+2. Calcul de la contribution :
+   - Contribution de base = distance parcourue en mètres $\times$ multiplicateur de vitesse.
+   - Bonus de dénivelé = dénivelé positif ($D+$) $\times$ sensibilité du défi au relief.
+3. Décrément atomique du reste à atteindre dans Redis :
    ```bash
-   DECRBY raid:<boss_id>:hp <degats_calcules>
+   DECRBY raid:<raid_id>:hp <contribution>
    ```
 4. Insertion de la ligne d'historique dans la table PostgreSQL `raid_damage_events`.
 5. Publication de l'actualisation sur le canal Redis Pub/Sub pour diffusion en direct via le service WebSocket.
-# Contrat du raid GPS en direct
 
-En mode worker, `POST /api/raids/batches/async` accepte le lot GPS authentifié et renvoie `202` avec `batchId` et `status`. `GET /api/raids/batches/:batchId` est limité au propriétaire et donne le reçu une fois confirmé. Un lot renvoyé avec le même contenu garde le même identifiant ; un conflit de contenu renvoie `409`. `GET /api/raids/events` signale l’invalidation d’un état ; les lectures HTTP donnent les PV et la version confirmés. RabbitMQ reçoit uniquement l’identifiant du lot. La route historique `/api/raids/batches` reste compatible avec l’ancien APK.
+# Contrat des défis collectifs en direct
+
+Les routes gardent le préfixe `/api/raids` et les champs leurs noms d’origine : seul le vocabulaire affiché a changé (#149).
+
+- `GET /api/raids` (session requise) liste 30 défis collectifs au plus, du plus récent au plus ancien : en cours (`view=active`, par défaut) ou terminés (`view=recent`). `zones=0` omet la zone (`zone: null`). `region=<code>` limite la vue `recent` au défi national, aux événements du tableau de bord et à cette région ; `region=none` n’y garde aucun défi régional. `GET /api/raids/:raidId` renvoie un seul défi (`400` pour un identifiant invalide, `404` pour un défi inconnu ou pas encore ouvert).
+- Chaque défi expose `id`, `name`, `status` (`active`, `completed`, `expired`, ou `settling` pour un défi de cycle échu dont le résultat attend le règlement), `scope` (`national`, `regional`, ou `null` pour un événement du tableau de bord), `regionCode` et `regionName` (défi régional), `opensAt`, `expiresAt`, `finishedAt`, `maxHealth` (objectif en points), `currentHealth` (reste à atteindre : la progression collective vaut `maxHealth - currentHealth`), `personalDamage` (contribution du joueur connecté), `runWeight`, `bikeWeight`, `swimWeight`, `elevationWeight`, `longitude`, `latitude`, `zone` (GeoJSON), `version` et `imageUrl` (`null` sans image téléversée). Le champ `description` n’existe plus : sans image, l’application affiche un visuel neutre selon la portée.
+- Un défi de cycle porte le nom de son cycle : nom officiel de la région, ou « France » pour le défi national. L’API resynchronise ces noms à chaque démarrage (`installDefaults`), défis passés compris, et incrémente `version` des défis renommés. Un événement créé depuis le tableau de bord garde le nom saisi.
+
+En mode worker, `POST /api/raids/batches/async` accepte le lot GPS authentifié et renvoie `202` avec `batchId` et `status`. `GET /api/raids/batches/:batchId` est limité au propriétaire et donne le reçu une fois confirmé. Un lot renvoyé avec le même contenu garde le même identifiant ; un conflit de contenu renvoie `409`. `GET /api/raids/events` signale l’invalidation d’un état ; les lectures HTTP donnent le reste à atteindre (`currentHealth`) et la version confirmés. RabbitMQ reçoit uniquement l’identifiant du lot. La route historique `/api/raids/batches` reste compatible avec l’ancien APK.
 
 # Fil, classement et suggestions des amis
 
 - `GET /api/friends/activities?limit=` (session requise ; 20 par défaut, 50 au plus, sinon `400`) renvoie `{ activities }` : les sorties des joueurs suivis, la plus récente en premier, sans tracé. Un compte privé n’y figure que s’il suit le lecteur en retour, et un joueur bloqué, dans un sens ou dans l’autre, n’y figure jamais. Ce filtre passe avant la limite.
+- `GET /api/friends/:id/activities/:activityId` (session requise) renvoie `{ player, activity }` : le joueur public, avec les mêmes champs que les listes de joueurs, et le détail d’une de ses sorties. Les droits sont ceux du fil : abonné du joueur, ami réciproque si son compte est privé, et aucun blocage dans un sens ou dans l’autre. `activity` contient `id`, `activityType`, `startedAt`, `endedAt`, `durationSeconds`, `distanceMeters`, `elevationGainMeters`, `elapsedSeconds` (durée totale, pauses comprises), `origin` (`phone`, `watch` ou `simulation`), `deviceName` (marque de la montre d’origine, comme `Garmin` ou `Apple Watch`, sans le modèle ni le nom donné à l’appareil, qui peut contenir un prénom ; `null` sans montre ou pour une marque non reconnue), `xpEarned` (`null` si inconnu) et `series`. `series` découpe la sortie en portions, séparées par une pause ou une coupure GPS ; chaque point vaut `[secondes actives cumulées, mètres cumulés, altitude, vitesse en m/s, longitude, latitude]`, avec `null` pour une valeur inconnue (le temps d’un tracé sans horodatage, par exemple). Longitude et latitude valent toujours `null` : la carte reste réservée au propriétaire tant que le départ et l’arrivée ne sont pas protégés (#120). Le temps, la distance et l’altitude sont arrondis au dixième, la vitesse au centième ; statistiques et graphiques couvrent toute la sortie. Une sortie sans GPS donne `series: []`. Ni le tracé, ni l’enregistrement, ni le rayon de la sortie, ni la référence externe d’une séance importée ne sont renvoyés. Un identifiant invalide donne `400`. Son propre identifiant (lire `GET /api/activities/:id`), un joueur inconnu, banni, suspendu (sanction en cours), bloqué ou dont les sorties ne sont pas visibles, une sortie inconnue ou appartenant à un autre joueur donnent tous `404` avec le même corps `{ "error": "Sortie introuvable." }`. La réponse porte `Cache-Control: no-store`.
 - `GET /api/friends/leaderboard?from=&to=` (session requise, période obligatoire, sinon `400`) classe le lecteur et les joueurs qu’il suit par distance sur `[from, to[`, avec les mêmes exclusions que le fil. À distance égale, le rang est partagé.
 - `GET /api/friends/suggestions` (session requise) ne propose un compte privé que s’il suit déjà le lecteur : jamais par proximité, ni par « Suivi par ».
+- Un compte banni ou suspendu n’apparaît plus pour les autres joueurs : ni dans ces listes, ni dans la recherche, les abonnés, abonnements et compteurs, les notifications de suivi (celles de jeu, sans auteur, restent visibles : voir Notifications) ou la boîte de réception (`GET /api/messages/inbox`). Le filtre passe avant la limite et rien n’est supprimé : tout revient à la levée de la sanction. `GET /api/friends/:id`, le détail d’une de ses sorties (`GET /api/friends/:id/activities/:activityId`, avec son propre corps `{ "error": "Sortie introuvable." }`) et les routes de conversation (`/api/friends/:id/messages` et son `read-state`) répondent `404`, comme pour un joueur inconnu ou bloqué.
+- La boîte de réception renvoie `nextCursor` lorsqu’il reste une page. Passer ce jeton opaque dans `before` avec le même compte ; il reste valable pendant 24 h et ne dépend pas de la conversation qui terminait la page précédente. Un jeton invalide, expiré ou issu de l’ancien format UUID donne `400` : reprendre sans `before`. Les curseurs à l’intérieur d’une conversation restent des identifiants de messages.
 
 # Accomplissements du joueur
 
 - `GET /api/players/me/achievements` (session requise) renvoie `{ achievements, longestRunMeters }`. Chaque objectif inclut sa progression, son seuil, son bonus et son état (`locked`, `claimable`, `claimed`). Les paliers de course portent une famille et une rareté.
 - `POST /api/players/me/achievements/:id/claim` (session requise, sans corps) renvoie `{ achievementId, claimedAt, xpAwarded, newlyClaimed }`. Au réessai, le même reçu est renvoyé avec `newlyClaimed: false`, sans nouveau crédit. Un trophée inconnu donne `404` ; un trophée verrouillé donne `409` (`ACHIEVEMENT_LOCKED`).
-- `GET /api/players/me/featured-achievements` renvoie `{ featuredAchievements }`. `PUT` sur la même route remplace la sélection ordonnée (`{ achievementIds }`, zéro à trois identifiants distincts) et renvoie `{ achievementIds, featuredAchievements }`. Les familles de paliers utilisent leur `familyId`. Une sélection invalide renvoie `400` et un trophée verrouillé `409`. La récupération du bonus XP n’est pas nécessaire pour épingler un trophée gagné.
-- `GET /api/friends/:id` renvoie aussi `featuredAchievements` aux visiteurs autorisés à voir le profil complet. Chaque médaille expose uniquement `id`, `name`, `rarity` et la `description` de son objectif.
-- `GET /api/friends/:id/achievements` (session requise) renvoie la vitrine d’un autre joueur : `{ trophies, collectionSize, exploits }`. `trophies` ne liste que les trophées acquis, au meilleur palier de chaque famille, avec `id`, `name`, `description`, `rarity` et `sport` (`null` pour Toutes disciplines), de Légendaire à Commune puis par nom. `collectionSize` compte les cartes de la collection, une par famille de paliers. `exploits` contient `longestDistance` et `biggestClimb` (`{ sport, value }` en mètres sur une sortie, ou `null`), `bestWeeklyStreak` (meilleure série de semaines consécutives avec au moins une sortie) et `questsCompleted`. La route est réservée aux abonnés du joueur, et à ses amis réciproques si son compte est privé : sinon `403`. Son propre identifiant (lire `/api/players/me/achievements`) ou un identifiant invalide donne `400` ; un joueur inconnu ou bloqué, dans un sens ou dans l’autre, donne `404`. La réponse n’expose ni progression, ni bonus d’XP, ni date d’obtention, et porte `Cache-Control: no-store`.
+- `GET /api/players/me/featured-achievements` renvoie `{ featuredAchievements }`. `PUT` sur la même route remplace la sélection ordonnée (`{ achievementIds }`, zéro à trois identifiants distincts) et renvoie `{ achievementIds, featuredAchievements }`. Les familles de paliers utilisent leur `familyId`. Une sélection invalide renvoie `400` et un trophée verrouillé `409`. Récupérer les points de progression d’un trophée gagné n’est pas nécessaire pour l’épingler.
+- `GET /api/friends/:id` renvoie aussi `featuredAchievements` aux visiteurs autorisés à voir le profil complet. Chaque médaille expose `id`, `name`, `rarity` et la `description` de son objectif. Pour une famille, `id` reste l’identifiant de la sélection et `tierId` identifie le meilleur palier débloqué, notamment pour afficher son icône.
+- Si le joueur appartient à une équipe visible pour le lecteur, `teamName` figure aussi dans le profil complet. Il est absent du profil restreint d’un compte privé et lorsque la règle de blocage de la fiche masque l’équipe.
+- `GET /api/friends/:id/achievements` (session requise) renvoie la vitrine d’un autre joueur : `{ trophies, collectionSize, exploits }`. `trophies` ne liste que les trophées acquis, au meilleur palier de chaque famille, avec `id`, `name`, `description`, `rarity` et `sport` (`null` pour Toutes disciplines), de Légendaire à Commune puis par nom. `collectionSize` compte les cartes de la collection, une par famille de paliers. `exploits` contient `longestDistance` et `biggestClimb` (`{ sport, value }` en mètres sur une sortie, ou `null`), `bestWeeklyStreak` (meilleure série de semaines consécutives avec au moins une sortie) et `questsCompleted` (nombre de défis du jour réussis). La route est réservée aux abonnés du joueur, et à ses amis réciproques si son compte est privé : sinon `403`. Son propre identifiant (lire `/api/players/me/achievements`) ou un identifiant invalide donne `400` ; un joueur inconnu, banni, suspendu ou bloqué (dans un sens ou dans l’autre) donne `404`. La réponse n’expose ni progression, ni points de progression à récupérer, ni date d’obtention, et porte `Cache-Control: no-store`.
 - Les distances et durées utilisent les valeurs enregistrées côté serveur. Les jours et mois de pratique sont comptés en UTC, et les semaines commencent le lundi en UTC ; les séries et la diversité mensuelle retiennent le meilleur résultat historique. Le semi-marathon est un palier propre à 21 100 m : les anciens reçus du 20 km restent valides.
 - **Matinal du bitume** et **Marche digestive** utilisent l’heure de fin en `Europe/Paris` (heure d’été comprise). Le premier exige une course terminée avant 7 h ; le second une marche de 20 à 40 minutes actives terminée entre 18 h inclus et 22 h exclu. Les activités historiques avec une heure de fin comptent.
 
@@ -202,10 +225,554 @@ En mode worker, `POST /api/raids/batches/async` accepte le lot GPS authentifié 
 
 # Notifications
 
-- `GET /api/notifications?limit=…` (session requise) renvoie `{ notifications, unreadCount }`, la plus récente en premier (30 par défaut, 50 au plus). `unreadCount` compte toutes les non lues, au-delà de la page. `PUT /api/notifications/read-state` avec `{ ids?, read }` marque lues ou non lues ses propres notifications (toutes sans `ids`) et renvoie le nouveau `unreadCount`.
+- `GET /api/notifications?limit=…` (session requise) renvoie `{ notifications, unreadCount }`, la plus récente en premier (30 par défaut, 50 au plus). `unreadCount` compte toutes les non lues visibles, au-delà de la page. `PUT /api/notifications/read-state` avec `{ ids?, read }` marque lues ou non lues ses propres notifications visibles (toutes sans `ids`) et renvoie le nouveau `unreadCount`. Seul le suivi d’un auteur banni ou suspendu est masqué : voir plus bas.
 - Chaque notification expose `id`, `type`, `createdAt` et `read`. Un suivi (`follow`) ajoute `actor` (`id`, `username`, `level`, `avatarUrl`) et `followingBack`. Un événement de jeu n’a pas d’auteur et ajoute `data` :
-  - `raid_started` : `{ raidId, bossName, national }`. Il est envoyé à l’ouverture d’un cycle de raid : à tous les joueurs pour le boss national, et pour un boss régional aux joueurs dont la dernière sortie GPS est partie de la région. Un raid recréé après sa fin n’est pas annoncé.
-  - `raid_defeated` : `{ raidId, bossName, xp }`. Chaque joueur crédité de la récompense de victoire le reçoit, dans la transaction qui crédite l’XP.
-  - `quest_completed` : `{ questId, xp, trophies }`. Il est envoyé quand une quête quotidienne est validée, par preuve GPS ou par une nage importée. `trophies` liste les trophées (`id`, `name`) dont la quête a atteint l’objectif.
-  - `achievement` : `{ trophy: { id, name } }`. Il est envoyé quand une sortie enregistrée ou les premiers dégâts infligés à un boss atteignent l’objectif d’un trophée. Le trophée reste à réclamer depuis le profil.
-- Un même événement (raid, quête, trophée) ne notifie qu’une fois par joueur, même rejoué. Une notification qui ne peut pas être enregistrée ne fait jamais échouer la sortie ou la quête qui la déclenche.
+  - `raid_started` : `{ raidId, bossName, national }`. Il est envoyé à l’ouverture d’un cycle de défis collectifs : à tous les joueurs pour le défi national, et pour un défi régional aux joueurs dont la dernière sortie GPS est partie de la région. Un défi recréé après sa fin n’est pas annoncé.
+  - `raid_defeated` : `{ raidId, bossName, xp }`. Chaque joueur crédité de la récompense de l’objectif collectif atteint le reçoit, dans la transaction qui crédite ses points de progression (`xp`).
+  - `quest_completed` : `{ questId, xp, trophies }`. Il est envoyé quand un défi du jour est validé, par preuve GPS ou par une nage importée. `trophies` liste les trophées (`id`, `name`) dont le défi du jour a atteint l’objectif.
+  - `achievement` : `{ trophy: { id, name } }`. Il est envoyé quand une sortie enregistrée ou une première contribution à un défi collectif atteint l’objectif d’un trophée. Le trophée reste à réclamer depuis le profil.
+  - `team_invitation` : `{ invitationId, teamName }` ; `duel_received` et `duel_selected` : `{ duelId, teamName }` ; `duel_closed` : `{ duelId }`. Destinataires, moments d’envoi et dédoublonnage : voir « Équipes et duels ».
+- `bossName` garde le nom du défi collectif au moment de l’envoi, mais l’application ne l’affiche plus : elle montre « Un nouveau défi collectif national commence ! », « Un nouveau défi collectif commence dans ta région ! » ou « Objectif collectif atteint ! », suivi des points gagnés. Le nom d’un trophée (`trophy.name`, `trophies[].name`) est figé à l’envoi, mais `GET /api/notifications` le remplace par le nom actuel du catalogue, relu par identifiant (`withCurrentTrophyNames`, ancien palier du 20 km compris) ; un identifiant absent du catalogue garde le nom stocké. Renommer un trophée ne demande donc aucune migration.
+- Un même événement (défi collectif, défi du jour, trophée, invitation d’équipe, duel) ne notifie qu’une fois par joueur, même rejoué. Une notification qui ne peut pas être enregistrée ne fait jamais échouer la sortie ou le défi du jour qui la déclenche.
+- Le suivi d’un auteur banni ou suspendu est masqué, pastille comprise : il n’est ni listé (filtre avant la limite), ni compté dans `unreadCount`, ni modifié par `read-state`, même nommé dans `ids`, et revient dans le même état à la levée de la sanction. Un événement de jeu n’a pas d’auteur : il n’est jamais masqué.
+## Notifications push Android
+
+Disponible sur une API avec `FCM_PROJECT_ID` configuré. Ces routes ne modifient pas les notifications internes ou leur état de lecture.
+
+| Route | Contrat |
+| --- | --- |
+| `GET /api/push/preferences` | JWT ; renvoie `messages`, `quests`, `raids` et `messageSender`, booléens initialement désactivés. |
+| `PATCH /api/push/preferences` | JWT ; applique les seules préférences fournies. `messageSender` autorise l’ajout du nom de l’expéditeur au titre du push d’un message privé. |
+| `PUT /api/push/installations/:installationId` | JWT ; reçoit `secret` (64 hexadécimaux), `token`, `channels`, `bindingId` (génération attendue, `null` à la première inscription) et `nextBindingId` (génération voulue, stable durant un renouvellement). Renvoie `bindingId` ou `409` si l’association n’est plus valide. |
+| `DELETE /api/push/installations/:installationId` | JWT et preuve de l’installation ; retire uniquement la génération courante du compte. Corps : `secret`, `bindingId`, `replacementId`. |
+| `POST /api/push/installations/:installationId/revoke` | Même preuve et même corps ; autorise uniquement la révocation de la génération fournie sans JWT, pour la déconnexion hors ligne. |
+| `POST /api/push/installations/:installationId/rotate` | Corps : `secret`, `bindingId`, `token`. Renouvelle le jeton de cette génération sans changer de compte ni de droits. |
+| `GET /api/push/events/:eventId/target` | JWT ; renvoie `{ category: "messages", peerId }`, `{ category: "raids", raidId }` ou `{ category: "quests" }`. Un défi collectif indisponible bascule vers Défis. Un événement absent, d’un autre compte ou une conversation désormais inaccessible renvoie `404`. |
+
+# Équipes et duels
+
+Un joueur appartient à une seule équipe à la fois. Ses membres se mesurent chaque semaine au classement hebdomadaire, sur le sport choisi par le capitaine, et deux équipes s’affrontent en duel sur la distance cumulée de leurs participants confirmés (#150). Règles métier : `apps/api/src/core/entities/team.ts` et `duel.ts`, `core/services/teamWeek.ts`, `duelRules.ts` et `canSeeTeamDistance` (`profileVisibility.ts`) ; services `teamService.ts` et `duelService.ts`, routes `infrastructure/http/teamRoutes.ts` et `duelRoutes.ts`. Garanties de stockage (transactions, verrous, filtres) : ports `core/ports/teamRepository.ts` et `duelRepository.ts`. Schéma : section 11 de `database/init.sql`, migrations `030_equipes_duels.sql` et `031_team_profile.sql` pour une base existante.
+
+## Règles communes
+
+- **Session** : chaque route exige `Authorization: Bearer <jeton>`. Sans jeton valide : `401` `{ "error": "Authentification requise" }`. Compte banni ou suspendu : `403` avec le corps de la sanction, comme ailleurs (`{ "code": "ACCOUNT_BANNED", "error": "…" }` ou `{ "code": "ACCOUNT_SUSPENDED", "error": "…", "suspendedUntil": "…" }`, `suspendedUntil` valant `null` pour une suspension sans fin).
+- **Identité** : le joueur est toujours celui du jeton (`req.user.sub`), jamais un identifiant du corps ou d’un en-tête. Les routes `/api/teams/me…` visent l’équipe du joueur authentifié ; le profil public `GET /api/teams/:teamId` n’expose que les champs d’identité de l’équipe et applique la même règle de blocage que la découverte.
+- **Cache** : les réponses portent `Cache-Control: no-store`, photo d’équipe comprise, pour revérifier les droits à chaque lecture.
+- **Validation** (schémas en fin de section) : corps en `z.strictObject` (un champ inconnu donne `400`), paramètres d’URL et requête en `z.object`. Les identifiants sont des UUID, convertis en minuscules ; les identifiants renvoyés sont en minuscules. Sports : `walk`, `run`, `trail`, `bike`, `mtb`, `hike`, `swim`, `cross-country-ski` (`ACTIVITY_TYPES`). Un paramètre d’URL invalide l’emporte sur un corps invalide. Chaque route a un message `400` fixe, donné avec elle.
+- **Routes sans corps** (`POST …/accept`, `POST …/decline`, `PUT /api/duels/:id/confirmation` et tous les `DELETE`) : envoyer la requête sans corps ni en-tête `Content-Type`. Fastify refuse en `400` un corps vide annoncé comme JSON ; un corps envoyé quand même est ignoré.
+- **Erreurs** : `{ "error": "<message>" }`, précédé d’un `code` quand l’erreur en a un (`{ "code": "NOT_CAPTAIN", "error": "Action réservée au capitaine." }`). Les messages sont en français, avec l’apostrophe typographique (’), et peuvent s’afficher tels quels. Chaque route liste ses erreurs dans l’ordre de ses contrôles : seule la première rencontrée est renvoyée.
+- **Débit** : limites par joueur (`keyGenerator: (req) => req.user.sub`, `hook: 'preHandler'`, donc après `authenticate`), avec un compteur par route : `POST /api/teams` 5 par heure, `POST /api/teams/me/invitations` 30 par heure, `POST /api/duels` 10 par heure, `GET /api/teams?search=` 30 par minute, `PUT /api/teams/me/name` 30 par minute, `PUT` et `DELETE /api/teams/me/avatar` 20 par minute, et 30 par minute pour chacune des autres routes d’écriture (`PUT`, `DELETE`, `POST …/accept` et `…/decline`). Les autres lectures ne sont pas limitées. Le compteur passe avant la validation de la requête (paramètres d’URL, recherche et corps) : une requête authentifiée compte même si la route la refuse ensuite (`400`, `403`, `404` ou `409`), d’où la validation faite par l’application avant l’envoi. Au-delà : `429` avec le corps du limiteur, en anglais (`{ "statusCode": 429, "error": "Too Many Requests", "message": "Rate limit exceeded, retry in 1 minute" }`, durée variable) et l’en-tête `retry-after` en secondes ; l’application affiche son propre message.
+- **Dates** : ISO 8601 en UTC, avec millisecondes (`2026-12-07T00:00:00.000Z`). L’application les affiche dans le fuseau de l’appareil.
+- **Distances** : mètres entiers. Elles additionnent les distances enregistrées des sorties, arrondies au mètre à l’enregistrement. Une sortie rejouée avec le même `clientActivityId` compte une fois. Les sorties simulées (`origin: "simulation"`, en développement seulement) comptent, comme au classement entre amis.
+- **Joueurs masqués** : un compte banni ou suspendu (sanction en cours) et un joueur bloqué dans un sens ou dans l’autre n’apparaissent dans aucune liste de ces routes (filtre avant la limite), et une action qui le vise répond comme pour un joueur inconnu. Rien n’est supprimé : tout revient à la levée de la sanction ou du blocage. Un blocage ne change pas l’appartenance : deux coéquipiers qui se bloquent disparaissent seulement des vues d’équipe l’un de l’autre.
+- **Jamais renvoyé** : coordonnées, tracé, identifiant ou détail de sortie, e-mail, liste ou contribution individuelle de l’équipe adverse.
+
+## Codes d’erreur
+
+| Code | Statut | Message (`error`) |
+| --- | --- | --- |
+| `NO_TEAM` | 404 | Tu ne fais partie d’aucune équipe. |
+| `NOT_CAPTAIN` | 403 | Action réservée au capitaine. |
+| `ALREADY_IN_TEAM` | 409 | Tu fais déjà partie d’une équipe. |
+| `PRIVATE_ACCOUNT` | 403 | Ce compte est privé : seuls ses amis réciproques peuvent l’inviter. |
+| `ALREADY_MEMBER` | 409 | Ce joueur fait déjà partie de ton équipe. |
+| `TEAM_FULL` | 409 | L’équipe est complète (20 membres au plus). |
+| `ALREADY_INVITED` | 409 | Ce joueur a déjà une invitation en attente de ton équipe. |
+| `TOO_MANY_INVITATIONS` | 409 | Ton équipe a déjà 20 invitations en attente. |
+| `NOT_ENOUGH_MEMBERS` | 409 | Ton équipe n’a pas assez de membres pour ce nombre de participants. |
+| `DUEL_ALREADY_OPEN` | 409 | Un duel est déjà ouvert avec cette équipe. |
+| `DUEL_NOT_PROPOSED` | 409 | Ce duel n’attend plus de réponse. |
+| `DUEL_NOT_PREPARING` | 409 | Ce duel n’est pas en préparation. |
+| `SELECTION_TOO_LARGE` | 409 | La sélection dépasse le nombre de participants du duel. |
+| `NOT_SELECTED` | 409 | Tu ne fais pas partie de la sélection de ce duel. |
+| `DUEL_NOT_CANCELLABLE` | 409 | Ce duel ne peut plus être annulé. |
+
+Sans code (`{ "error": "…" }` seul) : les `404` « Joueur introuvable. », « Invitation introuvable. », « Équipe introuvable. » et « Duel introuvable. », et le `400` propre à chaque route.
+
+## Objets renvoyés
+
+```ts
+type Sport = 'walk' | 'run' | 'trail' | 'bike' | 'mtb' | 'hike' | 'swim' | 'cross-country-ski';
+type TeamRole = 'captain' | 'member';
+
+/** Joueur : les champs des autres listes de joueurs, recopiés un par un (jamais tout l’objet du dépôt). */
+interface TeamPlayer {
+  id: string;
+  username: string;
+  level: number;
+  experience: number; // points de progression
+  createdAt: string;
+  avatarUrl: string | null; // « /api/players/:id/avatar?v=… », null sans photo
+  practicedSport: string | null; // sport du profil (PRACTICED_SPORTS), null s’il n’est pas renseigné
+  accountVisibility: 'public' | 'private';
+}
+
+interface TeamSportSchedule {
+  current: Sport; // sport de la semaine en cours
+  next: { sport: Sport; startsAt: string } | null; // changement programmé ; startsAt : lundi suivant, 00:00 UTC
+}
+
+/** Mon équipe : GET /api/teams/me, création, acceptation d’une invitation. */
+interface MyTeam {
+  id: string;
+  name: string;
+  avatarUrl: string | null; // `/api/teams/:teamId/avatar?v=...`, null sans photo
+  createdAt: string;
+  myRole: TeamRole;
+  nameEditableAt: string | null; // prochaine modification permise, null si disponible maintenant
+  avatarEditableAt: string | null; // prochaine modification permise, null si disponible maintenant
+  maxMembers: 20;
+  sport: TeamSportSchedule;
+  members: { player: TeamPlayer; role: TeamRole; joinedAt: string; isMe: boolean }[];
+}
+
+/** Autre équipe : recherche d’un adversaire, invitation reçue. */
+interface TeamSummary {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  memberCount: number; // membres non sanctionnés, ceux que compte le plafond de 20
+  sport: Sport; // sport de la semaine en cours
+}
+
+/** Profil d'équipe consultable ; ne contient aucune donnée individuelle des membres. */
+interface TeamProfile {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  createdAt: string;
+  memberCount: number;
+  sport: Sport;
+}
+
+interface TeamLeaderboard {
+  week: { start: string; end: string }; // du lundi 00:00 UTC inclus au lundi suivant 00:00 UTC exclu
+  sport: Sport;
+  entries: {
+    rank: number;
+    isMe: boolean;
+    player: TeamPlayer;
+    role: TeamRole;
+    distanceMeters: number;
+    activityCount: number;
+  }[];
+  unranked: { player: TeamPlayer; role: TeamRole }[]; // « Distance privée »
+}
+
+interface SentTeamInvitation {
+  id: string;
+  createdAt: string;
+  player: TeamPlayer; // joueur invité
+}
+
+interface ReceivedTeamInvitation {
+  id: string;
+  createdAt: string;
+  team: TeamSummary;
+  inviter: TeamPlayer; // capitaine au moment de l’envoi
+}
+
+type DuelStatus = 'proposed' | 'preparing' | 'active' | 'syncing' | 'closed' | 'declined' | 'cancelled';
+type DuelSide = 'challenger' | 'challenged';
+
+interface Duel {
+  id: string;
+  status: DuelStatus; // statut présenté, dérivé à l’instant de la réponse
+  sport: Sport;
+  participantCount: number; // participants confirmés exigés de chaque côté, 1 à 20
+  createdAt: string;
+  pendingUntil: string | null; // échéance de la réponse (proposed) ou du départ (preparing), sinon null
+  answeredAt: string | null; // acceptation ou refus du capitaine défié
+  startsAt: string | null; // ces trois bornes sont renseignées à partir du départ (active), null avant
+  competitionEndsAt: string | null;
+  syncEndsAt: string | null;
+  finishedAt: string | null; // clôture, refus ou annulation ; null pour un duel ouvert
+  myTeam: {
+    id: string;
+    name: string;
+    side: DuelSide; // challenger : l’équipe qui a proposé le duel
+    selectedCount: number;
+    confirmedCount: number;
+    distanceMeters: number | null; // total de ce côté à partir du départ, null avant
+  };
+  opponent: {
+    id: string;
+    name: string;
+    confirmedCount: number;
+    distanceMeters: number | null;
+  };
+  me: {
+    role: TeamRole | null; // rôle actuel dans l’équipe de son côté ; null s’il l’a quittée
+    selected: boolean;
+    confirmed: boolean;
+    contributionMeters: number | null; // participant confirmé d’un duel active, syncing ou closed ; sinon null
+  };
+  result: { winnerTeamId: string | null; draw: boolean } | null; // closed seulement
+  lineup?: { player: TeamPlayer; confirmed: boolean }[] | null; // absent de la liste des duels
+}
+```
+
+- `myTeam` est l’équipe du côté du lecteur : celle de sa participation s’il est sélectionné, même après avoir changé d’équipe, sinon son équipe actuelle. `opponent` est l’autre.
+- `selectedCount` et `confirmedCount` comptent tous les joueurs sélectionnés et confirmés de ce côté, y compris ceux que `lineup` n’affiche pas.
+- `result` est le même pour les deux côtés : `{ "winnerTeamId": "<équipe gagnante>", "draw": false }`, ou `{ "winnerTeamId": null, "draw": true }` pour une égalité.
+- `lineup` est absent de `GET /api/duels` et toujours présent dans le détail et dans les réponses des écritures : la sélection du côté du lecteur, joueurs masqués écartés, par pseudo (casse ignorée) puis identifiant, ou `null` si le lecteur n’est plus membre de l’équipe de son côté. Jamais la liste adverse.
+
+## Équipes
+
+### `GET /api/teams/me`
+
+- Tout joueur. `200` `{ "team": null }` sans équipe, sinon `{ "team": MyTeam }`.
+- `avatarUrl` est le chemin versionné de la photo d’équipe ou `null`. `nameEditableAt` et `avatarEditableAt` sont les prochaines dates permises, ou `null` si le champ peut changer maintenant.
+- `members` : le lecteur et les membres actuels qu’il peut voir, le capitaine en tête, puis par pseudo (casse ignorée), puis par identifiant. La liste peut ne montrer aucun capitaine (capitaine bloqué ou sanctionné). Aucune distance ici.
+- Exemple, vu par Lea, capitaine :
+
+  ```json
+  {
+    "team": {
+      "id": "6f1c2a90-3b1e-4d7a-9c5e-2f8b7a1d4e60",
+      "name": "Les Foulées",
+      "avatarUrl": null,
+      "createdAt": "2026-11-02T18:04:11.532Z",
+      "myRole": "captain",
+      "nameEditableAt": null,
+      "avatarEditableAt": null,
+      "maxMembers": 20,
+      "sport": { "current": "run", "next": { "sport": "trail", "startsAt": "2026-12-07T00:00:00.000Z" } },
+      "members": [
+        {
+          "player": { "id": "1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71", "username": "Lea", "level": 8, "experience": 7250, "createdAt": "2026-09-14T08:12:45.000Z", "avatarUrl": "/api/players/1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71/avatar?v=1764320400000", "practicedSport": "run", "accountVisibility": "public" },
+          "role": "captain",
+          "joinedAt": "2026-11-02T18:04:11.532Z",
+          "isMe": true
+        },
+        {
+          "player": { "id": "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d", "username": "Hugo", "level": 5, "experience": 4120, "createdAt": "2026-10-02T17:40:00.000Z", "avatarUrl": null, "practicedSport": null, "accountVisibility": "public" },
+          "role": "member",
+          "joinedAt": "2026-11-03T07:31:58.004Z",
+          "isMe": false
+        },
+        {
+          "player": { "id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a", "username": "Zoe", "level": 6, "experience": 5600, "createdAt": "2026-10-20T06:55:13.000Z", "avatarUrl": null, "practicedSport": "trail", "accountVisibility": "private" },
+          "role": "member",
+          "joinedAt": "2026-11-20T21:10:42.731Z",
+          "isMe": false
+        }
+      ]
+    }
+  }
+  ```
+
+### `GET /api/teams/:teamId`
+
+- Tout joueur authentifié. Renvoie `{ "team": TeamProfile }` : nom, photo versionnée, date de création, nombre de membres non sanctionnés et sport courant. N’inclut ni la liste des membres, ni leurs profils, distances ou activités.
+- Accessible depuis la découverte et les duels, y compris pour l’identité historique d’une équipe fermée. Une équipe inconnue ou cachée par la règle de blocage répond au même `404` `{ "error": "Équipe introuvable." }`.
+- `avatarUrl` vaut `null` sans photo. Sinon, l’application la charge avec une requête authentifiée sur la route photo ci-dessous.
+
+### `GET /api/teams/:teamId/avatar`
+
+- Tout joueur authentifié qui peut voir l’équipe. Retourne uniquement les octets de l’image, avec son `Content-Type`, `X-Content-Type-Options: nosniff` et une CSP restrictive. Une photo absente, équipe inconnue ou masquée par un blocage répond `404` `{ "error": "Photo d’équipe introuvable." }`.
+- L’URL est versionnée (`?v=<millisecondes>`). Toutes les réponses portent `Cache-Control: no-store`. Pas d’accès anonyme.
+
+### `PUT /api/teams/me/name`
+
+- Capitaine actuel. Corps strict : `{ "name": "Les Foulées" }`, avec les mêmes règles de longueur et caractères que la création. `200` `{ "team": MyTeam }` avec les informations et échéances actualisées.
+- Le premier changement est immédiat ; après chaque vrai changement, le nom est modifiable à nouveau 7 jours plus tard (délai glissant, UTC). Renvoyer le nom actuel est un succès sans consommer le délai.
+
+### `PUT /api/teams/me/avatar` et `DELETE /api/teams/me/avatar`
+
+- Capitaine actuel. Remplacement : corps strict `{ "image": "data:image/jpeg;base64,..." }`. Formats acceptés : JPEG, PNG, WebP ; le serveur vérifie les octets réels et limite la photo décodée à 256 Ko. `PUT` et `DELETE` répondent `200` `{ "team": MyTeam }` avec l’URL et l’échéance actualisées.
+- Le premier changement est immédiat ; les remplacements et le retrait (retour à l’avatar à initiales) partagent un délai photo indépendant de 7 jours, glissant et UTC.
+- Erreurs communes des mutations : `400` nom/image invalide, `403` `NOT_CAPTAIN`, `404` `NO_TEAM`. Avant l’échéance, `409` `{ "code": "TEAM_PROFILE_COOLDOWN", "field": "name", "availableAt": "2026-12-09T12:00:00.000Z", "error": "…" }` (ou `"field": "avatar"`).
+- Débits : nom 30/minute ; photo 20/minute par joueur. Le téléversement accepte un corps HTTP de 512 Ko au plus.
+
+### `POST /api/teams`
+
+- Joueur sans équipe ; il en devient le capitaine. Corps : `{ "name": "Les Foulées", "sport": "run" }`. `name` : espaces de début et de fin retirés, puis 3 à 40 caractères (comptés en points de code : une émoticône compte pour un), sans caractère de contrôle, non unique. `sport` : sport de la semaine en cours, dès la création.
+- `201` `{ "team": MyTeam }`, avec `myRole: "captain"`, `sport.next: null` et le seul créateur dans `members`.
+- Erreurs : `400` « Nom d’équipe (3 à 40 caractères) ou sport invalide. » ; `401` `{ "error": "Authentification requise" }` si le compte du jeton n’existe plus ; `409` `ALREADY_IN_TEAM`.
+- Débit : 5 par heure. Les invitations reçues restent en attente : les accepter répondra `409` `ALREADY_IN_TEAM`.
+
+### `GET /api/teams/me/leaderboard`
+
+- Membre. `200` `TeamLeaderboard`.
+- Semaine UTC du lundi 00:00 inclus au lundi suivant 00:00 exclu (`teamWeek`), sur le sport de la semaine en cours. L’application affiche la période dans le fuseau de l’appareil et explique la métrique (« Distance des sorties de course de cette semaine »).
+- `distanceMeters` additionne les sorties de ce sport commencées (`startedAt`) dans la semaine, et `activityCount` les compte. Un membre arrivé en cours de semaine compte pour toute la semaine, sorties d’avant son arrivée comprises.
+- `entries` : le lecteur et les membres visibles dont il peut voir la distance (`canSeeTeamDistance` : comptes publics, et comptes privés dont il est ami réciproque), même à 0 m. Rang de compétition : distance décroissante, même rang à distance égale (1, 1, 3), ex aequo affichés par pseudo (casse ignorée).
+- `unranked` : les comptes privés visibles dont le lecteur n’est pas ami réciproque, par pseudo (casse ignorée) puis identifiant, sans rang, ni distance, ni nombre de sorties. Un rang placé entre deux distances connues encadrerait la distance privée.
+- Comptes sanctionnés et joueurs bloqués dans un sens ou l’autre écartés. Pas de total d’équipe : il ferait déduire une distance privée.
+- Erreurs : `404` `NO_TEAM`.
+- Exemple, vu par Hugo, qui n’est pas ami réciproque de Zoe :
+
+  ```json
+  {
+    "week": { "start": "2026-11-30T00:00:00.000Z", "end": "2026-12-07T00:00:00.000Z" },
+    "sport": "run",
+    "entries": [
+      {
+        "rank": 1,
+        "isMe": true,
+        "player": { "id": "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d", "username": "Hugo", "level": 5, "experience": 4120, "createdAt": "2026-10-02T17:40:00.000Z", "avatarUrl": null, "practicedSport": null, "accountVisibility": "public" },
+        "role": "member",
+        "distanceMeters": 12000,
+        "activityCount": 3
+      },
+      {
+        "rank": 1,
+        "isMe": false,
+        "player": { "id": "1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71", "username": "Lea", "level": 8, "experience": 7250, "createdAt": "2026-09-14T08:12:45.000Z", "avatarUrl": "/api/players/1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71/avatar?v=1764320400000", "practicedSport": "run", "accountVisibility": "public" },
+        "role": "captain",
+        "distanceMeters": 12000,
+        "activityCount": 2
+      }
+    ],
+    "unranked": [
+      {
+        "player": { "id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a", "username": "Zoe", "level": 6, "experience": 5600, "createdAt": "2026-10-20T06:55:13.000Z", "avatarUrl": null, "practicedSport": "trail", "accountVisibility": "private" },
+        "role": "member"
+      }
+    ]
+  }
+  ```
+
+### `PUT /api/teams/me/sport`
+
+- Capitaine. Corps : `{ "sport": "trail" }`. Programme le sport à partir du lundi suivant, 00:00 UTC. Plusieurs changements dans la semaine gardent le dernier ; choisir le sport en cours supprime le changement programmé (`next: null`).
+- `200` `{ "sport": { "current": "run", "next": { "sport": "trail", "startsAt": "2026-12-07T00:00:00.000Z" } } }`.
+- Erreurs : `400` « Sport invalide. » ; `404` `NO_TEAM` ; `403` `NOT_CAPTAIN`.
+- Débit : 30 par minute.
+
+### `GET /api/teams/me/invitations`
+
+- Capitaine. `200` `{ "invitations": SentTeamInvitation[] }` : invitations en attente de son équipe, la plus récente en premier (`createdAt`, puis identifiant), 20 au plus. Un invité sanctionné ou bloqué n’est pas listé, mais son invitation occupe une place du plafond.
+- Erreurs : `404` `NO_TEAM` ; `403` `NOT_CAPTAIN`.
+
+### `POST /api/teams/me/invitations`
+
+- Capitaine. Corps : `{ "playerId": "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d" }`.
+- `201` :
+
+  ```json
+  {
+    "invitation": {
+      "id": "8b9c0d1e-2f3a-4b4c-9d5e-6f7a8b9c0d1e",
+      "createdAt": "2026-12-05T09:12:03.250Z",
+      "player": { "id": "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d", "username": "Max", "level": 2, "experience": 1500, "createdAt": "2026-11-20T12:00:00.000Z", "avatarUrl": null, "practicedSport": null, "accountVisibility": "public" }
+    }
+  }
+  ```
+
+- Erreurs : `400` « Identifiant du joueur invalide. » (aussi pour son propre identifiant) ; `404` `NO_TEAM` ; `403` `NOT_CAPTAIN` ; `404` « Joueur introuvable. » (inconnu, banni ou suspendu, ou blocage dans un sens ou l’autre avec le capitaine) ; `403` `PRIVATE_ACCOUNT` (compte privé dont le capitaine n’est pas ami réciproque) ; `409` `ALREADY_MEMBER` ; `409` `TEAM_FULL` ; `409` `ALREADY_INVITED` ; `409` `TOO_MANY_INVITATIONS`.
+- Inviter un joueur d’une autre équipe est permis et ne révèle pas son appartenance : son acceptation répondra `409` `ALREADY_IN_TEAM` tant qu’il ne l’aura pas quittée.
+- Débit : 30 par heure. Envoie la notification `team_invitation` à l’invité.
+
+### `DELETE /api/teams/me/invitations/:invitationId`
+
+- Capitaine : annule une invitation en attente de son équipe. `204` sans corps.
+- Erreurs : `400` « Identifiant d’invitation invalide. » ; `404` `NO_TEAM` ; `403` `NOT_CAPTAIN` ; `404` « Invitation introuvable. » (inconnue, d’une autre équipe ou plus en attente).
+- Débit : 30 par minute.
+
+### `GET /api/teams/invitations`
+
+- Tout joueur, avec ou sans équipe. `200` `{ "invitations": ReceivedTeamInvitation[] }` : invitations en attente reçues, la plus récente en premier (`createdAt`, puis identifiant), 50 au plus. Écartées avant la limite : équipe fermée, auteur banni, suspendu ou bloqué dans un sens ou l’autre. Cette boîte fait foi, que la notification soit arrivée ou non.
+- Exemple :
+
+  ```json
+  {
+    "invitations": [
+      {
+        "id": "3e5f7a9b-1c2d-4e3f-9a5b-6c7d8e9f0a1b",
+        "createdAt": "2026-12-04T20:15:32.418Z",
+        "team": { "id": "b2d4e6f8-1a3c-4e5f-8a7b-9c0d1e2f3a4b", "name": "Club des Rapides", "memberCount": 7, "sport": "bike" },
+        "inviter": { "id": "e4f5a6b7-c8d9-4e0f-a1b2-c3d4e5f6a7b8", "username": "Sam", "level": 9, "experience": 8300, "createdAt": "2026-08-30T19:21:07.000Z", "avatarUrl": null, "practicedSport": "bike", "accountVisibility": "public" }
+      }
+    ]
+  }
+  ```
+
+### `POST /api/teams/invitations/:invitationId/accept`
+
+- Joueur invité, sans équipe. Sans corps. `200` `{ "team": MyTeam }`, avec `myRole: "member"`. Ses autres invitations en attente sont annulées dans la même transaction.
+- Erreurs : `400` « Identifiant d’invitation invalide. » ; `404` « Invitation introuvable. » (inconnue ou adressée à un autre joueur) ; `409` `ALREADY_IN_TEAM`, y compris quand une acceptation simultanée l’a emporté et a donc annulé cette invitation ; `404` « Invitation introuvable. » (plus en attente, équipe fermée, auteur banni, suspendu ou bloqué) ; `409` `TEAM_FULL`.
+- Débit : 30 par minute.
+
+### `POST /api/teams/invitations/:invitationId/decline`
+
+- Joueur invité. Sans corps. `204`.
+- Erreurs : `400` « Identifiant d’invitation invalide. » ; `404` « Invitation introuvable. » (les cas des deux `404` de l’acceptation, que le joueur ait une équipe ou non).
+- Débit : 30 par minute.
+
+### `PUT /api/teams/me/captain`
+
+- Capitaine : transmet son rôle à un membre et devient membre. Corps : `{ "playerId": "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d" }`. `204`.
+- Erreurs : `400` « Identifiant du joueur invalide. » (aussi pour son propre identifiant) ; `404` `NO_TEAM` ; `403` `NOT_CAPTAIN` ; `404` « Joueur introuvable. » (pas un membre actuel visible du capitaine : autre équipe, compte sanctionné, blocage).
+- Débit : 30 par minute.
+
+### `DELETE /api/teams/me/members/:playerId`
+
+- Capitaine : retire un membre. `204`. Dans la même transaction, le membre perd sa sélection, donc sa confirmation, dans les duels `proposed` ou `preparing` de l’équipe ; un duel `active` garde sa liste figée.
+- Erreurs : `400` « Identifiant du joueur invalide. » (aussi pour son propre identifiant : le capitaine quitte l’équipe par `DELETE /api/teams/me/membership`) ; `404` `NO_TEAM` ; `403` `NOT_CAPTAIN` ; `404` « Joueur introuvable. » (mêmes cas que le transfert du rôle).
+- Débit : 30 par minute.
+
+### `DELETE /api/teams/me/membership`
+
+- Membre : quitte son équipe. `204`. Dans la même transaction :
+  - sa sélection dans les duels `proposed` ou `preparing` de l’équipe est supprimée ; dans un duel `active`, il reste participant, continue de compter et garde l’accès au duel ;
+  - s’il était capitaine, le rôle passe au membre non sanctionné le plus ancien, sinon au plus ancien ;
+  - s’il était le dernier membre, l’équipe est fermée : invitations en attente annulées, duels `proposed` ou `preparing` annulés. Une équipe fermée n’est jamais rouverte et garde son nom dans ses duels.
+- Erreurs : `404` `NO_TEAM`.
+- Débit : 30 par minute.
+
+### `GET /api/teams`
+
+- Membre d’une équipe, pour parcourir les adversaires. `search` est facultatif : 2 à 40 caractères après retrait des espaces de début et de fin. `sort=name` (par défaut) trie du A au Z ; `sort=members` trie par nombre de membres visibles décroissant, puis par nom. L’identifiant départage les égalités. `page` va de 1 à 100 000 (1 par défaut).
+- `200` `{ "teams": TeamSummary[], "hasMore": boolean }` : jusqu’à 10 équipes ouvertes par page. Le filtre sur le nom ignore la casse ; `%`, `_` et `\` sont cherchés tels quels. L’équipe du lecteur et les équipes dont un membre a un blocage, dans un sens ou dans l’autre, avec un membre de la sienne sont exclues avant la pagination. `hasMore` indique qu’il reste des résultats.
+- Erreurs : `400` « La recherche doit contenir de 2 à 40 caractères. » ou « Tri ou page invalide. » ; `404` `NO_TEAM`.
+- Débit : 30 par minute.
+
+## Duels
+
+- **Proposition** (`proposed`) : le capitaine de l’équipe qui défie (`challenger`) choisit l’équipe défiée (`challenged`), le sport et le nombre de participants par côté. Le capitaine défié a 48 h pour répondre (`pendingUntil`). Un seul duel ouvert (`proposed`, `preparing` ou `active`) par paire d’équipes, dans un sens comme dans l’autre ; une équipe peut avoir des duels ouverts contre plusieurs équipes.
+- **Préparation** (`preparing`) : après l’acceptation (`answeredAt`), chaque capitaine sélectionne au plus `participantCount` membres de son côté, et chaque joueur sélectionné confirme lui-même sa participation. Un duel qui n’a pas démarré 72 h après l’acceptation (`pendingUntil`) est annulé.
+- **Départ** (`active`) : automatique, dans la transaction de la confirmation qui donne à chaque côté exactement `participantCount` confirmations. `startsAt` est cet instant, `competitionEndsAt` = `startsAt` + 7 jours, `syncEndsAt` = `competitionEndsAt` + 24 h, en millisecondes exactes (un changement d’heure ne les décale pas). Les listes sont alors figées : un participant qui quitte son équipe continue de compter, et personne ne s’ajoute.
+- **Synchronisation** (`syncing`, statut présenté seulement) : un duel `active` dont `competitionEndsAt` est passé (« Synchronisation en cours », jusqu’à `syncEndsAt`). Il reste `syncing` jusqu’à sa clôture.
+- **Clôture** (`closed`) : une minute au moins après `syncEndsAt`, dès la lecture du duel, sinon au passage suivant du règlement périodique (au démarrage de l’API, puis toutes les 60 s ; sans base de données, avec `ALLOW_IN_MEMORY_STORAGE=true`, seule la lecture du détail règle un duel). Contributions, totaux et issue sont figés en une transaction ; `finishedAt` est l’heure de la clôture.
+- **Refus** (`declined`) : par le capitaine défié ; `finishedAt` = `answeredAt`.
+- **Annulation** (`cancelled`) : par l’un des deux capitaines avant le départ (`finishedAt` = heure de l’annulation), à la fermeture de l’une des deux équipes (`finishedAt` = heure de la fermeture, ou l’échéance si elle est déjà dépassée), ou hors délai. Une proposition ou une préparation hors délai est présentée `cancelled` dès son échéance, avec `finishedAt` = l’échéance dépassée, même avant son règlement.
+- **Score** : comptent les sorties des participants confirmés, du sport du duel, commencées (`startedAt`) dans `[startsAt, competitionEndsAt[` et enregistrées par l’API avant `syncEndsAt` : une sortie faite hors ligne compte si elle est synchronisée à temps. Ne comptent pas les sorties d’un autre sport, hors période, d’un joueur hors liste, ni celles reçues après `syncEndsAt`, qui restent dans l’historique. Un joueur peut participer à plusieurs duels à la fois : une même sortie compte dans chacun. Pendant `active` et `syncing`, les totaux sont recalculés à chaque lecture ; ils sont figés à la clôture.
+- **Issue** : le plus grand total gagne ; égalité au mètre près, 0 contre 0 compris.
+- **Accès** : un duel n’existe que pour les membres actuels de ses deux équipes et pour ses participants, même après leur départ de l’équipe. Pour tout autre joueur, comme pour un identifiant inconnu, chaque route répond `404` `{ "error": "Duel introuvable." }`. `403` `NOT_CAPTAIN` ne répond qu’à un joueur qui a accès au duel. Les blocages entre les deux équipes sont vérifiés à la proposition et à l’acceptation.
+- Les écritures renvoient `{ "duel": Duel }` au format du détail, `lineup` compris.
+
+### `GET /api/duels`
+
+- Tout joueur. `200` `{ "duels": Duel[] }`, sans `lineup` : les duels de son équipe actuelle et ceux dont il est participant. D’abord les ouverts (`proposed`, `preparing`, `active`, `syncing`), 50 au plus, puis les terminés (`closed`, `declined`, `cancelled`), 20 au plus ; dans chaque groupe, du plus récent au plus ancien (`createdAt`, puis identifiant). Un duel hors délai pas encore réglé figure parmi les terminés. La liste ne règle aucun duel : un duel à clore y reste `syncing` jusqu’au passage suivant du règlement ou jusqu’à la lecture de son détail. Sans équipe ni participation : `{ "duels": [] }`. Pas de pagination en V1.
+
+### `POST /api/duels`
+
+- Capitaine. Corps : `{ "opponentTeamId": "b2d4e6f8-1a3c-4e5f-8a7b-9c0d1e2f3a4b", "sport": "run", "participantCount": 2 }`.
+- `201` `{ "duel": Duel }` : statut `proposed`, `pendingUntil` = création + 48 h, `lineup: []`.
+- Erreurs : `400` « Équipe, sport ou nombre de participants invalide. » ; `404` `NO_TEAM` ; `403` `NOT_CAPTAIN` ; `404` « Équipe introuvable. » (inconnue, fermée, la sienne, sans capitaine, ou blocage dans un sens ou l’autre entre un membre de chaque équipe) ; `409` `NOT_ENOUGH_MEMBERS` (moins de `participantCount` membres visibles du capitaine, lui compris) ; `409` `DUEL_ALREADY_OPEN` (un duel hors délai de la paire est d’abord annulé).
+- Débit : 10 par heure. Envoie la notification `duel_received` au capitaine de l’équipe défiée.
+
+### `GET /api/duels/:id`
+
+- Membre actuel d’une des deux équipes, ou participant. `200` `{ "duel": Duel }`, `lineup` compris. Un duel échu (hors délai, ou à clore) est d’abord réglé, puis relu : la réponse montre l’état réglé.
+- Erreurs : `400` « Identifiant du duel invalide. » ; `404` « Duel introuvable. ».
+- Exemple, vu par Lea pendant la compétition :
+
+  ```json
+  {
+    "duel": {
+      "id": "7c6b5a49-3e2d-4c1b-8a9f-0e1d2c3b4a59",
+      "status": "active",
+      "sport": "run",
+      "participantCount": 2,
+      "createdAt": "2026-12-01T17:20:41.000Z",
+      "pendingUntil": null,
+      "answeredAt": "2026-12-01T18:02:03.120Z",
+      "startsAt": "2026-12-03T19:45:10.250Z",
+      "competitionEndsAt": "2026-12-10T19:45:10.250Z",
+      "syncEndsAt": "2026-12-11T19:45:10.250Z",
+      "finishedAt": null,
+      "myTeam": { "id": "6f1c2a90-3b1e-4d7a-9c5e-2f8b7a1d4e60", "name": "Les Foulées", "side": "challenger", "selectedCount": 2, "confirmedCount": 2, "distanceMeters": 23750 },
+      "opponent": { "id": "b2d4e6f8-1a3c-4e5f-8a7b-9c0d1e2f3a4b", "name": "Club des Rapides", "confirmedCount": 2, "distanceMeters": 19100 },
+      "me": { "role": "captain", "selected": true, "confirmed": true, "contributionMeters": 12000 },
+      "result": null,
+      "lineup": [
+        {
+          "player": { "id": "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d", "username": "Hugo", "level": 5, "experience": 4120, "createdAt": "2026-10-02T17:40:00.000Z", "avatarUrl": null, "practicedSport": null, "accountVisibility": "public" },
+          "confirmed": true
+        },
+        {
+          "player": { "id": "1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71", "username": "Lea", "level": 8, "experience": 7250, "createdAt": "2026-09-14T08:12:45.000Z", "avatarUrl": "/api/players/1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71/avatar?v=1764320400000", "practicedSport": "run", "accountVisibility": "public" },
+          "confirmed": true
+        }
+      ]
+    }
+  }
+  ```
+
+- Une fois clos, le même duel donne aux deux équipes `"status": "closed"`, `"finishedAt": "2026-12-11T19:46:30.004Z"` et `"result": { "winnerTeamId": "6f1c2a90-3b1e-4d7a-9c5e-2f8b7a1d4e60", "draw": false }` si les totaux figés restent dans cet ordre.
+
+### `PUT /api/duels/:id/answer`
+
+- Capitaine actuel de l’équipe défiée. Corps : `{ "accept": true }`.
+- `200` `{ "duel": Duel }` : `preparing` à l’acceptation (`answeredAt`, `pendingUntil` = acceptation + 72 h), `declined` au refus.
+- Erreurs : `400` « Identifiant du duel invalide. », puis « Réponse invalide. » ; `404` « Duel introuvable. » ; `403` `NOT_CAPTAIN` (le capitaine de l’équipe qui défie compris) ; `409` `DUEL_NOT_PROPOSED` (déjà répondu, annulé ou hors délai) ; à l’acceptation seulement, `404` « Équipe introuvable. » (blocage apparu entre les deux équipes) puis `409` `NOT_ENOUGH_MEMBERS` (moins de `participantCount` membres visibles du capitaine défié, lui compris).
+- Débit : 30 par minute.
+
+### `PUT /api/duels/:id/selection`
+
+- Capitaine actuel de l’une des deux équipes, pendant `preparing`. Corps : `{ "playerIds": ["1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71", "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d"] }`, la sélection complète de son côté : 0 à `participantCount` identifiants distincts, le sien compris s’il participe.
+- `200` `{ "duel": Duel }`. La sélection de son côté est remplacée : un joueur retiré perd sa confirmation, un joueur gardé garde la sienne, un nouveau doit confirmer. Une sélection ne démarre jamais le duel.
+- Erreurs : `400` « Identifiant du duel invalide. », puis « Sélection invalide. » (plus de 20 identifiants, identifiant invalide ou en double) ; `404` « Duel introuvable. » ; `403` `NOT_CAPTAIN` ; `409` `DUEL_NOT_PREPARING` ; `409` `SELECTION_TOO_LARGE` ; `404` « Joueur introuvable. » (un identifiant n’est pas un membre visible du capitaine : autre équipe, compte sanctionné, blocage).
+- Débit : 30 par minute. Envoie la notification `duel_selected` à chaque joueur ajouté, sauf au capitaine lui-même.
+
+### `PUT /api/duels/:id/confirmation`
+
+- Joueur sélectionné, pour lui-même, pendant `preparing`. Sans corps. Avant l’appel, l’application annonce 7 jours de compétition puis 24 h de synchronisation, les dates dans le fuseau de l’appareil, que sa distance alimentera le total visible par l’adversaire et qu’en un contre un ce total est sa distance.
+- `200` `{ "duel": Duel }`. Une confirmation répétée ne change rien. Si chaque côté compte alors `participantCount` confirmations, le duel démarre dans la même transaction : la réponse est `active`, avec ses bornes.
+- Erreurs : `400` « Identifiant du duel invalide. » ; `404` « Duel introuvable. » ; `409` `DUEL_NOT_PREPARING` ; `409` `NOT_SELECTED`.
+- Débit : 30 par minute.
+
+### `DELETE /api/duels/:id/confirmation`
+
+- Joueur sélectionné, avant le départ. Sans corps. Retire sa confirmation ; sans effet si elle était déjà absente. `200` `{ "duel": Duel }`.
+- Erreurs : `400` « Identifiant du duel invalide. » ; `404` « Duel introuvable. » ; `409` `DUEL_NOT_PREPARING` ; `409` `NOT_SELECTED`.
+- Débit : 30 par minute.
+
+### `DELETE /api/duels/:id`
+
+- Capitaine actuel de l’une des deux équipes, avant le départ (`proposed` ou `preparing`). Sans corps. `200` `{ "duel": Duel }`, statut `cancelled`.
+- Erreurs : `400` « Identifiant du duel invalide. » ; `404` « Duel introuvable. » ; `403` `NOT_CAPTAIN` ; `409` `DUEL_NOT_CANCELLABLE`.
+- Débit : 30 par minute.
+
+## Notifications des équipes et des duels
+
+| `type` | Destinataire | `data` | Envoi |
+| --- | --- | --- | --- |
+| `team_invitation` | joueur invité | `{ invitationId, teamName }`, nom de l’équipe qui invite | après l’enregistrement de l’invitation |
+| `duel_received` | capitaine de l’équipe défiée | `{ duelId, teamName }`, nom de l’équipe qui défie | après l’enregistrement de la proposition |
+| `duel_selected` | chaque joueur ajouté à une sélection, sauf le capitaine qui sélectionne | `{ duelId, teamName }`, nom de l’équipe adverse | après l’enregistrement de la sélection |
+| `duel_closed` | chaque participant de la liste figée | `{ duelId }` | dans la transaction de clôture |
+
+- `GET /api/notifications` les renvoie comme les autres événements de jeu, par exemple `{ "id": "c1d2e3f4-a5b6-4c7d-8e9f-a0b1c2d3e4f5", "type": "team_invitation", "createdAt": "2026-12-04T20:15:32.512Z", "read": false, "data": { "invitationId": "3e5f7a9b-1c2d-4e3f-9a5b-6c7d8e9f0a1b", "teamName": "Club des Rapides" } }`.
+- Sans auteur (`actor_id` NULL), elles ne sont jamais masquées. Elles sont dédoublonnées par `(joueur, type, dedupe_key)`, la clé étant l’identifiant de l’invitation ou du duel : un joueur retiré puis sélectionné de nouveau n’est notifié qu’une fois par duel.
+- Le `payload` ne contient que des identifiants et un nom d’équipe, figé à l’envoi : jamais de distance ni de nom de joueur.
+- Les trois premières partent après la transaction, au mieux : un échec est journalisé sans faire échouer l’action. `duel_closed` est insérée dans la transaction de clôture (`ON CONFLICT DO NOTHING`). La boîte des invitations (`GET /api/teams/invitations`) et la liste des duels (`GET /api/duels`) font foi.
+- L’application ouvre `/amis?onglet=equipes` au clic. Une version antérieure à #150 compte ces types dans `unreadCount` sans pouvoir les afficher.
+
+## Schémas Zod
+
+Bornes tirées de `entities/team.ts` et `entities/duel.ts`.
+
+```ts
+const identifier = z.string().uuid().transform((value) => value.toLowerCase());
+const sport = z.enum(ACTIVITY_TYPES);
+
+const createTeamBody = z.strictObject({ name: z.string().trim().refine(isValidTeamName), sport });
+const teamNameBody = z.strictObject({ name: z.string().trim().refine(isValidTeamName) });
+const teamAvatarBody = z.strictObject({ image: z.string().max(400_000) });
+const teamParams = z.object({ teamId: identifier });
+const teamSportBody = z.strictObject({ sport });
+// Invitation et transfert du rôle ; son propre identifiant donne ensuite le même 400.
+const playerBody = z.strictObject({ playerId: identifier });
+const invitationParams = z.object({ invitationId: identifier });
+const memberParams = z.object({ playerId: identifier });
+const teamSearchQuery = z.object({
+  search: z.string().trim().min(2).max(40).optional(),
+  sort: z.enum(['name', 'members']).default('name'),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+});
+
+const duelParams = z.object({ id: identifier });
+const proposeDuelBody = z.strictObject({
+  opponentTeamId: identifier,
+  sport,
+  participantCount: z.number().int().min(1).max(20),
+});
+const answerDuelBody = z.strictObject({ accept: z.boolean() });
+const duelSelectionBody = z.strictObject({
+  playerIds: z.array(identifier).max(20).refine((ids) => new Set(ids).size === ids.length),
+});
+```

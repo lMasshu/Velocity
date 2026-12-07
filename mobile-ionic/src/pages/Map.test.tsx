@@ -4,6 +4,7 @@ import {
   render as renderWithoutToasts,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -16,8 +17,12 @@ const render = (ui: ReactNode) =>
 import { apiClient } from "../services/apiClient";
 import type { ActivitySaveResult } from "../services/apiClient";
 import * as geolocation from "../hooks/useGeolocationTracker";
+import type { TrackedPosition } from "../hooks/useGeolocationTracker";
 import * as dailyQuestRoutes from "../services/dailyQuestRoutes";
+import * as workoutOutbox from "../services/workoutOutbox";
 import { isWorkoutInProgress } from "../hooks/useWorkoutInProgress";
+import { withAuth } from "../test/authTestUtils";
+import type { LiveRaid } from "../data/liveRaid";
 
 vi.mock("../hooks/useGeolocationTracker", () => ({
   useGeolocationTracker: vi.fn(() => ({
@@ -31,6 +36,7 @@ vi.mock("mapbox-gl", () => ({
   default: {
     Map: class {
       on() {}
+      off() {}
       remove() {}
       resize() {}
       setStyle() {}
@@ -121,7 +127,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("choisit une quête dans Défis et ouvre seulement son suivi dans Enregistrer", async () => {
+it("choisit un défi du jour dans Défis et ouvre seulement son suivi dans Enregistrer", async () => {
   vi.spyOn(geolocation, "useGeolocationTracker").mockReturnValue({
     position: {
       coords: [2, 49],
@@ -178,12 +184,12 @@ it("choisit une quête dans Défis et ouvre seulement son suivi dans Enregistrer
   await waitFor(() =>
     expect(
       screen.getByRole("button", {
-        name: "Lancer la quête : Défi de distance",
+        name: "Lancer le défi : Distance libre",
       }),
     ).toBeEnabled(),
   );
   fireEvent.click(
-    screen.getByRole("button", { name: "Lancer la quête : Défi de distance" }),
+    screen.getByRole("button", { name: "Lancer le défi : Distance libre" }),
   );
   await waitFor(() =>
     expect(start).toHaveBeenCalledWith(
@@ -197,7 +203,8 @@ it("choisit une quête dans Défis et ouvre seulement son suivi dans Enregistrer
   expect(
     screen.queryByRole("radiogroup", { name: "Sport" }),
   ).not.toBeInTheDocument();
-  expect(screen.queryByText("Quêtes du jour")).not.toBeInTheDocument();
+  // La page Défis n'est plus affichée : seul le suivi du défi reste à l'écran.
+  expect(screen.queryByText("Défis du jour")).not.toBeInTheDocument();
 });
 
 it("does not reset workout B when workout A's pending save completes", async () => {
@@ -269,9 +276,177 @@ it("should switch to Statistiques screen and show workout metrics", () => {
   expect(screen.getByText("Course à pied")).toBeInTheDocument();
   expect(screen.getByText("Rythme réel")).toBeInTheDocument();
   expect(screen.getByText("Distance")).toBeInTheDocument();
-  // XP affichée comme une estimation : le serveur fixe la valeur définitive.
-  expect(screen.getByText("Points estimés")).toBeInTheDocument();
+  // Points de progression affichés comme une estimation : le serveur fixe la valeur définitive.
+  expect(screen.getByText("Progression estimée")).toBeInTheDocument();
+  expect(screen.queryByText(/XP/)).not.toBeInTheDocument();
   expect(screen.getByText("Démarrer la course")).toBeInTheDocument();
+});
+
+it("affiche la distance parcourue avec une virgule décimale et les points de progression estimés", () => {
+  let emitPosition: ((position: TrackedPosition) => void) | undefined;
+  vi.mocked(geolocation.useGeolocationTracker).mockImplementation(
+    (_enabled, onPosition) => {
+      emitPosition = onPosition;
+      return {
+        position: null,
+        status: "tracking",
+        error: null,
+        resetSpeedHistory: vi.fn(),
+        retry: vi.fn(),
+      };
+    },
+  );
+  render(
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <MapPage />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByText("Statistiques"));
+  fireEvent.click(screen.getByText("Démarrer la course"));
+
+  // Trois positions précises, toutes les 4 s, à 40 m l'une de l'autre : 80 m parcourus.
+  [49, 49.00036, 49.00072].forEach((latitude, index) => {
+    const timestamp = 101_000 + index * 4000;
+    vi.mocked(Date.now).mockReturnValue(timestamp);
+    act(() =>
+      emitPosition?.({
+        coords: [2, latitude],
+        latitude,
+        longitude: 2,
+        altitude: null,
+        speed: null,
+        accuracy: 5,
+        timestamp,
+      }),
+    );
+  });
+
+  expect(screen.getByText("0,08")).toBeInTheDocument();
+  const pointsCard = screen
+    .getByText("Progression estimée")
+    .closest(".sq-workout-stat-card") as HTMLElement;
+  // Sous 200 m, rien n'est crédité : singulier et sans signe. Forme courte
+  // visible, forme longue pour les lecteurs d'écran.
+  expect(within(pointsCard).getByText("0 pt")).toHaveAttribute(
+    "aria-hidden",
+    "true",
+  );
+  expect(within(pointsCard).getByText("0 point de progression")).toHaveClass(
+    "sq-visually-hidden",
+  );
+  expect(pointsCard).not.toHaveTextContent(/XP/);
+});
+
+/** Espace insécable (U+00A0) avant l'unité, avant « % » et avant le deux-points. */
+const NBSP = "\u00a0";
+
+/** Séparateur des milliers de `Intl.NumberFormat("fr-FR")` : espace fine insécable (U+202F). */
+const NNBSP = "\u202f";
+
+/** Défi collectif national en cours : 65 % de l'objectif atteint ensemble. */
+const FRANCE: LiveRaid = {
+  id: "france",
+  name: "France",
+  scope: "national",
+  maxHealth: 2_500_000,
+  currentHealth: 875_000,
+  personalDamage: 1234,
+  status: "active",
+  expiresAt: null,
+  zone: null,
+};
+
+/** Page d'enregistrement d'un joueur connecté, avec le flux des défis collectifs. */
+function renderRecordingWithChallenge() {
+  vi.spyOn(apiClient, "listRaids").mockResolvedValue([FRANCE]);
+  vi.spyOn(apiClient, "watchRaids").mockResolvedValue(undefined);
+  const append = vi
+    .spyOn(workoutOutbox, "appendRaidSamples")
+    .mockResolvedValue(undefined);
+  render(
+    withAuth(
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/enregistrer"]}
+      >
+        <MapPage />
+      </MemoryRouter>,
+    ),
+  );
+  return { append };
+}
+
+it("pendant la sortie, montre la progression du défi collectif visé et la contribution du joueur", async () => {
+  localStorage.clear();
+  let emitPosition: ((position: TrackedPosition) => void) | undefined;
+  vi.mocked(geolocation.useGeolocationTracker).mockImplementation(
+    (_enabled, onPosition) => {
+      emitPosition = onPosition;
+      return {
+        position: null,
+        status: "tracking",
+        error: null,
+        resetSpeedHistory: vi.fn(),
+        retry: vi.fn(),
+      };
+    },
+  );
+  const { append } = renderRecordingWithChallenge();
+  fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
+  [49, 49.00036].forEach((latitude, index) => {
+    const timestamp = 101_000 + index * 4000;
+    vi.mocked(Date.now).mockReturnValue(timestamp);
+    act(() =>
+      emitPosition?.({
+        coords: [2, latitude],
+        latitude,
+        longitude: 2,
+        altitude: null,
+        speed: null,
+        accuracy: 5,
+        timestamp,
+      }),
+    );
+  });
+
+  // Le serveur désigne le défi visé par la sortie dans son reçu.
+  await waitFor(() => expect(append).toHaveBeenCalled());
+  const recordingId = append.mock.calls[0][1];
+  act(() => {
+    window.dispatchEvent(
+      new CustomEvent(workoutOutbox.RAID_RECEIPT, {
+        detail: { recordingId, targetRaidId: "france", contributions: [] },
+      }),
+    );
+  });
+
+  const status = await screen.findByText(/^Défi collectif · France ·/);
+  expect(status).toHaveAttribute("role", "status");
+  // findByText confond les insécables avec des espaces ordinaires : le texte
+  // exact se compare sur textContent.
+  expect(status.textContent).toBe(
+    `Défi collectif · France · 65${NBSP}% · Ta contribution${NBSP}: 1${NNBSP}234${NBSP}points`,
+  );
+  expect(screen.queryByText(/PV|dégâts/)).not.toBeInTheDocument();
+  localStorage.clear();
+});
+
+it("hors ligne, affiche la contribution estimée au défi collectif, en points", async () => {
+  localStorage.clear();
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  renderRecordingWithChallenge();
+  fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
+
+  // L'arrondi et l'accord de l'estimation sont vérifiés dans collectiveChallenge.test.ts.
+  const status = await screen.findByText(/^≈ /);
+  expect(status).toHaveAttribute("role", "status");
+  expect(status.textContent).toBe(
+    `≈ 0${NBSP}point estimé · En attente de validation`,
+  );
+  expect(screen.queryByText(/dégâts/)).not.toBeInTheDocument();
+  localStorage.clear();
 });
 
 it("should toggle to recording when clicking Démarrer", () => {

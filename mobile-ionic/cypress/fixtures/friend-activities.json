@@ -1,0 +1,58 @@
+{
+  "activities": [
+    {
+      "id": "8aff8c77-f9cc-4551-b10a-87f2b3cf1bb1",
+      "player": {
+        "id": "89d437fe-0f8f-4fa7-a479-902ef7ae358c",
+        "username": "runner_1",
+        "level": 1,
+        "experience": 0,
+        "createdAt": "2026-12-04T12:41:08.405Z",
+        "avatarUrl": null,
+        "practicedSport": null,
+        "accountVisibility": "public"
+      },
+      "activityType": "run",
+      "startedAt": "2026-11-18T11:06:39.000Z",
+      "durationSeconds": 408,
+      "distanceMeters": 1279,
+      "elevationGainMeters": 3
+    },
+    {
+      "id": "837904fa-c152-4348-9273-655e92ef5d6b",
+      "player": {
+        "id": "89d437fe-0f8f-4fa7-a479-902ef7ae358c",
+        "username": "runner_1",
+        "level": 1,
+        "experience": 0,
+        "createdAt": "2026-12-04T12:41:08.405Z",
+        "avatarUrl": null,
+        "practicedSport": null,
+        "accountVisibility": "public"
+      },
+      "activityType": "bike",
+      "startedAt": "2026-11-17T11:06:39.000Z",
+      "durationSeconds": 408,
+      "distanceMeters": 1279,
+      "elevationGainMeters": 3
+    },
+    {
+      "id": "9bd6a2d8-eb59-43ad-a41c-d0c0ada7e55a",
+      "player": {
+        "id": "89d437fe-0f8f-4fa7-a479-902ef7ae358c",
+        "username": "runner_1",
+        "level": 1,
+        "experience": 0,
+        "createdAt": "2026-12-04T12:41:08.405Z",
+        "avatarUrl": null,
+        "practicedSport": null,
+        "accountVisibility": "public"
+      },
+      "activityType": "swim",
+      "startedAt": "2026-11-16T11:06:39.000Z",
+      "durationSeconds": 408,
+      "distanceMeters": 1279,
+      "elevationGainMeters": 3
+    }
+  ]
+}

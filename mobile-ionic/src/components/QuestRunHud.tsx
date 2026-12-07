@@ -41,6 +41,7 @@ import {
 import { haversineMeters } from "../services/geo";
 import { createQuestMarkerElement } from "../services/questMarker";
 import GeolocationDebugConsole from "./GeolocationDebugConsole";
+import AbbreviatedText from "./AbbreviatedText";
 import "./QuestRunHud.css";
 
 interface QuestRunHudProps {
@@ -66,10 +67,16 @@ function formatTime(totalSeconds: number): string {
 
 import RollingNumber from "./RollingNumber";
 import { formatMetricNumber } from "../services/formatMetricNumber";
+import { formatProgressPoints } from "../services/progressPoints";
 
+/** Distance restante : « 4,80 km » au-delà du kilomètre, « 350 m » en deçà. */
 function formatDistance(meters: number): string {
   if (meters >= 1000) {
-    return `${(meters / 1000).toFixed(2)} km`;
+    const kilometers = formatMetricNumber(meters / 1000, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    return `${kilometers} km`;
   }
 
   return `${Math.round(meters)} m`;
@@ -296,10 +303,18 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
                     aria-hidden="true"
                   />
                 </span>
-                <span className="quest-hud-badge">Quête active</span>
+                <span className="quest-hud-badge">Défi en cours</span>
                 {!quest.attempt && (
                   <span className="quest-hud-xp">
-                    +{formatMetricNumber(quest.xpReward)} XP
+                    <AbbreviatedText
+                      short={formatProgressPoints(quest.xpReward, {
+                        form: "short",
+                        signed: true,
+                      })}
+                      long={formatProgressPoints(quest.xpReward, {
+                        signed: true,
+                      })}
+                    />
                   </span>
                 )}
               </div>
@@ -376,7 +391,7 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
             </p>
           )}
           {confirmation === "sending" && (
-            <p role="status">Validation de la quête…</p>
+            <p role="status">Validation du défi…</p>
           )}
           {confirmation === "pending" && (
             <p role="status" className="quest-run-message">
@@ -393,8 +408,8 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
           )}
           {confirmation === "rejected" && (
             <p role="alert" className="quest-run-message">
-              L’API n’a pas validé cette quête. Consulte Défis pour voir si tu
-              peux retenter.
+              L’API n’a pas validé ce défi. Consulte Défis pour voir si tu peux
+              retenter.
             </p>
           )}
           {confirmation === "error" && (
@@ -430,13 +445,13 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
 
       <IonAlert
         isOpen={successConfirmed || state.status === "failed"}
-        header={state.status === "success" ? "Quête réussie !" : "Temps écoulé"}
+        header={state.status === "success" ? "Défi réussi !" : "Temps écoulé"}
         message={
           state.status === "success"
             ? earnedXp === undefined
-              ? `Bravo, vous avez terminé « ${quest.title} » à temps.`
-              : `Bravo, vous avez terminé « ${quest.title} » à temps. +${earnedXp} XP.`
-            : `« ${quest.title} » n’a pas été validée. Tu peux retenter depuis Défis.`
+              ? `Bravo, tu as terminé « ${quest.title} » à temps.`
+              : `Bravo, tu as terminé « ${quest.title} » à temps. ${formatProgressPoints(earnedXp, { signed: true })}.`
+            : `Le défi « ${quest.title} » n’a pas été validé. Tu peux retenter depuis Défis.`
         }
         buttons={[{ text: "OK", role: "confirm" }]}
         onDidDismiss={onFinish}

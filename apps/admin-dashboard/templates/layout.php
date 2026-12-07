@@ -39,7 +39,7 @@ use StrideAdmin\Security;
           Performances &amp; Santé
         </a>
         <a class="sq-tab <?= $activeTab === 'raids' ? 'sq-tab-active' : '' ?>" href="/index.php?tab=raids">
-          Raids
+          Défis collectifs
         </a>
         <a class="sq-tab <?= $activeTab === 'moderation' ? 'sq-tab-active' : '' ?>" href="/index.php?tab=moderation">
           Comptes &amp; Signalements

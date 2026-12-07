@@ -53,7 +53,7 @@ const POPULAR_PARIS_POIS: PoiResult[] = [
     name: "Jardin du Luxembourg",
     placeName: "75006 Paris",
     coordinates: [2.3372, 48.8462],
-    category: "🌲 Parc & Quête",
+    category: "🌲 Parc",
   },
 ];
 

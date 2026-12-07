@@ -15,13 +15,13 @@ export default function FeaturedAchievements({
     <section className="sq-featured-trophies" aria-label="Trophées en vedette">
       <h2 className="sq-section-title">Trophées en vedette</h2>
       <ul className="sq-profile-badges-grid">
-        {trophies.map(({ id, name, rarity, description }) => (
+        {trophies.map(({ id, tierId, name, rarity, description }) => (
           <li key={id}>
             <RpgBadgeCard
               name={name}
               description={description ?? ""}
               className={`sq-trophy-${rarity ?? "common"}`}
-              trophyId={selectedTrophyId(id)}
+              trophyId={selectedTrophyId(tierId ?? id)}
               icon={null}
               unlocked
             />

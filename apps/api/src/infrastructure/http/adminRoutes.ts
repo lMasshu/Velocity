@@ -80,13 +80,13 @@ const listLimitQuerySchema = z.object({
 });
 
 const raidParamsSchema = z.object({
-  id: z.string().uuid('Identifiant de raid invalide.'),
+  id: z.string().uuid('Identifiant de défi collectif invalide.'),
 });
 
 const createRaidBodySchema = z
   .object({
     name: z.string().trim().min(2, 'Nom trop court (2 caractères minimum).').max(120, 'Nom trop long (120 caractères max).'),
-    maxHealth: z.coerce.number().int().min(100, 'PV max minimum : 100.').max(100_000_000, 'PV max trop élevé.'),
+    maxHealth: z.coerce.number().int().min(100, 'Objectif minimum : 100 points.').max(100_000_000, 'Objectif trop élevé.'),
     latitude: z.coerce.number().finite().min(-90).max(90),
     longitude: z.coerce.number().finite().min(-180).max(180),
     radiusMeters: z.coerce.number().int().min(100, 'Rayon minimum : 100 m.').max(250_000, 'Rayon maximum : 250 km.'),
@@ -124,14 +124,14 @@ const updateRaidBodySchema = z
     status: z.enum(RAID_STATUSES).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
-    message: 'Au moins un champ de raid doit être fourni.',
+    message: 'Au moins un champ du défi collectif doit être fourni.',
   })
   .refine(
     (data) =>
       data.maxHealth === undefined ||
       data.currentHealth === undefined ||
       data.currentHealth <= data.maxHealth,
-    { message: 'Les PV actuels ne peuvent pas dépasser les PV max.' },
+    { message: 'Les points restants ne peuvent pas dépasser l’objectif.' },
   )
   .refine(
     (data) =>
@@ -285,7 +285,7 @@ export function registerAdminRoutes(
       bossImage: z.string().max(1_500_000).optional(),
     }).safeParse(req.body);
     if (!params.success || !body.success) {
-      return reply.code(400).send({ error: 'Configuration de raid invalide.' });
+      return reply.code(400).send({ error: 'Configuration du défi collectif invalide.' });
     }
     let image;
     try {
@@ -297,19 +297,19 @@ export function registerAdminRoutes(
     const updated = await adminRepo!.updateRaidCycle?.(
       params.data.code, body.data.maxHealth, body.data.rewardXp, image,
     );
-    if (!updated) return reply.code(404).send({ error: 'Cycle de raid introuvable.' });
+    if (!updated) return reply.code(404).send({ error: 'Cycle de défi collectif introuvable.' });
     return { ok: true };
   });
 
-  // Illustration publique d'un boss de raid (utilisée par l'appli mobile et le dashboard admin).
+  // Illustration publique d'un défi collectif (utilisée par l'appli mobile et le dashboard admin).
   app.get('/api/raids/:raidId/image', async (req, reply) => {
     const params = z.object({ raidId: z.string().uuid() }).safeParse(req.params);
     if (!params.success) {
-      return reply.code(400).send({ error: 'Identifiant de raid invalide.' });
+      return reply.code(400).send({ error: 'Identifiant de défi collectif invalide.' });
     }
     const image = await adminRepo?.findRaidBossImage(params.data.raidId);
     if (!image) {
-      return reply.code(404).send({ error: 'Pas d’image pour ce raid.' });
+      return reply.code(404).send({ error: 'Pas d’image pour ce défi collectif.' });
     }
     return reply
       .header('Content-Type', image.mime)
@@ -323,7 +323,7 @@ export function registerAdminRoutes(
     const parsed = createRaidBodySchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({
-        error: parsed.error.issues[0]?.message ?? 'Configuration de raid invalide.',
+        error: parsed.error.issues[0]?.message ?? 'Configuration du défi collectif invalide.',
       });
     }
     let decodedImage = null;
@@ -349,12 +349,12 @@ export function registerAdminRoutes(
     async (req, reply) => {
       const params = raidParamsSchema.safeParse(req.params);
       if (!params.success) {
-        return reply.code(400).send({ error: 'Identifiant de raid invalide.' });
+        return reply.code(400).send({ error: 'Identifiant de défi collectif invalide.' });
       }
       const parsed = raidImageUploadSchema.safeParse(req.body);
       if (!parsed.success) {
         return reply.code(400).send({
-          error: parsed.error.issues[0]?.message ?? 'Image de boss invalide.',
+          error: parsed.error.issues[0]?.message ?? 'Illustration invalide.',
         });
       }
       let decoded;
@@ -368,7 +368,7 @@ export function registerAdminRoutes(
       }
       const updatedAt = await adminRepo!.saveRaidBossImage(params.data.id, decoded, req.user.sub);
       if (!updatedAt) {
-        return reply.code(404).send({ error: 'Raid introuvable.' });
+        return reply.code(404).send({ error: 'Défi collectif introuvable.' });
       }
       onRaidChanged?.();
       return { imageUrl: raidBossImagePath(params.data.id, updatedAt) };
@@ -378,11 +378,11 @@ export function registerAdminRoutes(
   app.delete('/api/admin/raids/:id/image', { preHandler: guard }, async (req, reply) => {
     const params = raidParamsSchema.safeParse(req.params);
     if (!params.success) {
-      return reply.code(400).send({ error: 'Identifiant de raid invalide.' });
+      return reply.code(400).send({ error: 'Identifiant de défi collectif invalide.' });
     }
     const removed = await adminRepo!.removeRaidBossImage(params.data.id, req.user.sub);
     if (!removed) {
-      return reply.code(404).send({ error: 'Raid introuvable.' });
+      return reply.code(404).send({ error: 'Défi collectif introuvable.' });
     }
     onRaidChanged?.();
     return { imageUrl: null };
@@ -391,17 +391,17 @@ export function registerAdminRoutes(
   app.patch('/api/admin/raids/:id', { preHandler: guard }, async (req, reply) => {
     const params = raidParamsSchema.safeParse(req.params);
     if (!params.success) {
-      return reply.code(400).send({ error: 'Identifiant de raid invalide.' });
+      return reply.code(400).send({ error: 'Identifiant de défi collectif invalide.' });
     }
     const parsed = updateRaidBodySchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({
-        error: parsed.error.issues[0]?.message ?? 'Modification de raid invalide.',
+        error: parsed.error.issues[0]?.message ?? 'Modification du défi collectif invalide.',
       });
     }
     const raid = await adminRepo!.updateRaid(params.data.id, parsed.data, req.user.sub);
     if (!raid) {
-      return reply.code(404).send({ error: 'Raid introuvable.' });
+      return reply.code(404).send({ error: 'Défi collectif introuvable.' });
     }
     onRaidChanged?.();
     return { raid };

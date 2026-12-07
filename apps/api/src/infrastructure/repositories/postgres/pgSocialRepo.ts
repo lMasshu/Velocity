@@ -14,6 +14,7 @@ import type {
   PlayerDistance,
   SocialProfileDetails,
 } from '../../../core/ports/socialRepository.js';
+import { restrictedAccountSql, visibleAccountSql } from './accountRestriction.js';
 import { isUuid } from './pgErrors.js';
 
 export interface PublicPlayerRow {
@@ -86,6 +87,15 @@ export class PgSocialRepository implements ISocialRepository {
     return (rowCount ?? 0) > 0;
   }
 
+  async followRelationship(playerId: string, peerId: string): Promise<Pick<SocialProfileDetails, 'following' | 'followsMe'>> {
+    const { rows: [relationship] } = await this.pool.query<{ following: boolean; followsMe: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM follows WHERE follower_id = $1 AND followed_id = $2) AS following,
+              EXISTS (SELECT 1 FROM follows WHERE follower_id = $2 AND followed_id = $1) AS "followsMe"`,
+      [playerId, peerId],
+    );
+    return relationship;
+  }
+
   async profileDetails(playerId: string, peerId: string, from: Date, to: Date): Promise<SocialProfileDetails> {
     const { rows: [row] } = await this.pool.query<{
       following: boolean;
@@ -96,13 +106,23 @@ export class PgSocialRepository implements ISocialRepository {
       distance_meters: number;
       duration_seconds: number;
     }>(
+      // Compteurs : les comptes restreints sont retranchés en partant de l'index partiel,
+      // sans relire la fiche de chaque abonné.
       `WITH relationship AS (
          SELECT EXISTS (SELECT 1 FROM follows WHERE follower_id = $1 AND followed_id = $2) AS following,
                 EXISTS (SELECT 1 FROM follows WHERE follower_id = $2 AND followed_id = $1) AS follows_me
        )
        SELECT relationship.*,
-              (SELECT COUNT(*)::int FROM follows WHERE followed_id = $2) AS follower_count,
-              (SELECT COUNT(*)::int FROM follows WHERE follower_id = $2) AS following_count,
+              (SELECT COUNT(*)::int FROM follows f
+                WHERE f.followed_id = $2
+                  AND NOT EXISTS (SELECT 1 FROM players r
+                                   WHERE r.id = f.follower_id AND ${restrictedAccountSql('r')})
+              ) AS follower_count,
+              (SELECT COUNT(*)::int FROM follows f
+                WHERE f.follower_id = $2
+                  AND NOT EXISTS (SELECT 1 FROM players r
+                                   WHERE r.id = f.followed_id AND ${restrictedAccountSql('r')})
+              ) AS following_count,
               summary.*
          FROM relationship
          CROSS JOIN LATERAL (
@@ -133,6 +153,7 @@ export class PgSocialRepository implements ISocialRepository {
       `SELECT ${PUBLIC_COLUMNS}
          FROM follows f JOIN players p ON p.id = f.followed_id
         WHERE f.follower_id = $1
+          AND ${visibleAccountSql('p')}
         ORDER BY lower(p.username)`,
       [playerId],
     );
@@ -145,6 +166,7 @@ export class PgSocialRepository implements ISocialRepository {
          FROM players p
         WHERE p.id::text <> $1
           AND ($2 = '' OR p.username ILIKE $3)
+          AND ${visibleAccountSql('p')}
         ORDER BY lower(p.username)
         LIMIT $4`,
       [excludeId, query, likePattern(query), limit],
@@ -171,6 +193,7 @@ export class PgSocialRepository implements ISocialRepository {
           WHERE f.follower_id = $1
             AND NOT (f.followed_id = ANY($4::uuid[]))
             AND ${visibleActivitiesOfFollowed('f', 'fp')}
+            AND ${visibleAccountSql('fp')}
        )
        SELECT ${PUBLIC_COLUMNS},
               COALESCE(SUM(a.distance_meters), 0) AS distance_meters,
@@ -209,6 +232,7 @@ export class PgSocialRepository implements ISocialRepository {
         WHERE f.follower_id = $1
           AND NOT (f.followed_id = ANY($3::uuid[]))
           AND ${visibleActivitiesOfFollowed('f', 'p')}
+          AND ${visibleAccountSql('p')}
         ORDER BY a.started_at DESC, a.created_at DESC
         LIMIT $2`,
       [playerId, limit, excludeIds.filter(isUuid)],
@@ -262,6 +286,7 @@ export class PgSocialRepository implements ISocialRepository {
           AND NOT (a.player_id = ANY($5::uuid[]))
           -- Compte privé : sa zone de départ et son nombre de sorties sont réservés à ses amis.
           AND p.account_visibility <> 'private'
+          AND ${visibleAccountSql('p')}
         GROUP BY p.id
         ORDER BY COUNT(*) DESC, lower(p.username)
         LIMIT $6`,
@@ -292,6 +317,7 @@ export class PgSocialRepository implements ISocialRepository {
                 SELECT 1 FROM follows back
                  WHERE back.follower_id = $1 AND back.followed_id = f.follower_id)
           AND NOT (f.follower_id = ANY($2::uuid[]))
+          AND ${visibleAccountSql('p')}
         ORDER BY f.created_at DESC, lower(p.username)
         LIMIT $3`,
       [playerId, excludeIds.filter(isUuid), limit],
@@ -326,6 +352,9 @@ export class PgSocialRepository implements ISocialRepository {
                 SELECT 1 FROM follows already
                  WHERE already.follower_id = $1 AND already.followed_id = theirs.followed_id)
           AND NOT (theirs.followed_id = ANY($2::uuid[]))
+          AND ${visibleAccountSql('p')}
+          -- Un ami restreint ne sert plus d'intermédiaire : ni « Suivi par », ni dans le compte.
+          AND ${visibleAccountSql('friend')}
         GROUP BY p.id
         ORDER BY COUNT(*) DESC, lower(p.username)
         LIMIT $3`,

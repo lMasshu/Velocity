@@ -17,6 +17,7 @@ function outing(km: number, type: ActivityType = 'run', day = '2026-11-24'): Act
     durationSeconds: km * 360,
     distanceMeters: km * 1000,
     elevationGainMeters: 10,
+    privacyRadiusMeters: 200,
     createdAt: new Date(`${day}T08:00:00Z`),
   };
 }

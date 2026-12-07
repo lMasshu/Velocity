@@ -1,3 +1,5 @@
+import { stubPosition } from "../support/stubPosition";
+
 const ROUTE_ID = "8b7f6a2e-0000-4000-8000-000000000001";
 const OTHER_ID = "8b7f6a2e-0000-4000-8000-000000000002";
 
@@ -19,48 +21,6 @@ const route = (id: string, distanceMeters: number, activityType = "run") => ({
   difficulty: "easy",
   distanceFromOriginMeters: 600,
 });
-
-/** Position fixe place Bellecour (Lyon), accordée sans demande. */
-function stubPosition(win: Cypress.AUTWindow) {
-  const position = () =>
-    ({
-      coords: {
-        latitude: 45.7578,
-        longitude: 4.832,
-        accuracy: 8,
-        altitude: null,
-        altitudeAccuracy: null,
-        heading: null,
-        speed: null,
-      },
-      timestamp: Date.now(),
-    }) as unknown as GeolocationPosition;
-  Object.defineProperty(win.navigator, "geolocation", {
-    configurable: true,
-    value: {
-      getCurrentPosition: (success: PositionCallback) =>
-        win.setTimeout(() => success(position()), 20),
-      watchPosition: (success: PositionCallback) => {
-        win.setTimeout(() => success(position()), 20);
-        return 1;
-      },
-      clearWatch: () => undefined,
-    },
-  });
-
-  // Le profil Chrome est commun à toutes les specs d'un même passage : un refus
-  // de géolocalisation laissé par l'une d'elles ferait lire « denied » à la page.
-  const query = win.navigator.permissions.query.bind(win.navigator.permissions);
-  Object.defineProperty(win.navigator, "permissions", {
-    configurable: true,
-    value: {
-      query: (descriptor: PermissionDescriptor) =>
-        descriptor.name === "geolocation"
-          ? Promise.resolve({ state: "granted" })
-          : query(descriptor),
-    },
-  });
-}
 
 function visitParcours(
   path: string,

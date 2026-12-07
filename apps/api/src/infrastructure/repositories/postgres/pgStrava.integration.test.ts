@@ -57,6 +57,7 @@ describe.skipIf(!database)('Strava PostgreSQL', () => {
         id: randomUUID(),
         playerId: player.id,
         elevationGainMeters: 1,
+        privacyRadiusMeters: 200,
         createdAt: new Date(),
       });
       const activity = await storeCourse();
@@ -124,6 +125,57 @@ describe.skipIf(!database)('Strava PostgreSQL', () => {
       }));
       expect(await connection.complete(readOnlyState, 'read-only-code')).toBe(false);
       expect(await connection.connection(player.id)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      await pool.query('DELETE FROM players WHERE id = $1', [player.id]);
+      await pool.end();
+    }
+  });
+
+  it('envoie une sortie à vélo avec le type Strava « Ride »', async () => {
+    const pool = new pg.Pool({ connectionString: database });
+    const activities = new PgActivityRepository(pool);
+    const connection = new PgStravaConnection(pool, {
+      clientId: '123',
+      clientSecret: 'test',
+      callbackUrl: 'https://api.stride.example/api/strava/callback',
+      returnUrl: 'https://stride.example/parametres',
+      key: randomBytes(32),
+    });
+    const tag = randomUUID().slice(0, 8);
+    const player = await new PgPlayerRepository(pool).create({
+      username: `velo_${tag}`,
+      email: `velo_${tag}@integration.test`,
+      passwordHash: 'test',
+      auth0Sub: null,
+    });
+    const upstream = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', upstream);
+    try {
+      const state = new URL(await connection.authorize(player.id)).searchParams.get('state')!;
+      upstream.mockResolvedValueOnce(Response.json({
+        athlete: { id: randomInt(100_000, 900_000) },
+        access_token: 'token',
+        refresh_token: 'refresh',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+      }));
+      expect(await connection.complete(state, 'code')).toBe(true);
+      const ride = await activities.create({
+        ...recordedActivity(),
+        activityType: 'bike',
+        id: randomUUID(),
+        playerId: player.id,
+        elevationGainMeters: 1,
+        privacyRadiusMeters: 200,
+        createdAt: new Date(),
+      });
+      const exports = new PgStravaExports(pool, activities, connection);
+      expect(await exports.request(ride)).toEqual({ state: 'queued' });
+      upstream.mockResolvedValueOnce(Response.json({ id_str: '4321', activity_id: null }));
+      await exports.tick();
+      const send = upstream.mock.calls[1][1];
+      expect((send?.body as FormData).get('sport_type')).toBe('Ride');
+      expect((send?.body as FormData).get('external_id')).toBe(`stride-quest-${ride.id}`);
     } finally {
       vi.unstubAllGlobals();
       await pool.query('DELETE FROM players WHERE id = $1', [player.id]);

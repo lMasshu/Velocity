@@ -6,7 +6,6 @@ import { combineRaidScopes, selectRaidPortions, type RaidZoneInterval } from '..
 import { PgRaidCycles, raidGraceMs } from './pgRaidCycles.js';
 import { findRaidZoneIntervals } from './pgRaidSegments.js';
 import { raidRegionGeometries } from './raidRegionGeometries.js';
-import { regionalRaidBosses } from '../../../core/services/regionalRaidBosses.js';
 import { achievements } from '../../../core/services/achievements.js';
 
 const firstRaidHit = achievements.find(({ id }) => id === 'first-raid-hit')!;
@@ -88,12 +87,7 @@ export class PgLiveRaids implements LiveRaidRepository {
     `, [playerId, recent, zones, raidId ?? null, region ?? null]);
      return rows.map((raid) => {
        const code = raid.regionCode;
-       const boss = code ? regionalRaidBosses[code] : undefined;
-       return code ? {
-         ...raid,
-         regionName: regionNames.get(code),
-         description: raid.name === boss?.name ? boss.description : undefined,
-       } : raid;
+       return code ? { ...raid, regionName: regionNames.get(code) } : raid;
      });
   }
 
@@ -228,7 +222,7 @@ export class PgLiveRaids implements LiveRaidRepository {
       await client.query('INSERT INTO raid_batches VALUES ($1,$2,$3,$4,$5)',
         [...key, batch.sequence, hash, { receipt, progress, last } satisfies RaidState]);
        if (receipt.contributions.some(({ appliedDamage }) => appliedDamage > 0)) {
-         // Premiers dégâts infligés à un boss : le trophée correspondant est débloqué.
+         // Première contribution appliquée à un défi collectif : le trophée correspondant est débloqué.
          await client.query(`
            INSERT INTO notifications (player_id, type, dedupe_key, payload)
            SELECT $1, 'achievement', $2::text,

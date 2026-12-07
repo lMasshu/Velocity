@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type {
   IPrivateMessageRepository,
+  InboxEntry,
   NewPrivateMessage,
-  PrivateConversation,
   PrivateMessage,
 } from '../../../core/ports/privateMessageRepository.js';
 import type { InMemorySocialRepository } from './inMemorySocialRepo.js';
@@ -24,21 +24,20 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
 
   constructor(private readonly social: InMemorySocialRepository) {}
 
-  async inbox(playerId: string, before: string | undefined, limit: number): Promise<PrivateConversation[]> {
+  async inbox(playerId: string, before: string | undefined, limit: number): Promise<InboxEntry[]> {
+    const cursor = before === undefined ? Infinity : Number(before);
     const threads = await this.activeThreads(playerId);
-    const cursor = before
-      ? threads.flatMap(({ messages }) => messages).find((message) => message.id === before)?.position
-      : Infinity;
-    if (cursor === undefined) return [];
-
     return threads
       .filter(({ latest }) => latest.position < cursor)
       .sort((first, second) => second.latest.position - first.latest.position)
       .slice(0, limit)
       .map(({ peer, latest, messages }) => ({
-        peer,
-        lastMessage: { ...toMessage(latest), text: latest.text.slice(0, 160) },
-        unreadCount: messages.filter((message) => message.senderId === peer.id && message.unread).length,
+        position: String(latest.position),
+        conversation: {
+          peer,
+          lastMessage: { ...toMessage(latest), text: latest.text.slice(0, 160) },
+          unreadCount: messages.filter((message) => message.senderId === peer.id && message.unread).length,
+        },
       }));
   }
 
@@ -95,6 +94,7 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
     return toMessage(message);
   }
 
+  /** Conversations ouvertes avec un pair visible : `listFollowing` écarte les comptes restreints. */
   private async activeThreads(playerId: string) {
     const peers = await this.social.listFollowing(playerId);
     return peers.flatMap(({ id, username, avatarUrl }) => {

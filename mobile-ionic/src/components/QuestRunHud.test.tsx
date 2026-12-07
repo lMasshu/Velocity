@@ -8,6 +8,18 @@ import {
 import mapboxgl from "mapbox-gl";
 import QuestRunHud from "./QuestRunHud";
 import type { GeneratedQuest } from "../services/questGenerator";
+import { apiClient, DAILY_QUEST_COMPLETED_EVENT } from "../services/apiClient";
+
+// Alerte Ionic rendue simplement dans jsdom pour en lire le titre et le message.
+vi.mock("@ionic/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@ionic/react")>()),
+  IonAlert: (props: { isOpen: boolean; header: string; message: string }) =>
+    props.isOpen ? (
+      <div role="alertdialog" aria-label={props.header}>
+        <p>{props.message}</p>
+      </div>
+    ) : null,
+}));
 
 vi.mock("@capacitor/geolocation", () => ({
   Geolocation: {
@@ -72,8 +84,8 @@ describe("QuestRunHud integration with Geolocation & Debug Console", () => {
 
   const dummyQuest: GeneratedQuest = {
     id: "quest-101",
-    title: "Le Défi des Remparts",
-    description: "Courir jusqu'à la forteresse",
+    title: "Parcours de 1,2 km",
+    description: "Allez d'un point à l'autre en suivant le tracé proposé.",
     type: "linear",
     difficulty: "medium",
     xpReward: 250,
@@ -201,6 +213,26 @@ describe("QuestRunHud integration with Geolocation & Debug Console", () => {
     expect(screen.getByTestId("debug-status")).toHaveTextContent("Actif");
   });
 
+  it("affiche la distance jusqu'à l'étape avec une virgule décimale", async () => {
+    render(<QuestRunHud quest={dummyQuest} map={null} onFinish={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(Geolocation.watchPosition).toHaveBeenCalled();
+    });
+
+    // Environ 4 795 m jusqu'à la destination de la quête.
+    act(() => {
+      watchCallback?.(
+        createMockPosition(
+          { latitude: 48.8584, longitude: 2.2945, accuracy: 5 },
+          1700000042000,
+        ),
+      );
+    });
+
+    expect(screen.getByText("4,80 km")).toBeInTheDocument();
+  });
+
   it("should cleanly stop GPS tracking and call clearWatch when the quest stops / unmounts", async () => {
     const onFinish = vi.fn();
 
@@ -292,5 +324,93 @@ describe("QuestRunHud integration with Geolocation & Debug Console", () => {
       ".geolocation-debug-console",
     );
     expect(debugConsole).toBeInTheDocument();
+  });
+
+  it("présente le défi en cours et sa récompense en points de progression", async () => {
+    render(<QuestRunHud quest={dummyQuest} map={null} onFinish={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(Geolocation.watchPosition).toHaveBeenCalled();
+    });
+
+    expect(screen.getByText("Défi en cours")).toBeInTheDocument();
+    expect(screen.getByText("+250 pts")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("+250 points de progression")).toHaveClass(
+      "sq-visually-hidden",
+    );
+    expect(screen.queryByText(/quête|\bXP\b/i)).not.toBeInTheDocument();
+  });
+
+  it("accorde l’échec au défi quand le temps est écoulé", () => {
+    const now = Date.now();
+    render(
+      <QuestRunHud
+        quest={{
+          ...dummyQuest,
+          type: "distance",
+          title: "Distance libre",
+          targetDistanceMeters: 3000,
+          attempt: {
+            startedAt: now - 2 * 3_600_000,
+            expiresAt: now - 3_600_000,
+            day: "2026-12-05",
+          },
+        }}
+        map={null}
+        onFinish={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("alertdialog", { name: "Temps écoulé" }),
+    ).toHaveTextContent(
+      "Le défi « Distance libre » n’a pas été validé. Tu peux retenter depuis Défis.",
+    );
+  });
+
+  it("annonce la réussite et les points de progression gagnés", async () => {
+    vi.spyOn(apiClient, "finishDailyQuest").mockReturnValue(
+      new Promise(() => undefined),
+    );
+    const now = Date.now();
+    const quest: GeneratedQuest = {
+      ...dummyQuest,
+      attempt: {
+        startedAt: now - 60_000,
+        expiresAt: now + 3_600_000,
+        day: "2026-12-05",
+      },
+    };
+    render(<QuestRunHud quest={quest} map={null} onFinish={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(Geolocation.watchPosition).toHaveBeenCalled();
+    });
+
+    // Arrivée au dernier point de passage du tracé.
+    act(() => {
+      watchCallback?.(
+        createMockPosition(
+          { latitude: 48.86, longitude: 2.36, accuracy: 5 },
+          Date.now(),
+        ),
+      );
+    });
+
+    expect(await screen.findByText("Validation du défi…")).toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(DAILY_QUEST_COMPLETED_EVENT, {
+          detail: { id: quest.id, xpEarned: 31 },
+        }),
+      );
+    });
+
+    expect(
+      await screen.findByRole("alertdialog", { name: "Défi réussi !" }),
+    ).toHaveTextContent(
+      "Bravo, tu as terminé « Parcours de 1,2 km » à temps. +31 points de progression.",
+    );
   });
 });

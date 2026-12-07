@@ -5,7 +5,7 @@ description: Use when Stride Quest needs a new trophy, a new achievement tier, a
 
 # Créer des trophées dans Stride Quest
 
-Le serveur décide quels objectifs sont atteints et crédite l’XP. Le profil affiche cette décision. Pour un nouveau trophée, commencer par le fait mesurable déjà disponible, puis choisir son seuil, son titre, sa rareté et sa récompense.
+Le serveur décide quels objectifs sont atteints et crédite les points de progression. Le profil affiche cette décision. Pour un nouveau trophée, commencer par le fait mesurable déjà disponible, puis choisir son seuil, son titre, sa rareté et sa récompense.
 
 ## Où intervenir
 
@@ -23,6 +23,8 @@ Le serveur décide quels objectifs sont atteints et crédite l’XP. Le profil a
 2. Réutiliser les faits de l’historique confirmé du compte. Les sorties en attente ou refusées ne sont pas des preuves ; les agrégats d’activités excluent les durées nulles. Pour une nouvelle mesure, compléter le dépôt et tester son calcul sur PostGIS. Pour un seuil horaire, préciser le fuseau : les trophées matin/soir existants utilisent `Europe/Paris`, tandis que les séries hebdomadaires et la diversité mensuelle utilisent UTC. Garder la distinction entre ces règles.
 3. Créer un `id` stable par récompense. Le catalogue fixe les raretés `common`, `uncommon`, `rare`, `epic`, `legendary` et `sportTrophy` applique le barème sportif associé. Pour décider du seuil, utiliser des données représentatives si elles existent ; sinon présenter le seuil comme un choix de progression.
 4. Rédiger le nom et la description sans tutoiement (« une première sortie », pas « ta première sortie ») : le profil public les montre aussi aux autres joueurs.
+5. Employer le vocabulaire sportif de #149 : « défi du jour », « défi collectif », « contribution », « points de progression », « membre ». Ni quête, raid, boss, PV, dégâts, aventurier, guilde ou XP : `achievements.test.ts` refuse quête, raid, boss, XP, aventurier et guilde dans chaque nom et chaque description, en mots entiers et ancien palier du 20 km compris.
+6. Dire dans la description si le seuil se mesure **en une sortie** ou **au total** : « Marcher au moins 10 km en une sortie. », « Cumuler 25 km de marche. ». Un nom seul ne suffit pas à lever l’ambiguïté.
 
 ## Transformer un trophée en paliers
 
@@ -41,3 +43,4 @@ La famille `bike-speed` utilise trois critères sur une sortie vélo : **15 km �
 - Si un agrégat change, ajouter sa preuve dans `pgAchievementRepo.integration.test.ts` : compte isolé, données éligibles, bornes exactes, et critères sur la même sortie. Exécuter `npm run check -- --recette` ou cibler l’intégration avec `TEST_DATABASE_URL` pointant sur une base PostGIS jetable.
 - Si l’affichage change, couvrir la progression ou le regroupement dans `mobile-ionic/src/pages/Profile.test.tsx`. Utiliser `npm run api:test -- achievements` et `npm --prefix mobile-ionic run test.unit -- --run Profile.test.tsx` pour les vérifications ciblées.
 - Le crédit existant est atomique et unique par `(player_id, achievement_id)` ; les bons chemins sont `GET /api/players/me/achievements` pour lire et `POST /api/players/me/achievements/:id/claim` pour récupérer. Un ajout au catalogue ne nécessite aucune migration ; une évolution réelle du schéma va dans `database/init.sql` et dans une migration.
+- Renommer un trophée ne demande pas de migration non plus : une notification fige le nom du trophée, mais `GET /api/notifications` relit le nom actuel du catalogue par identifiant (`withCurrentTrophyNames` et `currentAchievementName`, ancien palier du 20 km compris), et garde le nom stocké pour un identifiant sorti du catalogue. Conserver l’`id` lors d’un renommage.

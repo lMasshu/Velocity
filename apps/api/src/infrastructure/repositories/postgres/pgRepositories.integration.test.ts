@@ -89,10 +89,11 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       expect(await reopened.list(alice.id, bob.id, response.id, 10)).toEqual([message]);
       expect(await reopened.list(camille.id, bob.id, undefined, 10)).toBeNull();
       expect(await reopened.countUnread(bob.id)).toBe(1);
-      expect(await reopened.inbox(bob.id, undefined, 10)).toMatchObject([
-        { peer: { id: alice.id }, lastMessage: response, unreadCount: 1 },
+      const inbox = await reopened.inbox(bob.id, undefined, 10);
+      expect(inbox).toMatchObject([
+        { conversation: { peer: { id: alice.id }, lastMessage: response, unreadCount: 1 } },
       ]);
-      expect(await reopened.inbox(bob.id, response.id, 10)).toEqual([]);
+      expect(await reopened.inbox(bob.id, inbox[0].position, 10)).toEqual([]);
       expect(await reopened.markRead(bob.id, alice.id, response.id)).toBe('marked');
       expect(await reopened.markRead(bob.id, alice.id, response.id)).toBe('marked');
       expect(await writer.countUnread(bob.id)).toBe(0);
@@ -129,12 +130,14 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       id: randomUUID(), playerId: peer.id, activityType: 'run', startedAt: from,
       endedAt: new Date('2026-11-01T00:20:00Z'), durationSeconds: 1200,
       distanceMeters: 2500, elevationGainMeters: 10, coordinates: [],
+      privacyRadiusMeters: 200,
       createdAt: from,
     });
     await activities.create({
       id: randomUUID(), playerId: peer.id, activityType: 'run', startedAt: to,
       endedAt: new Date('2026-12-01T00:20:00Z'), durationSeconds: 1200,
       distanceMeters: 5000, elevationGainMeters: 10, coordinates: [],
+      privacyRadiusMeters: 200,
       createdAt: to,
     });
     expect(await social.profileDetails(viewer.id, peer.id, from, to)).toMatchObject({
@@ -227,6 +230,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       distanceMeters: 5000,
       elevationGainMeters: 0,
       coordinates: [],
+      privacyRadiusMeters: 200,
       createdAt: new Date(),
     };
 
@@ -314,6 +318,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       distanceMeters: 9000,
       elevationGainMeters: 450,
       coordinates: [],
+      privacyRadiusMeters: 200,
       createdAt: new Date(),
     };
     const saved = await activities.createWithExperience(trail, (context) =>
@@ -342,6 +347,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
         distanceMeters: minutes * 166,
         elevationGainMeters: 0,
         coordinates: [],
+        privacyRadiusMeters: 200,
         createdAt: new Date(),
       };
       return activities.createWithExperience(activity, (context) => {
@@ -428,6 +434,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       durationSeconds: 3600,
       distanceMeters: 10350.6,
       elevationGainMeters: 12,
+      privacyRadiusMeters: 200,
       createdAt: new Date(),
     };
 
@@ -546,6 +553,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
         distanceMeters: km * 1000,
         elevationGainMeters: 0,
         coordinates: [],
+        privacyRadiusMeters: 200,
         createdAt: new Date(),
       });
     await sortie(ami.id, 16, 5);
@@ -587,6 +595,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
           [2.35, 48.85],
           [2.36, 48.86],
         ],
+        privacyRadiusMeters: 200,
         createdAt: new Date(),
       });
     await sortie(ami.id, 12);
@@ -627,6 +636,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
         distanceMeters: 10_000,
         elevationGainMeters: 0,
         coordinates: [],
+        privacyRadiusMeters: 200,
         createdAt: new Date(),
       });
     // Les sorties masquées sont les plus récentes : le filtre doit passer avant la limite.
@@ -667,6 +677,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
         distanceMeters: 5000,
         elevationGainMeters: 0,
         coordinates: [from, [from[0] + 0.01, from[1]]],
+        privacyRadiusMeters: 200,
         createdAt: new Date(),
       });
     await sortie(moi.id, ICI, 1);
@@ -754,7 +765,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
 
     await social.follow(moi.id, ami.id);
     [n] = await notifications.list(moi.id, 10);
-    expect(n.followingBack).toBe(true);
+    expect(n).toMatchObject({ type: 'follow', followingBack: true });
 
     await notifications.setRead(ami.id, [n.id], true); // pas le destinataire : ignoré
     expect(await notifications.unreadCount(moi.id)).toBe(1);
@@ -800,5 +811,70 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
         [moi.id, bytes],
       ),
     ).rejects.toThrow();
+  });
+
+  it('enregistre le rayon de confidentialité et ne le change que pour le propriétaire', async () => {
+    const [owner, other] = await Promise.all(
+      ['privacy_owner', 'privacy_other'].map((name) =>
+        players.create({ email: email(name), username: `${name}_${tag}`, passwordHash: 'x', auth0Sub: null }),
+      ),
+    );
+    const startedAt = new Date('2026-11-19T07:00:00Z');
+    const activity = await activities.create({
+      id: randomUUID(),
+      playerId: owner.id,
+      activityType: 'run',
+      startedAt,
+      endedAt: new Date('2026-11-19T07:30:00Z'),
+      durationSeconds: 1800,
+      distanceMeters: 5000,
+      elevationGainMeters: 0,
+      coordinates: [
+        [2.35, 48.85],
+        [2.36, 48.86],
+      ],
+      privacyRadiusMeters: 200,
+      createdAt: new Date(),
+    });
+    expect(activity.privacyRadiusMeters).toBe(200);
+
+    // Sortie d'un autre joueur, inconnue ou identifiant invalide : rien ne change.
+    expect(await activities.updatePrivacyRadius(other.id, activity.id, 0)).toBe(false);
+    expect(await activities.updatePrivacyRadius(owner.id, randomUUID(), 0)).toBe(false);
+    expect(await activities.updatePrivacyRadius(owner.id, 'pas-un-uuid', 0)).toBe(false);
+    expect((await activities.findById(activity.id))?.privacyRadiusMeters).toBe(200);
+
+    expect(await activities.updatePrivacyRadius(owner.id, activity.id, 500)).toBe(true);
+    expect((await activities.findById(activity.id))?.privacyRadiusMeters).toBe(500);
+    expect((await activities.findByPlayerId(owner.id)).map((a) => a.privacyRadiusMeters)).toEqual([500]);
+    const summaries = await activities.findSummariesBetween(owner.id, startedAt, new Date('2026-11-20T00:00:00Z'), 10);
+    expect(summaries.map((a) => a.privacyRadiusMeters)).toEqual([500]);
+
+    // Une sortie insérée sans rayon prend 200 m ; la base refuse un rayon hors bornes.
+    const { rows: [legacy] } = await pool.query<{ privacy_radius_meters: number }>(
+      `INSERT INTO activities (player_id, activity_type, started_at) VALUES ($1, 'walk', $2)
+       RETURNING privacy_radius_meters`,
+      [owner.id, new Date('2026-11-01T07:00:00Z')],
+    );
+    expect(legacy.privacy_radius_meters).toBe(200);
+    await expect(
+      pool.query('UPDATE activities SET privacy_radius_meters = 1001 WHERE id = $1', [activity.id]),
+    ).rejects.toThrow();
+  });
+
+  it('lit la relation de suivi dans les deux sens', async () => {
+    const [moi, ami] = await Promise.all(
+      ['relation_moi', 'relation_ami'].map((name) =>
+        players.create({ email: email(name), username: `${name}_${tag}`, passwordHash: 'x', auth0Sub: null }),
+      ),
+    );
+    expect(await social.followRelationship(moi.id, ami.id)).toEqual({ following: false, followsMe: false });
+
+    await social.follow(moi.id, ami.id);
+    expect(await social.followRelationship(moi.id, ami.id)).toEqual({ following: true, followsMe: false });
+    expect(await social.followRelationship(ami.id, moi.id)).toEqual({ following: false, followsMe: true });
+
+    await social.follow(ami.id, moi.id);
+    expect(await social.followRelationship(moi.id, ami.id)).toEqual({ following: true, followsMe: true });
   });
 });

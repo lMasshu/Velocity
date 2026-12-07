@@ -45,6 +45,13 @@ it('garde la collection privée et rejoue un reçu sans nouveau crédit', async 
       .toEqual([{
         id: 'first-activity', name: 'Premier pas', rarity: null, description: 'Enregistrer une activité.',
       }]);
+    activityCounts.set(alice.playerId, 25);
+    expect((await save(['activity-count'])).json().featuredAchievements).toEqual([
+      expect.objectContaining({ id: 'activity-count', tierId: 'twenty-five-activities' }),
+    ]);
+    expect((await app.inject({ url: profileUrl, headers: bob.headers })).json().featuredAchievements)
+      .toEqual([expect.objectContaining({ id: 'activity-count', tierId: 'twenty-five-activities' })]);
+    activityCounts.set(alice.playerId, 1);
     const privateProfile = await app.inject({
       method: 'PUT', url: '/api/players/me/visibility', headers: alice.headers,
       payload: { accountVisibility: 'private' },
@@ -72,6 +79,12 @@ it('partage les trophées et exploits d’un joueur avec ses abonnés, sans sa p
   const facts = new Map<string, AchievementFacts>();
   const app = await buildTestApp({
     achievementRepo: {
+      async readFeaturedIds() {
+        return [];
+      },
+      async saveFeaturedIds() {
+        throw new Error('non utilisé');
+      },
       async readFacts(playerId) {
         return facts.get(playerId) ?? { activityCount: 0, longestRunMeters: 0, hasAppliedRaidDamage: false };
       },
@@ -105,9 +118,10 @@ it('partage les trophées et exploits d’un joueur avec ses abonnés, sans sa p
     expect(shown.statusCode).toBe(200);
     expect(shown.headers['cache-control']).toBe('no-store');
     const showcase = shown.json();
+    expect(Object.keys(showcase).sort()).toEqual(['collectionSize', 'exploits', 'trophies']);
     expect(showcase.trophies.map(({ id }: { id: string }) => id)).toEqual([
-      // Peu commune, puis les communes par nom : Apprenti, Le rythme, Premier pas, Régulier.
-      'first-run-10k', 'first-quest', 'two-weeks', 'first-activity', 'ten-activities',
+      // Peu commune, puis les communes par nom : Le rythme, Premier défi du jour, Premier pas, Régulier.
+      'first-run-10k', 'two-weeks', 'first-quest', 'first-activity', 'ten-activities',
     ]);
     expect(Object.keys(showcase.trophies[0]).sort()).toEqual(['description', 'id', 'name', 'rarity', 'sport']);
     expect(showcase.exploits).toEqual({
@@ -130,6 +144,7 @@ it('partage les trophées et exploits d’un joueur avec ses abonnés, sans sa p
     const block = await app.inject({ method: 'POST', url: `/api/players/${alice.playerId}/block`, headers: bob.headers });
     expect(block.statusCode).toBe(204);
     expect((await view(alice)).statusCode).toBe(404);
+    expect((await view(bob, alice)).statusCode).toBe(404);
   } finally {
     await app.close();
   }
@@ -142,6 +157,21 @@ it('signale des trophées indisponibles sans dépôt d’accomplissements', asyn
     await app.inject({ method: 'PUT', url: `/api/friends/${bob.playerId}`, headers: alice.headers });
     const response = await app.inject({ url: `/api/friends/${bob.playerId}/achievements`, headers: alice.headers });
     expect(response.statusCode).toBe(503);
+  } finally {
+    await app.close();
+  }
+});
+
+it('limite les appels à la vitrine par compte, indépendamment de l’adresse IP', async () => {
+  const app = await buildTestApp();
+  try {
+    const [alice, bob] = await Promise.all([registerPlayer(app), registerPlayer(app)]);
+    const url = `/api/friends/${bob.playerId}/achievements`;
+    for (let i = 0; i < 30; i++) {
+      expect((await app.inject({ url, headers: alice.headers })).statusCode).toBe(503);
+    }
+    expect((await app.inject({ url, headers: alice.headers })).statusCode).toBe(429);
+    expect((await app.inject({ url, headers: bob.headers })).statusCode).toBe(400);
   } finally {
     await app.close();
   }

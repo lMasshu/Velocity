@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ActivityType, CoordinatePair } from '../entities/activity.js';
 import type { RouteActivity, RouteLibraryRepository } from '../ports/routeLibraryRepository.js';
 import { InMemoryRouteLibraryRepository } from '../../infrastructure/repositories/inMemory/inMemoryRouteLibraryRepo.js';
@@ -93,8 +93,40 @@ describe('géométrie des parcours', () => {
   });
 
   it('garde au plus ROUTE_MAX_POINTS points', () => {
-    const zigzag = track(Array.from({ length: 2000 }, (_, i) => [i * 20, (i % 2) * 40] as [number, number]));
+    const zigzag = track(Array.from(
+      { length: ROUTE_MAX_POINTS + 1 },
+      (_, i) => [i * 20, (i % 2) * 40] as [number, number],
+    ));
     expect(simplifyTrack(zigzag).length).toBeLessThanOrEqual(ROUTE_MAX_POINTS);
+  });
+
+  it('borne les mesures de distance sur une longue boucle sans perdre sa forme', () => {
+    const circle = Array.from({ length: 100_000 }, (_, i) => {
+      const angle = (2 * Math.PI * i) / 99_999;
+      return offset([ORIGIN.longitude, ORIGIN.latitude], 10_000 * Math.cos(angle), 10_000 * Math.sin(angle));
+    });
+    const { hypot } = Math;
+    let distanceChecks = 0;
+    vi.stubGlobal('Math', Object.create(Math, {
+      hypot: {
+        value: (x: number, y: number) => {
+          distanceChecks++;
+          return hypot(x, y);
+        },
+      },
+    }));
+    let simplified: CoordinatePair[];
+    try {
+      simplified = simplifyTrack(circle);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(distanceChecks).toBeLessThanOrEqual(600_000);
+    expect(simplified.length).toBeLessThanOrEqual(ROUTE_MAX_POINTS);
+    expect(simplified[0]).toBe(circle[0]);
+    expect(simplified.at(-1)).toBe(circle.at(-1));
+    expect(hausdorffMeters(circle, simplified)).toBeLessThan(30);
   });
 });
 

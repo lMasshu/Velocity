@@ -1,0 +1,26 @@
+.sq-team-avatar {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--sq-surface-card-subtle);
+  color: var(--sq-accent-text);
+  font-size: 0.95rem;
+  font-weight: 700;
+  box-shadow:
+    0 0 0 2px var(--sq-surface-card),
+    0 0 0 3px var(--sq-color-primary);
+}
+
+.sq-team-avatar-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}

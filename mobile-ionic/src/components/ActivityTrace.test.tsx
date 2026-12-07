@@ -1,78 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import ActivityTrace from "./ActivityTrace";
-import {
-  projectMapTrace,
-  projectTrace,
-  type TracePoint,
-} from "../services/traceProjection";
-
-describe("projectTrace", () => {
-  it("ignore les coordonnées non numériques pour le cadrage cartographique", () => {
-    const invalid = [null, 48.85] as unknown as TracePoint;
-    expect(projectMapTrace([invalid, [2.3, 48.85]])).toBeNull();
-  });
-
-  it("place le tracé dans le cadre, nord en haut", () => {
-    // Trajet vers le nord-est
-    const points = projectTrace([
-      [2.3, 48.85],
-      [2.31, 48.86],
-    ])!;
-    expect(points).toHaveLength(2);
-    for (const [x, y] of points) {
-      expect(x).toBeGreaterThanOrEqual(0);
-      expect(x).toBeLessThanOrEqual(300);
-      expect(y).toBeGreaterThanOrEqual(0);
-      expect(y).toBeLessThanOrEqual(96);
-    }
-    const [start, end] = points;
-    expect(end[0]).toBeGreaterThan(start[0]); // vers l'est = vers la droite
-    expect(end[1]).toBeLessThan(start[1]); // vers le nord = vers le haut
-  });
-
-  it("ne déforme pas : un carré GPS reste à peu près carré à l'écran", () => {
-    const lat = 49.9;
-    const dLat = 0.01;
-    const dLng = dLat / Math.cos((lat * Math.PI) / 180);
-    const points = projectTrace([
-      [2.3, lat],
-      [2.3 + dLng, lat],
-      [2.3 + dLng, lat + dLat],
-    ])!;
-    const width = Math.abs(points[1][0] - points[0][0]);
-    const height = Math.abs(points[2][1] - points[1][1]);
-    expect(width / height).toBeCloseTo(1, 1);
-  });
-
-  it("échantillonne une longue sortie et garde le point d'arrivée", () => {
-    const long: TracePoint[] = Array.from({ length: 2000 }, (_, i) => [
-      2.3 + i * 0.0001,
-      48.85 + Math.sin(i / 100) * 0.001,
-    ]);
-    const points = projectTrace(long)!;
-    expect(points.length).toBeLessThanOrEqual(201);
-    // Trajet vers l'est : le dernier point dessiné est le plus à droite (l'arrivée est conservée).
-    expect(points.at(-1)![0]).toBe(Math.max(...points.map(([x]) => x)));
-  });
-
-  it("rien à dessiner sans au moins deux points valides", () => {
-    expect(projectTrace([])).toBeNull();
-    expect(projectTrace([[2.3, 48.85]])).toBeNull();
-    expect(
-      projectTrace([
-        [Number.NaN, 48.85],
-        [2.3, 120],
-      ]),
-    ).toBeNull();
-    expect(
-      projectTrace([
-        [2.3, 48.85],
-        [2.3, 48.85],
-      ]),
-    ).toBeNull();
-  });
-});
+import type { TracePoint } from "../services/traceProjection";
 
 describe("ActivityTrace", () => {
   it("affiche un fond sans envoyer la géométrie à Mapbox", () => {
@@ -132,6 +61,130 @@ describe("ActivityTrace", () => {
     const { container } = render(
       <ActivityTrace coordinates={[]} label="Tracé" />,
     );
+    expect(container.firstChild).toBeNull();
+  });
+});
+
+describe("ActivityTrace en portions (détail d'une sortie)", () => {
+  const visible: TracePoint[] = [
+    [2.3, 49.9],
+    [2.31, 49.91],
+    [2.32, 49.9],
+  ];
+  const beforePause: TracePoint[] = [
+    [2.29, 49.895],
+    [2.3, 49.9],
+  ];
+
+  it("préfère les portions aux coordonnées et trace chacune à part", () => {
+    const { container } = render(
+      <ActivityTrace
+        coordinates={[
+          [0, 0],
+          [1, 1],
+        ]}
+        portions={[{ points: beforePause }, { points: visible }]}
+        label="Tracé de la sortie"
+      />,
+    );
+
+    expect(
+      screen.getByRole("img", { name: "Tracé de la sortie" }),
+    ).toBeInTheDocument();
+    const lines = container.querySelectorAll(".sq-activity-trace-line");
+    expect(
+      Array.from(
+        lines,
+        (line) => line.getAttribute("points")?.split(" ").length,
+      ),
+    ).toEqual([2, 3]);
+    expect(
+      container.querySelectorAll(".sq-activity-trace-outline"),
+    ).toHaveLength(2);
+  });
+
+  it("passe en grande carte pour le détail", () => {
+    vi.stubEnv("VITE_MAPBOX_TOKEN", "pk.test");
+    try {
+      const { container } = render(
+        <ActivityTrace
+          portions={[{ points: visible }]}
+          variant="hero"
+          label="Tracé de la sortie"
+        />,
+      );
+
+      expect(container.firstChild).toHaveClass(
+        "sq-activity-preview",
+        "sq-activity-preview--hero",
+      );
+      expect(container.querySelector("img")?.getAttribute("src")).toMatch(
+        /\/static\/[-\d.,]+\/640x400@2x/,
+      );
+      expect(container.querySelector("svg")).toHaveAttribute(
+        "viewBox",
+        "0 0 640 400",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("éclaircit le trait sur une carte sombre, pas sur le fond uni", () => {
+    vi.stubEnv("VITE_MAPBOX_TOKEN", "pk.test");
+    localStorage.setItem("stride_map_theme", "dark");
+    try {
+      const { container } = render(
+        <ActivityTrace portions={[{ points: visible }]} label="Tracé" />,
+      );
+      const preview = container.firstChild;
+
+      expect(container.querySelector("img")?.getAttribute("src")).toContain(
+        "/dark-v11/",
+      );
+      expect(preview).toHaveClass("sq-activity-preview--dark-map");
+
+      fireEvent.error(container.querySelector("img")!);
+      expect(preview).not.toHaveClass("sq-activity-preview--dark-map");
+    } finally {
+      localStorage.removeItem("stride_map_theme");
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("place le curseur des graphiques avec la même caméra que le tracé", () => {
+    const { container, rerender } = render(
+      <ActivityTrace
+        portions={[{ points: visible }]}
+        cursor={visible[2]}
+        label="Tracé"
+      />,
+    );
+    const cursor = container.querySelector(".sq-activity-trace-cursor");
+    const end = container.querySelector(".sq-activity-trace-end");
+
+    expect(cursor).toHaveAttribute("cx", end?.getAttribute("cx"));
+    expect(cursor).toHaveAttribute("cy", end?.getAttribute("cy"));
+
+    rerender(
+      <ActivityTrace
+        portions={[{ points: visible }]}
+        cursor={null}
+        label="Tracé"
+      />,
+    );
+    expect(container.querySelector(".sq-activity-trace-cursor")).toBeNull();
+  });
+
+  it("n'affiche rien sans portion d'au moins deux points, même avec des coordonnées", () => {
+    const { container } = render(
+      <ActivityTrace
+        coordinates={visible}
+        portions={[{ points: [[2.3, 49.9]] }, { points: [[2.4, 49.9]] }]}
+        label="Tracé"
+      />,
+    );
+
     expect(container.firstChild).toBeNull();
   });
 });

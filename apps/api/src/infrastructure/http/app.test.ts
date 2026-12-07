@@ -1,9 +1,20 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from './app.js';
+import { InMemoryActivityRepository } from '../repositories/inMemory/inMemoryActivityRepo.js';
+import { InMemoryNotificationRepository } from '../repositories/inMemory/inMemoryNotificationRepo.js';
 import { InMemoryPlayerRepository } from '../repositories/inMemory/inMemoryPlayerRepo.js';
+import { InMemorySocialRepository } from '../repositories/inMemory/inMemorySocialRepo.js';
 import type { IGoogleIdentityVerifier } from '../../core/services/authService.js';
-import { buildTestApp, registerPlayer } from '../../test/testApp.js';
+import {
+  accountsBySanction,
+  HIDDEN_SANCTIONS,
+  SANCTION_KEYS,
+  sanctionFor,
+  type SanctionKey,
+} from '../../test/accountSanctions.js';
+import { buildTestApp, registerPlayer, type TestSession } from '../../test/testApp.js';
 
 describe('Fastify REST API', () => {
   let app: FastifyInstance;
@@ -233,6 +244,26 @@ describe('Fastify REST API', () => {
     expect(listRes.json().activities).toHaveLength(1);
     expect(listRes.json().activities[0].distanceMeters).toBe(5000);
     expect(listRes.json().activities[0].xpEarned).toBe(60);
+  });
+
+  it('borne les coordonnées d’une sortie sans enregistrement à 100 000 points', async () => {
+    const { headers } = await registerPlayer(app);
+    const save = (length: number) => app.inject({
+      method: 'POST',
+      url: '/api/activities',
+      headers,
+      payload: {
+        activityType: 'run',
+        startedAt: '2026-11-07T10:00:00.000Z',
+        endedAt: '2026-11-07T10:30:00.000Z',
+        durationSeconds: 1800,
+        distanceMeters: 900,
+        coordinates: Array.from({ length }, (_, i) => [2.3522 + i * 0.0000001, 48.8566]),
+      },
+    });
+
+    expect((await save(100_000)).statusCode).toBe(201);
+    expect((await save(100_001)).statusCode).toBe(400);
   });
 
   it('enregistre le sport pratiqué, visible sur le profil public, et refuse un sport inconnu', async () => {
@@ -592,6 +623,109 @@ describe('Fastify REST API', () => {
       }
     });
   });
+
+  describe('rayon de confidentialité d’une sortie', () => {
+    const run = {
+      activityType: 'run',
+      startedAt: '2026-11-18T07:00:00.000Z',
+      endedAt: '2026-11-18T07:30:00.000Z',
+      durationSeconds: 1800,
+      distanceMeters: 5000,
+      coordinates: [
+        [2.35, 48.85],
+        [2.36, 48.86],
+      ],
+    };
+
+    const createRun = async (session: TestSession): Promise<string> => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/activities',
+        headers: session.headers,
+        payload: run,
+      });
+      expect(response.statusCode).toBe(201);
+      return response.json().activityId;
+    };
+
+    const setPrivacy = (session: TestSession | null, id: string, payload: object) =>
+      app.inject({ method: 'PUT', url: `/api/activities/${id}/privacy`, headers: session?.headers, payload });
+
+    const readRadius = async (session: TestSession, id: string) => {
+      const response = await app.inject({ method: 'GET', url: `/api/activities/${id}`, headers: session.headers });
+      expect(response.statusCode).toBe(200);
+      return response.json().privacyRadiusMeters;
+    };
+
+    it('vaut 200 m à la création, dans le détail et l’historique du propriétaire', async () => {
+      const owner = await registerPlayer(app);
+      const id = await createRun(owner);
+
+      expect(await readRadius(owner, id)).toBe(200);
+      const list = await app.inject({ method: 'GET', url: '/api/activities/me', headers: owner.headers });
+      expect(list.json().activities[0]).toMatchObject({ id, privacyRadiusMeters: 200 });
+    });
+
+    it('exige une session', async () => {
+      const owner = await registerPlayer(app);
+      const id = await createRun(owner);
+      expect((await setPrivacy(null, id, { privacyRadiusMeters: 500 })).statusCode).toBe(401);
+    });
+
+    it('400 : identifiant invalide, corps invalide, valeur hors liste ou champ en trop', async () => {
+      const owner = await registerPlayer(app);
+      const id = await createRun(owner);
+
+      const invalidId = await setPrivacy(owner, 'pas-un-uuid', { privacyRadiusMeters: 500 });
+      expect(invalidId.statusCode).toBe(400);
+      for (const payload of [
+        {},
+        { privacyRadiusMeters: '500' },
+        { privacyRadiusMeters: null },
+        { privacyRadiusMeters: 150 },
+        { privacyRadiusMeters: -100 },
+        { privacyRadiusMeters: 2000 },
+        { privacyRadiusMeters: 500, playerId: owner.playerId },
+      ]) {
+        const response = await setPrivacy(owner, id, payload);
+        expect(response.statusCode, JSON.stringify(payload)).toBe(400);
+        expect(response.json().error).toEqual(expect.any(String));
+      }
+      expect(await readRadius(owner, id)).toBe(200);
+    });
+
+    it('404 : sortie d’un autre joueur ou inconnue, sans la modifier', async () => {
+      const owner = await registerPlayer(app);
+      const intruder = await registerPlayer(app);
+      const id = await createRun(owner);
+
+      for (const response of [
+        await setPrivacy(intruder, id, { privacyRadiusMeters: 0 }),
+        await setPrivacy(owner, randomUUID(), { privacyRadiusMeters: 0 }),
+      ]) {
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual({ error: 'Sortie introuvable.' });
+      }
+      expect(await readRadius(owner, id)).toBe(200);
+    });
+
+    it('200 : enregistre chaque rayon proposé, relu par le détail et l’historique', async () => {
+      const owner = await registerPlayer(app);
+      const id = await createRun(owner);
+
+      for (const privacyRadiusMeters of [0, 100, 500, 1000, 200]) {
+        const response = await setPrivacy(owner, id, { privacyRadiusMeters });
+        expect(response.statusCode).toBe(200);
+        expect(response.headers['cache-control']).toBe('no-store');
+        expect(response.json()).toEqual({ privacyRadiusMeters });
+        expect(await readRadius(owner, id)).toBe(privacyRadiusMeters);
+      }
+
+      expect((await setPrivacy(owner, id.toUpperCase(), { privacyRadiusMeters: 1000 })).statusCode).toBe(200);
+      const list = await app.inject({ method: 'GET', url: '/api/activities/me', headers: owner.headers });
+      expect(list.json().activities[0].privacyRadiusMeters).toBe(1000);
+    });
+  });
 });
 
 describe('connexion Google (Auth0)', () => {
@@ -696,6 +830,8 @@ describe('amis', () => {
       ['GET', '/api/friends/suggestions'],
       ['GET', '/api/friends/leaderboard'],
       ['GET', '/api/friends/activities'],
+      ['GET', `/api/friends/${randomUUID()}/activities/${randomUUID()}`],
+      ['PUT', `/api/activities/${randomUUID()}/privacy`],
       ['PUT', '/api/friends/x'],
       ['DELETE', '/api/friends/x'],
     ] as const) {
@@ -791,9 +927,9 @@ describe('amis', () => {
     expect(response.statusCode).toBe(400);
   });
 
-  it('classement de la guilde : moi et mes amis, période obligatoire', async () => {
-    const moi = await registerPlayer(app, { username: 'guilde_moi' });
-    const ami = await registerPlayer(app, { username: 'guilde_ami' });
+  it('classement entre amis : moi et les joueurs suivis, période obligatoire', async () => {
+    const moi = await registerPlayer(app, { username: 'classement_moi' });
+    const ami = await registerPlayer(app, { username: 'classement_ami' });
     await app.inject({ method: 'PUT', url: `/api/friends/${ami.playerId}`, headers: moi.headers });
 
     const missing = await app.inject({
@@ -811,8 +947,8 @@ describe('amis', () => {
     expect(response.statusCode).toBe(200);
     const board = response.json().leaderboard;
     expect(board.map((e: { username: string }) => e.username).sort()).toEqual([
-      'guilde_ami',
-      'guilde_moi',
+      'classement_ami',
+      'classement_moi',
     ]);
     expect(board.find((e: { isMe: boolean }) => e.isMe)).toMatchObject({
       id: moi.playerId,
@@ -820,6 +956,36 @@ describe('amis', () => {
       rank: 1,
     });
     expect(board[0]).not.toHaveProperty('email');
+  });
+
+  it("fil d'activités : une sortie GPS arrive sans tracé ni vignette", async () => {
+    const moi = await registerPlayer(app);
+    const ami = await registerPlayer(app);
+    await app.inject({ method: 'PUT', url: `/api/friends/${ami.playerId}`, headers: moi.headers });
+    // Environ 2,6 km vers le nord-est, un point tous les 13 m.
+    const coordinates = Array.from({ length: 200 }, (_, index) => [2.3 + index * 0.0001, 49.9 + index * 0.0001]);
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/activities',
+      headers: ami.headers,
+      payload: {
+        activityType: 'run',
+        startedAt: '2026-11-18T07:00:00.000Z',
+        endedAt: '2026-11-18T07:30:00.000Z',
+        durationSeconds: 1800,
+        distanceMeters: 2600,
+        coordinates,
+      },
+    });
+    expect(created.statusCode).toBe(201);
+
+    const response = await app.inject({ method: 'GET', url: '/api/friends/activities', headers: moi.headers });
+
+    expect(response.statusCode).toBe(200);
+    const [activity] = response.json().activities;
+    expect(activity.id).toBe(created.json().activityId);
+    expect(activity).not.toHaveProperty('trace');
+    expect(activity).not.toHaveProperty('coordinates');
   });
 
   it("fil d'activités : sorties de mes amis, sans tracé, limite bornée", async () => {
@@ -992,6 +1158,25 @@ describe('amis', () => {
 });
 
 describe('déploiement derrière Nginx', () => {
+  it('autorise la modification des préférences push depuis le WebView Android', async () => {
+    const app = await buildTestApp({ corsOrigins: ['https://localhost'] });
+    const response = await app.inject({
+      method: 'OPTIONS',
+      url: '/api/push/preferences',
+      headers: {
+        origin: 'https://localhost',
+        'access-control-request-method': 'PATCH',
+        'access-control-request-headers': 'authorization,content-type',
+      },
+    });
+    await app.close();
+
+    expect(response.statusCode).toBe(204);
+    expect(response.headers['access-control-allow-origin']).toBe('https://localhost');
+    expect(String(response.headers['access-control-allow-methods']).split(',').map(method => method.trim()))
+      .toContain('PATCH');
+  });
+
   it("n'autorise que les origines CORS configurées", async () => {
     const app = await buildTestApp({ corsOrigins: ['capacitor://localhost', 'https://localhost'] });
     const allowed = await app.inject({ method: 'GET', url: '/health', headers: { origin: 'https://localhost' } });
@@ -1165,6 +1350,7 @@ describe('photo de profil', () => {
     const image = await app.inject({ method: 'GET', url: avatarUrl });
     expect(image.statusCode).toBe(200);
     expect(image.headers['content-type']).toBe('image/png');
+    expect(image.headers['cache-control']).toBe('private, max-age=300');
     expect(image.headers['x-content-type-options']).toBe('nosniff');
     expect(image.rawPayload.equals(Buffer.from(PNG_1PX, 'base64'))).toBe(true);
 
@@ -1222,5 +1408,306 @@ describe('photo de profil', () => {
     const moi = await registerPlayer(app);
     expect((await app.inject({ method: 'GET', url: `/api/players/${moi.playerId}/avatar` })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/players/inconnu/avatar' })).statusCode).toBe(404);
+  });
+});
+
+describe('comptes sanctionnés par la modération', () => {
+  const PNG_1PX =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
+  let app: FastifyInstance;
+  let playerRepo: InMemoryPlayerRepository;
+  let notificationRepo: InMemoryNotificationRepository;
+
+  beforeAll(async () => {
+    playerRepo = new InMemoryPlayerRepository();
+    // Les dépôts en mémoire que l'application créerait seule, gardés pour y déposer un
+    // événement de jeu (sans auteur), comme le font les raids, les quêtes et les trophées.
+    const activityRepo = new InMemoryActivityRepository();
+    const socialRepo = new InMemorySocialRepository(playerRepo, activityRepo);
+    notificationRepo = new InMemoryNotificationRepository(playerRepo, socialRepo);
+    app = await buildTestApp({ playerRepo, activityRepo, socialRepo, notificationRepo });
+  }, 15000);
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  /** Un joueur inscrit par état de modération, nommé `prefixe_cas`. */
+  const accounts = (prefix: string) =>
+    accountsBySanction((key) => registerPlayer(app, { username: `${prefix}_${key}` }));
+
+  /** Pose les sanctions après coup : les suivis, sorties et photos créés avant restent en place. */
+  const sanction = (accounts: Record<SanctionKey, TestSession>) => {
+    for (const key of SANCTION_KEYS) {
+      const { status, suspendedUntil } = sanctionFor(key);
+      playerRepo.setModerationStatus(accounts[key].playerId, status, suspendedUntil);
+    }
+  };
+
+  const get = (url: string, viewer?: TestSession) =>
+    app.inject({ method: 'GET', url, headers: viewer?.headers });
+  const follow = (from: TestSession, to: TestSession) =>
+    app.inject({ method: 'PUT', url: `/api/friends/${to.playerId}`, headers: from.headers });
+
+  it('profil public et photo : 404 comme un inconnu pour un compte banni ou suspendu', async () => {
+    const comptes = await accounts('public');
+    for (const key of SANCTION_KEYS) {
+      const saved = await app.inject({
+        method: 'PUT',
+        url: '/api/players/me/avatar',
+        headers: comptes[key].headers,
+        payload: { image: `data:image/png;base64,${PNG_1PX}` },
+      });
+      expect(saved.statusCode).toBe(200);
+    }
+    sanction(comptes);
+    const unknownProfile = await get(`/api/players/${UNKNOWN_ID}`);
+    const unknownAvatar = await get(`/api/players/${UNKNOWN_ID}/avatar`);
+    expect(unknownAvatar.headers['cache-control']).toBe('no-store');
+
+    for (const key of HIDDEN_SANCTIONS) {
+      const profile = await get(`/api/players/${comptes[key].playerId}`);
+      expect([profile.statusCode, profile.json()], key).toEqual([404, unknownProfile.json()]);
+      const avatar = await get(`/api/players/${comptes[key].playerId}/avatar`);
+      expect([avatar.statusCode, avatar.json()], key).toEqual([404, unknownAvatar.json()]);
+      expect(avatar.headers['cache-control'], key).toBe('no-store');
+    }
+    expect((await get(`/api/players/${comptes.echue.playerId}`)).json()).toMatchObject({
+      username: 'public_echue',
+    });
+    expect((await get(`/api/players/${comptes.echue.playerId}/avatar`)).statusCode).toBe(200);
+  });
+
+  it('recherche et amis : un compte banni ou suspendu disparaît, avant la limite', async () => {
+    const moi = await registerPlayer(app, { username: 'regard_moi' });
+    const comptes = await accounts('regard');
+    for (const key of SANCTION_KEYS) expect((await follow(moi, comptes[key])).statusCode).toBe(204);
+    sanction(comptes);
+
+    const search = await get('/api/players?q=regard_&limit=1', moi);
+    expect(search.json().players.map((p: { username: string }) => p.username)).toEqual([
+      'regard_echue',
+    ]);
+    // Sans limite : « sans_fin », trié après « echue », est lui aussi écarté.
+    const all = await get('/api/players?q=regard_', moi);
+    expect(all.json().players.map((p: { username: string }) => p.username)).toEqual(['regard_echue']);
+    const friends = await get('/api/friends', moi);
+    expect(friends.json().friends.map((p: { id: string }) => p.id)).toEqual([
+      comptes.echue.playerId,
+    ]);
+  });
+
+  it('suivre un compte banni ou suspendu : 404 comme un inconnu', async () => {
+    const moi = await registerPlayer(app);
+    const comptes = await accounts('suivi');
+    sanction(comptes);
+    const unknown = await app.inject({
+      method: 'PUT',
+      url: `/api/friends/${UNKNOWN_ID}`,
+      headers: moi.headers,
+    });
+
+    for (const key of HIDDEN_SANCTIONS) {
+      const response = await follow(moi, comptes[key]);
+      expect([response.statusCode, response.json()], key).toEqual([404, unknown.json()]);
+    }
+    expect((await follow(moi, comptes.echue)).statusCode).toBe(204);
+  });
+
+  it('fil et classement : les sorties d’un compte sanctionné disparaissent, avant la limite', async () => {
+    const moi = await registerPlayer(app, { username: 'course_moi' });
+    const comptes = await accounts('course');
+    for (const key of SANCTION_KEYS) {
+      expect((await follow(moi, comptes[key])).statusCode).toBe(204);
+      // Les comptes sanctionnés courent plus tard et plus loin.
+      const hidden = key !== 'echue';
+      const created = await app.inject({
+        method: 'POST',
+        url: '/api/activities',
+        headers: comptes[key].headers,
+        payload: {
+          activityType: 'run',
+          startedAt: hidden ? '2026-11-18T07:00:00.000Z' : '2026-11-17T07:00:00.000Z',
+          endedAt: hidden ? '2026-11-18T08:00:00.000Z' : '2026-11-17T08:00:00.000Z',
+          durationSeconds: 3600,
+          distanceMeters: hidden ? 10_000 : 5_000,
+        },
+      });
+      expect(created.statusCode).toBe(201);
+    }
+    sanction(comptes);
+
+    const feed = await get('/api/friends/activities?limit=1', moi);
+    expect(feed.json().activities.map((a: { player: { id: string } }) => a.player.id)).toEqual([
+      comptes.echue.playerId,
+    ]);
+    const board = await get(
+      '/api/friends/leaderboard?from=2026-11-16T00:00:00.000Z&to=2026-11-23T00:00:00.000Z',
+      moi,
+    );
+    expect(board.json().leaderboard.map((e: { id: string; rank: number }) => [e.id, e.rank])).toEqual([
+      [comptes.echue.playerId, 1],
+      [moi.playerId, 2],
+    ]);
+  });
+
+  it('suggestions : ni abonné, ni voisin, ni cible, ni intermédiaire « Suivi par » sanctionné', async () => {
+    const moi = await registerPlayer(app, { username: 'sugg_moi' });
+    const ami = await registerPlayer(app, { username: 'sugg_ami' });
+    const cible = await registerPlayer(app, { username: 'sugg_cible' });
+    const fans = await accounts('fan');
+    const voisins = await accounts('voisin');
+    const cibles = await accounts('cible');
+    const liens = await accounts('lien');
+
+    /** Même départ pour tous : chaque voisin court dans ma zone principale. */
+    const runHere = async (runner: TestSession) => {
+      const created = await app.inject({
+        method: 'POST',
+        url: '/api/activities',
+        headers: runner.headers,
+        payload: {
+          activityType: 'run',
+          startedAt: '2026-11-30T10:00:00.000Z',
+          endedAt: '2026-11-30T10:15:00.000Z',
+          durationSeconds: 900,
+          distanceMeters: 1000,
+          coordinates: [[2.3, 49.89], [2.31, 49.89]],
+        },
+      });
+      expect(created.statusCode).toBe(201);
+    };
+
+    await follow(moi, ami);
+    await follow(ami, moi);
+    await runHere(moi);
+    for (const key of SANCTION_KEYS) {
+      await follow(fans[key], moi);
+      await runHere(voisins[key]);
+      await follow(ami, cibles[key]);
+      await follow(moi, liens[key]);
+      await follow(liens[key], moi);
+      await follow(liens[key], cible);
+    }
+    for (const group of [fans, voisins, cibles, liens]) sanction(group);
+
+    const response = await get('/api/friends/suggestions', moi);
+    expect(response.json().suggestions).toEqual([
+      expect.objectContaining({ id: fans.echue.playerId, reason: 'follows-you' }),
+      expect.objectContaining({ id: voisins.echue.playerId, reason: 'main-zone' }),
+      expect.objectContaining({
+        id: cibles.echue.playerId,
+        reason: 'mutual-friends',
+        mutualCount: 1,
+        viaUsername: 'sugg_ami',
+      }),
+      // Suivie par les quatre liens : seul le lien à la suspension échue compte et la présente.
+      expect.objectContaining({
+        id: cible.playerId,
+        reason: 'mutual-friends',
+        mutualCount: 1,
+        viaUsername: 'lien_echue',
+      }),
+    ]);
+  });
+
+  it('notifications : liste et pastille ignorent un auteur sanctionné', async () => {
+    const moi = await registerPlayer(app, { username: 'notif_moi' });
+    const auteurs = await accounts('notif');
+    for (const key of SANCTION_KEYS) expect((await follow(auteurs[key], moi)).statusCode).toBe(204);
+    sanction(auteurs);
+
+    const inbox = await get('/api/notifications?limit=1', moi);
+    expect(inbox.json()).toMatchObject({
+      unreadCount: 1,
+      notifications: [{ actor: { id: auteurs.echue.playerId } }],
+    });
+    const read = await app.inject({
+      method: 'PUT',
+      url: '/api/notifications/read-state',
+      headers: moi.headers,
+      payload: { ids: [inbox.json().notifications[0].id], read: true },
+    });
+    expect(read.json()).toEqual({ unreadCount: 0 });
+  });
+
+  it('notifications : « Tout marquer comme lu » ne lit pas celles d’un auteur sanctionné', async () => {
+    const moi = await registerPlayer(app, { username: 'toutlu_moi' });
+    const auteurs = await accounts('toutlu');
+    for (const key of SANCTION_KEYS) expect((await follow(auteurs[key], moi)).statusCode).toBe(204);
+    sanction(auteurs);
+
+    const readAll = await app.inject({
+      method: 'PUT',
+      url: '/api/notifications/read-state',
+      headers: moi.headers,
+      payload: { read: true },
+    });
+    expect(readAll.json()).toEqual({ unreadCount: 0 });
+
+    // Sanctions levées : les notifications masquées reviennent non lues, la pastille avec elles.
+    for (const key of SANCTION_KEYS) playerRepo.setModerationStatus(auteurs[key].playerId, 'active');
+    const lifted = (await get('/api/notifications', moi)).json();
+    const readByAuthor = Object.fromEntries(
+      lifted.notifications.map((n: { actor: { username: string }; read: boolean }) => [
+        n.actor.username,
+        n.read,
+      ]),
+    );
+    expect(readByAuthor).toEqual({
+      toutlu_banni: false,
+      toutlu_demain: false,
+      toutlu_echue: true,
+      toutlu_sans_fin: false,
+    });
+    expect(lifted.unreadCount).toBe(3);
+  });
+
+  it('notifications : un événement de jeu, sans auteur, n’est jamais masqué', async () => {
+    const moi = await registerPlayer(app, { username: 'jeu_moi' });
+    const banni = await registerPlayer(app, { username: 'jeu_banni' });
+    expect((await follow(banni, moi)).statusCode).toBe(204);
+    await notificationRepo.addGameEvent(
+      moi.playerId,
+      { type: 'achievement', data: { trophy: { id: 'first-activity', name: 'Premier pas' } } },
+      'first-activity',
+    );
+    playerRepo.setModerationStatus(banni.playerId, 'banned');
+
+    const inbox = (await get('/api/notifications', moi)).json();
+    expect(inbox).toEqual({
+      unreadCount: 1,
+      notifications: [
+        expect.objectContaining({
+          type: 'achievement',
+          read: false,
+          data: { trophy: { id: 'first-activity', name: 'Premier pas' } },
+        }),
+      ],
+    });
+
+    // « Tout marquer comme lu » lit l'événement de jeu, pas le suivi masqué.
+    const readAll = await app.inject({
+      method: 'PUT',
+      url: '/api/notifications/read-state',
+      headers: moi.headers,
+      payload: { read: true },
+    });
+    expect(readAll.json()).toEqual({ unreadCount: 0 });
+
+    // Sanction levée : le suivi revient non lu, l'événement de jeu reste lu.
+    playerRepo.setModerationStatus(banni.playerId, 'active');
+    const lifted = (await get('/api/notifications', moi)).json();
+    expect(
+      lifted.notifications.map((n: { type: string; read: boolean }) => [n.type, n.read]),
+    ).toEqual(
+      expect.arrayContaining([
+        ['follow', false],
+        ['achievement', true],
+      ]),
+    );
+    expect(lifted.notifications).toHaveLength(2);
+    expect(lifted.unreadCount).toBe(1);
   });
 });

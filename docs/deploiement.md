@@ -345,12 +345,17 @@ les migrations, redémarre les conteneurs, puis vérifie `/health` en HTTPS.
 **Déclenchement** (`.github/workflows/deploy.yml`) :
 - après une **CI verte sur `develop`** : le code testé est le code déployé ; si la CI échoue, rien n'est
   déployé et la recette garde la version précédente ;
-- à la main : onglet Actions → *Deploy recette* → *Run workflow* (par ex. après une modification du `.env` de VM1).
+- à la main : onglet Actions → *Deploy recette* → *Run workflow*, en sélectionnant la branche `develop`
+  (par ex. après une modification du `.env` de VM1). Le commit sélectionné doit déjà avoir une CI `push`
+  réussie sur `develop`. Le contrôle s'effectue avant de solliciter le runner de recette.
 
-Les branches de fonctionnalité (`feature/…`) passent la CI à chaque push mais ne sont **jamais** déployées :
+Les branches de fonctionnalité (`feature/…`) ne passent la CI que par leur PR (événement `pull_request`, relancé
+à chaque push sur la branche) et ne sont **jamais** déployées. Un push sans PR, ou sur une PR en conflit avec
+develop, ne lance aucune CI : ouvrir la PR tôt, en brouillon au besoin.
 ```
-feature/xxx ──push──► CI                     (pas de déploiement)
-     └──PR + relecture──► merge dans develop ──► CI verte ──► déploiement auto sur les VMs
+feature/xxx ──push sans PR──► pas de CI
+     └──PR ouverte──► CI pull_request à chaque push          (pas de déploiement)
+          └──relecture──► merge dans develop ──► CI push ──► CI verte ──► déploiement auto sur les VMs
 ```
 
 **7.1 Jeton d'enregistrement** : il faut être **administrateur du repo** (lMasshu, ou toi si tu as reçu
@@ -408,6 +413,31 @@ Prérequis : être sur le réseau IUT ou le VPN IUT, et avoir installé `ca.crt`
 **APK Android (debug)** : dans `mobile-ionic/.env`, mettre `VITE_API_BASE_URL=https://10.1.136.55`, puis
 `npm run build`, `npx cap sync android` et un build *debug* dans Android Studio (voir `docs/build-android.md`).
 Les builds debug font confiance aux CA utilisateur (`res/xml/network_security_config.xml`), les builds release non.
+
+### Notifications push Android (FCM)
+
+Le projet Firebase doit être le même côté API et dans le `google-services.json` de l’APK. Le JSON **du compte de service** reste sur VM1 : Docker monte `/opt/stride-quest/firebase` en lecture seule, uniquement dans le conteneur API. Laisser `FCM_PROJECT_ID` vide pour déployer sans push.
+
+1. Depuis le PC sur le réseau de l’IUT ou son VPN, transférer la clé de recette dans un dossier SSH privé. Adapter le chemin local au fichier téléchargé depuis Firebase **Comptes de service** :
+
+   ```powershell
+   ssh vm1 "umask 077; mkdir -p ~/.stride-secrets; chmod 700 ~/.stride-secrets"
+   scp "$env:LOCALAPPDATA\StrideQuest\firebase-admin.json" vm1:.stride-secrets/service-account.json
+   ```
+
+2. Sur VM1, installer le fichier en lecture seule pour le groupe `1000` (`node` dans le conteneur API) :
+
+   ```bash
+   sudo install -d -o root -g 1000 -m 0750 /opt/stride-quest/firebase
+   sudo install -o root -g 1000 -m 0640 "$HOME/.stride-secrets/service-account.json" /opt/stride-quest/firebase/service-account.json
+   rm -- "$HOME/.stride-secrets/service-account.json"
+   sudoedit /opt/stride-quest/.env
+   ```
+
+   Renseigner `FCM_PROJECT_ID` avec l’identifiant du projet (par exemple `velocity-60893`), sans écrire le contenu de la clé dans `.env`. Le rôle Firebase du compte de service doit autoriser l’envoi FCM ; le conteneur API doit pouvoir joindre `oauth2.googleapis.com` et `fcm.googleapis.com` en HTTPS sortant. Aucun port entrant supplémentaire n’est requis.
+
+3. Après fusion de la PR sur `develop`, laisser le workflow **Deploy recette (VM IUT)** appliquer `028_android_push.sql` et `029_push_message_sender.sql` avant de redémarrer les services. Si seule la configuration de VM1 change, relancer le workflow manuellement sur un commit de `develop` dont la CI a réussi. Le contrôle `/health` du workflow ne valide pas FCM.
+4. Construire un APK debug avec `VITE_API_BASE_URL=https://10.1.136.55`, `google-services.json` dans `mobile-ionic/android/app/` et `STRIDE_ANDROID_LOCAL_API` non défini. Se déconnecter de l’APK USB local avant de le remplacer. Installer la CA de l’IUT sur le téléphone, rejoindre le réseau ou le VPN IUT, puis activer **Messages** dans l’APK IUT et faire le test à deux comptes du [guide Android](build-android.md#notifications-push-android-fcm).
 
 ### Carte Mapbox et connexion Google (optionnelles)
 
@@ -491,6 +521,6 @@ foreach ($p in 22,5432,6379) { "VM2 $p : " + (Test-NetConnection 10.1.136.70 -Po
 | L'API n'atteint pas la base | 🟦 `sudo wg show` (handshake récent ?), `nc -zv 10.10.0.2 5432` ; 🟩 `sudo ufw status` |
 | 502 sur `/ws/` | Normal tant que `apps/ws` n'existe pas |
 | Erreur de certificat sur le téléphone | `ca.crt` installé en **certificat CA** (pas « VPN et applis ») ; pour l'APK, uniquement en build debug |
-# Activer le worker de raids
+# Activer le worker des défis collectifs
 
 Appliquer `011_raid_queue.sql`, démarrer explicitement `workers` dans le Compose VM1, puis activer `RAID_WORKER_ENABLED=true` côté API. Le worker utilise la même image de compilation que l’API avec l’entrée `dist/raidWorker.mjs`. Retour arrière : arrêter l’acceptation des nouveaux lots à la frontière HTTP, laisser le worker terminer les lots reçus, puis redémarrer l’API en mode synchrone. Les lots en attente restent en PostgreSQL ; consulter `raid_jobs.last_error` et remettre à zéro `failed_attempts` et `publish_after` après correction pour reprendre un lot épuisé.

@@ -89,7 +89,7 @@ use StrideAdmin\SvgCharts;
       <span class="sq-kpi-meta sq-tabular"><?= Security::e(Labels::formatNumber((int) ($kpis['elevationMetersInRange'] ?? 0))) ?> m D+</span>
     </div>
     <div class="sq-kpi-cell">
-      <span class="sq-kpi-label">XP distribuée</span>
+      <span class="sq-kpi-label">Points de progression distribués</span>
       <span class="sq-metric-value sq-kpi-number sq-gold-text"><?= Security::e(Labels::formatNumber((int) ($kpis['xpEarnedInRange'] ?? 0))) ?></span>
       <span class="sq-kpi-meta">Sorties sur <?= Security::e($range) ?></span>
     </div>
@@ -189,7 +189,7 @@ use StrideAdmin\SvgCharts;
 
   <section class="sq-panel" aria-label="Activité sociale et Coach IA">
     <div class="sq-panel-head">
-      <h2 class="sq-panel-title">Social &amp; Maître de Guilde (Coach IA)</h2>
+      <h2 class="sq-panel-title">Social &amp; Coach IA</h2>
       <span class="sq-panel-sub">Activité sur <?= Security::e($range) ?></span>
     </div>
     <dl class="sq-kv-list">
@@ -223,7 +223,7 @@ use StrideAdmin\SvgCharts;
     $completed7d = (int) ($quests['completed7d'] ?? 0);
     $questRate = $attempts7d > 0 ? round(($completed7d / $attempts7d) * 100, 1) : 0.0;
   ?>
-  <section class="sq-grid-2" aria-label="Économie RPG">
+  <section class="sq-grid-2" aria-label="Progression, défis du jour et trophées">
     <article class="sq-panel">
       <div class="sq-panel-head">
         <h2 class="sq-panel-title">Distribution des niveaux</h2>
@@ -244,8 +244,8 @@ use StrideAdmin\SvgCharts;
 
     <article class="sq-panel">
       <div class="sq-panel-head">
-        <h2 class="sq-panel-title">Quêtes quotidiennes &amp; Top trophées</h2>
-        <span class="sq-panel-sub">Quêtes sur 7 jours</span>
+        <h2 class="sq-panel-title">Défis du jour &amp; Top trophées</h2>
+        <span class="sq-panel-sub">Défis du jour sur 7 jours</span>
       </div>
       <dl class="sq-kv-list">
         <div class="sq-kv-item">
@@ -271,7 +271,7 @@ use StrideAdmin\SvgCharts;
               <tr>
                 <th>Trophée</th>
                 <th>Réclamations</th>
-                <th>XP distribuée</th>
+                <th>Points distribués</th>
               </tr>
             </thead>
             <tbody>
@@ -279,7 +279,7 @@ use StrideAdmin\SvgCharts;
                 <tr>
                   <td class="sq-mono"><?= Security::e((string) ($ach['achievementId'] ?? '')) ?></td>
                   <td class="sq-tabular"><?= Security::e(Labels::formatNumber((int) ($ach['claims'] ?? 0))) ?></td>
-                  <td class="sq-tabular sq-gold-text"><?= Security::e(Labels::formatNumber((int) ($ach['totalXp'] ?? 0))) ?> XP</td>
+                  <td class="sq-tabular sq-gold-text"><?= Security::e(Labels::formatNumber((int) ($ach['totalXp'] ?? 0))) ?> points</td>
                 </tr>
               <?php endforeach; ?>
             </tbody>
@@ -289,23 +289,23 @@ use StrideAdmin\SvgCharts;
     </article>
   </section>
 
-  <section class="sq-panel" aria-label="Raids communautaires">
+  <section class="sq-panel" aria-label="Défis collectifs">
     <div class="sq-panel-head">
-      <h2 class="sq-panel-title">Raids actifs &amp; récents</h2>
-      <a class="sq-accent-text sq-panel-sub" href="/index.php?tab=raids">Configurer les raids →</a>
+      <h2 class="sq-panel-title">Défis collectifs en cours &amp; récents</h2>
+      <a class="sq-accent-text sq-panel-sub" href="/index.php?tab=raids">Configurer les défis collectifs →</a>
     </div>
     <?php if ($raids === []): ?>
-      <p class="sq-empty">Aucun raid enregistré.</p>
+      <p class="sq-empty">Aucun défi collectif enregistré.</p>
     <?php else: ?>
       <div class="sq-table-wrap">
         <table class="sq-table">
           <thead>
             <tr>
-              <th>Boss</th>
+              <th>Défi</th>
               <th>Statut</th>
-              <th>Points de vie</th>
+              <th>Points restants</th>
               <th>Participants</th>
-              <th>Dégâts appliqués</th>
+              <th>Points appliqués</th>
               <th>Expiration</th>
             </tr>
           </thead>
@@ -322,7 +322,7 @@ use StrideAdmin\SvgCharts;
                 <td><strong><?= Security::e((string) ($raid['name'] ?? '')) ?></strong></td>
                 <td><span class="sq-pill <?= Security::e($pillClass) ?>"><?= Security::e(Labels::raidStatus($status)) ?></span></td>
                 <td>
-                  <div class="sq-tabular"><?= Security::e(Labels::formatNumber($curHp)) ?> / <?= Security::e(Labels::formatNumber($maxHp)) ?> PV</div>
+                  <div class="sq-tabular"><?= Security::e(Labels::formatNumber($curHp)) ?> / <?= Security::e(Labels::formatNumber($maxHp)) ?> points restants</div>
                   <div class="sq-progress">
                     <svg class="sq-bar-svg" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
                       <rect class="sq-progress-raid" x="0" y="0" width="<?= max(0, min(100, $hpPct)) ?>" height="8" rx="4" />
@@ -354,7 +354,7 @@ use StrideAdmin\SvgCharts;
   <section class="sq-grid-2" aria-label="Santé technique">
     <article class="sq-panel">
       <div class="sq-panel-head">
-        <h2 class="sq-panel-title">Santé PostgreSQL, Raids (RabbitMQ) &amp; Strava</h2>
+        <h2 class="sq-panel-title">Santé PostgreSQL, défis collectifs (RabbitMQ) &amp; Strava</h2>
         <span class="sq-pill <?= !empty($db['ok']) ? 'sq-pill-ok' : 'sq-pill-danger' ?>">
           <?= !empty($db['ok']) ? 'PostgreSQL OK' : 'PostgreSQL KO' ?>
         </span>

@@ -56,7 +56,7 @@ function formatDistance(meters: number): string {
     : `${formatMetricNumber(meters / 1000, { maximumFractionDigits: 1 })}${NBSP}km`;
 }
 
-/** Records à afficher : une tuile vide (aucune sortie, aucune quête) n'apporte rien. */
+/** Records à afficher : une tuile vide (aucune sortie, aucun défi du jour) n'apporte rien. */
 function exploitTiles(
   exploits: FriendAchievementsDto["exploits"],
 ): ExploitTile[] {
@@ -93,7 +93,7 @@ function exploitTiles(
     tiles.push({
       key: "quests",
       icon: compassOutline,
-      label: "Quêtes accomplies",
+      label: "Défis du jour réussis",
       value: formatMetricNumber(exploits.questsCompleted),
     });
   }
@@ -157,7 +157,9 @@ export default function FriendTrophies({
 
       {!visible || state.kind === "forbidden" ? (
         <p className="friend-profile-empty">
-          Suis ce joueur pour voir ses trophées et ses exploits.
+          {visible
+            ? "Ces trophées sont réservés à ses amis."
+            : "Suis ce joueur pour voir ses trophées et ses exploits."}
         </p>
       ) : state.kind === "loading" ? (
         <TrophiesSkeleton />
@@ -186,8 +188,8 @@ function Showcase({ showcase }: { showcase: FriendAchievementsDto }) {
   if (tiles.length === 0 && trophies.length === 0) {
     return (
       <p className="friend-profile-empty">
-        Pas encore de trophée ni d’exploit : ses premières sorties et quêtes les
-        débloqueront.
+        Pas encore de trophée ni d’exploit : ses premières sorties et ses
+        premiers défis du jour les débloqueront.
       </p>
     );
   }

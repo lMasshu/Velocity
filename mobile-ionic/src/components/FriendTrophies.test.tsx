@@ -72,7 +72,8 @@ describe("trophées et exploits d’un autre joueur", () => {
     expect(exploit("Plus longue sortie")).toHaveTextContent("52,3 kmVélo");
     expect(exploit("Plus gros dénivelé")).toHaveTextContent("850 m D+Trail");
     expect(exploit("Meilleure série")).toHaveTextContent("6 semaines");
-    expect(exploit("Quêtes accomplies")).toHaveTextContent("14");
+    expect(exploit("Défis du jour réussis")).toHaveTextContent("14");
+    expect(screen.queryByText(/quêtes?/i)).toBeNull();
   });
 
   it("montre six trophées puis déplie la collection", async () => {
@@ -107,14 +108,12 @@ describe("trophées et exploits d’un autre joueur", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
-  it("revient à l’invitation si le serveur refuse l’accès", async () => {
+  it("explique le refus du serveur sans inviter à suivre un joueur déjà suivi", async () => {
     load.mockRejectedValue(new ApiError("Réservé", 403));
     render(<FriendTrophies playerId="lea" visible />);
 
     expect(
-      await screen.findByText(
-        "Suis ce joueur pour voir ses trophées et ses exploits.",
-      ),
+      await screen.findByText("Ces trophées sont réservés à ses amis."),
     ).toBeVisible();
   });
 
@@ -149,9 +148,12 @@ describe("trophées et exploits d’un autre joueur", () => {
     });
     render(<FriendTrophies playerId="lea" visible />);
 
-    expect(
-      await screen.findByText(/Pas encore de trophée ni d’exploit/),
-    ).toBeVisible();
+    const empty = await screen.findByText(/Pas encore de trophée ni d’exploit/);
+    expect(empty).toBeVisible();
+    expect(empty).toHaveTextContent(
+      "Pas encore de trophée ni d’exploit : ses premières sorties et ses premiers défis du jour les débloqueront.",
+    );
+    expect(empty).not.toHaveTextContent(/quêtes?/i);
     expect(screen.getByText("0 / 42")).toBeVisible();
   });
 });

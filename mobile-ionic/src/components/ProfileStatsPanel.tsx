@@ -60,10 +60,10 @@ const DistanceBarChart: React.FC<DistanceBarChartProps> = ({
           key={bar.label}
           className={`sq-barchart-col sq-stats-bar${bar.isCurrent ? " is-current" : ""}`}
           role="listitem"
-          aria-label={`${bar.label} : ${bar.km} km`}
+          aria-label={`${bar.label} : ${formatMetricNumber(bar.km)} km`}
         >
           <span className="sq-barchart-val sq-tabular" aria-hidden="true">
-            {bar.km > 0 ? bar.km : ""}
+            {bar.km > 0 ? formatMetricNumber(bar.km) : ""}
           </span>
           <div className="sq-barchart-bar-track" aria-hidden="true">
             <div
@@ -144,7 +144,7 @@ const ProfileStatsPanel: React.FC<ProfileStatsPanelProps> = ({
         )}
 
         <div
-          className={`sq-profile-stats-grid ${loading && activities.length === 0 ? "sq-skeleton-region" : ""}`}
+          className={`sq-profile-stats-grid ${loading && activities.length === 0 ? "sq-skeleton-region" : "sq-content-in"}`}
           aria-busy={loading}
         >
           <StatMetric

@@ -70,6 +70,97 @@ function ouvrirProfilDepuisDiscussion() {
   cy.contains("h1", peer.username).should("be.visible");
 }
 
+// Sortie d'un ami : vraies réponses de l'API (fixtures friend-activit*.json), sans aucune
+// position dans la série ni tracé dans le fil.
+const coureur = {
+  id: "89d437fe-0f8f-4fa7-a479-902ef7ae358c",
+  username: "runner_1",
+  level: 1,
+  experience: 0,
+  createdAt: "2026-12-04T12:41:08.405Z",
+  avatarUrl: null,
+  practicedSport: null,
+  accountVisibility: "public",
+};
+const sortieAmiId = "8aff8c77-f9cc-4551-b10a-87f2b3cf1bb1";
+const sortieAmiPath = `/amis/${coureur.id}/activites/${sortieAmiId}`;
+const sortieAmiApi = `**/api/friends/${coureur.id}/activities/${sortieAmiId}`;
+// 40 caractères, la longueur maximale d'un pseudo.
+const pseudoLong = "Jean-Eudes_Alexandre.De_La_Tour_Auvergne";
+
+/** Copie d'une fixture où chaque champ « username » prend le pseudo donné. */
+function avecPseudo(fixture: unknown, username: string): object {
+  const copie: unknown = JSON.parse(
+    JSON.stringify(fixture),
+    (cle: string, valeur: unknown) => (cle === "username" ? username : valeur),
+  );
+  if (typeof copie !== "object" || copie === null) {
+    throw new Error("Fixture illisible");
+  }
+  return copie;
+}
+
+/** Onglet Amis : le coureur suivi et son fil de sorties, tel que l'API le renvoie. */
+function preparerFilDesSorties(username = coureur.username) {
+  cy.intercept("GET", "**/api/friends", {
+    friends: [{ ...coureur, username }],
+  });
+  cy.intercept("GET", "**/api/friends/suggestions", { suggestions: [] });
+  cy.fixture<unknown>("friend-activities.json").then((fil) => {
+    cy.intercept(
+      "GET",
+      "**/api/friends/activities*",
+      avecPseudo(fil, username),
+    );
+  });
+}
+
+function carteDeLaSortie() {
+  return cy
+    .get('[aria-label="Sorties de mes amis"]')
+    .find(`a[href="${sortieAmiPath}"]`);
+}
+
+/** Les pages Ionic quittées restent montées : seules comptent celles de l'écran affiché. */
+function statistiquesDeLaSortie() {
+  return cy.get('[aria-label="Statistiques de la sortie"]:visible');
+}
+
+function verifierOngletActivites() {
+  cy.location("pathname").should("eq", "/amis");
+  cy.location("search").should("eq", "?onglet=activites");
+  cy.contains('[role="tab"]', "Activités des amis").should(
+    "have.attr",
+    "aria-selected",
+    "true",
+  );
+}
+
+/** Le texte est coupé par des points de suspension au lieu d'élargir la page. */
+function verifierTronque($texte: JQuery<HTMLElement>) {
+  const texte = $texte[0];
+  expect(texte.scrollWidth, "largeur du texte").to.be.greaterThan(
+    texte.clientWidth,
+  );
+  expect(getComputedStyle(texte).textOverflow).to.equal("ellipsis");
+}
+
+/** Ni la page ni le contenu défilant de l'écran affiché ne débordent en largeur. */
+function verifierSansDefilementHorizontal() {
+  cy.document().should((doc) => {
+    const { scrollWidth, clientWidth } = doc.documentElement;
+    expect(scrollWidth, "largeur de la page").to.be.at.most(clientWidth);
+  });
+  cy.get("ion-content:visible")
+    .should("have.length", 1)
+    .shadow()
+    .find(".inner-scroll")
+    .should(($defilement) => {
+      const { scrollWidth, clientWidth } = $defilement[0];
+      expect(scrollWidth, "largeur du contenu").to.be.at.most(clientWidth);
+    });
+}
+
 function preparerConversation() {
   const dernierMessage = {
     id: "sortie",
@@ -165,7 +256,9 @@ describe("Découverte et conversation entre amis", () => {
   it("revient au profil puis à la recherche d’amis en gardant le pseudo saisi", () => {
     preparerConversation();
     visit("/amis");
-    cy.get("ion-searchbar input").type(peer.username);
+    cy.get('ion-searchbar input[aria-label="Rechercher un joueur"]').type(
+      peer.username,
+    );
     cy.get('[aria-label="Résultats de recherche"] a').click();
     profileButton("Discuter").click();
     cy.contains("Sortie au parc ?").should("be.visible");
@@ -458,6 +551,14 @@ describe("Découverte et conversation entre amis", () => {
         `${pageActive} ion-button.top-bar-action-btn[aria-label="Paramètres"]`,
       ).click();
       cy.location("pathname").should("eq", "/parametres");
+      cy.get(`${pageActive} a[href="/parametres/apparence"]`).click();
+      cy.location("pathname").should("eq", "/parametres/apparence");
+    };
+    const retournerAuxAmis = () => {
+      cy.go("back");
+      cy.location("pathname").should("eq", "/parametres");
+      cy.go("back");
+      cy.location("pathname").should("eq", "/amis");
     };
 
     cy.visit("/amis", {
@@ -474,20 +575,18 @@ describe("Découverte et conversation entre amis", () => {
     ouvrirParametres();
     cy.contains('[role="radio"]', "Violet Bloom").click();
     cy.get("html").should("have.attr", "data-palette", "violet-bloom");
-    cy.go("back");
-    cy.location("pathname").should("eq", "/amis");
+    retournerAuxAmis();
     // L'onglet Amis est resté monté pendant le passage par les paramètres.
     iconeDeSection().should("have.css", "color", "rgb(87, 36, 214)");
     ouvrirProfil();
     verifierProfil("rgb(112, 51, 255)", "rgb(87, 36, 214)");
 
     ouvrirParametres();
-    // À 320 px, l'en-tête fixe masquerait l'interrupteur amené en haut de l'écran.
     cy.contains("ion-toggle", "Mode sombre").click({
       scrollBehavior: "center",
     });
     cy.get("html").should("have.attr", "data-theme", "dark");
-    cy.go("back");
+    retournerAuxAmis();
     iconeDeSection().should("have.css", "color", "rgb(169, 138, 255)");
     ouvrirProfil();
     verifierProfil("rgb(140, 92, 255)", "rgb(169, 138, 255)");
@@ -599,5 +698,123 @@ describe("Découverte et conversation entre amis", () => {
     cy.get('[aria-label="Mes amis"]')
       .find(`a[href="${peerPath}"]`)
       .should("be.visible");
+  });
+
+  describe("Sorties des amis", () => {
+    it("ouvre la sortie d’un ami depuis le fil, sans carte, puis revient au fil", () => {
+      cy.viewport(390, 844);
+      preparerFilDesSorties();
+      cy.intercept("GET", sortieAmiApi, {
+        fixture: "friend-activity-detail.json",
+      }).as("sortieAmi");
+
+      visit("/amis");
+      cy.contains('[role="tab"]', "Activités des amis").click();
+      verifierOngletActivites();
+
+      // Pas de vignette : l'API ne partage aucun tracé tant que le départ et l'arrivée ne
+      // sont pas protégés (#120).
+      carteDeLaSortie().should("be.visible").find("svg").should("not.exist");
+      carteDeLaSortie().click({ scrollBehavior: "center" });
+      cy.wait("@sortieAmi");
+
+      cy.location("pathname").should("eq", sortieAmiPath);
+      cy.contains("h1", "Course à pied").should("be.visible");
+      cy.get('a[aria-label="Voir le profil de runner_1, niveau 1"]').should(
+        "have.attr",
+        "href",
+        `/amis/${coureur.id}`,
+      );
+
+      // Ni carte ni texte à sa place : la série de l'API n'a aucune position.
+      cy.get('svg[aria-label="Tracé de la sortie"]').should("not.exist");
+      cy.contains("Aucun tracé GPS disponible").should("not.exist");
+
+      // Les chiffres portent sur toute la sortie.
+      statistiquesDeLaSortie()
+        .contains("dt", "Distance")
+        .next("dd")
+        .should("have.text", "1,28 km");
+      statistiquesDeLaSortie()
+        .contains("dt", "Allure moyenne")
+        .next("dd")
+        .should("have.text", "5'19\"/km");
+      statistiquesDeLaSortie()
+        .contains("dt", "Temps en pause")
+        .next("dd")
+        .should("have.text", "2 min 04 s");
+      // Forme courte à l'écran : le libellé donne la forme longue aux lecteurs d'écran.
+      statistiquesDeLaSortie()
+        .contains("dt", "Points de progression")
+        .next("dd")
+        .should("have.text", "+14\u00a0pts");
+      cy.contains("h2", "Passages par kilomètre")
+        .scrollIntoView()
+        .should("be.visible");
+      cy.contains("section", "Passages par kilomètre")
+        .find("tbody tr")
+        .should("have.length", 2);
+
+      // Les graphiques gardent leur curseur, sans point placé sur une carte.
+      cy.get('[role="slider"][aria-label="Position sur la sortie"]')
+        .should("have.attr", "aria-valuetext", "Aucun point choisi")
+        .type("{end}", { scrollBehavior: "center" });
+      cy.get('[role="slider"]')
+        .invoke("attr", "aria-valuetext")
+        .should("match", /^1,28 km/);
+      cy.get("circle.sq-activity-trace-cursor").should("not.exist");
+
+      // Ni export ni réglage : la sortie n'appartient pas au joueur connecté.
+      cy.get('[aria-label="Options d’export de la sortie"]').should(
+        "not.exist",
+      );
+      cy.contains("h2", "Confidentialité de la carte").should("not.exist");
+
+      boutonRetour("Retour aux activités des amis").click();
+      verifierOngletActivites();
+      carteDeLaSortie().scrollIntoView().should("be.visible");
+    });
+
+    it("annonce une sortie introuvable et ramène aux activités des amis", () => {
+      preparerFilDesSorties();
+      cy.intercept("GET", sortieAmiApi, {
+        statusCode: 404,
+        body: { error: "Sortie introuvable." },
+      }).as("sortieAmi");
+
+      visit(sortieAmiPath);
+      cy.wait("@sortieAmi");
+      cy.contains("h1", "Sortie introuvable").should("be.visible");
+      cy.get('svg[aria-label="Tracé de la sortie"]').should("not.exist");
+      cy.get('[aria-label="Statistiques de la sortie"]').should("not.exist");
+
+      boutonRetour("Retour aux activités des amis").click();
+      verifierOngletActivites();
+      carteDeLaSortie().should("exist");
+    });
+
+    it("tronque un pseudo très long sans défilement horizontal à 320 px, dans le fil comme dans le détail", () => {
+      cy.viewport(320, 720);
+      preparerFilDesSorties(pseudoLong);
+      cy.fixture<unknown>("friend-activity-detail.json").then((detail) => {
+        cy.intercept("GET", sortieAmiApi, avecPseudo(detail, pseudoLong));
+      });
+
+      visit("/amis?onglet=activites");
+      cy.get('[aria-label="Sorties de mes amis"] [role="listitem"]').should(
+        "have.length",
+        3,
+      );
+      carteDeLaSortie().contains("h3", pseudoLong).should(verifierTronque);
+      verifierSansDefilementHorizontal();
+
+      carteDeLaSortie().click({ scrollBehavior: "center" });
+      cy.contains("h1", "Course à pied").should("be.visible");
+      cy.get(`a[aria-label="Voir le profil de ${pseudoLong}, niveau 1"]`)
+        .contains(pseudoLong)
+        .should(verifierTronque);
+      cy.get('[role="slider"]').should("exist");
+      verifierSansDefilementHorizontal();
+    });
   });
 });

@@ -75,6 +75,7 @@ describe("profil détaillé d’un joueur", () => {
       following: false,
       followsMe: false,
       restricted: true,
+      teamName: "Ennemis",
     });
     expect(screen.getByRole("heading", { name: "Léa" })).toBeInTheDocument();
     expect(sportBadge("Trail")).toHaveTextContent("Sport pratiqué : Trail");
@@ -83,6 +84,7 @@ describe("profil détaillé d’un joueur", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText("Compte privé").length).toBeGreaterThan(0);
     expect(screen.queryByText("Abonnés")).not.toBeInTheDocument();
+    expect(screen.queryByText("Équipe : Ennemis")).not.toBeInTheDocument();
     expect(screen.queryByText("Abonnements")).not.toBeInTheDocument();
     expect(screen.queryByText("Activité récente")).not.toBeInTheDocument();
     expect(
@@ -92,13 +94,18 @@ describe("profil détaillé d’un joueur", () => {
     expect(screen.getByText("Suivre")).toBeInTheDocument();
     expect(screen.queryByText("Trophées et exploits")).toBeNull();
     expect(achievements).not.toHaveBeenCalled();
+    // La jauge reste visible sur un compte privé : en points de progression, plus en XP.
+    expect(screen.getByText("450 / 1 000 pts")).toBeVisible();
+    expect(screen.queryByText(/\bXP\b/)).toBeNull();
   });
 
   it("affiche le sport pratiqué du joueur, s’il l’a renseigné", () => {
     const { unmount } = renderProfile({
       ...profile,
+      teamName: "Ennemis",
       player: { ...profile.player, practicedSport: "biathlon" },
     });
+    expect(screen.getByText("Équipe : Ennemis")).toBeVisible();
     expect(sportBadge("Biathlon")).toHaveTextContent(
       "Sport pratiqué : Biathlon",
     );
@@ -107,7 +114,7 @@ describe("profil détaillé d’un joueur", () => {
     expect(screen.queryByText(/Sport pratiqué/)).not.toBeInTheDocument();
   });
 
-  it("affiche l’ancienneté, le réseau, l’expérience et le bilan autorisé", () => {
+  it("affiche l’ancienneté, le réseau, les points de progression et le bilan autorisé", () => {
     renderProfile(profile);
     expect(screen.getByRole("heading", { name: "Léa" })).toBeVisible();
     expect(screen.getByText("Membre depuis janvier 2026")).toBeVisible();
@@ -118,9 +125,21 @@ describe("profil détaillé d’un joueur", () => {
     });
     expect(progress).toHaveAttribute("aria-valuenow", "450");
     expect(progress).toHaveAttribute("aria-valuemax", "1000");
-    expect(screen.getByText("450 / 1 000 XP")).toBeVisible();
-    expect(screen.getByText("3 450 XP au total")).toBeVisible();
-    expect(screen.getByText("550 XP avant le niveau 5")).toBeVisible();
+    // Forme courte à l'écran, masquée aux lecteurs d'écran, qui lisent la forme longue.
+    const shown = (text: string) => {
+      const element = screen.getByText(text);
+      expect(element).toBeVisible();
+      expect(element).toHaveAttribute("aria-hidden", "true");
+    };
+    const spoken = (text: string) =>
+      expect(screen.getByText(text)).toHaveClass("sq-visually-hidden");
+    shown("450 / 1 000 pts");
+    spoken("450 points de progression sur 1 000");
+    shown("3 450 pts au total");
+    spoken("3 450 points de progression au total");
+    shown("550 pts avant le niveau 5");
+    spoken("550 points de progression avant le niveau 5");
+    expect(screen.queryByText(/\bXP\b/)).toBeNull();
     const activity = screen.getByRole("region", { name: "Activité récente" });
     expect(within(activity).getByText("7,5 km")).toBeVisible();
     expect(within(activity).getByText("2")).toBeVisible();
@@ -199,9 +218,11 @@ describe("profil détaillé d’un joueur", () => {
 
   it("affiche la vitrine des trophées aux abonnés, une invitation aux autres", async () => {
     const page = renderProfile(profile);
-    expect(
-      await screen.findByText(/Pas encore de trophée ni d’exploit/),
-    ).toBeVisible();
+    const empty = await screen.findByText(/Pas encore de trophée ni d’exploit/);
+    expect(empty).toBeVisible();
+    expect(empty).toHaveTextContent(
+      "ses premières sorties et ses premiers défis du jour les débloqueront.",
+    );
     expect(achievements).toHaveBeenCalledWith("lea", expect.any(AbortSignal));
     page.unmount();
 

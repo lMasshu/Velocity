@@ -215,6 +215,7 @@ async function verifier(recette) {
     '--run',
   ]);
 
+  await npm('typage des tests API', ['--prefix', 'apps/api', 'run', 'typecheck:tests']);
   if (recette) {
     await verifierApiAvecPostgis();
   } else {

@@ -75,7 +75,7 @@ export function usernameBase(identity: Pick<GoogleIdentity, 'name' | 'email'>): 
   // Nom sans caractère latin (ex. « 李 ») : on se rabat sur la partie locale de l'e-mail.
   const fromName = clean(identity.name ?? '');
   const cleaned = fromName.length >= 3 ? fromName : clean(identity.email.split('@')[0]);
-  return cleaned.length >= 3 ? cleaned : `aventurier${cleaned}`;
+  return cleaned.length >= 3 ? cleaned : `membre${cleaned}`;
 }
 
 export class AuthService {

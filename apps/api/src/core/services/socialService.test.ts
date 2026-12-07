@@ -7,6 +7,13 @@ import { InMemoryPlayerRepository } from '../../infrastructure/repositories/inMe
 import { InMemorySocialRepository } from '../../infrastructure/repositories/inMemory/inMemorySocialRepo.js';
 import { InMemoryNotificationRepository } from '../../infrastructure/repositories/inMemory/inMemoryNotificationRepo.js';
 import { InMemoryModerationRepository } from '../../infrastructure/repositories/inMemory/inMemoryModerationRepo.js';
+import {
+  accountsBySanction,
+  HIDDEN_SANCTIONS,
+  SANCTION_KEYS,
+  sanctionFor,
+  type SanctionKey,
+} from '../../test/accountSanctions.js';
 import { CannotFollowSelfError, PlayerNotFoundError, SocialService } from './socialService.js';
 
 const PARIS: CoordinatePair = [2.3522, 48.8566];
@@ -34,6 +41,7 @@ describe('SocialService', () => {
       distanceMeters: 10_000,
       elevationGainMeters: 0,
       coordinates: from ? [from, [from[0] + 0.001, from[1]]] : [],
+      privacyRadiusMeters: 200,
       createdAt: new Date(),
     });
 
@@ -180,7 +188,7 @@ describe('SocialService', () => {
     });
   });
 
-  describe('classement de la guilde', () => {
+  describe('classement entre amis', () => {
     const WEEK_FROM = new Date(Date.UTC(2026, 10, 16));
     const WEEK_TO = new Date(Date.UTC(2026, 10, 23));
 
@@ -405,6 +413,117 @@ describe('SocialService', () => {
       expect(usernames(await guarded.suggestions(me.id))).toEqual(['Fan']);
       await moderation.block(me.id, fan.id);
       expect(usernames(await guarded.suggestions(me.id))).toEqual([]);
+    });
+  });
+
+  describe('comptes sanctionnés par la modération', () => {
+    const WEEK_FROM = new Date(Date.UTC(2026, 10, 16));
+    const WEEK_TO = new Date(Date.UTC(2026, 10, 23));
+
+    /** Un joueur par état de modération, nommé `prefixe_cas`. */
+    const accounts = (prefix: string) => accountsBySanction((key) => player(`${prefix}_${key}`));
+
+    /** Pose les sanctions après coup : les suivis créés avant restent en place. */
+    const sanction = (accounts: Record<SanctionKey, Player>) => {
+      for (const key of SANCTION_KEYS) {
+        const { status, suspendedUntil } = sanctionFor(key);
+        players.setModerationStatus(accounts[key].id, status, suspendedUntil);
+      }
+    };
+
+    it('refuse de suivre un compte banni ou suspendu comme un inconnu ; une suspension échue se suit', async () => {
+      const cibles = await accounts('cible');
+      sanction(cibles);
+
+      for (const key of HIDDEN_SANCTIONS) {
+        await expect(service.follow(me.id, cibles[key].id), key).rejects.toBeInstanceOf(
+          PlayerNotFoundError,
+        );
+      }
+      await service.follow(me.id, cibles.echue.id);
+      expect((await service.friends(me.id)).map((p) => p.username)).toEqual(['cible_echue']);
+    });
+
+    it('recherche : écarte les comptes sanctionnés avant la limite', async () => {
+      sanction(await accounts('cherche'));
+
+      // « banni » et « demain » passent avant « echue » : filtrés après coup, la page serait vide.
+      expect((await service.search(me.id, 'cherche', 1)).map((p) => p.username)).toEqual([
+        'cherche_echue',
+      ]);
+      expect((await service.search(me.id, 'cherche')).map((p) => p.username)).toEqual([
+        'cherche_echue',
+      ]);
+    });
+
+    it('amis, fil et classement : masque un compte suivi puis sanctionné, avant la limite', async () => {
+      const amis = await accounts('ami');
+      for (const key of SANCTION_KEYS) await service.follow(me.id, amis[key].id);
+      await run(amis.echue, null, 16);
+      // Les comptes sanctionnés ont les sorties les plus récentes et les plus longues.
+      for (const key of HIDDEN_SANCTIONS) {
+        await run(amis[key], null, 18);
+        await run(amis[key], null, 19);
+      }
+      sanction(amis);
+
+      expect((await service.friends(me.id)).map((p) => p.username)).toEqual(['ami_echue']);
+      expect((await service.friendsFeed(me.id, 1)).map((a) => a.player.username)).toEqual([
+        'ami_echue',
+      ]);
+      const board = await service.leaderboard(me.id, WEEK_FROM, WEEK_TO);
+      expect(board.map((e) => [e.player.username, e.rank])).toEqual([
+        ['ami_echue', 1],
+        ['moi', 2],
+      ]);
+    });
+
+    it('suggestions : aucun compte sanctionné proposé, quelle que soit la source', async () => {
+      const fans = await accounts('fan');
+      const voisins = await accounts('voisin');
+      const cibles = await accounts('cible');
+      const ami = await player('Ami');
+      await service.follow(me.id, ami.id);
+      await service.follow(ami.id, me.id);
+      await run(me, PARIS, 1);
+      for (const key of SANCTION_KEYS) {
+        await service.follow(fans[key].id, me.id);
+        await run(voisins[key], PARIS, 2);
+        await service.follow(ami.id, cibles[key].id);
+      }
+      sanction(fans);
+      sanction(voisins);
+      sanction(cibles);
+
+      const { suggestions } = await service.suggestions(me.id);
+      expect(suggestions.map((s) => [s.player.username, s.reason])).toEqual([
+        ['fan_echue', 'follows-you'],
+        ['voisin_echue', 'main-zone'],
+        ['cible_echue', 'mutual-friends'],
+      ]);
+    });
+
+    it('suggestions : un ami réciproque sanctionné ne sert plus d’intermédiaire « Suivi par »', async () => {
+      const amis = await accounts('ami');
+      const cible = await player('Cible');
+      const secret = await player('Secret');
+      for (const key of SANCTION_KEYS) {
+        await service.follow(me.id, amis[key].id);
+        await service.follow(amis[key].id, me.id);
+        await service.follow(amis[key].id, cible.id);
+      }
+      await service.follow(amis.banni.id, secret.id); // suivi par un ami banni seulement
+      sanction(amis);
+
+      const { suggestions } = await service.suggestions(me.id);
+      expect(suggestions).toEqual([
+        {
+          player: expect.objectContaining({ username: 'Cible' }),
+          reason: 'mutual-friends',
+          mutualCount: 1,
+          viaUsername: 'ami_echue',
+        },
+      ]);
     });
   });
 });

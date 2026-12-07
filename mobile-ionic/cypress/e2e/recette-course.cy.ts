@@ -125,10 +125,16 @@ function visitAs(
   path: string,
   permission: "granted" | "denied" = "granted",
 ) {
+  // Installé à chaque chargement, et pas dans onBeforeLoad qui ne vaut que pour cette visite :
+  // un cy.reload() demanderait sinon la vraie position, et Chrome garderait le refus pour les
+  // specs suivantes. cy.then l'inscrit à sa place dans la file des commandes, pour qu'un
+  // visitAs écrit plus loin dans le test ne s'applique pas dès cette visite.
+  cy.then(() => {
+    cy.on("window:before:load", (win) => installFakeGps(win, permission));
+  });
   cy.visit(path, {
     onBeforeLoad(win) {
       win.localStorage.setItem("stride_session_token", session.token);
-      installFakeGps(win, permission);
     },
   });
 }
@@ -149,7 +155,7 @@ function expectedDistanceQuestLabel(
     .then(({ body }) => {
       const offers = body.offers as { type: string; targetMeters: number }[];
       const offer = offers.find((candidate) => candidate.type === "distance");
-      if (!offer) throw new Error("Offre de quête de distance absente");
+      if (!offer) throw new Error("Offre de défi de distance absente");
       const km = (offer.targetMeters / 1000).toLocaleString("fr-FR");
       return `${km} km à parcourir`;
     });
@@ -233,12 +239,12 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
     cy.viewport(390, 844);
   });
 
-  it("retrouve une quête après relance et peut en lancer une autre après abandon", () => {
+  it("retrouve un défi du jour après relance et peut en lancer un autre après abandon", () => {
     createAccount().then((session) => {
       visitAs(session, "/defis");
       const launch = () =>
         cy
-          .get('button[aria-label="Lancer la quête : Défi de distance"]', {
+          .get('button[aria-label="Lancer le défi : Distance libre"]', {
             timeout: 20_000,
           })
           .should("be.enabled")
@@ -255,7 +261,7 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
       cy.location("pathname", { timeout: 20_000 }).should("eq", "/enregistrer");
 
       visitAs(session, "/defis");
-      cy.contains("button", "Reprendre la quête").click({
+      cy.contains("button", "Reprendre le défi").click({
         scrollBehavior: "center",
       });
       cy.location("pathname", { timeout: 20_000 }).should("eq", "/enregistrer");
@@ -298,9 +304,9 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
         },
       );
       visitAs(session, "/defis");
-      cy.contains("Tu as réussi ta quête du jour.").should("be.visible");
+      cy.contains("Tu as réussi ton défi du jour.").should("be.visible");
       cy.reload();
-      cy.contains("Tu as réussi ta quête du jour.").should("be.visible");
+      cy.contains("Tu as réussi ton défi du jour.").should("be.visible");
       cy.request({
         method: "POST",
         url,

@@ -20,6 +20,7 @@ import {
   apiClient,
   type FriendProfileDto,
 } from "../services/apiClient";
+import { TEAMS_TAB_PATH, teamSectionFromSearch } from "../services/teamsDto";
 import "./FriendProfile.css";
 
 const FriendConversation = lazy(
@@ -75,6 +76,14 @@ function FriendProfilePage({
   const discussionDepuisProfil = origine === "profil";
   const profilDepuisDiscussion =
     origine === "discussion" || origine === "discussion-profil";
+  // Profil d'un coéquipier ouvert depuis l'onglet Équipes (membres, classement, sélection).
+  const profilDepuisEquipe = !conversation && origine === "equipe";
+  const sectionEquipe = teamSectionFromSearch(search);
+  const retourEquipe =
+    sectionEquipe === "classement"
+      ? TEAMS_TAB_PATH
+      : `${TEAMS_TAB_PATH}&section=${sectionEquipe}`;
+  const listeDuJoueur = profilDepuisEquipe ? retourEquipe : "/amis";
   const cheminDiscussion = `${profilePath}/messages`;
   const cheminPourDiscuter =
     origine === "discussion"
@@ -104,6 +113,12 @@ function FriendProfilePage({
       to: cheminPourDiscuter,
       label: "Discussion",
       accessibleLabel: "Retour à la conversation",
+    };
+  } else if (profilDepuisEquipe) {
+    retour = {
+      to: retourEquipe,
+      label: "Équipes",
+      accessibleLabel: "Retour aux équipes",
     };
   }
 
@@ -137,27 +152,27 @@ function FriendProfilePage({
 
   async function changeFollow(): Promise<void> {
     if (!profile || pending) return;
+    const previous = profile;
     const following = !profile.following;
     setPending(true);
     setError(null);
+    // Bascule immédiate : le bouton et le compteur répondent avant la requête.
+    setProfile({
+      ...profile,
+      following,
+      // Compte privé hors amis : pas de compteur à ajuster.
+      followerCount:
+        profile.followerCount === undefined
+          ? undefined
+          : Math.max(0, profile.followerCount + (following ? 1 : -1)),
+      activitySummary: following ? profile.activitySummary : null,
+    });
     try {
       if (following) await apiClient.followPlayer(playerId);
       else await apiClient.unfollowPlayer(playerId);
-      setProfile(
-        (current) =>
-          current && {
-            ...current,
-            following,
-            // Compte privé hors amis : pas de compteur à ajuster.
-            followerCount:
-              current.followerCount === undefined
-                ? undefined
-                : Math.max(0, current.followerCount + (following ? 1 : -1)),
-            activitySummary: following ? current.activitySummary : null,
-          },
-      );
       setRetry((value) => value + 1);
     } catch {
+      setProfile(previous);
       setError("Impossible de modifier le suivi. Réessaie.");
     } finally {
       setPending(false);
@@ -198,11 +213,11 @@ function FriendProfilePage({
           </IonTitle>
           {profile && !conversation && (
             <IonButtons slot="end">
-              {/* Signaler ou bloquer ce joueur. */}
+              {/* Signaler ou bloquer ce joueur : son profil se ferme sur la liste d'origine. */}
               <PlayerSafetyMenu
                 playerId={profile.player.id}
                 username={profile.player.username}
-                onBlocked={() => router.push("/amis", "back", "replace")}
+                onBlocked={() => router.push(listeDuJoueur, "back", "replace")}
               />
             </IonButtons>
           )}

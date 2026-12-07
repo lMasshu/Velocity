@@ -160,7 +160,7 @@ const EmptySuggestions: React.FC<EmptySuggestionsProps> = ({
       ) : (
         <>
           <p className="friend-suggestion-empty-title">
-            Trouve des aventuriers près de toi
+            Trouve des membres près de toi
           </p>
           <p className="friends-empty">
             Enregistre une sortie GPS pour découvrir les coureurs de ta ville.

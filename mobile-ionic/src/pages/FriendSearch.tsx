@@ -10,6 +10,7 @@ import {
 } from "@ionic/react";
 import {
   lockClosedOutline,
+  peopleCircleOutline,
   peopleOutline,
   personAddOutline,
   pulseOutline,
@@ -23,22 +24,20 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link, useMatch } from "react-router-dom";
+import { Link, useLocation, useMatch, useNavigate } from "react-router-dom";
+import AbbreviatedText, {
+  type AbbreviatedTextProps,
+} from "../components/AbbreviatedText";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
 import { panelId, tabId } from "../components/profileTabIds";
-import QuestTracePreview from "../components/QuestTracePreview";
+import FriendActivityCard from "../components/FriendActivityCard";
 import PlayerAvatar from "../components/PlayerAvatar";
 import TopBar from "../components/TopBar";
 import FriendSuggestions from "../components/FriendSuggestions";
 import FriendsSectionHeading from "../components/FriendsSectionHeading";
+import TeamsPanel from "../components/teams/TeamsPanel";
 import { periodRange } from "../services/activityStats";
-import {
-  formatDistanceKm,
-  formatDuration,
-  formatPaceOrSpeed,
-  formatStartedAt,
-  sportLabel,
-} from "../services/friendActivityFormat";
+import { formatDistanceKm } from "../services/friendActivityFormat";
 import {
   apiClient,
   FriendActivityDto,
@@ -48,6 +47,8 @@ import {
   SearchedPlayerDto,
 } from "../services/apiClient";
 import { practicedSportDisplay } from "../services/practicedSports";
+import { formatProgressPoints } from "../services/progressPoints";
+import { TEAMS_TAB_PATH } from "../services/teamsDto";
 import "./FriendSearch.css";
 
 /** Délai avant d'interroger l'API pendant la frappe. */
@@ -59,13 +60,36 @@ export const MEMBERS_LIMIT = 20;
 /** Bulles d'amis affichées ; au-delà, « Voir tout ». */
 export const VISIBLE_FRIENDS = 4;
 
-type FriendsTabId = "community" | "activities";
+type FriendsTabId = "community" | "activities" | "teams";
 
 const TABS_PREFIX = "friends";
 const FRIENDS_TABS: ProfileTab<FriendsTabId>[] = [
   { id: "community", label: "Communauté", icon: peopleOutline },
   { id: "activities", label: "Activités des amis", icon: pulseOutline },
+  { id: "teams", label: "Équipes", icon: peopleCircleOutline },
 ];
+
+/**
+ * Adresse de chaque onglet : le détail d'une sortie revient sur « ?onglet=activites », le
+ * profil d'un coéquipier et les notifications d'équipe mènent à « ?onglet=equipes ».
+ */
+const TAB_PATHS: Record<FriendsTabId, string> = {
+  community: "/amis",
+  activities: "/amis?onglet=activites",
+  teams: TEAMS_TAB_PATH,
+};
+
+/** Onglet demandé par le paramètre « onglet » de l'adresse (valeurs de TAB_PATHS). */
+function tabFromSearch(search: string): FriendsTabId | null {
+  switch (new URLSearchParams(search).get("onglet")) {
+    case "activites":
+      return "activities";
+    case "equipes":
+      return "teams";
+    default:
+      return null;
+  }
+}
 
 /** Médailles du podium, par rang (1er, 2e, 3e). */
 const PODIUM_STYLES = [
@@ -74,20 +98,19 @@ const PODIUM_STYLES = [
   { medal: "🥉", className: "podium-bronze" },
 ];
 
-function formatKm(distanceMeters: number): string {
-  return (Math.round(distanceMeters / 100) / 10).toFixed(1);
-}
-
-const xpFormat = new Intl.NumberFormat("fr-FR");
-
 /** Espace insécable : sur écran étroit, la ligne ne se coupe qu'après le point médian. */
 const NBSP = "\u00a0";
 
-/** « Niveau 8 · 7 000 XP » : sous le pseudo d'un membre. */
-function levelSummary(player: PublicPlayerDto): string {
+/**
+ * « Niveau 8 · 7 000 pts » sous le pseudo d'un membre, lu « Niveau 8 · 7 000 points
+ * de progression » : la ligne doit tenir entre l'avatar et le bouton Suivre.
+ */
+function levelSummary(player: PublicPlayerDto): AbbreviatedTextProps {
   const level = `Niveau${NBSP}${player.level}`;
-  const experience = `${xpFormat.format(player.experience)}${NBSP}XP`;
-  return `${level} · ${experience}`;
+  return {
+    short: `${level} · ${formatProgressPoints(player.experience, { form: "short" })}`,
+    long: `${level} · ${formatProgressPoints(player.experience)}`,
+  };
 }
 
 interface PlayerCardProps {
@@ -99,15 +122,19 @@ interface PlayerCardProps {
 }
 
 /**
- * Sous le pseudo : la spécialité quand le joueur l'a renseignée (elle remplace l'XP),
- * sinon son niveau et son XP. Le niveau figure déjà sur la pastille de l'avatar : avec
- * une spécialité, il n'est lu que par les lecteurs d'écran, pour laisser au sport toute
- * la largeur sur un écran étroit.
+ * Sous le pseudo : la spécialité quand le joueur l'a renseignée (elle remplace ses
+ * points de progression), sinon son niveau et ses points. Le niveau figure déjà sur la
+ * pastille de l'avatar : avec une spécialité, il n'est lu que par les lecteurs d'écran,
+ * pour laisser au sport toute la largeur sur un écran étroit.
  */
 const PlayerMeta: React.FC<{ player: PublicPlayerDto }> = ({ player }) => {
   const sport = practicedSportDisplay(player.practicedSport);
   if (!sport)
-    return <span className="friends-city">{levelSummary(player)}</span>;
+    return (
+      <span className="friends-city">
+        <AbbreviatedText {...levelSummary(player)} />
+      </span>
+    );
   return (
     <>
       <IonIcon
@@ -205,8 +232,15 @@ const PlayerCard: React.FC<PlayerCardProps> = ({
 
 const FriendSearch: React.FC = () => {
   const active = Boolean(useMatch("/amis"));
+  const location = useLocation();
+  const navigate = useNavigate();
+  // La page reste montée sur les autres routes : seule une adresse « /amis?onglet=… »
+  // demande un onglet (le profil utilise le même paramètre).
+  const requestedTab = active ? tabFromSearch(location.search) : null;
   const [query, setQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<FriendsTabId>("community");
+  const [activeTab, setActiveTab] = useState<FriendsTabId>(
+    requestedTab ?? "community",
+  );
   const [friends, setFriends] = useState<PublicPlayerDto[]>([]);
   const [showAllFriends, setShowAllFriends] = useState(false);
   const [suggestions, setSuggestions] = useState<FriendSuggestionsDto | null>(
@@ -224,14 +258,41 @@ const FriendSearch: React.FC = () => {
   const [feed, setFeed] = useState<FriendActivityDto[] | null>(null);
   /** Joueurs en cours de (dé)suivi : bouton désactivé le temps de la requête. */
   const [pending, setPending] = useState<Set<string>>(new Set());
+  /**
+   * Suivi affiché pour les joueurs dont la requête n'est pas encore revenue :
+   * la carte répond tout de suite, l'état du serveur reprend la main ensuite.
+   */
+  const [followOverrides, setFollowOverrides] = useState<Map<string, boolean>>(
+    new Map(),
+  );
   const searchbar = useRef<HTMLIonSearchbarElement>(null);
+  useEffect(() => {
+    void searchbar.current?.getInputElement().then((input) => {
+      input.setAttribute("aria-label", "Rechercher un joueur");
+    });
+  }, []);
 
   const trimmedQuery = query.trim();
+
+  // Retour du détail d'une sortie d'ami ou du profil d'un coéquipier, notification d'équipe :
+  // l'adresse rouvre l'onglet demandé.
+  useEffect(() => {
+    if (requestedTab) setActiveTab(requestedTab);
+  }, [requestedTab]);
+
+  /** Change d'onglet et le reflète dans l'adresse, sans nouvelle entrée d'historique. */
+  const selectTab = (tab: FriendsTabId) => {
+    setActiveTab(tab);
+    if (active) navigate(TAB_PATHS[tab], { replace: true });
+  };
 
   const followedIds = useMemo(
     () => new Set(friends.map((friend) => friend.id)),
     [friends],
   );
+  /** État affiché : la bascule locale prime jusqu'à la réponse du serveur. */
+  const isFollowing = (id: string) =>
+    followOverrides.get(id) ?? followedIds.has(id);
 
   // L'ancienne liste reste affichée pendant un rechargement : on en retire les joueurs suivis
   // entre-temps (depuis leur profil, ou avant un rechargement en échec). Seule la carte dont
@@ -273,7 +334,7 @@ const FriendSearch: React.FC = () => {
       setLeaderboard(await apiClient.getFriendsLeaderboard(week.from, week.to));
     } catch {
       setLeaderboard([]);
-      setError("Impossible de charger le classement de la guilde.");
+      setError("Impossible de charger le classement entre amis.");
     }
   }, []);
 
@@ -339,6 +400,7 @@ const FriendSearch: React.FC = () => {
   /** Suit ou ne suit plus un joueur, puis recharge ce qui en dépend. */
   const updateFollow = async (player: PublicPlayerDto, follow: boolean) => {
     setPending((current) => new Set(current).add(player.id));
+    setFollowOverrides((current) => new Map(current).set(player.id, follow));
     setError(null);
     try {
       if (follow) await apiClient.followPlayer(player.id);
@@ -356,6 +418,11 @@ const FriendSearch: React.FC = () => {
           : `Impossible de ne plus suivre ${player.username}.`,
       );
     } finally {
+      setFollowOverrides((current) => {
+        const next = new Map(current);
+        next.delete(player.id);
+        return next;
+      });
       setPending((current) => {
         const next = new Set(current);
         next.delete(player.id);
@@ -366,14 +433,17 @@ const FriendSearch: React.FC = () => {
 
   /** Inverse le suivi d'un joueur affiché avec son état (« Suivre » ou « Ne plus suivre »). */
   const toggleFollow = (player: PublicPlayerDto) =>
-    updateFollow(player, !followedIds.has(player.id));
+    updateFollow(player, !isFollowing(player.id));
 
   const cardProps = (player: PublicPlayerDto) => ({
     player,
-    following: followedIds.has(player.id),
+    following: isFollowing(player.id),
     pending: pending.has(player.id),
     onToggle: () => void toggleFollow(player),
   });
+
+  /** Même instant de référence pour toutes les dates du fil. */
+  const now = new Date();
 
   const podium = (leaderboard ?? []).slice(0, 3);
   const me = leaderboard?.find((entry) => entry.isMe);
@@ -388,7 +458,7 @@ const FriendSearch: React.FC = () => {
         key={entry.id}
         className={`guild-podium-step ${style.className}${entry.isMe ? " is-me" : ""}`}
         role="listitem"
-        aria-label={`Rang ${entry.rank} : ${entry.isMe ? "toi" : entry.username}, ${formatKm(entry.distanceMeters)} km`}
+        aria-label={`Rang ${entry.rank} : ${entry.isMe ? "toi" : entry.username}, ${formatDistanceKm(entry.distanceMeters)}`}
       >
         <div className="guild-podium-medal" aria-hidden="true">
           {style.medal}
@@ -405,7 +475,7 @@ const FriendSearch: React.FC = () => {
           {entry.isMe ? "Toi" : entry.username}
         </span>
         <span className="guild-podium-score" aria-hidden="true">
-          {formatKm(entry.distanceMeters)} km
+          {formatDistanceKm(entry.distanceMeters)}
         </span>
         <span className="guild-podium-level" aria-hidden="true">
           Niv. {entry.level}
@@ -461,7 +531,7 @@ const FriendSearch: React.FC = () => {
               </div>
             ) : matches.length === 0 ? (
               <p className="friends-search-status" role="status">
-                Aucun aventurier ne correspond à « {trimmedQuery} ».
+                Aucun membre ne correspond à « {trimmedQuery} ».
               </p>
             ) : (
               <div
@@ -567,7 +637,7 @@ const FriendSearch: React.FC = () => {
           <ProfileTabs
             tabs={FRIENDS_TABS}
             activeTab={activeTab}
-            onChange={setActiveTab}
+            onChange={selectTab}
             idPrefix={TABS_PREFIX}
             label="Sections de la page Amis"
           />
@@ -593,7 +663,7 @@ const FriendSearch: React.FC = () => {
                   id="friends-members-title"
                   icon={peopleOutline}
                   title="Membres de la communauté"
-                  subtitle="Les aventuriers inscrits sur Velocity"
+                  subtitle="Les personnes inscrites sur Velocity"
                 />
                 {members === null ? (
                   <div className="friends-search-status" role="status">
@@ -603,7 +673,7 @@ const FriendSearch: React.FC = () => {
                 ) : members.length === 0 ? (
                   <div className="friends-empty-card">
                     <p className="friends-empty">
-                      Aucun autre aventurier inscrit pour le moment.
+                      Aucun autre membre inscrit pour le moment.
                     </p>
                   </div>
                 ) : (
@@ -631,7 +701,7 @@ const FriendSearch: React.FC = () => {
 
           {activeTab === "activities" && (
             <div {...panelProps("activities")}>
-              {/* Classement de la guilde : moi + mes amis, distance de la semaine */}
+              {/* Classement entre amis : moi + mes amis, distance de la semaine */}
               <section
                 className="sq-card guild-leaderboard-card"
                 aria-labelledby="guild-leaderboard-title"
@@ -645,7 +715,7 @@ const FriendSearch: React.FC = () => {
                       id="guild-leaderboard-title"
                       className="guild-leaderboard-title"
                     >
-                      Classement de la Guilde
+                      Classement entre amis
                     </h2>
                     <p className="guild-leaderboard-subtitle">
                       Toi et tes amis · distance de la semaine
@@ -673,7 +743,8 @@ const FriendSearch: React.FC = () => {
                     {meOffPodium && (
                       <p className="guild-my-rank">
                         Ta place : <strong>#{me.rank}</strong> sur{" "}
-                        {leaderboard.length} · {formatKm(me.distanceMeters)} km
+                        {leaderboard.length} ·{" "}
+                        {formatDistanceKm(me.distanceMeters)}
                       </p>
                     )}
                     {friends.length === 0 && (
@@ -713,49 +784,20 @@ const FriendSearch: React.FC = () => {
                     aria-label="Sorties de mes amis"
                   >
                     {feed.map((activity) => (
-                      <article
-                        key={activity.id}
-                        className="sq-card friends-activity-item"
-                        role="listitem"
-                        aria-label={`${activity.player.username}, ${sportLabel(activity.activityType)}`}
-                      >
-                        <div className="friends-activity-trace-col">
-                          <QuestTracePreview
-                            distanceKm={
-                              Math.round(activity.distanceMeters / 100) / 10
-                            }
-                            elevationMeters={Math.round(
-                              activity.elevationGainMeters,
-                            )}
-                            className="friends-activity-mini-trace"
-                          />
-                        </div>
-                        <div className="friends-activity-info-col">
-                          <h3 className="friends-activity-title">
-                            {activity.player.username} •{" "}
-                            {sportLabel(activity.activityType)}
-                          </h3>
-                          <time
-                            className="friends-activity-time"
-                            dateTime={activity.startedAt}
-                          >
-                            {formatStartedAt(activity.startedAt, new Date())}
-                          </time>
-                          <p className="friends-activity-stats">
-                            {formatDistanceKm(activity.distanceMeters)} •{" "}
-                            {formatDuration(activity.durationSeconds)} •{" "}
-                            {formatPaceOrSpeed(
-                              activity.activityType,
-                              activity.distanceMeters,
-                              activity.durationSeconds,
-                            )}
-                          </p>
-                        </div>
-                      </article>
+                      <div key={activity.id} role="listitem">
+                        <FriendActivityCard activity={activity} now={now} />
+                      </div>
                     ))}
                   </div>
                 )}
               </section>
+            </div>
+          )}
+
+          {/* Monté seulement sur l'onglet Équipes : rien n'est lu avant qu'il soit choisi */}
+          {activeTab === "teams" && (
+            <div {...panelProps("teams")}>
+              <TeamsPanel active={active} />
             </div>
           )}
         </main>

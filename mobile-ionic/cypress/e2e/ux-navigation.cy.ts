@@ -1,3 +1,5 @@
+import { stubPosition } from "../support/stubPosition";
+
 function followNotification(index: number) {
   return {
     id: `suivi-${index}`,
@@ -9,15 +11,19 @@ function followNotification(index: number) {
   };
 }
 
+/** Statistiques du détail affiché : les pages Ionic quittées restent montées. */
+function statistiques() {
+  return cy.get('[aria-label="Statistiques de la sortie"]:visible');
+}
+
 describe("Navigation et contrôle utilisateur", () => {
-  it("présente les quêtes quotidiennes de develop dans Défis", () => {
+  it("présente les défis du jour de develop dans Défis", () => {
     visit("/defis");
     cy.contains(".sq-defis-daily-card", "Boucle").should("be.visible");
-    cy.contains(".sq-defis-daily-card", "Défi de distance").should(
-      "be.visible",
-    );
+    cy.contains(".sq-defis-daily-card", "Distance libre").should("be.visible");
   });
   beforeEach(() => {
+    cy.on("window:before:load", (win) => stubPosition(win));
     cy.intercept("GET", "**/api/quests/today", { quest: null });
     cy.intercept("GET", "**/api/players/me", { fixture: "ux-player.json" });
     cy.intercept("GET", "**/api/coach/settings", {
@@ -83,8 +89,16 @@ describe("Navigation et contrôle utilisateur", () => {
     });
     cy.location("pathname").should("eq", "/activites/sortie-velo");
     cy.contains("h1", "Vélo").should("be.visible");
-    cy.contains("dd", "20.0 km/h").should("be.visible");
-    cy.get('svg[aria-label="Tracé de la sortie"]').should("exist");
+    statistiques()
+      .contains("dt", "Vitesse moyenne")
+      .next("dd")
+      .should("have.text", "20,0 km/h");
+    // Le propriétaire voit tout son tracé, avec son départ et son arrivée.
+    cy.get('svg[aria-label="Tracé de la sortie"]')
+      .should("be.visible")
+      .find("circle.sq-activity-trace-start, circle.sq-activity-trace-end")
+      .should("have.length", 2);
+    cy.get('[aria-label="Options d’export de la sortie"]').should("be.visible");
     cy.reload();
     cy.get('button[aria-label="Retour à l’accueil"]').click();
     cy.location("pathname").should("eq", "/accueil");
@@ -94,10 +108,22 @@ describe("Navigation et contrôle utilisateur", () => {
       scrollBehavior: "center",
     });
     cy.location("pathname").should("eq", "/activites/sortie-piscine");
-    cy.contains("h1", "Natation").should("be.visible");
-    cy.contains("dd", "750 m").should("be.visible");
-    cy.contains("Aucun tracé GPS disponible").should("exist");
+    cy.contains("h1", "Natation")
+      .should("be.visible")
+      .parent()
+      .should("contain.text", "Apple Watch");
+    statistiques()
+      .contains("dt", "Distance")
+      .next("dd")
+      .should("have.text", "750 m");
+    statistiques()
+      .contains("dt", "Allure moyenne")
+      .next("dd")
+      .should("have.text", "4'00\"/100 m");
+    statistiques().contains("dt", "Dénivelé positif").should("not.exist");
+    cy.contains("Aucun tracé GPS disponible").should("be.visible");
     cy.get("table").should("not.exist");
+    cy.get('[role="slider"]').should("not.exist");
     cy.reload();
     cy.get('button[aria-label="Retour aux activités du profil"]').click();
     cy.location("pathname").should("eq", "/profil");
@@ -108,45 +134,71 @@ describe("Navigation et contrôle utilisateur", () => {
     );
     cy.get(".sq-profile-activity-card").should("have.length", 2);
   });
-  it("joue un fondu à chaque changement d’onglet et respecte la réduction des animations", () => {
-    visit("/accueil");
-    let mouvementReduit = false;
-    cy.window().then((win) => {
-      const media = win.matchMedia.bind(win);
-      cy.stub(win, "matchMedia").callsFake((query: string) =>
-        media(
-          query === "(prefers-reduced-motion: reduce)"
-            ? mouvementReduit
-              ? "(min-width: 0px)"
-              : "(max-width: 0px)"
-            : query,
-        ),
-      );
+  it("montre au propriétaire tout le tracé de sa sortie, relié au curseur des graphiques", () => {
+    cy.viewport(390, 844);
+    // Vraie réponse de l'API (fixture) : course de 1,28 km, coupée par une pause et par
+    // une perte du GPS.
+    const sortie = "8aff8c77-f9cc-4551-b10a-87f2b3cf1bb1";
+    const sortieApi = `**/api/activities/${sortie}`;
+    cy.intercept("GET", sortieApi, { fixture: "owner-activity-detail.json" });
+    cy.intercept("GET", `${sortieApi}/strava-export`, {
+      statusCode: 422,
+      body: { error: "Tracé indisponible" },
     });
+
+    visit(`/activites/${sortie}`);
+    cy.contains("h1", "Course à pied").should("be.visible");
+    statistiques()
+      .contains("dt", "Distance")
+      .next("dd")
+      .should("have.text", "1,28 km");
+
+    // Une suite par partie de la sortie, le départ et l'arrivée marqués. Le masquage
+    // n'est pas encore proposé (#120) : ni légende ni réglage du rayon.
+    cy.get('svg[aria-label="Tracé de la sortie"]')
+      .should("be.visible")
+      .find("polyline.sq-activity-trace-line")
+      .should("have.length", 3);
+    cy.get('svg[aria-label="Tracé de la sortie"]')
+      .find("circle.sq-activity-trace-start, circle.sq-activity-trace-end")
+      .should("have.length", 2);
+    cy.get("figure.sq-activity-detail-map figcaption").should("not.exist");
+    cy.contains("h2", "Confidentialité de la carte").should("not.exist");
+
+    // Le curseur des graphiques place un point sur la carte.
+    cy.get('[role="slider"][aria-label="Position sur la sortie"]')
+      .should("have.attr", "aria-valuetext", "Aucun point choisi")
+      .type("{end}", { scrollBehavior: "center" });
+    cy.get('[role="slider"]')
+      .invoke("attr", "aria-valuetext")
+      .should("match", /^1,28 km/);
+    cy.get('svg[aria-label="Tracé de la sortie"]')
+      .find("circle.sq-activity-trace-cursor")
+      .should("exist");
+  });
+  it("change d’onglet sans faire clignoter le contenu de la page", () => {
+    visit("/accueil");
     cy.get("ion-router-outlet").then(($conteneur) => {
       cy.spy($conteneur[0], "animate").as("fondu");
     });
     const destinations = [
-      ["parcours", "/parcours"],
-      ["enregistrer", "/enregistrer/sport"],
-      ["defis", "/defis"],
-      ["amis", "/amis"],
-      ["accueil", "/accueil"],
-      ["parcours", "/parcours"],
+      ["parcours", "/parcours", "Parcours"],
+      ["enregistrer", "/enregistrer/sport", "Nouvelle activité"],
+      ["defis", "/defis", "Défis"],
+      ["amis", "/amis", "Amis"],
+      ["accueil", "/accueil", "Velocity"],
+      ["parcours", "/parcours", "Parcours"],
     ];
-    destinations.forEach(([onglet, chemin], index) => {
+    for (const [onglet, chemin, titre] of destinations) {
       cy.get(`ion-tab-button[tab="${onglet}"]`).click();
       cy.location("pathname").should("eq", chemin);
-      cy.get("@fondu").should("have.callCount", index + 1);
-    });
-    cy.get('ion-tab-button[tab="parcours"]').click();
-    cy.get("@fondu").should("have.callCount", destinations.length);
-    cy.then(() => {
-      mouvementReduit = true;
-    });
-    cy.get('ion-tab-button[tab="accueil"]').click();
-    cy.location("pathname").should("eq", "/accueil");
-    cy.get("@fondu").should("have.callCount", destinations.length);
+      cy.get("ion-router-outlet > .ion-page").should(($pages) => {
+        const $visible = $pages.filter(":visible");
+        expect($visible).to.have.length(1);
+        expect($visible.find("ion-title")).to.have.text(titre);
+      });
+      cy.get("@fondu").should("not.have.been.called");
+    }
   });
   it("centre le titre entre les actions et mémorise le mode choisi dans les paramètres", () => {
     visit("/accueil");
@@ -175,6 +227,8 @@ describe("Navigation et contrôle utilisateur", () => {
       });
     }
     cy.get('[aria-label="Paramètres"]').click();
+    cy.get('a[href="/parametres/apparence"]').click();
+    cy.location("pathname").should("eq", "/parametres/apparence");
     cy.get("html").then(($html) => {
       const attendu = $html.attr("data-theme") === "dark" ? "light" : "dark";
       cy.contains("ion-toggle", "Mode sombre").click();
@@ -240,10 +294,16 @@ describe("Navigation et contrôle utilisateur", () => {
   });
   it("garde Parcours et Enregistrer dans les onglets sans menu redondant", () => {
     cy.viewport(1280, 900);
+    cy.intercept("GET", "**/api/routes?*", { routes: [] }).as(
+      "parcoursProches",
+    );
     visit("/parcours");
     cy.contains("button", "Raccourcis").should("not.exist");
     cy.contains("ion-tab-button", "Parcours").should("be.visible");
     cy.contains("ion-tab-button", "Enregistrer").should("be.visible");
+    cy.wait("@parcoursProches")
+      .its("request.query")
+      .should("include", { lat: "45.7578", lng: "4.832" });
   });
   it("laisse le recentrage au-dessus du panneau des métriques", () => {
     cy.viewport(390, 844);

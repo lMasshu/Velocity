@@ -12,7 +12,7 @@ import type { Player } from '../entities/player.js';
 
 class MockLlmClient implements IOllamaClient {
   public calls: OllamaChatMessage[][] = [];
-  public nextResponse = 'Bravo aventurier, belle régularité cette semaine !';
+  public nextResponse = 'Belle régularité cette semaine !';
   public shouldFail = false;
 
   async isAvailable(): Promise<boolean> {
@@ -170,15 +170,16 @@ describe('CoachService', () => {
         distanceMeters: 10000,
         elevationGainMeters: 120,
         coordinates: [],
+        privacyRadiusMeters: 200,
         createdAt: new Date(),
       });
 
-      llmClient.nextResponse = 'Bilan épique : 10 km franchis vaillamment !';
+      llmClient.nextResponse = 'Bilan solide : 10 km parcourus avec régularité !';
 
       const result = await coachService.getWeeklyReport(testPlayer.id, now);
       expect(result.enabled).toBe(true);
       expect(result.report).not.toBeNull();
-      expect(result.report?.reportText).toBe('Bilan épique : 10 km franchis vaillamment !');
+      expect(result.report?.reportText).toBe('Bilan solide : 10 km parcourus avec régularité !');
       expect(result.report?.summary.totalDistanceMeters).toBe(10000);
       expect(result.report?.summary.activityCount).toBe(1);
       expect(result.report?.goal).toEqual({ text: 'Courir un 10 km', raceDate: null });
@@ -209,6 +210,7 @@ describe('CoachService', () => {
         distanceMeters: 8000,
         elevationGainMeters: 0,
         coordinates: [],
+        privacyRadiusMeters: 200,
         createdAt: new Date(),
       });
       llmClient.nextResponse = 'Bravo pour tes 8 km !';
@@ -232,6 +234,7 @@ describe('CoachService', () => {
         distanceMeters: km * 1000,
         elevationGainMeters: 0,
         coordinates: [],
+        privacyRadiusMeters: 200,
         createdAt: new Date(),
       });
 
@@ -258,6 +261,7 @@ describe('CoachService', () => {
       expect(prompt).toContain('semi-marathon (21,1 km)');
       expect(prompt).toContain(actions[0]);
       expect(prompt).toContain('Aucune salutation');
+      expect(prompt).toContain('Tu es le Coach IA de Velocity');
     });
 
     it('refait le bilan quand l’objectif change', async () => {

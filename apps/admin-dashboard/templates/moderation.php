@@ -38,7 +38,7 @@ use StrideAdmin\Security;
   </div>
 
   <?php if ($suspects === []): ?>
-    <p class="sq-empty">Aucun compte suspect détecté selon les seuils actuels (zone grise vitesse, rafales AntiCheat, pics XP 24h, triche/blocages).</p>
+    <p class="sq-empty">Aucun compte suspect détecté selon les seuils actuels (zone grise vitesse, rafales AntiCheat, pics de points 24h, triche/blocages).</p>
   <?php else: ?>
     <div class="sq-table-wrap">
       <table class="sq-table">
@@ -83,7 +83,7 @@ use StrideAdmin\Security;
               </td>
               <td class="sq-tabular">
                 <div>Rejets 7j : <strong><?= Security::e((string) ($suspect['rejectionsLast7d'] ?? 0)) ?></strong></div>
-                <div>XP 24h : <strong><?= Security::e(Labels::formatNumber((int) ($suspect['xpLast24h'] ?? 0))) ?></strong></div>
+                <div>Points 24h : <strong><?= Security::e(Labels::formatNumber((int) ($suspect['xpLast24h'] ?? 0))) ?></strong></div>
                 <div>Triche : <strong><?= Security::e((string) ($suspect['cheatingReports'] ?? 0)) ?></strong> · Blocages : <strong><?= Security::e((string) ($suspect['blocksReceived'] ?? 0)) ?></strong></div>
               </td>
               <td>
@@ -311,7 +311,7 @@ use StrideAdmin\Security;
               </td>
               <td class="sq-tabular">
                 <strong>Niv. <?= Security::e((string) ($acc['level'] ?? 1)) ?></strong>
-                <div class="sq-note sq-gold-text"><?= Security::e(Labels::formatNumber((int) ($acc['experience'] ?? 0))) ?> XP</div>
+                <div class="sq-note sq-gold-text"><?= Security::e(Labels::formatNumber((int) ($acc['experience'] ?? 0))) ?> points</div>
               </td>
               <td class="sq-tabular"><?= Security::e(Labels::formatNumber((int) ($acc['activitiesCount'] ?? 0))) ?></td>
               <td class="sq-tabular">

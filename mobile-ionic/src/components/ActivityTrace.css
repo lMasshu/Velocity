@@ -1,4 +1,14 @@
 .sq-activity-preview {
+  /* Trait d'accent posé sur un liseré foncé : le liseré se détache d'un fond clair
+     (carte ou carte vide), le trait d'un fond sombre, avec un contraste non textuel
+     d'au moins 3:1 dans les trois palettes. Le liseré (encre du thème) et le curseur
+     (surface claire) restent fixes d'un mode à l'autre : la carte a son propre fond. */
+  --sq-trace-line: var(--sq-green-athletic, #aff33e);
+  --sq-trace-casing: #0f172a;
+  --sq-trace-cursor: #ffffff;
+  --sq-trace-line-width: 3px;
+  --sq-trace-casing-width: 6px;
+
   position: relative;
   width: 100%;
   min-width: 0;
@@ -6,6 +16,20 @@
   background: var(--sq-surface-card-subtle, rgba(148, 163, 184, 0.08));
   border-radius: var(--sq-radius-md, 12px);
   overflow: hidden;
+}
+
+/* Sur une carte sombre, le liseré se fond dans le fond : la teinte claire de l'accent
+   garde le trait au-dessus de 3:1, routes comprises (violet sombre : de 2,8 à 4,2). */
+.sq-activity-preview--dark-map {
+  --sq-trace-line: var(--sq-green-athletic-tint, #c3f668);
+}
+
+/* Grande carte du détail d'une sortie. */
+.sq-activity-preview--hero {
+  --sq-trace-line-width: 4px;
+  --sq-trace-casing-width: 8px;
+
+  aspect-ratio: 640 / 400;
 }
 
 .sq-activity-preview-map,
@@ -19,25 +43,41 @@
 .sq-activity-trace-outline,
 .sq-activity-trace-line {
   fill: none;
-  stroke: var(--sq-green-athletic, #65a30d);
-  stroke-width: 3;
   vector-effect: non-scaling-stroke;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .sq-activity-trace-outline {
-  stroke: var(--sq-surface-card, #ffffff);
-  stroke-width: 6;
+  stroke: var(--sq-trace-casing);
+  stroke-width: var(--sq-trace-casing-width);
 }
 
-/* Départ : point plein ; arrivée : point cerclé */
+.sq-activity-trace-line {
+  stroke: var(--sq-trace-line);
+  stroke-width: var(--sq-trace-line-width);
+}
+
+/* Départ : point plein ; arrivée : point cerclé ; curseur des graphiques : point clair. */
+.sq-activity-trace-start,
+.sq-activity-trace-end,
+.sq-activity-trace-cursor {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 2.5px;
+}
+
 .sq-activity-trace-start {
-  fill: var(--sq-green-athletic, #65a30d);
+  fill: var(--sq-trace-line);
+  stroke: var(--sq-trace-casing);
 }
 
 .sq-activity-trace-end {
-  fill: var(--sq-surface-card, #ffffff);
-  stroke: var(--sq-green-athletic, #65a30d);
-  stroke-width: 2.5;
+  fill: var(--sq-trace-casing);
+  stroke: var(--sq-trace-line);
+}
+
+.sq-activity-trace-cursor {
+  fill: var(--sq-trace-cursor);
+  stroke: var(--sq-trace-casing);
+  stroke-width: 3px;
 }

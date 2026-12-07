@@ -1,0 +1,600 @@
+import { IonAlert, IonIcon } from "@ionic/react";
+import {
+  arrowBackOutline,
+  peopleOutline,
+  refreshOutline,
+} from "ionicons/icons";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { apiClient, ApiError } from "../../../services/apiClient";
+import { sportIcon } from "../../../services/friendActivityFormat";
+import { teamErrorCode, teamErrorMessage } from "../../../services/teamErrors";
+import type { DuelDetailDto, MyTeamDto } from "../../../services/teamsDto";
+import { teamSportLabel } from "../teamFormat";
+import { useTeamResource } from "../useTeamResource";
+import { useDeadlineRefresh } from "./duelClock";
+import DuelConfirmation from "./DuelConfirmation";
+import {
+  DUEL_PREPARATION_DURATION,
+  duelStatusLabel,
+  duelStatusTone,
+  duelSummary,
+  duelTimeline,
+  formatConfirmedParticipants,
+  formatDuelFormat,
+  formatDuelMoment,
+  formatSelectionCount,
+  nextDuelDeadline,
+} from "./duelFormat";
+import DuelParticipants from "./DuelParticipants";
+import DuelScoreboard from "./DuelScoreboard";
+import DuelSelectionEditor from "./DuelSelectionEditor";
+
+export interface DuelDetailProps {
+  duelId: string;
+  /** Nom de l'équipe adverse lu dans la liste : titre affiché dès l'ouverture. */
+  opponentName: string;
+  /** Mon équipe actuelle : ses membres sont les joueurs sélectionnables. */
+  team: MyTeamDto;
+  /** Page Amis affichée, onglet Équipes sélectionné : sinon rien n'est relu. */
+  active: boolean;
+  /** Heure de l'appareil (`useDuelClock`), pour le temps restant. */
+  now: number;
+  onBack: () => void;
+  /** Le duel a changé (action, échéance, duel disparu) : la liste des duels est relue. */
+  onDuelChanged: () => void;
+  /** Rôle perdu ou membres changés entre-temps : l'onglet relit mon équipe. */
+  onTeamChanged: (notice?: string) => void;
+}
+
+type DuelAction =
+  "accept" | "decline" | "cancel" | "select" | "confirm" | "withdraw";
+
+/** Actions confirmées par une alerte avant l'envoi. */
+type ConfirmedAction = "decline" | "cancel";
+
+/** Élément qui reçoit le focus après une action dont le bouton a disparu ou changé. */
+type FocusTarget = "detail" | "participation" | "selection";
+
+interface Message {
+  text: string;
+  error: boolean;
+}
+
+interface ActionOptions {
+  action: DuelAction;
+  call: () => Promise<DuelDetailDto>;
+  success: (updated: DuelDetailDto) => string;
+  fallback: string;
+  focus: FocusTarget;
+  /** Fermeture de l'écran ouvert pour l'action, après son succès. */
+  done?: () => void;
+}
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
+/** Refus qui révèle que le duel a changé entre-temps : il faut le relire. */
+function isStateConflict(error: unknown): boolean {
+  return (
+    error instanceof ApiError && (error.status === 404 || error.status === 409)
+  );
+}
+
+/**
+ * Détail d'un duel, relatif au lecteur : statut, échéances en heure locale, temps restant,
+ * totaux des deux équipes, ma contribution, résultat identique des deux côtés, et la
+ * sélection de mon côté seulement (jamais la liste ni les contributions adverses). Le
+ * capitaine défié répond, chaque capitaine sélectionne ou annule avant le départ, et chaque
+ * joueur sélectionné confirme lui-même sa participation.
+ */
+export default function DuelDetail({
+  duelId,
+  opponentName,
+  team,
+  active,
+  now,
+  onBack,
+  onDuelChanged,
+  onTeamChanged,
+}: DuelDetailProps) {
+  const titleId = useId();
+  const participationTitleId = useId();
+  const selectionId = useId();
+  const detailRef = useRef<HTMLElement>(null);
+  const participationButton = useRef<HTMLButtonElement>(null);
+  const selectionButton = useRef<HTMLButtonElement>(null);
+  const load = useCallback(
+    (signal: AbortSignal) => apiClient.getDuel(duelId, signal),
+    [duelId],
+  );
+  const { resource, reload, setData } = useTeamResource(load, active);
+  const [pending, setPending] = useState<DuelAction | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [editingSelection, setEditingSelection] = useState(false);
+  const [asking, setAsking] = useState<ConfirmedAction | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{
+    target: FocusTarget;
+  } | null>(null);
+
+  const duel = resource.status === "ready" ? resource.data : null;
+  const loadError = resource.status === "loading" ? null : resource.error;
+  const gone = isNotFound(loadError);
+  const reloading = resource.status === "ready" && resource.reloading;
+  const myId = team.members.find((member) => member.isMe)?.player.id ?? null;
+
+  /** Le duel et la liste sont relus : une échéance est passée ou une action a échoué. */
+  const refresh = useCallback(() => {
+    reload();
+    onDuelChanged();
+  }, [reload, onDuelChanged]);
+
+  const deadline = duel === null ? null : nextDuelDeadline(duel);
+  useDeadlineRefresh(deadline === null ? [] : [deadline], now, active, refresh);
+
+  // À l'ouverture, le focus entre dans le détail : le bouton « Voir le duel » a disparu.
+  useLayoutEffect(() => {
+    detailRef.current?.focus();
+  }, []);
+
+  useLayoutEffect(() => {
+    if (focusRequest === null) return;
+
+    const targets = {
+      detail: detailRef,
+      participation: participationButton,
+      selection: selectionButton,
+    };
+    (targets[focusRequest.target].current ?? detailRef.current)?.focus();
+  }, [focusRequest]);
+
+  // Duel devenu inaccessible (équipe quittée, identifiant inconnu) : la liste est relue.
+  useEffect(() => {
+    if (gone) onDuelChanged();
+  }, [gone, onDuelChanged]);
+
+  const fail = (failure: unknown, fallback: string) => {
+    const text = teamErrorMessage(failure, fallback);
+    const code = teamErrorCode(failure);
+    if (code === "NO_TEAM" || code === "NOT_CAPTAIN") {
+      // Mon rôle a changé : l'onglet relit l'équipe et annonce le refus, le duel est relu.
+      refresh();
+      onTeamChanged(text);
+      return;
+    }
+
+    setMessage({ text, error: true });
+    if (!isStateConflict(failure)) return;
+
+    // Réponse, départ, sélection ou échéance survenus entre-temps : le duel est relu.
+    refresh();
+    if (code === "NOT_ENOUGH_MEMBERS" || text === "Joueur introuvable.") {
+      onTeamChanged();
+    }
+  };
+
+  const run = async ({
+    action,
+    call,
+    success,
+    fallback,
+    focus,
+    done,
+  }: ActionOptions) => {
+    if (pending) return;
+
+    setPending(action);
+    setMessage(null);
+    try {
+      const updated = await call();
+      setData(updated);
+      done?.();
+      onDuelChanged();
+      setMessage({ text: success(updated), error: false });
+      setFocusRequest({ target: focus });
+    } catch (failure) {
+      fail(failure, fallback);
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const accept = () =>
+    run({
+      action: "accept",
+      call: () => apiClient.answerDuel(duelId, true),
+      success: (updated) =>
+        updated.status === "preparing"
+          ? `Duel accepté : chaque équipe a jusqu’au ${formatDuelMoment(updated.pendingUntil, now)} pour sélectionner et confirmer ses participants.`
+          : "Duel accepté.",
+      fallback: "Impossible d’accepter le duel. Réessaie.",
+      focus: "detail",
+    });
+
+  const decline = () =>
+    run({
+      action: "decline",
+      call: () => apiClient.answerDuel(duelId, false),
+      success: () => "Duel refusé.",
+      fallback: "Impossible de refuser le duel. Réessaie.",
+      focus: "detail",
+    });
+
+  const cancel = () =>
+    run({
+      action: "cancel",
+      call: () => apiClient.cancelDuel(duelId),
+      success: () => "Duel annulé.",
+      fallback: "Impossible d’annuler le duel. Réessaie.",
+      focus: "detail",
+    });
+
+  const saveSelection = (playerIds: string[]) =>
+    run({
+      action: "select",
+      call: () => apiClient.selectDuelParticipants(duelId, playerIds),
+      success: (updated) =>
+        `Sélection enregistrée : ${formatSelectionCount(playerIds.length, updated.participantCount)}.`,
+      fallback: "Impossible d’enregistrer la sélection. Réessaie.",
+      focus: "selection",
+      done: () => setEditingSelection(false),
+    });
+
+  const confirmParticipation = () =>
+    run({
+      action: "confirm",
+      call: () => apiClient.confirmDuelParticipation(duelId),
+      success: (updated) =>
+        updated.status === "active"
+          ? `Le duel a commencé ! Compétition jusqu’au ${formatDuelMoment(updated.competitionEndsAt, now)}.`
+          : `Participation confirmée. Le duel commencera quand chaque équipe comptera ${formatConfirmedParticipants(updated.participantCount)}.`,
+      fallback: "Impossible de confirmer ta participation. Réessaie.",
+      focus: "participation",
+      done: () => setConfirming(false),
+    });
+
+  const withdraw = () =>
+    run({
+      action: "withdraw",
+      call: () => apiClient.withdrawDuelConfirmation(duelId),
+      success: () => "Confirmation retirée.",
+      fallback: "Impossible de retirer ta confirmation. Réessaie.",
+      focus: "participation",
+    });
+
+  /** Réessai : son bouton disparaît avec l'erreur, le focus reste dans le détail. */
+  const retry = () => {
+    reload();
+    detailRef.current?.focus();
+  };
+
+  const renderParticipation = (current: DuelDetailDto) => {
+    if (current.status !== "preparing" || !current.me.selected) return null;
+
+    if (confirming && !current.me.confirmed) {
+      return (
+        <DuelConfirmation
+          duel={current}
+          now={now}
+          pending={pending === "confirm"}
+          onConfirm={() => void confirmParticipation()}
+          onCancel={() => {
+            setConfirming(false);
+            setFocusRequest({ target: "participation" });
+          }}
+        />
+      );
+    }
+
+    const confirmed = current.me.confirmed;
+    return (
+      <section className="sq-duel-block" aria-labelledby={participationTitleId}>
+        <h4 id={participationTitleId} className="sq-duel-block-title">
+          Ta participation
+        </h4>
+        <p className="sq-duel-text">
+          {confirmed
+            ? "Tu as confirmé ta participation. Tu peux la retirer tant que le duel n’a pas commencé."
+            : "Tu fais partie de la sélection : confirme ta participation pour que le duel puisse commencer."}
+        </p>
+        {/* Même bouton avant et après la confirmation : le focus y reste. */}
+        <button
+          ref={participationButton}
+          type="button"
+          className={`sq-team-button ${confirmed ? "sq-button-secondary" : "sq-button-primary"}`}
+          aria-disabled={pending !== null}
+          onClick={() => {
+            if (pending) return;
+            if (confirmed) {
+              void withdraw();
+              return;
+            }
+            setMessage(null);
+            setConfirming(true);
+          }}
+        >
+          {confirmed
+            ? pending === "withdraw"
+              ? "Retrait…"
+              : "Retirer ma confirmation"
+            : "Confirmer ma participation"}
+        </button>
+      </section>
+    );
+  };
+
+  const renderAnswer = (current: DuelDetailDto) => {
+    if (current.status !== "proposed" || current.myTeam.side !== "challenged") {
+      return null;
+    }
+    if (current.me.role !== "captain") return null;
+
+    return (
+      <div className="sq-duel-block">
+        <div className="sq-team-actions">
+          <button
+            type="button"
+            className="sq-button-primary sq-team-button"
+            aria-disabled={pending !== null}
+            onClick={() => {
+              if (!pending) void accept();
+            }}
+          >
+            {pending === "accept" ? "Acceptation…" : "Accepter le duel"}
+          </button>
+          <button
+            type="button"
+            className="sq-button-secondary sq-team-button is-danger"
+            aria-disabled={pending !== null}
+            onClick={() => {
+              if (!pending) setAsking("decline");
+            }}
+          >
+            {pending === "decline" ? "Refus…" : "Refuser le duel"}
+          </button>
+        </div>
+        <p className="sq-team-hint">
+          En acceptant, chaque équipe aura {DUEL_PREPARATION_DURATION} pour
+          sélectionner et confirmer ses participants.
+        </p>
+      </div>
+    );
+  };
+
+  const renderSelection = (current: DuelDetailDto) => {
+    if (
+      current.status !== "preparing" ||
+      current.me.role !== "captain" ||
+      current.lineup === null
+    ) {
+      return null;
+    }
+
+    return (
+      <div className="sq-duel-block">
+        <button
+          ref={selectionButton}
+          type="button"
+          className="sq-button-secondary sq-team-button"
+          aria-expanded={editingSelection}
+          aria-controls={selectionId}
+          onClick={() => {
+            setMessage(null);
+            setEditingSelection((open) => !open);
+          }}
+        >
+          <IonIcon icon={peopleOutline} aria-hidden="true" />
+          {current.lineup.length === 0
+            ? "Sélectionner les participants"
+            : "Modifier la sélection"}
+        </button>
+        {editingSelection && (
+          <DuelSelectionEditor
+            id={selectionId}
+            duel={current}
+            team={team}
+            pending={pending === "select"}
+            onSave={(playerIds) => void saveSelection(playerIds)}
+            onCancel={() => {
+              setEditingSelection(false);
+              setFocusRequest({ target: "selection" });
+            }}
+          />
+        )}
+      </div>
+    );
+  };
+
+  const renderCancel = (current: DuelDetailDto) => {
+    const cancellable =
+      current.status === "preparing" ||
+      (current.status === "proposed" && current.myTeam.side === "challenger");
+    if (!cancellable || current.me.role !== "captain") return null;
+
+    return (
+      <div className="sq-duel-block">
+        <button
+          type="button"
+          className="sq-button-secondary sq-team-button is-danger"
+          aria-disabled={pending !== null}
+          onClick={() => {
+            if (!pending) setAsking("cancel");
+          }}
+        >
+          {pending === "cancel" ? "Annulation…" : "Annuler le duel"}
+        </button>
+      </div>
+    );
+  };
+
+  const shownName = duel?.opponent.name ?? opponentName;
+  const scoresShown =
+    duel !== null && (duel.status === "active" || duel.status === "syncing");
+
+  return (
+    <section
+      ref={detailRef}
+      tabIndex={-1}
+      className="sq-duel-detail"
+      aria-labelledby={titleId}
+    >
+      <div className="sq-duel-detail-bar">
+        <button
+          type="button"
+          className="sq-button-secondary sq-team-button"
+          onClick={onBack}
+        >
+          <IonIcon icon={arrowBackOutline} aria-hidden="true" />
+          Retour aux duels
+        </button>
+        {scoresShown && !gone && (
+          <button
+            type="button"
+            className="sq-button-secondary sq-team-button"
+            aria-disabled={reloading}
+            onClick={() => {
+              if (!reloading) refresh();
+            }}
+          >
+            <IonIcon icon={refreshOutline} aria-hidden="true" />
+            {reloading ? "Actualisation…" : "Actualiser"}
+          </button>
+        )}
+      </div>
+
+      <h3 id={titleId} className="sq-duel-title">
+        Duel contre {shownName}
+      </h3>
+
+      {resource.status === "loading" && (
+        <p className="sq-team-status" role="status">
+          Chargement du duel…
+        </p>
+      )}
+
+      {gone && (
+        <div className="sq-team-error" role="alert">
+          <p>
+            {teamErrorMessage(loadError, "Duel introuvable.")} Il n’est plus
+            accessible depuis ton équipe.
+          </p>
+        </div>
+      )}
+
+      {!gone && resource.status === "failed" && (
+        <div className="sq-team-error" role="alert">
+          <p>Impossible de charger le duel.</p>
+          <button
+            type="button"
+            className="sq-button-secondary sq-team-button"
+            onClick={retry}
+          >
+            Réessayer
+          </button>
+        </div>
+      )}
+
+      {duel && !gone && (
+        <>
+          <ul className="sq-team-facts" role="list">
+            <li className="sq-team-fact">
+              <IonIcon icon={sportIcon(duel.sport)} aria-hidden="true" />
+              {teamSportLabel(duel.sport)}
+            </li>
+            <li className="sq-team-fact">
+              {formatDuelFormat(duel.participantCount)}
+            </li>
+            <li className={`sq-duel-badge is-${duelStatusTone(duel.status)}`}>
+              {duelStatusLabel(duel.status)}
+            </li>
+          </ul>
+
+          {duel.myTeam.id !== team.id && (
+            <p className="sq-team-hint">
+              Tu participes avec ton ancienne équipe {duel.myTeam.name}.
+            </p>
+          )}
+
+          <p className="sq-duel-text">{duelSummary(duel)}</p>
+
+          <dl className="sq-duel-timeline">
+            {duelTimeline(duel, now).map((row) => (
+              <div key={row.label} className="sq-duel-timeline-row">
+                <dt>{row.label}</dt>
+                <dd>{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <DuelScoreboard duel={duel} />
+          {renderParticipation(duel)}
+          {renderAnswer(duel)}
+          <DuelParticipants duel={duel} myId={myId} />
+          {renderSelection(duel)}
+          {renderCancel(duel)}
+
+          {message && (
+            <p
+              className={
+                message.error ? "sq-team-error" : "sq-team-status is-success"
+              }
+              role={message.error ? "alert" : "status"}
+            >
+              {message.text}
+            </p>
+          )}
+
+          {loadError !== null && (
+            <div className="sq-team-error" role="alert">
+              <p>Impossible d’actualiser le duel.</p>
+              <button
+                type="button"
+                className="sq-button-secondary sq-team-button"
+                onClick={retry}
+              >
+                Réessayer
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      <IonAlert
+        isOpen={asking !== null}
+        header={
+          asking === "decline"
+            ? `Refuser le duel contre ${shownName} ?`
+            : `Annuler le duel contre ${shownName} ?`
+        }
+        message={
+          asking === "decline"
+            ? "Une nouvelle proposition sera nécessaire pour affronter cette équipe."
+            : "Les sélections et les confirmations des deux équipes seront perdues."
+        }
+        buttons={[
+          { text: "Retour", role: "cancel" },
+          {
+            text: asking === "decline" ? "Refuser le duel" : "Annuler le duel",
+            role: "confirm",
+          },
+        ]}
+        onDidDismiss={(event) => {
+          const asked = asking;
+          setAsking(null);
+          // L'action part après la fermeture, une fois le focus rendu par Ionic.
+          if (asked === null || event.detail.role !== "confirm") return;
+          if (asked === "decline") void decline();
+          else void cancel();
+        }}
+      />
+    </section>
+  );
+}

@@ -11,6 +11,7 @@ import {
   type IActivityRepository,
 } from '../../../core/ports/activityRepository.js';
 import type { IPlayerRepository } from '../../../core/ports/playerRepository.js';
+import type { PrivacyRadiusMeters } from '../../../core/services/activitySeries.js';
 import {
   ACTIVE_DAY_MIN_MINUTES,
   levelForExperience,
@@ -95,6 +96,17 @@ export class InMemoryActivityRepository implements IActivityRepository {
   async findById(id: string): Promise<Activity | null> {
     const act = this.activities.get(id);
     return act ? structuredClone(act) : null;
+  }
+
+  async updatePrivacyRadius(
+    playerId: string,
+    activityId: string,
+    radiusMeters: PrivacyRadiusMeters,
+  ): Promise<boolean> {
+    const activity = this.activities.get(activityId);
+    if (!activity || activity.playerId !== playerId) return false;
+    activity.privacyRadiusMeters = radiusMeters;
+    return true;
   }
 
   async findByPlayerId(playerId: string, limit = 20): Promise<ActivityListItem[]> {

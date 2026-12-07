@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Page Recherche d'Amis & Classement de Guilde - Stride Quest Design System
+   Page Recherche d'Amis & Classement entre amis - Stride Quest Design System
    ========================================================================== */
 
 .friends-page-content {
@@ -135,67 +135,15 @@
   gap: 12px;
 }
 
+/* Fil des sorties des amis : une carte FriendActivityCard par sortie. */
 .friends-feed-list {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.friends-activity-item {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px;
-  background: var(--sq-surface-card);
-  border: 1px solid var(--sq-border);
-  border-radius: var(--sq-radius-lg);
-}
-
-.friends-activity-trace-col {
-  width: 90px;
-  flex-shrink: 0;
-}
-
-.friends-activity-mini-trace .sq-trace-canvas-wrap {
-  padding: 4px 6px;
-}
-
-.friends-activity-mini-trace .sq-trace-svg {
-  max-height: 55px;
-}
-
-.friends-activity-mini-trace .sq-trace-elevation-chip {
-  display: none;
-}
-
-.friends-activity-info-col {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  flex: 1;
-  min-width: 0;
-}
-
-.friends-activity-title {
-  margin: 0;
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: var(--sq-text-main);
-}
-
-.friends-activity-time {
-  font-size: 0.75rem;
-  color: var(--sq-text-subtle);
-}
-
-.friends-activity-stats {
-  margin: 0;
-  font-size: 0.82rem;
-  color: var(--sq-text-muted);
-}
-
 /* ==========================================================================
-   Encart Classement de la Guilde (Podium)
+   Encart Classement entre amis (Podium)
    ========================================================================== */
 
 .guild-leaderboard-card {
@@ -219,7 +167,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--sq-green-athletic, #16a34a);
+  color: var(--sq-accent-text);
   font-size: 1.35rem;
 }
 
@@ -243,10 +191,11 @@
   color: var(--sq-text-secondary, #94a3b8);
 }
 
-/* Grille du Podium */
+/* Grille du Podium : des colonnes qui peuvent rétrécir sous la largeur d'un pseudo,
+   sinon la troisième marche sort de la carte à 320 px. */
 .guild-podium {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   align-items: flex-end;
   padding-top: 8px;
@@ -334,7 +283,7 @@
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--sq-text-main, #f1f5f9);
-  max-width: 90px;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -344,12 +293,14 @@
   font-family: var(--sq-font-mono, monospace);
   font-size: 0.8rem;
   font-weight: 700;
-  color: var(--sq-color-primary, #16a34a);
+  /* Accent et or lisibles dans chaque palette : le lime et l'or clair bruts tombaient
+     sous 1,6:1 sur fond clair. */
+  color: var(--sq-accent-text);
   margin-top: 2px;
 }
 
 .podium-gold .guild-podium-score {
-  color: #fbbf24;
+  color: var(--sq-gold-rpg-text);
 }
 
 .guild-podium-level {
@@ -693,6 +644,7 @@
 }
 
 .friends-see-all {
+  position: relative;
   min-height: 32px;
   padding: 0 12px;
   font: inherit;
@@ -704,6 +656,13 @@
   border-radius: 999px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Cible tactile de 44 px de haut sans grossir la pastille. */
+.friends-see-all::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
 }
 
 .friends-bubble-more-btn {
@@ -729,7 +688,7 @@
 }
 
 /* ==========================================================================
-   Classement de la guilde (moi + mes amis)
+   Classement entre amis (moi + mes amis)
    ========================================================================== */
 
 /* Ordre visuel 2 – 1 – 3 ; le DOM reste 1 – 2 – 3 pour les lecteurs d'écran */
@@ -758,7 +717,7 @@
 }
 
 .guild-podium-step.is-me {
-  outline: 2px solid var(--sq-green-athletic, #16a34a);
+  outline: 2px solid var(--sq-accent-text);
   outline-offset: 2px;
 }
 
@@ -774,5 +733,5 @@
 }
 
 .guild-my-rank strong {
-  color: var(--sq-green-athletic, #16a34a);
+  color: var(--sq-accent-text);
 }

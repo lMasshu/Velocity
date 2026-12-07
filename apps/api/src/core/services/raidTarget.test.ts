@@ -18,14 +18,14 @@ it('départage une égalité par identifiant et laisse les trous sans cible', ()
   ])).toEqual([{ raidId: 'a', from: 0.2, to: 0.8 }]);
 });
 
-it('crédite le Dragon sur les deux côtés de la frontière régionale', () => {
+it('crédite le défi national des deux côtés de la frontière régionale', () => {
   const distance = { distanceStartSq: 0, distanceEndSq: 0 };
   const portions = combineRaidScopes([
     { ...distance, raidId: 'bretagne', from: 0, to: 0.6 },
     { ...distance, raidId: 'normandie', from: 0.6, to: 1 },
-  ], [{ ...distance, raidId: 'dragon', from: 0, to: 1 }]);
+  ], [{ ...distance, raidId: 'national', from: 0, to: 1 }]);
   expect(portions).toEqual([
-    { from: 0, to: 0.6, raidIds: ['bretagne', 'dragon'] },
-    { from: 0.6, to: 1, raidIds: ['normandie', 'dragon'] },
+    { from: 0, to: 0.6, raidIds: ['bretagne', 'national'] },
+    { from: 0.6, to: 1, raidIds: ['normandie', 'national'] },
   ]);
 });

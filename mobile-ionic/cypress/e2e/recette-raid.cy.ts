@@ -1,6 +1,8 @@
+import { stubPosition } from "../support/stubPosition";
+
 const API = `${Cypress.expose("apiUrl")}/api`;
-const raidName = "Raid de recette";
-// Loin du tracé de recette-course.cy.ts : seuls les lots de ce spec touchent ce raid.
+const raidName = "Défi collectif de recette";
+// Loin du tracé de recette-course.cy.ts : seuls les lots de ce spec touchent ce défi collectif.
 const START = { lat: 48.8566, lng: 2.3522 };
 
 function register() {
@@ -14,7 +16,7 @@ function register() {
     .then(({ body }) => ({ Authorization: `Bearer ${body.token}` }));
 }
 
-describe("Recette raid — deux comptes et des PV partagés", () => {
+describe("Recette des défis collectifs : deux comptes et une progression partagée", () => {
   it("affiche les contributions des deux comptes et ne recompte pas un lot rejoué", () => {
     cy.viewport(390, 844);
     register().then((first) => {
@@ -26,7 +28,9 @@ describe("Recette raid — deux comptes et des PV partagés", () => {
               const raid = body.find(
                 (item: { name: string }) => item.name === raidName,
               );
-              if (!raid) throw new Error("Raid de recette absent de la base");
+              if (!raid) {
+                throw new Error("Défi collectif de recette absent de la base");
+              }
               return raid;
             });
         const batch = () => ({
@@ -75,7 +79,8 @@ describe("Recette raid — deux comptes et des PV partagés", () => {
               return body;
             });
 
-        getRaid(first).then(({ currentHealth: before }) => {
+        // L'objectif commun (`maxHealth`) ne change pas pendant le test.
+        getRaid(first).then(({ currentHealth: before, maxHealth }) => {
           if (managesWorker) cy.task("startRaidWorker");
           enqueue(first, firstBatch)
             .then((batchId) => waitForConfirmation(first, batchId))
@@ -108,6 +113,7 @@ describe("Recette raid — deux comptes et des PV partagés", () => {
                     for (const headers of [first, second]) {
                       cy.visit("/defis", {
                         onBeforeLoad(win) {
+                          stubPosition(win, START);
                           win.localStorage.setItem(
                             "stride_session_token",
                             headers.Authorization.slice(7),
@@ -115,16 +121,19 @@ describe("Recette raid — deux comptes et des PV partagés", () => {
                         },
                       });
                       cy.contains("h3", raidName).should("be.visible");
+                      // `\s` couvre les espaces insécables du nombre et de son unité.
                       cy.contains(
-                        /Ta contribution : [1-9]\d* dégâts confirmés/,
+                        /Ta contribution : [1-9][\d\s]*\spoints?/,
                       ).should("be.visible");
+                      // La barre se remplit avec les points atteints ensemble :
+                      // l'objectif moins le reste à faire (`currentHealth`).
                       cy.contains("h3", raidName)
                         .closest(".sq-raid-boss-card")
                         .find(".sq-raid-boss-hp-details > span:first-child")
                         .should("be.visible")
-                        .should(($hp) => {
-                          expect($hp.text().replace(/\s/g, "")).to.equal(
-                            `${currentHealth}PV`,
+                        .should(($progress) => {
+                          expect($progress.text().replace(/\s/g, "")).to.equal(
+                            `${maxHealth - currentHealth}/${maxHealth}points`,
                           );
                         });
                     }

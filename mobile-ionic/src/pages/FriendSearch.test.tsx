@@ -20,6 +20,7 @@ import {
   SearchedPlayerDto,
   SuggestedPlayerDto,
 } from "../services/apiClient";
+import { captainTeam, teamLeaderboard } from "../components/teams/teamTestData";
 
 const player = (id: string, username: string, level = 1): PublicPlayerDto => ({
   id,
@@ -70,8 +71,12 @@ function openActivitiesTab() {
   fireEvent.click(screen.getByRole("tab", { name: /Activités des amis/ }));
 }
 
-function renderPage() {
-  window.history.replaceState(null, "", "/amis");
+function openTeamsTab() {
+  fireEvent.click(screen.getByRole("tab", { name: /Équipes/ }));
+}
+
+function renderPage(path = "/amis") {
+  window.history.replaceState(null, "", path);
   return render(
     <IonReactRouter
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
@@ -106,6 +111,7 @@ describe("FriendSearch : amis, communauté et recherche", () => {
   let unfollow: ReturnType<typeof vi.spyOn>;
   let leaderboard: ReturnType<typeof vi.spyOn>;
   let feed: ReturnType<typeof vi.spyOn>;
+  let myTeam: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     registered = [HUGO, LUCAS, TEST];
@@ -143,6 +149,9 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       .mockImplementation(async (id) => {
         friends = friends.filter((f) => f.id !== id);
       });
+    // Onglet Équipes : joueur sans équipe ni invitation, sauf mention contraire.
+    myTeam = vi.spyOn(apiClient, "getMyTeam").mockResolvedValue(null);
+    vi.spyOn(apiClient, "getReceivedTeamInvitations").mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -153,17 +162,18 @@ describe("FriendSearch : amis, communauté et recherche", () => {
     it("reprend la barre commune des onglets, avec la recherche en dessous", async () => {
       renderPage();
 
-      expect(
-        await screen.findByText("Amis", { selector: "ion-title" }),
-      ).toBeInTheDocument();
-      for (const label of [
-        "Messages",
-        "Paramètres",
-        "Notifications",
-        "Mon Profil",
-      ]) {
-        expect(screen.getByLabelText(label)).toBeInTheDocument();
-      }
+      const title = await screen.findByText("Amis", { selector: "ion-title" });
+      const toolbar = title.closest("ion-toolbar");
+      const links = Array.from(
+        toolbar?.querySelectorAll("ion-button") ?? [],
+        (button) => button.getAttribute("router-link"),
+      );
+      expect(links).toEqual([
+        "/messages",
+        "/parametres",
+        "/notifications",
+        "/profil",
+      ]);
       expect(screen.getByTestId("friends-searchbar")).toBeInTheDocument();
     });
   });
@@ -212,9 +222,7 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       typeSearch("InconnuXYZ");
 
       expect(
-        await screen.findByText(
-          "Aucun aventurier ne correspond à « InconnuXYZ ».",
-        ),
+        await screen.findByText("Aucun membre ne correspond à « InconnuXYZ »."),
       ).toBeInTheDocument();
     });
 
@@ -292,10 +300,36 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       );
       expect(screen.getByText("Mes amis • 0")).toBeInTheDocument();
     });
+
+    it("bascule le bouton avant la réponse du serveur", async () => {
+      let resolveFollow: () => void = () => {};
+      follow.mockImplementation(
+        (id: string) =>
+          new Promise<void>((resolve) => {
+            resolveFollow = () => {
+              friends.push(registered.find((p) => p.id === id)!);
+              resolve();
+            };
+          }),
+      );
+      renderPage();
+
+      const members = await screen.findByRole("list", { name: "Membres" });
+      fireEvent.click(await followButton(members, "test", "Suivre"));
+
+      // La carte répond tout de suite, sans attendre la requête ni les listes.
+      expect(
+        await followButton(members, "test", "Ne plus suivre"),
+      ).toBeInTheDocument();
+
+      resolveFollow();
+      await waitFor(() => expect(follow).toHaveBeenCalledWith("p-test"));
+      expect(await screen.findByText("Mes amis • 1")).toBeInTheDocument();
+    });
   });
 
   describe("spécialité", () => {
-    it("remplace l'XP par le sport pratiqué, et garde l'XP à défaut", async () => {
+    it("remplace les points de progression par le sport pratiqué, et les garde à défaut", async () => {
       registered = [
         { ...HUGO, practicedSport: "mtb", accountVisibility: "private" },
         TEST,
@@ -307,7 +341,8 @@ describe("FriendSearch : amis, communauté et recherche", () => {
         name: "Hugo_Bike",
       });
       expect(hugo).toHaveTextContent("Sport pratiqué : VTT, niveau 7");
-      expect(hugo).not.toHaveTextContent("XP");
+      // Ni points de progression (forme courte ou longue), ni ancien « XP ».
+      expect(hugo).not.toHaveTextContent(/\bpts?\b|points de progression|XP/);
       // Le lien garde son nom ; la spécialité et le compte privé sont lus en
       // description (l'espace avant la virgule vient de la frontière du span masqué).
       expect(
@@ -317,10 +352,18 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       );
 
       const test = within(members).getByRole("listitem", { name: "test" });
-      expect(test).toHaveTextContent("Niveau 8 · 7 000 XP");
+      // À l'écran, la forme courte tient sur une ligne ; les lecteurs d'écran
+      // entendent la forme longue, pas « pts » épelé.
+      expect(within(test).getByText("Niveau 8 · 7 000 pts")).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      );
+      expect(test).not.toHaveTextContent("XP");
       expect(
         within(test).getByRole("link", { name: "Voir le profil de test" }),
-      ).toHaveAccessibleDescription(/^Niveau\s8 · 7\s000\sXP$/);
+      ).toHaveAccessibleDescription(
+        /^Niveau\s8 · 7\s000\spoints de progression$/,
+      );
     });
 
     it("affiche le sport du joueur suggéré sous son pseudo", async () => {
@@ -413,14 +456,17 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       expect(
         await screen.findByRole("list", { name: "Membres" }),
       ).toBeInTheDocument();
-      expect(screen.queryByText("Classement de la Guilde")).toBeNull();
+      expect(
+        screen.queryByRole("heading", { name: "Classement entre amis" }),
+      ).toBeNull();
+      expect(screen.queryByText(/Guilde/i)).toBeNull();
       expect(screen.queryByText("Activités de mes amis")).toBeNull();
 
       fireEvent.click(screen.getByRole("tab", { name: /Activités des amis/ }));
 
-      // Classement de la guilde en haut de l'onglet, avant le fil d'activités.
+      // Classement entre amis en haut de l'onglet, avant le fil d'activités.
       const guild = screen.getByRole("heading", {
-        name: "Classement de la Guilde",
+        name: "Classement entre amis",
       });
       const feed = screen.getByText("Activités de mes amis");
       expect(
@@ -429,6 +475,105 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       expect(screen.queryByRole("list", { name: "Membres" })).toBeNull();
       // Mes amis restent visibles au-dessus des onglets.
       expect(screen.getByText("Mes amis • 0")).toBeInTheDocument();
+    });
+
+    it("reflète l'onglet choisi dans l'adresse", async () => {
+      renderPage();
+      await screen.findByRole("list", { name: "Membres" });
+
+      openActivitiesTab();
+      await waitFor(() =>
+        expect(window.location.search).toBe("?onglet=activites"),
+      );
+      expect(window.location.pathname).toBe("/amis");
+
+      fireEvent.click(screen.getByRole("tab", { name: /Communauté/ }));
+      await waitFor(() => expect(window.location.search).toBe(""));
+      expect(screen.getByRole("tab", { name: /Communauté/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+
+    it("rouvre Activités des amis depuis l'adresse, au retour du détail d'une sortie", async () => {
+      feed.mockResolvedValue([sortie("a-1", LEA, "run", new Date(), 10, 60)]);
+      friends = [LEA];
+      renderPage("/amis?onglet=activites");
+
+      expect(
+        screen.getByRole("tab", { name: /Activités des amis/ }),
+      ).toHaveAttribute("aria-selected", "true");
+      expect(
+        await screen.findByRole("list", { name: "Sorties de mes amis" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Membres" })).toBeNull();
+    });
+
+    it("ignore le même paramètre sur une autre page (l'onglet Amis reste monté)", () => {
+      renderPage("/profil?onglet=activites");
+
+      expect(screen.getByRole("tab", { name: /Communauté/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+
+    it("ne lit les équipes qu'à l'ouverture de l'onglet Équipes, reflété dans l'adresse", async () => {
+      renderPage();
+      await screen.findByRole("list", { name: "Membres" });
+      openActivitiesTab();
+      await screen.findByRole("heading", { name: "Classement entre amis" });
+      expect(myTeam).not.toHaveBeenCalled();
+
+      openTeamsTab();
+
+      expect(screen.getByRole("tab", { name: /Équipes/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      await waitFor(() =>
+        expect(window.location.search).toBe("?onglet=equipes"),
+      );
+      expect(
+        await screen.findByRole("heading", { name: "Créer une équipe" }),
+      ).toBeInTheDocument();
+      expect(myTeam).toHaveBeenCalledOnce();
+      expect(
+        screen.queryByRole("heading", { name: "Classement entre amis" }),
+      ).toBeNull();
+      expect(screen.queryByRole("list", { name: "Membres" })).toBeNull();
+    });
+
+    it("rouvre Équipes depuis l'adresse et y affiche mon équipe", async () => {
+      myTeam.mockResolvedValue(captainTeam());
+      vi.spyOn(apiClient, "getTeamLeaderboard").mockResolvedValue(
+        teamLeaderboard(),
+      );
+      vi.spyOn(apiClient, "getSentTeamInvitations").mockResolvedValue([]);
+      // Mon équipe affiche aussi ses duels : sans réponse simulée, le test appellerait l'API.
+      vi.spyOn(apiClient, "getDuels").mockResolvedValue([]);
+      renderPage("/amis?onglet=equipes");
+
+      expect(screen.getByRole("tab", { name: /Équipes/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      expect(
+        await screen.findByRole("heading", { name: "Mon équipe Les Foulées" }),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByRole("list", { name: "Classement de la semaine" }),
+      ).toBeInTheDocument();
+    });
+
+    it("ignore « onglet=equipes » sur une autre page, sans lire les équipes", () => {
+      renderPage("/profil?onglet=equipes");
+
+      expect(screen.getByRole("tab", { name: /Communauté/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      expect(myTeam).not.toHaveBeenCalled();
     });
   });
 
@@ -461,15 +606,18 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       const list = await screen.findByRole("list", {
         name: "Sorties de mes amis",
       });
-      const items = within(list).getAllByRole("listitem");
-      expect(items.map((item) => item.getAttribute("aria-label"))).toEqual([
-        "Hugo_Bike, Vélo",
-        "Lea_Trail, Course à pied",
+      expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+      // Chaque carte est un lien vers le détail de la sortie, nommé en entier.
+      const links = within(list).getAllByRole("link");
+      expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([
+        "Sortie de vélo de Hugo_Bike, 60,0 km, hier",
+        "Sortie de course à pied de Lea_Trail, 10,0 km, il y a 2 jours",
       ]);
-      expect(items[0]).toHaveTextContent("Hier · 09:00");
-      expect(items[0]).toHaveTextContent("60.0 km • 3 h 00 • 20.0 km/h");
-      expect(items[1]).toHaveTextContent("10.0 km • 1 h 00 • 6'00\"/km");
-      expect(within(items[1]).getByText(/18:30/).tagName).toBe("TIME");
+      expect(links[0]).toHaveAttribute("href", "/amis/p-hugo/activites/a-2");
+      expect(links[0]).toHaveTextContent("Hier · 09:00");
+      expect(links[0]).toHaveTextContent(/60,0 km.*3 h 00.*20,0 km\/h/);
+      expect(links[1]).toHaveTextContent(/10,0 km.*1 h 00.*6'00"\/km/);
+      expect(within(links[1]).getByText(/18:30/).tagName).toBe("TIME");
     });
 
     it("sans ami : invite à suivre des coureurs", async () => {
@@ -504,7 +652,7 @@ describe("FriendSearch : amis, communauté et recherche", () => {
     });
   });
 
-  describe("classement de la guilde", () => {
+  describe("classement entre amis", () => {
     it("demande la semaine en cours (lundi → lundi suivant)", async () => {
       renderPage();
       await waitFor(() => expect(leaderboard).toHaveBeenCalled());
@@ -535,9 +683,9 @@ describe("FriendSearch : amis, communauté et recherche", () => {
           .getAllByRole("listitem")
           .map((item) => item.getAttribute("aria-label")),
       ).toEqual([
-        "Rang 1 : Hugo_Bike, 42.0 km",
-        "Rang 2 : toi, 10.0 km",
-        "Rang 3 : Lea_Trail, 5.3 km",
+        "Rang 1 : Hugo_Bike, 42,0 km",
+        "Rang 2 : toi, 10,0 km",
+        "Rang 3 : Lea_Trail, 5,3 km",
       ]);
       expect(screen.queryByText(/Ta place/)).toBeNull();
     });
@@ -557,9 +705,9 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       });
       const steps = within(podium).getAllByRole("listitem");
       expect(steps.map((step) => step.getAttribute("aria-label"))).toEqual([
-        "Rang 1 : Hugo_Bike, 42.0 km",
-        "Rang 1 : Lea_Trail, 42.0 km",
-        "Rang 3 : toi, 10.0 km",
+        "Rang 1 : Hugo_Bike, 42,0 km",
+        "Rang 1 : Lea_Trail, 42,0 km",
+        "Rang 3 : toi, 10,0 km",
       ]);
       expect(within(steps[0]).getByText("🥇")).toBeInTheDocument();
       expect(within(steps[1]).getByText("🥇")).toBeInTheDocument();
@@ -578,7 +726,7 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       openActivitiesTab();
 
       const myRank = await screen.findByText(/Ta place/);
-      expect(myRank).toHaveTextContent("Ta place : #4 sur 4 · 3.0 km");
+      expect(myRank).toHaveTextContent("Ta place : #4 sur 4 · 3,0 km");
     });
 
     it("sans ami : seul au classement, avec une invitation à suivre", async () => {
@@ -707,6 +855,9 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       renderPage();
       expect(
         await screen.findByText(/Enregistre une sortie GPS/),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("Trouve des membres près de toi"),
       ).toBeInTheDocument();
       expect(
         screen.getByRole("link", { name: "Enregistrer une sortie" }),
