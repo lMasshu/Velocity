@@ -18,6 +18,8 @@ import { withAuth } from "../test/authTestUtils";
 
 afterEach(() => vi.restoreAllMocks());
 beforeEach(() => {
+  // Le flux des défis collectifs se met en cache : chaque test part d'un état vide.
+  localStorage.clear();
   vi.spyOn(apiClient, "getDailyQuestOffers").mockImplementation(
     async (sport) =>
       sport === "swim"
@@ -253,7 +255,13 @@ describe("Page Défis (défis du jour et défis collectifs)", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Historique" }));
-    const history = await screen.findByRole("list");
+    // Attend la liste de l'historique, pas une autre liste de la page.
+    const history = (await screen.findByText("France métropolitaine")).closest(
+      "ul",
+    );
+    if (!(history instanceof HTMLElement)) {
+      throw new Error("Liste de l’historique introuvable");
+    }
     const entry = (name: string) => {
       const item = within(history).getByText(name).closest("li");
       if (!(item instanceof HTMLElement)) {
@@ -403,22 +411,31 @@ describe("Page Défis (défis du jour et défis collectifs)", () => {
         .getAttribute("aria-valuetext")
         ?.replace(/\s/g, " "),
     ).toBe("65 points sur 100 (65 %)");
+    fireEvent.click(
+      within(
+        screen.getByRole("region", { name: "Défis collectifs" }),
+      ).getByRole("button", { name: "Historique" }),
+    );
     expect(
-      screen.getByText("Aucun défi collectif terminé."),
+      await screen.findByText("Aucun défi collectif terminé."),
     ).toBeInTheDocument();
   });
 
-  it("affiche les entrées des défis du jour sans données de défi collectif", () => {
+  it("affiche les entrées des défis du jour sans données de défi collectif", async () => {
+    vi.spyOn(apiClient, "watchRaids").mockResolvedValue();
+    vi.spyOn(apiClient, "listRaids").mockRejectedValue(
+      new Error("Réseau inaccessible"),
+    );
     render(
       <MemoryRouter
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
         initialEntries={["/defis"]}
       >
-        <Defis />
+        {withAuth(<Defis />)}
       </MemoryRouter>,
     );
     expect(
-      screen.getByText("Défis collectifs indisponibles pour le moment."),
+      await screen.findByText("Défis collectifs indisponibles pour le moment."),
     ).toBeInTheDocument();
 
     expect(
