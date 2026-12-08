@@ -452,10 +452,11 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       return reply.status(401).send({ error: 'Authentification requise' });
     }
     const player = await playerRepo.findById(req.user.sub);
-    if (!player) return reply.status(401).send({ error: 'Authentification requise' });
-    const restriction = activeAccountRestriction(player);
-    if (restriction) {
-      return reply.status(403).send(restriction);
+    if (player) {
+      const restriction = activeAccountRestriction(player);
+      if (restriction) {
+        return reply.status(403).send(restriction);
+      }
     }
   };
 
