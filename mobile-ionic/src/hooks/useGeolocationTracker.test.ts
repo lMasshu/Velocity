@@ -18,6 +18,11 @@ import {
   useGeolocationTracker,
 } from "./useGeolocationTracker";
 import { useActiveWorkout } from "./useActiveWorkout";
+import {
+  LOCATION_NOTICE_EVENT,
+  LOCATION_NOTICE_KEY,
+  answerLocationNotice,
+} from "../services/locationNotice";
 
 vi.mock("@capacitor/core", () => ({
   Capacitor: {
@@ -287,6 +292,40 @@ describe("useGeolocationTracker hook", () => {
     });
 
     expect(Geolocation.watchPosition).not.toHaveBeenCalled();
+  });
+
+  it("explique l’usage de la position avant la première demande Android", async () => {
+    localStorage.removeItem(LOCATION_NOTICE_KEY);
+    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+    vi.mocked(Geolocation.checkPermissions).mockResolvedValue({
+      location: "prompt",
+      coarseLocation: "prompt",
+    });
+    const shown = vi.fn();
+    window.addEventListener(LOCATION_NOTICE_EVENT, shown);
+
+    const { result, unmount } = renderHook(() => useGeolocationTracker(true));
+    await waitFor(() => expect(shown).toHaveBeenCalledTimes(1));
+    expect(Geolocation.requestPermissions).not.toHaveBeenCalled();
+
+    act(() => answerLocationNotice(false));
+    await waitFor(() => {
+      expect(result.current.status).toBe("denied");
+      expect(result.current.error).toBe("Localisation non autorisée.");
+    });
+    expect(Geolocation.requestPermissions).not.toHaveBeenCalled();
+    unmount();
+
+    renderHook(() => useGeolocationTracker(true));
+    await waitFor(() => expect(shown).toHaveBeenCalledTimes(2));
+    act(() => answerLocationNotice(true));
+    await waitFor(() =>
+      expect(Geolocation.requestPermissions).toHaveBeenCalled(),
+    );
+    expect(localStorage.getItem(LOCATION_NOTICE_KEY)).toBe("accepted");
+
+    window.removeEventListener(LOCATION_NOTICE_EVENT, shown);
+    localStorage.removeItem(LOCATION_NOTICE_KEY);
   });
 
   it("should handle checkPermissions returning denied on web", async () => {

@@ -16,7 +16,7 @@ export interface GoogleIdentity {
 
 /** Vérifie un jeton d'identité Auth0 (connexion Google) ; lève si invalide. */
 export interface IGoogleIdentityVerifier {
-  verify(idToken: string): Promise<GoogleIdentity>;
+  verify(idToken: string, recent?: boolean): Promise<GoogleIdentity & { authenticatedAt?: number }>;
 }
 
 export class EmailAlreadyUsedError extends Error {
@@ -46,6 +46,12 @@ export class UnverifiedGoogleEmailError extends Error {
   constructor() {
     super("L'e-mail de ce compte Google n'est pas vérifié");
     this.name = 'UnverifiedGoogleEmailError';
+  }
+}
+
+export class GoogleIdentityConflictError extends Error {
+  constructor() {
+    super('Ce compte Google ne peut pas être associé à ce joueur.');
   }
 }
 
@@ -117,21 +123,47 @@ export class AuthService {
     return player;
   }
 
-  /**
-   * Connexion Google : retrouve le compte lié, sinon rattache le compte qui a le même
-   * e-mail (seulement si Google l'a vérifié), sinon crée un compte sans mot de passe.
-   */
   async loginWithGoogle(identity: GoogleIdentity): Promise<Player> {
+    return (await this.loginWithNativeGoogle(identity)).player;
+  }
+
+  /** Une identité Google ne peut retrouver un compte que par son identifiant stable. */
+  async loginWithNativeGoogle(identity: GoogleIdentity): Promise<{ player: Player; created: boolean }> {
     const linked = await this.players.findByAuth0Sub(identity.sub);
-    if (linked) return linked;
-
+    if (linked) return { player: linked, created: false };
     if (!identity.emailVerified) throw new UnverifiedGoogleEmailError();
+
     const email = normalizeEmail(identity.email);
-
     const sameEmail = await this.players.findByEmail(email);
-    if (sameEmail) return this.players.linkAuth0Sub(sameEmail.id, identity.sub);
+    if (sameEmail) {
+      if (sameEmail.auth0Sub === identity.sub) return { player: sameEmail, created: false };
+      throw new EmailAlreadyUsedError();
+    }
+    try {
+      return { player: await this.createGooglePlayer(identity, email), created: true };
+    } catch (error) {
+      if (!(error instanceof PlayerConflictError)) throw error;
+      const concurrent = await this.players.findByAuth0Sub(identity.sub);
+      if (concurrent) return { player: concurrent, created: false };
+      if (error.field === 'email') throw new EmailAlreadyUsedError();
+      throw error;
+    }
+  }
 
-    return this.createGooglePlayer(identity, email);
+  async linkGoogle(player: Player, identity: GoogleIdentity): Promise<Player> {
+    if (!identity.emailVerified) throw new UnverifiedGoogleEmailError();
+    if (normalizeEmail(identity.email) !== normalizeEmail(player.email)) {
+      throw new GoogleIdentityConflictError();
+    }
+
+    try {
+      return await this.players.linkAuth0Sub(player.id, identity.sub);
+    } catch (error) {
+      if (error instanceof PlayerConflictError && error.field === 'auth0Sub') {
+        throw new GoogleIdentityConflictError();
+      }
+      throw error;
+    }
   }
 
   private async createGooglePlayer(identity: GoogleIdentity, email: string): Promise<Player> {

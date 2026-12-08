@@ -110,11 +110,21 @@ export class PgPlayerRepository implements IPlayerRepository {
   }
 
   async linkAuth0Sub(id: string, auth0Sub: string): Promise<Player> {
-    return this.required(
-      `UPDATE players SET auth0_sub = $2 WHERE id = $1 RETURNING ${COLUMNS}`,
-      [id, auth0Sub],
-      id,
-    );
+    try {
+      const player = await this.one(
+        `UPDATE players SET auth0_sub = $2 WHERE id = $1
+         AND (auth0_sub IS NULL OR auth0_sub = $2)
+         AND COALESCE(account_status, 'active') <> 'banned'
+         AND (account_status IS DISTINCT FROM 'suspended' OR suspended_until <= now())
+         RETURNING ${COLUMNS}`,
+        [id, auth0Sub],
+      );
+      if (!player) throw new PlayerConflictError('auth0Sub');
+      return player;
+    } catch (error) {
+      if (uniqueViolation(error) !== null) throw new PlayerConflictError('auth0Sub');
+      throw error;
+    }
   }
 
   async addExperience(id: string, xpDelta: number): Promise<Player> {

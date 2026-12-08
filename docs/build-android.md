@@ -97,6 +97,8 @@ mobile-ionic/android/app/build/outputs/apk/debug/app-debug.apk
 
 ## 5. Débogage & Consultation des Logs Natifs
 
+Les traces du bridge Capacitor sont désactivées sur Android : certaines requêtes d’identité transportent un mot de passe. Utilisez les journaux propres aux plugins pour le diagnostic.
+
 Pour inspecter la télémétrie GPS en direct ou observer les échanges réseau depuis le smartphone :
 
 ```bash
@@ -109,6 +111,25 @@ Vous pouvez également ouvrir le projet dans Android Studio pour profiter du pro
 cd mobile-ionic
 npx cap open android
 ```
+
+### Recette du Gestionnaire d’identifiants Android (#157)
+
+Le parcours des mots de passe est désactivé par défaut. Pour le tester, définir `VITE_ANDROID_PASSWORD_CREDENTIALS=true` et `VITE_API_BASE_URL` vers l’API HTTPS de recette avant le build web, puis synchroniser Capacitor et lancer `:app:assembleRecette` avec Gradle depuis `mobile-ionic/android/`. Installer `app/build/outputs/apk/recette/app-recette.apk` et utiliser un compte de test.
+
+« Velocity Recette » utilise le package `io.ionic.starter.recette`. On peut l’installer à côté de l’APK standard (`io.ionic.starter`) sans remplacer ses données ni partager ses entrées de mots de passe Android. La variante de recette d’identité n’embarque pas la configuration Firebase de l’APK standard et ne sert pas aux essais FCM.
+
+1. Depuis le formulaire, réussir une inscription ou une connexion manuelle et accepter la proposition d’enregistrer le mot de passe. Vérifier qu’un seul dialogue de sauvegarde apparaît.
+2. Se déconnecter, puis appuyer sur « Utiliser un mot de passe enregistré » et choisir le mot de passe. Vérifier que le compte s’ouvre sans nouvelle proposition de sauvegarde.
+3. Refaire le parcours en refusant la sauvegarde : la session doit rester ouverte. Avec Retour ou sans identifiant enregistré, le formulaire doit rester utilisable.
+4. Répéter sur Android 8 (API 26–27) avec les services Google Play à jour et sur Android 14+ avec un fournisseur tiers si disponible. Sur un appareil sans fournisseur compatible, le formulaire doit rester utilisable.
+
+### Google natif et clés d’accès Android (#157)
+
+Appliquer `032_auth_challenges.sql` et `033_passkeys.sql` avant d’activer les nouvelles méthodes. Garder des configurations distinctes pour la recette et la production : déclarer `io.ionic.starter.recette` dans OAuth et Digital Asset Links de recette, et réserver un domaine RP à la recette pour que ses clés d’accès restent séparées.
+
+- Google : configurer le client OAuth Android pour le package et l’empreinte SHA‑1 de l’APK. Utiliser le même identifiant de **client Web** dans `GOOGLE_NATIVE_CLIENT_ID` (API) et `VITE_ANDROID_GOOGLE_CLIENT_ID` (APK). Laisser `GOOGLE_NATIVE_AUTH0_SUB_CONFIRMED` désactivé tant que la correspondance `google-oauth2|<sub Google>` n’a pas été vérifiée sur le tenant Auth0 utilisé, pour des comptes nouveaux et déjà liés.
+- Clés d’accès : renseigner `PASSKEY_RP_ID` (nom DNS, sans schéma ni port) et `PASSKEY_ANDROID_ORIGINS` (liste séparée par des virgules des origines `android:apk-key-hash:<SHA-256 du certificat en base64url>`). Publier `/.well-known/assetlinks.json` en HTTPS sur le domaine du RP, avec `delegate_permission/common.get_login_creds`, le package et les certificats SHA‑256 des APK autorisées. Utiliser le certificat Play App Signing pour la distribution Play. Ne jamais autoriser le certificat debug en production. Définir `VITE_ANDROID_PASSKEYS=true` au build de recette (Android 9+).
+- Sur appareil, vérifier le sélecteur commun, la première connexion Google, un compte déjà lié (même joueur et mêmes activités qu’avec Auth0), le refus d’une collision d’e-mail, puis la création, la connexion et le retrait d’une clé. Les changements de clés demandent une authentification datant de moins de cinq minutes (preuve `auth_time` pour Auth0) et le retrait doit laisser au moins une méthode active. Une clé retirée du compte peut rester visible dans le gestionnaire Android ; elle ne permet plus de se connecter.
 
 ---
 

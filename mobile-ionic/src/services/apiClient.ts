@@ -15,6 +15,7 @@ import {
 import type { PracticedSport } from "./practicedSports";
 import type { SportType } from "./activityStats";
 import type { ReportReason } from "./reportReasons";
+import type { PrivacyKind, PrivacyRequest } from "./privacyRequests";
 import {
   toDuel,
   toDuelDetail,
@@ -943,6 +944,19 @@ export interface StravaExportStatus {
   activityId?: string;
 }
 
+/** Délais des demandes RGPD : un réseau mobile bloqué ne doit pas laisser la page en chargement. */
+const PRIVACY_READ_TIMEOUT_MS = 10_000;
+const PRIVACY_WRITE_TIMEOUT_MS = 15_000;
+const PRIVACY_EXPORT_TIMEOUT_MS = 30_000;
+
+function withDeadline(
+  signal: AbortSignal | undefined,
+  ms: number,
+): AbortSignal {
+  const deadline = AbortSignal.timeout(ms);
+  return signal ? AbortSignal.any([signal, deadline]) : deadline;
+}
+
 export class ApiClient {
   private readonly baseUrl: string;
   private authToken?: string;
@@ -960,6 +974,69 @@ export class ApiClient {
   /** Adresse complète d'un chemin renvoyé par l'API (ex. photo de profil). */
   resolveUrl(path: string): string {
     return `${this.baseUrl}${path}`;
+  }
+
+  async getPrivacyConfiguration(signal?: AbortSignal): Promise<{
+    enabled: boolean;
+    contact: string | null;
+    pilot: boolean;
+    webOrigin: string | null;
+  }> {
+    const response = await fetch(
+      this.resolveUrl("/api/privacy/configuration"),
+      { signal: withDeadline(signal, PRIVACY_READ_TIMEOUT_MS) },
+    );
+    if (!response.ok) throw new Error("Impossible de charger ce service.");
+    return response.json();
+  }
+
+  async getPrivacyRequests(signal?: AbortSignal): Promise<PrivacyRequest[]> {
+    const response = await this.authorizedFetch("/api/privacy/requests", {
+      signal: withDeadline(signal, PRIVACY_READ_TIMEOUT_MS),
+    });
+    return response.json();
+  }
+
+  async submitPrivacyRequest(
+    kind: PrivacyKind,
+    detail: string,
+  ): Promise<{ status: "created" | "confirmation_pending" }> {
+    const response = await this.authorizedFetch("/api/privacy/requests", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, detail }),
+      signal: AbortSignal.timeout(PRIVACY_WRITE_TIMEOUT_MS),
+    });
+    return response.json();
+  }
+
+  async confirmPrivacyErasure(token: string): Promise<void> {
+    await this.authorizedFetch("/api/privacy/requests/confirmation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+      signal: AbortSignal.timeout(PRIVACY_WRITE_TIMEOUT_MS),
+    });
+  }
+
+  async addPrivacySupplement(id: string, message: string): Promise<void> {
+    await this.authorizedFetch(
+      `/api/privacy/requests/${encodeURIComponent(id)}/supplement`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message }),
+        signal: AbortSignal.timeout(PRIVACY_WRITE_TIMEOUT_MS),
+      },
+    );
+  }
+
+  async downloadPrivacyExport(id: string): Promise<Blob> {
+    const response = await this.authorizedFetch(
+      `/api/privacy/requests/${encodeURIComponent(id)}/export`,
+      { signal: AbortSignal.timeout(PRIVACY_EXPORT_TIMEOUT_MS) },
+    );
+    return response.blob();
   }
 
   /** Remplace ma photo de profil (data URL JPEG/PNG/WebP) ; renvoie son nouveau chemin. */
@@ -1143,6 +1220,88 @@ export class ApiClient {
   /** Échange l'ID token Auth0 (connexion Google) contre une session Stride Quest. */
   loginWithGoogle(idToken: string): Promise<AuthSession> {
     return this.authRequest("/api/auth/google", { idToken });
+  }
+
+  nativeGoogleOptions(): Promise<{ attemptId: string; nonce: string }> {
+    return this.authRequest("/api/auth/google/native/options", {});
+  }
+
+  async nativeGoogleLinkOptions(): Promise<{
+    attemptId: string;
+    nonce: string;
+  }> {
+    const response = await this.authorizedFetch(
+      "/api/auth/google/link/options",
+      { method: "POST" },
+    );
+    return response.json();
+  }
+
+  async linkGoogle(
+    password: string,
+    idToken: string,
+    attemptId?: string,
+  ): Promise<PlayerProfileDto> {
+    const response = await this.authorizedFetch("/api/auth/google/link", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password, idToken, attemptId }),
+    });
+    return response.json();
+  }
+
+  loginWithNativeGoogle(
+    attemptId: string,
+    idToken: string,
+  ): Promise<AuthSession & { created: boolean }> {
+    return this.authRequest("/api/auth/google/native", { attemptId, idToken });
+  }
+
+  passkeyLoginOptions(): Promise<{ attemptId: string; publicKey: unknown }> {
+    return this.authRequest("/api/auth/passkeys/login/options", {});
+  }
+
+  loginWithPasskey(
+    attemptId: string,
+    credential: unknown,
+  ): Promise<AuthSession> {
+    return this.authRequest("/api/auth/passkeys/login/verify", {
+      attemptId,
+      credential,
+    });
+  }
+
+  async listPasskeys(): Promise<{ id: string; createdAt: string }[]> {
+    const response = await this.authorizedFetch("/api/players/me/passkeys", {
+      method: "GET",
+    });
+    return response.json();
+  }
+
+  async passkeyRegistrationOptions(): Promise<{
+    attemptId: string;
+    publicKey: unknown;
+  }> {
+    const response = await this.authorizedFetch(
+      "/api/players/me/passkeys/options",
+      { method: "POST" },
+    );
+    return response.json();
+  }
+
+  async registerPasskey(attemptId: string, credential: unknown): Promise<void> {
+    await this.authorizedFetch("/api/players/me/passkeys/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ attemptId, credential }),
+    });
+  }
+
+  async removePasskey(id: string): Promise<void> {
+    await this.authorizedFetch(
+      `/api/players/me/passkeys/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    );
   }
 
   /**
@@ -2264,7 +2423,10 @@ export class ApiClient {
     return readDuelResponse(response, duelId);
   }
 
-  private async authRequest(path: string, body: unknown): Promise<AuthSession> {
+  private async authRequest<T = AuthSession>(
+    path: string,
+    body: unknown,
+  ): Promise<T> {
     const res = await fetch(`${this.baseUrl}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

@@ -1,0 +1,62 @@
+import { randomUUID } from 'node:crypto';
+import pg from 'pg';
+import { describe, expect, it, vi } from 'vitest';
+import { PgPrivacyRepository } from './pgPrivacyRepo.js';
+import { PgPrivacyErasure } from './pgPrivacyErasure.js';
+import { PgTeamRepository } from './pgTeamRepo.js';
+
+const url = process.env.TEST_DATABASE_URL;
+
+describe.skipIf(!url)('demandes RGPD PostgreSQL', () => {
+  it('exige confirmation et habilitation puis efface le compte en préservant le message du correspondant', async () => {
+    const pool = new pg.Pool({ connectionString: url });
+    const repository = new PgPrivacyRepository(pool);
+    const [playerId, officerId, otherId] = [randomUUID(), randomUUID(), randomUUID()];
+    const receipt = vi.fn<(email: string, id: string) => Promise<void>>().mockResolvedValue(undefined);
+    const journal = { record: vi.fn().mockResolvedValue(undefined) };
+    const erasure = new PgPrivacyErasure(pool, new PgTeamRepository(pool), journal, receipt);
+    let requestId: string | undefined;
+    try {
+      for (const id of [playerId, officerId, otherId]) {
+        await pool.query(
+          `INSERT INTO players (id, username, email, password_hash, role)
+           VALUES ($1, $1::uuid::text, $2, 'scrypt$test', $3)`,
+          [id, `${id}@example.test`, id === officerId ? 'admin' : 'player'],
+        );
+      }
+      await pool.query('INSERT INTO privacy_officers (player_id) VALUES ($1)', [officerId]);
+      await pool.query(
+        `INSERT INTO private_messages (sender_id, recipient_id, client_message_id, body)
+         VALUES ($1, $2, gen_random_uuid(), 'Message à effacer'),
+                ($2, $1, gen_random_uuid(), 'Message du correspondant')`,
+        [playerId, otherId],
+      );
+      await repository.submit(playerId, 'erasure', '', 'test-hash');
+      requestId = (await repository.listMine(playerId))[0].id;
+      expect(await repository.respond(officerId, requestId, 'erasing', 'Approbation', null)).toBe('unavailable');
+      expect(await repository.confirm(otherId, 'test-hash')).toBe(false);
+      expect(await repository.confirm(playerId, 'test-hash')).toBe(true);
+      expect(await repository.respond(otherId, requestId, 'erasing', 'Approbation', null)).toBe('forbidden');
+      expect(await repository.respond(officerId, requestId, 'erasing', 'Approbation', null)).toBe('saved');
+      expect(await repository.respond(officerId, requestId, 'erasing', 'Approbation', null)).toBe('unavailable');
+      const { rows } = await pool.query('SELECT account_status FROM players WHERE id = $1', [playerId]);
+      expect(rows[0]?.account_status).toBe('banned');
+
+      await erasure.tick();
+      expect((await pool.query('SELECT 1 FROM players WHERE id = $1', [playerId])).rowCount).toBe(0);
+      const { rows: savedMessages } = await pool.query(
+        'SELECT recipient_id, body FROM private_messages WHERE sender_id = $1', [otherId],
+      );
+      expect(savedMessages).toEqual([{ recipient_id: null, body: 'Message du correspondant' }]);
+      expect(journal.record).toHaveBeenCalledWith(playerId, requestId);
+      expect(receipt).toHaveBeenCalledWith(`${playerId}@example.test`, requestId);
+      expect((await pool.query(
+        'SELECT 1 FROM privacy_erasure_jobs WHERE request_id = $1', [requestId],
+      )).rowCount).toBe(0);
+    } finally {
+      if (requestId) await pool.query('DELETE FROM privacy_requests WHERE id = $1', [requestId]);
+      await pool.query('DELETE FROM players WHERE id = ANY($1::uuid[])', [[playerId, officerId, otherId]]);
+      await pool.end();
+    }
+  });
+});

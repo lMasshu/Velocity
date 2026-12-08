@@ -34,9 +34,11 @@ export class InMemoryPlayerRepository implements IPlayerRepository {
   }
 
   async create(input: NewPlayer): Promise<Player> {
-    if (await this.findByEmail(input.email)) throw new PlayerConflictError('email');
-    if (await this.findByUsername(input.username)) throw new PlayerConflictError('username');
-    if (input.auth0Sub && (await this.findByAuth0Sub(input.auth0Sub))) {
+    if (this.find((p) => p.email.toLowerCase() === input.email.toLowerCase())) {
+      throw new PlayerConflictError('email');
+    }
+    if (this.find((p) => p.username === input.username)) throw new PlayerConflictError('username');
+    if (input.auth0Sub && this.find((p) => p.auth0Sub === input.auth0Sub)) {
       throw new PlayerConflictError('auth0Sub');
     }
     const player: Player = {
@@ -53,7 +55,13 @@ export class InMemoryPlayerRepository implements IPlayerRepository {
   }
 
   async linkAuth0Sub(id: string, auth0Sub: string): Promise<Player> {
-    return this.update(id, (p) => ({ ...p, auth0Sub }));
+    if (this.find((p) => p.auth0Sub === auth0Sub && p.id !== id)) {
+      throw new PlayerConflictError('auth0Sub');
+    }
+    return this.update(id, (p) => {
+      if (p.auth0Sub !== null && p.auth0Sub !== auth0Sub) throw new PlayerConflictError('auth0Sub');
+      return { ...p, auth0Sub };
+    });
   }
 
   async addExperience(id: string, xpDelta: number): Promise<Player> {

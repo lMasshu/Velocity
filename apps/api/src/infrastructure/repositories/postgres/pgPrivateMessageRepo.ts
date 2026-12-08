@@ -21,7 +21,8 @@ const FOLLOW_PAIR = `
 `;
 
 const CONVERSATION_PAIR = `
-  LEAST(sender_id, recipient_id) = LEAST($1::uuid, $2::uuid)
+  recipient_id IS NOT NULL
+  AND LEAST(sender_id, recipient_id) = LEAST($1::uuid, $2::uuid)
   AND GREATEST(sender_id, recipient_id) = GREATEST($1::uuid, $2::uuid)
 `;
 
@@ -50,7 +51,8 @@ export class PgPrivateMessageRepository implements IPrivateMessageRepository {
          JOIN players peer ON peer.id = outgoing.followed_id
          JOIN LATERAL (
            SELECT id, sender_id, body, created_at, position FROM private_messages
-            WHERE LEAST(sender_id, recipient_id) = LEAST($1::uuid, peer.id)
+             WHERE recipient_id IS NOT NULL
+               AND LEAST(sender_id, recipient_id) = LEAST($1::uuid, peer.id)
               AND GREATEST(sender_id, recipient_id) = GREATEST($1::uuid, peer.id)
             ORDER BY position DESC LIMIT 1
          ) latest ON true

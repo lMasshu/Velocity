@@ -86,6 +86,11 @@ Sous Chrome, `ux-navigation.cy.ts` vérifie le centrage du titre d’accueil à 
     - **Preuves** : recette Cypress sous Chrome contre l'API réelle et PostgreSQL **6/6** (nouveau parcours : accueil → Randonnée → statistiques, retour par l'onglet pendant la sortie, sortie enregistrée en `hike`, retour arrière sans relance) ; `npm run check` vert : **529 tests mobile**, lint sans avertissement, builds, **291 tests API**.
     - **Non vérifié** : le parcours sur téléphone.
     - **Fait par : @à_confirmer** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
+  - **Cap du téléphone sur la carte (07/12/2026, demandé par Mathieu SUEUR)** :
+    - Sur la vue Carte, une flèche centrée sur la position indique le cap du haut de l’écran et suit la rotation du téléphone sans attendre de nouveau point GPS. Pastille neutre sans cap absolu fiable : pas de capteur, orientation relative (iOS, navigateur de bureau), pose inexploitable, vue Carte quittée ou appli masquée. Le sens du déplacement GPS ne tourne plus le marqueur. Pastille et flèche, blanches cernées de sombre, se détachent du tracé lime.
+    - **Preuves** : tests du calcul (quart de tour, téléphone redressé, paysage, passage par le nord), du hook (bruit à l’arrêt, perte et retour du cap, arrêt hors de la vue Carte et en arrière-plan) et de la page Carte. Captures sous Chrome en clair et en sombre avec une orientation simulée : un quart de tour du cap tourne la flèche d’un quart de tour, la flèche garde sa direction géographique quand la carte pivote, et la pastille reste affichée sans orientation. `npm run check` vert : **1 362 tests mobile**, lint sans erreur (un avertissement préexistant dans `TrophyMedal.tsx`), builds, **594 tests API** (PostGIS ignoré).
+    - **Non vérifié** : orientation à l’arrêt et en mouvement sur un téléphone Android réel.
+    - **Fait par : @à_confirmer** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
 
 ### 3. Réussir un défi du jour
 

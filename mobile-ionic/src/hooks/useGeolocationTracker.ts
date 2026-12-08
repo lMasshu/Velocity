@@ -6,6 +6,7 @@ import {
   type Location as BackgroundLocation,
 } from "@capgo/background-geolocation";
 import { haversineMeters, type LngLat } from "../services/geo";
+import { requestLocationNotice } from "../services/locationNotice";
 
 export interface TrackedPosition {
   coords: LngLat;
@@ -319,6 +320,22 @@ export function useGeolocationTracker(
       try {
         // Sur mobile, la permission se demande explicitement.
         if (Capacitor.isNativePlatform()) {
+          // Notice d'information avant la première demande du système.
+          const current =
+            typeof Geolocation.checkPermissions === "function"
+              ? await Geolocation.checkPermissions().catch(() => null)
+              : null;
+          const alreadyGranted =
+            current?.location === "granted" ||
+            current?.coarseLocation === "granted";
+          if (!alreadyGranted && !(await requestLocationNotice())) {
+            if (!cancelled) {
+              setStatus("denied");
+              setError("Localisation non autorisée.");
+            }
+            return;
+          }
+          if (cancelled) return;
           if (typeof Geolocation.requestPermissions === "function") {
             const permissions = await Geolocation.requestPermissions({
               permissions: ["location", "coarseLocation"],

@@ -47,6 +47,8 @@ import FriendSearch from "./pages/FriendSearch";
 import FriendProfile from "./pages/FriendProfile";
 import Messages from "./pages/Messages";
 const Settings = lazy(() => import("./pages/Settings"));
+const PrivacyRequests = lazy(() => import("./pages/PrivacyRequests"));
+import { PRIVACY_PATH, PRIVACY_RETURN_KEY } from "./services/privacyRequests";
 import SportSelection from "./pages/SportSelection";
 import AuthPage from "./pages/AuthPage";
 import AuthProvider from "./auth/AuthProvider";
@@ -63,6 +65,7 @@ import "@ionic/react/css/flex-utils.css";
 import "@ionic/react/css/display.css";
 import "@ionic/react/css/palettes/dark.system.css";
 
+import PasskeyOffer from "./components/PasskeyOffer";
 import "./theme/variables.css";
 import "./theme/design-system.css";
 import "./theme/navigation.css";
@@ -83,6 +86,7 @@ import { useNotificationPolling } from "./data/notificationReadState";
 import MessageUnreadProvider from "./data/MessageUnreadProvider";
 import MessageArrivalNotice from "./components/MessageArrivalNotice";
 import AndroidPushBridge from "./components/AndroidPushBridge";
+import LocationNotice from "./components/LocationNotice";
 import { formatChallengePoints } from "./services/collectiveChallenge";
 
 setupIonicReact();
@@ -299,6 +303,20 @@ const AppTabs: React.FC = () => {
 
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/messages" element={<Messages />} />
+        <Route
+          path={PRIVACY_PATH}
+          element={
+            <IonPage>
+              <Suspense
+                fallback={
+                  <PageSkeleton insidePage label="Chargement de vos demandes" />
+                }
+              >
+                <PrivacyRequests />
+              </Suspense>
+            </IonPage>
+          }
+        />
         {["/parametres", "/parametres/:section"].map((path) => (
           <Route
             key={path}
@@ -390,13 +408,45 @@ const redirectUri =
  * L'URL est changée avant que le routeur ne soit monté, qui démarre donc sur /accueil.
  */
 function goToHome(): void {
-  window.history.replaceState(null, "", "/accueil");
+  let destination =
+    window.location.pathname === PRIVACY_PATH
+      ? `${PRIVACY_PATH}${window.location.search}${window.location.hash}`
+      : "/accueil";
+  try {
+    const saved = window.sessionStorage.getItem(PRIVACY_RETURN_KEY);
+    window.sessionStorage.removeItem(PRIVACY_RETURN_KEY);
+    if (
+      saved &&
+      /^\/mes-donnees(?:\?demande=suppression)?(?:#confirmation=[A-Za-z0-9_-]{43})?$/.test(
+        saved,
+      )
+    ) {
+      destination = saved;
+    }
+  } catch {
+    // La connexion continue si le navigateur interdit le stockage de session.
+  }
+  window.history.replaceState(null, "", destination);
 }
 
 /** Connexion obligatoire : l'appli n'est affichée qu'à un joueur connecté. */
 export const AuthGate: React.FC = () => {
   useThemeMode();
   const { status, player } = useAuth();
+
+  useEffect(() => {
+    if (status !== "anonymous" || window.location.pathname !== PRIVACY_PATH)
+      return;
+    try {
+      const { search, hash } = window.location;
+      window.sessionStorage.setItem(
+        PRIVACY_RETURN_KEY,
+        `${PRIVACY_PATH}${search}${hash}`,
+      );
+    } catch {
+      // La connexion directe conserve déjà l’URL, même sans ce stockage.
+    }
+  }, [status]);
 
   if (status === "loading") {
     return <PageSkeleton label="Restauration de votre session" />;
@@ -411,6 +461,8 @@ export const AuthGate: React.FC = () => {
         <MessageUnreadProvider key={player?.id}>
           {player && <AndroidPushBridge playerId={player.id} />}
           <MessageArrivalNotice />
+          <PasskeyOffer key={player?.id} />
+          <LocationNotice />
           <AppTabs />
         </MessageUnreadProvider>
       </IonReactRouter>

@@ -4,6 +4,9 @@ import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { buildApp, type AppDependencies } from './infrastructure/http/app.js';
 import { Auth0IdentityVerifier } from './infrastructure/auth/auth0IdentityVerifier.js';
+import { GoogleNativeIdentityVerifier } from './infrastructure/auth/googleNativeIdentityVerifier.js';
+import { PgAuthChallengeRepository } from './infrastructure/repositories/postgres/pgAuthChallengeRepo.js';
+import { PgPasskeyRepository } from './infrastructure/repositories/postgres/pgPasskeyRepo.js';
 import { PgActivityRepository } from './infrastructure/repositories/postgres/pgActivityRepo.js';
 import { PgPlayerRepository } from './infrastructure/repositories/postgres/pgPlayerRepo.js';
 import { PgCoachRepository } from './infrastructure/repositories/postgres/pgCoachRepo.js';
@@ -27,6 +30,11 @@ import { DUEL_SETTLE_INTERVAL_MS } from './core/services/duelRules.js';
 import { RouteLibraryService } from './core/services/routeLibrary.js';
 import { PgPushRepository } from './infrastructure/repositories/postgres/pgPushRepo.js';
 import { firebasePushTransport } from './infrastructure/push/firebasePushTransport.js';
+import { PgPrivacyRepository } from './infrastructure/repositories/postgres/pgPrivacyRepo.js';
+import { privacyPilotMail } from './infrastructure/mail/privacyMail.js';
+import { PgPrivacyErasure } from './infrastructure/repositories/postgres/pgPrivacyErasure.js';
+import { connectErasureJournal, PgErasureJournal } from './infrastructure/repositories/postgres/pgErasureJournal.js';
+import { tolerateIdleClientErrors } from './infrastructure/repositories/postgres/poolErrors.js';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -46,6 +54,11 @@ function jwtSecret(): string {
 async function storage(): Promise<
   Pick<AppDependencies, 'achievementRepo' | 'adminRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'routeLibraryRepo' | 'teamRepo' | 'duelRepo' | 'strava'> & {
     pushRepo?: PgPushRepository;
+    privacy?: AppDependencies['privacy'];
+    privacyErasure?: PgPrivacyErasure;
+    privacyRetentionDays?: number;
+    authChallengeRepo?: PgAuthChallengeRepository;
+    passkeys?: AppDependencies['passkeys'];
     stravaExports?: PgStravaExports;
     close?: () => Promise<void>;
   }
@@ -60,8 +73,14 @@ async function storage(): Promise<
     );
     return {};
   }
-  const pool = new pg.Pool({ connectionString: url });
+  const pool = tolerateIdleClientErrors(new pg.Pool({ connectionString: url }), 'base principale');
   await pool.query('SELECT 1'); // Échoue tôt si la base est injoignable.
+  const privacyMail = privacyPilotMail(process.env);
+  const journalPool = privacyMail
+    ? connectErasureJournal(url, process.env.PRIVACY_ERASURE_JOURNAL_URL)
+    : undefined;
+  await journalPool?.query('SELECT player_id, request_id FROM privacy_erasure_journal LIMIT 0');
+  const teamRepo = new PgTeamRepository(pool);
   const cycles = new PgRaidCycles(pool);
   await cycles.installDefaults();
   await cycles.reconcile();
@@ -99,9 +118,16 @@ async function storage(): Promise<
     : undefined;
   return {
     pushRepo: process.env.FCM_PROJECT_ID ? new PgPushRepository(pool) : undefined,
+    privacy: privacyMail ? { ...privacyMail, repository: new PgPrivacyRepository(pool) } : undefined,
+    privacyErasure: privacyMail && journalPool
+      ? new PgPrivacyErasure(pool, teamRepo, new PgErasureJournal(journalPool), privacyMail.sendReceipt)
+      : undefined,
+    privacyRetentionDays: privacyMail?.retentionDays,
     strava,
     stravaExports: strava ? new PgStravaExports(pool, activityRepo, strava) : undefined,
     playerRepo: new PgPlayerRepository(pool),
+    authChallengeRepo: new PgAuthChallengeRepository(pool),
+    passkeys: passkeyConfig(pool),
     activityRepo,
     persistActivity: activityRepo.createWithExperience,
     coachRepo: new PgCoachRepository(pool),
@@ -114,7 +140,7 @@ async function storage(): Promise<
     achievementRepo: new PgAchievementRepository(pool),
     adminRepo: new PgAdminRepository(pool),
     routeLibraryRepo: new PgRouteLibraryRepository(pool),
-    teamRepo: new PgTeamRepository(pool),
+    teamRepo,
     duelRepo,
     raidRepo: new PgLiveRaids(pool),
     ...(process.env.RAID_WORKER_ENABLED === 'true' ? {
@@ -159,8 +185,21 @@ async function storage(): Promise<
       await reconciling;
       await settlingDuels;
       await pool.end();
+      await journalPool?.end();
     },
   };
+}
+
+function passkeyConfig(pool: pg.Pool): AppDependencies['passkeys'] {
+  const rpID = process.env.PASSKEY_RP_ID?.trim();
+  const rawOrigins = process.env.PASSKEY_ANDROID_ORIGINS?.trim();
+  if (!rpID && !rawOrigins) return undefined;
+  const origins = rawOrigins?.split(',').map((origin) => origin.trim()) ?? [];
+  if (!rpID || !/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/i.test(rpID) || !origins.length ||
+    origins.some((origin) => !/^android:apk-key-hash:[A-Za-z0-9_-]{43}$/.test(origin))) {
+    throw new Error('Domaine ou origines Android des clés d’accès invalides.');
+  }
+  return { repository: new PgPasskeyRepository(pool), rpID, origins };
 }
 
 function googleVerifier(): Auth0IdentityVerifier | null {
@@ -174,15 +213,50 @@ function googleVerifier(): Auth0IdentityVerifier | null {
 }
 
 async function main() {
-  const { close, ...repos } = await storage();
+  const { close, privacyErasure, privacyRetentionDays, ...repos } = await storage();
   const app = await buildApp({
     jwtSecret: jwtSecret(),
     googleVerifier: googleVerifier(),
+    nativeGoogleVerifier:
+      process.env.GOOGLE_NATIVE_AUTH0_SUB_CONFIRMED === 'true' && process.env.GOOGLE_NATIVE_CLIENT_ID
+        ? new GoogleNativeIdentityVerifier(process.env.GOOGLE_NATIVE_CLIENT_ID)
+        : undefined,
     corsOrigins: process.env.CORS_ORIGINS?.split(',').map((o) => o.trim()).filter(Boolean),
     trustProxy: process.env.TRUST_PROXY === 'true',
     ...repos,
   });
   if (close) app.addHook('onClose', close);
+  if (privacyErasure) {
+    let erasing: Promise<void> | undefined;
+    const advance = () => {
+      erasing ??= privacyErasure.tick()
+        .catch(() => { app.log.error('Échec du traitement d’une suppression de compte'); })
+        .finally(() => { erasing = undefined; });
+    };
+    const timer = setInterval(advance, 5_000);
+    timer.unref();
+    advance();
+    app.addHook('preClose', async () => {
+      clearInterval(timer);
+      await erasing;
+    });
+  }
+  if (repos.privacy?.repository instanceof PgPrivacyRepository && privacyRetentionDays !== undefined) {
+    const repository = repos.privacy.repository;
+    let purging: Promise<void> | undefined;
+    const purge = () => {
+      purging ??= repository.purgeExpiredData(privacyRetentionDays)
+        .catch(() => { app.log.error('Échec de la purge des exports RGPD expirés'); })
+        .finally(() => { purging = undefined; });
+    };
+    const timer = setInterval(purge, 60_000);
+    timer.unref();
+    purge();
+    app.addHook('preClose', async () => {
+      clearInterval(timer);
+      await purging;
+    });
+  }
   if (repos.pushRepo && process.env.FCM_PROJECT_ID) {
     const push = repos.pushRepo;
     const transport = firebasePushTransport(process.env.FCM_PROJECT_ID);
