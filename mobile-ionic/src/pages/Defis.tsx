@@ -38,6 +38,8 @@ import {
 import "./Defis.css";
 
 import RaidBossBanner from "../components/RaidBossBanner";
+import CollectiveChallengeHistory from "../components/CollectiveChallengeHistory";
+import CollectiveChallengeCredits from "../components/CollectiveChallengeCredits";
 import AbbreviatedText from "../components/AbbreviatedText";
 import { useRaidFeed } from "../hooks/useRaidFeed";
 import type { DailyQuestOffer } from "../services/apiClient";
@@ -45,13 +47,9 @@ import { useWatchLink } from "../hooks/useWatchLink";
 import { importWatchWorkouts } from "../services/watchSync";
 import { RECORDABLE_SPORTS, isRecordableSport } from "../services/workoutSport";
 import type { SportType } from "../services/activityStats";
-import type { LiveRaid } from "../data/liveRaid";
 import { formatMetricNumber } from "../services/formatMetricNumber";
 import { formatProgressPoints } from "../services/progressPoints";
-import {
-  collectiveChallengeScopeLabel,
-  formatChallengePoints,
-} from "../services/collectiveChallenge";
+import { formatChallengePoints } from "../services/collectiveChallenge";
 
 const questOptions = [
   {
@@ -104,33 +102,6 @@ function formatRaidCountdown(expiresAt: string): string {
   if (days) return `${days} j ${hours} h`;
   if (hours) return `${hours} h ${minutes % 60} min`;
   return `${minutes} min`;
-}
-
-/**
- * Défis nationaux antérieurs aux cycles (seed et anciennes bases de recette).
- * Sans cycle, l'API ne leur donne aucune portée, mais `reconcile`
- * (pgRaidCycles.ts) les clôt comme anciens nationaux : même liste d'identifiants.
- */
-const LEGACY_NATIONAL_RAID_IDS = new Set([
-  "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-  "bbbbbbbc-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-]);
-
-/**
- * Portée d'un défi de l'historique. Le nom d'un défi régional est déjà celui de
- * sa région : la répéter n'apprendrait rien.
- */
-function historyScopeLabel(raid: Pick<LiveRaid, "id" | "scope">): string {
-  return LEGACY_NATIONAL_RAID_IDS.has(raid.id)
-    ? "National"
-    : collectiveChallengeScopeLabel(raid);
-}
-
-/** Résultat d'un défi collectif terminé : `settling` attend encore les sorties en retard. */
-function collectiveResultLabel(status: LiveRaid["status"]): string {
-  if (status === "completed") return "Objectif collectif atteint";
-  if (status === "settling") return "Résultat en attente";
-  return "Objectif non atteint";
 }
 
 const Defis: React.FC = () => {
@@ -206,21 +177,34 @@ const Defis: React.FC = () => {
   }, [pageActive, playerId, sport, refresh]);
   const [regionCode, setRegionCode] = useState("");
   const [detectedRegion, setDetectedRegion] = useState(false);
-  const [showAllRaids, setShowAllRaids] = useState(false);
-  const raids = useRaidFeed(playerId, true, pageActive);
+  const [regionNotDetected, setRegionNotDetected] = useState(false);
+  const [creditsOpen, setCreditsOpen] = useState(false);
+  const [historyLocationKey, setHistoryLocationKey] = useState<string | null>(
+    null,
+  );
+  const scrolledRaidLink = useRef<string | null>(null);
+  const {
+    feed: raids,
+    failed: raidFeedFailed,
+    retry: retryRaidFeed,
+  } = useRaidFeed(playerId, true, pageActive);
   const raidRegionLookupStarted = useRef(false);
   const raidRegionPicked = useRef(false);
-  const [raidRegionMessage, setRaidRegionMessage] = useState("");
   const regionalRaids =
     raids?.active
-      .filter((raid) => raid.scope === "regional")
+      .filter((raid) => raid.scope === "regional" && raid.regionCode)
       .sort((a, b) =>
         (a.regionName ?? a.name).localeCompare(b.regionName ?? b.name, "fr"),
       ) ?? [];
-  const activeRaids = raids?.active.filter(
-    (raid) => raid.scope !== "regional" || raid.regionCode === regionCode,
-  );
-  const recentRaids = raids?.recent;
+  const selectedRegionCode = regionalRaids.some(
+    (raid) => raid.regionCode === regionCode,
+  )
+    ? regionCode
+    : "";
+  const activeRaids =
+    raids?.active.filter(
+      (raid) => raid.scope !== "regional" || raid.regionCode === regionCode,
+    ) ?? [];
   const targetRaid = raids?.active.find(
     (raid) =>
       location.hash === `#raid-${raid.id}` &&
@@ -260,11 +244,14 @@ const Defis: React.FC = () => {
     }
   }, [pageActive, targetRegion, targetRaidId, location.key]);
   useEffect(() => {
-    if (!pageActive || !targetRaidId) return;
-    document
-      .getElementById(`raid-${targetRaidId}`)
-      ?.scrollIntoView?.({ block: "nearest" });
-  }, [pageActive, targetRaidId, location.key, regionCode]);
+    if (!pageActive || !targetRaidId || historyLocationKey !== null) return;
+    const link = `${location.key}:${targetRaidId}`;
+    if (scrolledRaidLink.current === link) return;
+    const card = document.getElementById(`raid-${targetRaidId}`);
+    if (!card) return;
+    card.scrollIntoView?.({ block: "nearest" });
+    scrolledRaidLink.current = link;
+  }, [pageActive, targetRaidId, location.key, regionCode, historyLocationKey]);
   const [discoveryOrigin, setDiscoveryOrigin] = useState<
     [number, number] | null
   >(null);
@@ -306,16 +293,10 @@ const Defis: React.FC = () => {
         if (code) {
           setRegionCode(code);
           setDetectedRegion(true);
-        } else
-          setRaidRegionMessage(
-            "Aucune région détectée. Choisis-la dans la liste.",
-          );
+        } else setRegionNotDetected(true);
       })
       .catch(() => {
-        if (!raidRegionPicked.current)
-          setRaidRegionMessage(
-            "Région indisponible. Choisis-la dans la liste.",
-          );
+        if (!raidRegionPicked.current) setRegionNotDetected(true);
       });
   }, [pageActive, needsRaidPosition, position]);
   const departureMeters =
@@ -1089,25 +1070,57 @@ const Defis: React.FC = () => {
             className="sq-defis-raids-section"
             aria-labelledby="raid-heading"
           >
-            <h2 id="raid-heading" className="sq-defis-section-title">
-              Défis collectifs
-            </h2>
+            <div className="sq-defis-raid-heading">
+              <h2 id="raid-heading" className="sq-defis-section-title">
+                Défis collectifs
+              </h2>
+              <button
+                type="button"
+                className="sq-button-secondary"
+                aria-haspopup="dialog"
+                onClick={() => setHistoryLocationKey(location.key)}
+              >
+                Historique
+              </button>
+            </div>
             <p className="sq-defis-quest-metrics">
-              Un objectif commun à atteindre ensemble, en plus de ton défi du
-              jour.
+              Course, vélo et natation contribuent à l’objectif commun.
             </p>
-            {!raids && <p>Défis collectifs indisponibles pour le moment.</p>}
+            {!raids && !raidFeedFailed && (
+              <p role="status">Chargement des défis collectifs…</p>
+            )}
+            {raidFeedFailed && (
+              <div className="sq-defis-raid-feedback">
+                <p role="status">
+                  {raids
+                    ? "Impossible d’actualiser les défis collectifs."
+                    : "Défis collectifs indisponibles pour le moment."}
+                </p>
+                <button
+                  type="button"
+                  className="sq-button-secondary"
+                  onClick={retryRaidFeed}
+                >
+                  Réessayer
+                </button>
+              </div>
+            )}
+            {!raidFeedFailed && raids?.active.length === 0 && (
+              <p role="status">Aucun défi collectif disponible.</p>
+            )}
             {(["national", "regional", "event"] as const).map((scope) => {
               const isRegional = scope === "regional";
               const matchesScope = (raid: { scope?: string | null }) =>
                 (raid.scope ?? "event") === scope;
-              const active = activeRaids?.filter(matchesScope);
-              if (scope === "event" && !active?.length) return null;
-              if (isRegional && !regionalRaids.length) return null;
+              const active = activeRaids.filter(matchesScope);
+              // Le bloc régional attend le flux : pas de liste vide pendant le
+              // chargement, après un échec sans données, ni sans aucun défi.
+              if (isRegional ? !raids?.active.length : active.length === 0)
+                return null;
               return (
                 <section
                   key={scope}
-                  className="sq-defis-raids-section"
+                  className="sq-defis-raid-group"
                   aria-labelledby={`raid-${scope}-heading`}
                 >
                   <h3 id={`raid-${scope}-heading`}>
@@ -1117,16 +1130,24 @@ const Defis: React.FC = () => {
                         ? "Événements"
                         : "National"}
                   </h3>
+                  {isRegional && regionalRaids.length === 0 && (
+                    <p className="sq-defis-quest-metrics">
+                      Aucun défi régional disponible.
+                    </p>
+                  )}
                   {isRegional && regionalRaids.length > 0 && (
                     <div className="sq-defis-raid-region">
+                      <label htmlFor="raid-region">
+                        Région du défi collectif
+                      </label>
                       <select
-                        aria-label="Région du défi collectif"
-                        value={regionCode}
+                        id="raid-region"
+                        value={selectedRegionCode}
                         onChange={(event) => {
                           raidRegionPicked.current = true;
                           setDetectedRegion(false);
+                          setRegionNotDetected(false);
                           setRegionCode(event.currentTarget.value);
-                          setRaidRegionMessage("");
                         }}
                       >
                         <option value="">Choisir une région</option>
@@ -1136,25 +1157,25 @@ const Defis: React.FC = () => {
                           </option>
                         ))}
                       </select>
-                      {detectedRegion && (
+                      {detectedRegion && selectedRegionCode && (
                         <span className="sq-defis-quest-metrics" role="status">
                           Région détectée
                         </span>
                       )}
-                      {raidRegionMessage && (
-                        <p role="status">{raidRegionMessage}</p>
+                      {regionNotDetected && !selectedRegionCode && (
+                        <span className="sq-defis-quest-metrics" role="status">
+                          Région non détectée : choisis-la dans la liste.
+                        </span>
                       )}
                     </div>
                   )}
-                  {active?.length === 0 && (!isRegional || regionCode) && (
-                    <p>Aucun défi collectif en cours.</p>
-                  )}
-                  {active?.map((raid) => (
+                  {active.map((raid) => (
                     <div id={`raid-${raid.id}`} key={raid.id}>
                       <RaidBossBanner
                         name={raid.name}
                         status={raid.status}
                         scope={raid.scope}
+                        regionCode={raid.regionCode}
                         imageUrl={
                           raid.imageUrl
                             ? apiClient.resolveUrl(raid.imageUrl)
@@ -1178,8 +1199,8 @@ const Defis: React.FC = () => {
                         endsIn={
                           raid.status === "completed"
                             ? raid.expiresAt
-                              ? `Objectif collectif atteint · Nouveau défi dans ${formatRaidCountdown(raid.expiresAt)}`
-                              : "Objectif collectif atteint"
+                              ? `Nouveau défi dans ${formatRaidCountdown(raid.expiresAt)}`
+                              : ""
                             : raid.expiresAt && raid.scope
                               ? `Fin dans ${formatRaidCountdown(raid.expiresAt)}`
                               : raid.expiresAt
@@ -1197,41 +1218,29 @@ const Defis: React.FC = () => {
                 </section>
               );
             })}
-            <section
-              className="sq-defis-raids-section"
-              aria-labelledby="raid-history-heading"
-            >
-              <h3 id="raid-history-heading">Défis collectifs récents</h3>
-              {recentRaids?.length === 0 && (
-                <p>Aucun défi collectif terminé.</p>
-              )}
-              {Boolean(recentRaids?.length) && (
-                <ul id="raid-history-list" className="sq-defis-raid-history">
-                  {(showAllRaids ? recentRaids : recentRaids?.slice(0, 3))?.map(
-                    (raid) => (
-                      <li key={raid.id}>
-                        <strong>{raid.name}</strong>
-                        <span>{historyScopeLabel(raid)}</span>
-                        <span>{collectiveResultLabel(raid.status)}</span>
-                      </li>
-                    ),
-                  )}
-                </ul>
-              )}
-              {(recentRaids?.length ?? 0) > 3 && (
-                <button
-                  type="button"
-                  className="sq-button-primary"
-                  aria-expanded={showAllRaids}
-                  aria-controls="raid-history-list"
-                  onClick={() => setShowAllRaids(!showAllRaids)}
-                >
-                  {showAllRaids ? "Voir moins" : "Voir plus"}
-                </button>
-              )}
-            </section>
+            {/* Un défi national ou régional affiche une silhouette, un autre
+                peut porter une photo : les deux ont une source à créditer. */}
+            {activeRaids.some((raid) => raid.imageUrl || raid.scope) && (
+              <button
+                type="button"
+                className="sq-defis-raid-credits"
+                aria-haspopup="dialog"
+                onClick={() => setCreditsOpen(true)}
+              >
+                Crédits
+              </button>
+            )}
           </section>
         </main>
+        <CollectiveChallengeCredits
+          isOpen={pageActive && creditsOpen}
+          onClose={() => setCreditsOpen(false)}
+        />
+        <CollectiveChallengeHistory
+          key={playerId}
+          isOpen={pageActive && historyLocationKey === location.key}
+          onClose={() => setHistoryLocationKey(null)}
+        />
         <IonAlert
           isOpen={confirmAbandon}
           header="Abandonner la tentative ?"

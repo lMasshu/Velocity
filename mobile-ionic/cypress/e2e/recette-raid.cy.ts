@@ -120,14 +120,16 @@ describe("Recette des défis collectifs : deux comptes et une progression partag
                           );
                         },
                       });
-                      cy.contains("h3", raidName).should("be.visible");
+                      cy.contains(".sq-raid-boss-title", raidName).should(
+                        "be.visible",
+                      );
                       // `\s` couvre les espaces insécables du nombre et de son unité.
                       cy.contains(
                         /Ta contribution : [1-9][\d\s]*\spoints?/,
                       ).should("be.visible");
                       // La barre se remplit avec les points atteints ensemble :
                       // l'objectif moins le reste à faire (`currentHealth`).
-                      cy.contains("h3", raidName)
+                      cy.contains(".sq-raid-boss-title", raidName)
                         .closest(".sq-raid-boss-card")
                         .find(".sq-raid-boss-hp-details > span:first-child")
                         .should("be.visible")

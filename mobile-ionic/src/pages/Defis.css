@@ -114,32 +114,59 @@
 
 .sq-defis-raids-section {
   display: grid;
-  gap: 8px;
-  padding-top: 20px;
+  min-width: 0;
+  gap: 12px;
+  padding-top: 16px;
   border-top: 1px solid var(--sq-border);
 }
 
-.sq-defis-raid-preview {
-  margin-top: 4px;
-  padding: 0;
+/* Sous-sections National, Régional, Événements : l'espace les sépare, sans
+   trait supplémentaire sous celui de la section. */
+.sq-defis-raid-group {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  margin-top: 12px;
 }
 
-.sq-defis-raid-preview summary {
-  padding: 14px 16px;
-  min-block-size: 44px;
-  font-weight: 600;
+.sq-defis-raid-group > h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
   color: var(--sq-text-main);
+}
+
+.sq-defis-raids-section > p,
+.sq-defis-raid-group > p,
+.sq-defis-raid-feedback p {
+  margin: 0;
+}
+
+.sq-defis-raid-credits {
+  justify-self: start;
+  min-block-size: 44px;
+  padding: 0;
+  background: transparent;
+  color: var(--sq-text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  text-decoration: underline;
   cursor: pointer;
 }
 
-.sq-defis-raid-preview summary ion-icon {
-  margin-inline: 0.35em;
-  vertical-align: -0.12em;
+.sq-defis-raid-heading,
+.sq-defis-raid-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
 }
 
-.sq-defis-raid-preview summary:focus-visible {
-  outline: 2px solid var(--sq-color-primary);
-  outline-offset: -3px;
+.sq-defis-raid-heading button,
+.sq-defis-raid-feedback button {
+  min-block-size: 44px;
 }
 
 .sq-defis-daily-card {
@@ -234,109 +261,6 @@
   margin: 0;
   font-size: 0.9rem;
   color: var(--sq-text-muted);
-}
-
-/* Carte Boss */
-.sq-defis-boss-card {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 16px;
-  border-top: 1px solid var(--sq-border);
-  border-radius: var(--sq-radius-lg);
-  box-shadow: var(--sq-shadow-sm);
-}
-
-.sq-defis-boss-meta {
-  margin: 0;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--sq-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.sq-defis-boss-name {
-  margin: 0;
-  font-size: 1.35rem;
-  font-weight: 800;
-  color: var(--sq-text-main);
-}
-
-/* Jauge de vie */
-.sq-defis-hp-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.sq-defis-hp-bar {
-  width: 100%;
-  height: 8px;
-  background: var(--sq-surface-card-subtle);
-  border-radius: var(--sq-radius-full);
-  overflow: hidden;
-}
-
-.sq-defis-hp-fill {
-  height: 100%;
-  background: var(--sq-danger-raid);
-  border-radius: var(--sq-radius-full);
-  transition: width 0.3s ease;
-}
-
-.sq-defis-hp-labels {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.8rem;
-  color: var(--sq-text-muted);
-}
-
-.sq-defis-hp-percent {
-  font-weight: 700;
-  color: var(--sq-text-main);
-}
-
-.sq-defis-contribution {
-  font-size: 0.85rem;
-  color: var(--sq-text-muted);
-  padding-top: 8px;
-  border-top: 1px solid var(--sq-border);
-}
-
-.sq-defis-contribution strong {
-  color: var(--sq-green-athletic);
-}
-
-/* Scope Tabs (Local / National / Mondial) */
-.sq-defis-scope-tabs {
-  display: flex;
-  gap: 8px;
-  background: var(--sq-surface-card-subtle);
-  padding: 4px;
-  border-radius: var(--sq-radius-md);
-  border: 1px solid var(--sq-border);
-}
-
-.sq-defis-scope-tab {
-  flex: 1;
-  padding: 8px 12px;
-  font-family: var(--sq-font-sans);
-  font-size: 0.85rem;
-  font-weight: 600;
-  border: none;
-  background: transparent;
-  color: var(--sq-text-muted);
-  border-radius: var(--sq-radius-sm);
-  cursor: pointer;
-  transition: all 0.15s ease-out;
-}
-
-.sq-defis-scope-tab.is-active {
-  background: var(--sq-surface-card);
-  color: var(--sq-text-main);
-  box-shadow: var(--sq-shadow-sm);
 }
 
 .sq-defis-quests-section {
@@ -439,10 +363,15 @@
   align-self: center;
 }
 .sq-defis-raid-region {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 8px;
+}
+
+.sq-defis-raid-region label {
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 .sq-defis-raid-region select {
@@ -458,9 +387,14 @@
   text-overflow: ellipsis;
 }
 
-.sq-defis-raid-region [role="status"] {
-  flex-basis: 100%;
+.sq-defis-raid-region p {
   margin: 0;
+}
+
+.sq-defis-raids-section button:focus-visible,
+.sq-defis-raid-region select:focus-visible {
+  outline: 2px solid var(--sq-accent-text);
+  outline-offset: 2px;
 }
 
 .sq-defis-raid-history {
@@ -482,5 +416,7 @@
 
 .sq-defis-raid-history strong {
   flex-basis: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--sq-text-main);
 }

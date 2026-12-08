@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
 import RaidBossBanner, { type RaidBossBannerProps } from "./RaidBossBanner";
 
@@ -63,14 +63,15 @@ describe("RaidBossBanner", () => {
       card("Bretagne").querySelector(".sq-raid-hp-percent")?.textContent,
     ).toBe("65\u00a0%");
     expect(screen.getByText("65 000 / 100 000 points")).toBeInTheDocument();
-    expect(
-      screen.getByText("Objectif commun : 100 000 points"),
-    ).toBeInTheDocument();
+    // L'objectif n'est donné qu'une fois, sous la barre.
+    expect(screen.queryByText(/Objectif commun/)).not.toBeInTheDocument();
     expect(
       screen.getByText("Ta contribution : 1 234 points"),
     ).toBeInTheDocument();
     expect(screen.getByText("Fin dans 3 j 14 h")).toBeInTheDocument();
-    expect(screen.getByText("Régional")).toBeInTheDocument();
+    expect(screen.getByText("En cours")).toBeInTheDocument();
+    // La portée est donnée par l'intertitre de la section, pas par la carte.
+    expect(screen.queryByText("Régional")).not.toBeInTheDocument();
     expect(card("Bretagne")).toHaveClass("sq-raid-boss-card--regional");
   });
 
@@ -120,7 +121,7 @@ describe("RaidBossBanner", () => {
         currentHp={0}
         maxHp={250_000}
         status="completed"
-        endsIn="Objectif collectif atteint · Nouveau défi dans 2 j 3 h"
+        endsIn="Nouveau défi dans 2 j 3 h"
       />,
     );
 
@@ -131,12 +132,8 @@ describe("RaidBossBanner", () => {
     );
     expect(fill).toHaveStyle({ width: "100%" });
     expect(screen.getByText("100 %")).toBeInTheDocument();
-    // Sa classe garde l'échéance en minuscules (RaidBossBanner.css).
-    expect(
-      screen.getByText(
-        "Objectif collectif atteint · Nouveau défi dans 2 j 3 h",
-      ),
-    ).toHaveClass("sq-raid-boss-deadline");
+    expect(screen.getByText("Objectif collectif atteint")).toBeInTheDocument();
+    expect(screen.getByText("Nouveau défi dans 2 j 3 h")).toBeInTheDocument();
   });
 
   it("nomme la barre avec le nom rogné du défi, sinon « Progression collective »", () => {
@@ -157,50 +154,95 @@ describe("RaidBossBanner", () => {
     ).toBeInTheDocument();
   });
 
-  it("n'embarque aucune illustration : la portée donne la couleur et le badge", () => {
+  it("distingue chaque état par son texte et son icône", () => {
+    render(
+      <>
+        <RaidBossBanner {...regional} name="A" status="active" />
+        <RaidBossBanner {...regional} name="B" status="completed" />
+        <RaidBossBanner {...regional} name="C" status="settling" />
+        <RaidBossBanner {...regional} name="D" status="expired" />
+      </>,
+    );
+
+    const states = [
+      ["A", "En cours"],
+      ["B", "Objectif collectif atteint"],
+      ["C", "Résultat en attente"],
+      ["D", "Objectif non atteint"],
+    ];
+    const icons = new Set<string | null>();
+    for (const [title, label] of states) {
+      const badge = within(card(title)).getByText(label);
+      const icon = badge.querySelector("ion-icon");
+      expect(icon).not.toBeNull();
+      icons.add(icon?.getAttribute("icon") ?? null);
+    }
+    expect(icons.size).toBe(4);
+  });
+
+  it("sans image, montre la silhouette du territoire d'un défi national ou régional", () => {
+    render(
+      <>
+        <RaidBossBanner {...regional} regionCode="53" />
+        <RaidBossBanner {...regional} name="France" scope="national" />
+      </>,
+    );
+
+    const bretagne = card("Bretagne").querySelector(
+      "svg.sq-raid-boss-territory",
+    );
+    expect(bretagne).toHaveAttribute("data-territory", "53");
+    expect(bretagne).toHaveAttribute("aria-hidden", "true");
+    // La région ressort, ses régions voisines et les pays limitrophes la situent.
+    expect(
+      bretagne?.querySelectorAll(".sq-raid-boss-territory-main"),
+    ).toHaveLength(1);
+    expect(
+      bretagne?.querySelectorAll(".sq-raid-boss-territory-other"),
+    ).toHaveLength(23);
+
+    const france = card("France").querySelector("svg.sq-raid-boss-territory");
+    expect(france).toHaveAttribute("data-territory", "national");
+    expect(card("France")).toHaveClass(
+      "sq-raid-boss-card--national",
+      "sq-raid-boss-card--illustrated",
+    );
+    expect(card("France").querySelector("img")).toBeNull();
+  });
+
+  it("sans image ni territoire connu, n'affiche aucune bannière", () => {
     render(
       <>
         <RaidBossBanner {...regional} />
-        <RaidBossBanner {...regional} name="France" scope="national" />
-        <RaidBossBanner
-          {...regional}
-          name="Dragon des forêts"
-          scope="national"
-        />
+        <RaidBossBanner {...regional} name="Ailleurs" regionCode="99" />
         <RaidBossBanner {...regional} name="Semaine du vélo" scope={null} />
       </>,
     );
 
-    for (const title of [
-      "Bretagne",
-      "France",
-      "Dragon des forêts",
-      "Semaine du vélo",
-    ]) {
+    for (const title of ["Bretagne", "Ailleurs", "Semaine du vélo"]) {
       const element = card(title);
       expect(element).not.toHaveClass("sq-raid-boss-card--illustrated");
-      expect(element).not.toHaveClass("sq-raid-boss-card--forest-dragon");
-      expect(element.style.getPropertyValue("--raid-artwork")).toBe("");
-      expect(element.querySelector(".sq-raid-boss-emblem")).not.toBeNull();
+      expect(element.querySelector(".sq-raid-boss-artwork")).toBeNull();
     }
-    expect(card("France")).toHaveClass("sq-raid-boss-card--national");
-    expect(within(card("France")).getByText("National")).toBeInTheDocument();
     expect(card("Semaine du vélo")).toHaveClass("sq-raid-boss-card--event");
-    expect(
-      within(card("Semaine du vélo")).getByText("Événement"),
-    ).toBeInTheDocument();
   });
 
-  it("affiche l'image téléversée par l'administration", () => {
+  it("place l'image téléversée en bannière décorative, retirée si elle échoue", () => {
     const imageUrl = "https://api.example.test/api/raids/r1/image?v=1";
     render(<RaidBossBanner {...regional} imageUrl={imageUrl} />);
 
     const element = card("Bretagne");
     expect(element).toHaveClass("sq-raid-boss-card--illustrated");
-    expect(element.style.getPropertyValue("--raid-artwork")).toBe(
-      `url("${imageUrl}")`,
-    );
-    expect(element.querySelector(".sq-raid-boss-emblem")).toBeNull();
+    const image = element.querySelector("img");
+    expect(image).toHaveAttribute("src", imageUrl);
+    expect(image).toHaveAttribute("alt", "");
+    expect(image).toHaveAttribute("loading", "lazy");
+    // La bannière précède le titre.
+    expect(element.firstElementChild).toBe(image);
+
+    fireEvent.error(image!);
+    expect(element.querySelector("img")).toBeNull();
+    expect(element).not.toHaveClass("sq-raid-boss-card--illustrated");
   });
 
   it("ne parle plus de boss ni de points de vie, sans bouton d'action", () => {

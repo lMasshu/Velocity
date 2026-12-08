@@ -1,27 +1,28 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LiveRaid } from "../data/liveRaid";
 import { apiClient } from "../services/apiClient";
 import { RAID_RECEIPT } from "../services/workoutOutbox";
 
 export function useRaidFeed(
   playerId?: string,
-  includeRecent = false,
+  includeCompletedCycles = false,
   enabled = true,
 ) {
   type Feed = {
     playerId: string;
     active: LiveRaid[];
-    recent: LiveRaid[];
     requestedAt?: number;
   };
   const [feed, setFeed] = useState<Feed>();
+  const [failedPlayerId, setFailedPlayerId] = useState<string>();
+  const refreshRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!playerId || !enabled) return;
     const controller = new AbortController();
-    const key = `stride:raid-feed:${playerId}:${includeRecent ? "history:all" : "map"}`;
+    const key = `stride:raid-feed:${playerId}:${includeCompletedCycles ? "history:all" : "map"}`;
     const zones = new Map<string, NonNullable<LiveRaid["zone"]>>();
     const latest = new Map<string, LiveRaid>();
-    let fetchZones = !includeRecent;
+    let fetchZones = !includeCompletedCycles;
     try {
       const cached = localStorage.getItem(key);
       if (cached) {
@@ -32,7 +33,7 @@ export function useRaidFeed(
         // Les polygones de raid pèsent plusieurs centaines de Ko : on ne les
         // redemande pas à chaque montage si le cache les contient déjà.
         if (
-          !includeRecent &&
+          !includeCompletedCycles &&
           parsed.active.length > 0 &&
           parsed.active.every((raid) => raid.zone)
         )
@@ -42,21 +43,19 @@ export function useRaidFeed(
       // The live feed still works without browser storage.
     }
     let request = 0;
+    let applied = 0;
     const refresh = () => {
       const requestedAt = Date.now();
       const version = ++request;
-      void Promise.all([
-        apiClient.listRaids("active", fetchZones),
-        includeRecent
-          ? apiClient.listRaids("recent", false)
-          : Promise.resolve([]),
-      ])
-        .then(([active, recent]) => {
-          if (controller.signal.aborted || version !== request) return;
+      void apiClient
+        .listRaids("active", fetchZones)
+        .then((active) => {
+          if (controller.signal.aborted || version < applied) return;
           for (const raid of active)
             if (raid.zone) zones.set(raid.id, raid.zone);
           fetchZones =
-            !includeRecent && active.some((raid) => !zones.has(raid.id));
+            !includeCompletedCycles &&
+            active.some((raid) => !zones.has(raid.id));
           const keepNewest = (raid: LiveRaid): LiveRaid => {
             const previous = latest.get(raid.id);
             if ((previous?.version ?? 0) > (raid.version ?? 0))
@@ -72,25 +71,31 @@ export function useRaidFeed(
               .filter(
                 (raid) =>
                   raid.status === "active" ||
-                  (includeRecent && raid.scope && raid.status === "completed"),
+                  (includeCompletedCycles &&
+                    raid.scope &&
+                    raid.status === "completed"),
               )
               .map((raid) => ({
                 ...raid,
                 zone: zones.get(raid.id) ?? null,
               })),
-            recent: recent
-              .map(keepNewest)
-              .filter((raid) => raid.status !== "active"),
           };
+          applied = version;
           setFeed(next);
+          setFailedPlayerId(undefined);
           try {
             localStorage.setItem(key, JSON.stringify(next));
           } catch {
             /* storage quota */
           }
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (controller.signal.aborted || version < applied) return;
+          applied = version;
+          setFailedPlayerId(playerId);
+        });
     };
+    refreshRef.current = refresh;
     refresh();
     const interval = window.setInterval(refresh, 5000);
     void apiClient
@@ -100,10 +105,15 @@ export function useRaidFeed(
     window.addEventListener(RAID_RECEIPT, refresh);
     return () => {
       controller.abort();
+      refreshRef.current = null;
       window.clearInterval(interval);
       window.removeEventListener("online", refresh);
       window.removeEventListener(RAID_RECEIPT, refresh);
     };
-  }, [playerId, includeRecent, enabled]);
-  return feed?.playerId === playerId ? feed : undefined;
+  }, [playerId, includeCompletedCycles, enabled]);
+  return {
+    feed: feed?.playerId === playerId ? feed : undefined,
+    failed: Boolean(playerId) && failedPlayerId === playerId,
+    retry: () => refreshRef.current?.(),
+  };
 }
