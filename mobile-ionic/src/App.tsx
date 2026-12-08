@@ -86,6 +86,7 @@ import { useNotificationPolling } from "./data/notificationReadState";
 import MessageUnreadProvider from "./data/MessageUnreadProvider";
 import MessageArrivalNotice from "./components/MessageArrivalNotice";
 import AndroidPushBridge from "./components/AndroidPushBridge";
+import LocationNotice from "./components/LocationNotice";
 import { formatChallengePoints } from "./services/collectiveChallenge";
 
 setupIonicReact();
@@ -461,6 +462,7 @@ export const AuthGate: React.FC = () => {
           {player && <AndroidPushBridge playerId={player.id} />}
           <MessageArrivalNotice />
           <PasskeyOffer key={player?.id} />
+          <LocationNotice />
           <AppTabs />
         </MessageUnreadProvider>
       </IonReactRouter>

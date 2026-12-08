@@ -2,16 +2,17 @@
 
 Suivi : [issue #167](https://github.com/lMasshu/Velocity/issues/167). Ce dossier est à valider pour l’instance réellement exploitée. Velocity est le nom du projet ; il ne désigne pas encore une personne morale identifiée. L’organisme ou la personne qui décide déjà des finalités et moyens sur l’instance actuelle doit être identifié pour cette période aussi. À la constitution de l’entité, déterminer si les données lui sont transférées et comment en informer les personnes.
 
-Les brouillons publics couvrent la [confidentialité et les notices d’autorisation](../mobile-ionic/public/privacypolicy.html), les [mentions légales, CGU, traceurs et crédits](../mobile-ionic/public/legal.html) et la [suppression de compte](../mobile-ionic/public/suppression-compte.html). Depuis l’application, ils sont accessibles avant la création d’un compte et via **Paramètres → Confidentialité**. Ces fichiers sont servis directement : `noindex` ne limite pas l’accès. Garder la branche en prévisualisation jusqu’à validation des textes.
+Les pages publiques couvrent la [confidentialité et les notices d’autorisation](../mobile-ionic/public/privacypolicy.html), les [mentions légales, CGU, traceurs et crédits](../mobile-ionic/public/legal.html) et la [suppression de compte](../mobile-ionic/public/suppression-compte.html). Elles sont renseignées pour la **V1 de démonstration** (projet pédagogique non commercial, non diffusé sur les magasins) et datées du 8 décembre 2026. Depuis l’application, elles sont accessibles avant la création d’un compte et via **Paramètres → Confidentialité**. Une notice explique l’usage de la position avant la première demande d’autorisation Android.
 
-| Information | Valeur |
+| Information | Valeur pour la V1 de démonstration |
 | --- | --- |
-| Responsable de l’instance actuelle et coordonnées | A COMPLETER |
-| Éditeur de l’instance actuelle et coordonnées | A COMPLETER |
-| Future entité, statut et calendrier de reprise | A COMPLETER |
-| Contact des personnes et DPO si désigné | A COMPLETER |
-| Référent opérationnel pour les demandes et incidents | A COMPLETER |
-| Hébergeur, lieux de traitement et canaux de diffusion | A COMPLETER |
+| Responsable et éditeur de l’instance | Équipe étudiante du projet Velocity (formation en IUT) ; aucune structure commerciale |
+| Future entité, statut et calendrier de reprise | Sans objet tant que le projet reste pédagogique |
+| Contact des personnes et DPO | `PRIVACY_CONTACT_EMAIL` de l’instance, formulaire « Mes données » ; pas de DPO désigné |
+| Référent opérationnel pour les demandes et incidents | Personne inscrite dans `privacy_officers` |
+| Hébergeur, lieux de traitement et canaux de diffusion | VM de l’IUT en France ; prestataires listés dans la politique ; APK de recette, pas de magasin |
+
+**Engagements pris dans les textes**, à respecter par l’exploitation : journaux techniques du serveur limités à 30 jours, effacement de toutes les données au plus tard à la fin du projet, réponse aux demandes sous un mois. Avant toute diffusion publique, reprendre l’identité de l’éditeur et les points de l’issue #167 encore ouverts.
 
 Utiliser les [fiches et procédures à compléter](modeles-rgpd.md) pour consigner les décisions et les déclarations de diffusion.
 
