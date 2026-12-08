@@ -1,0 +1,10 @@
+[Unit]
+Description=Vérifie le réseau toutes les 2 minutes
+
+[Timer]
+# Laisse le temps au DHCP du démarrage avant la première vérification.
+OnBootSec=5min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target
