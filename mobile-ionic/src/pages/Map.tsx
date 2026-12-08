@@ -216,7 +216,7 @@ const MapPage: React.FC = () => {
   const playerId = accountPlayer?.id;
   const [raidTarget, setRaidTarget] = useState<string | null>(null);
   const [raidPending, setRaidPending] = useState(false);
-  const liveRaids = useRaidFeed(playerId, false, pageActive)?.active;
+  const liveRaids = useRaidFeed(playerId, false, pageActive).feed?.active;
   const [offline, setOffline] = useState(() => navigator.onLine === false);
   const [raidEstimate, setRaidEstimate] = useState(0);
   const [raidWriteTick, setRaidWriteTick] = useState(0);
