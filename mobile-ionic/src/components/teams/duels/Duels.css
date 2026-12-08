@@ -18,6 +18,35 @@
   align-self: flex-start;
 }
 
+/* Recherche et résultats forment un seul panneau : les résultats en sont la
+   suite, séparée par un filet, et non une nouvelle section. */
+.sq-duel-finder {
+  gap: 0;
+  overflow: hidden;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg, 12px);
+}
+
+.sq-duel-finder-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+.sq-duel-finder-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-top: 1px solid var(--sq-border);
+}
+
+.sq-duel-finder-results:empty {
+  display: none;
+}
+
 .sq-duel-search {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr) 44px;
@@ -25,7 +54,8 @@
   color: var(--sq-text-secondary);
   background: var(--sq-surface-card-subtle);
   border: 1px solid var(--sq-border);
-  border-radius: var(--sq-radius-md, 8px);
+  /* Rayon intérieur = rayon du panneau (12 px) − padding de l'en-tête (14 px), borné à 0. */
+  border-radius: 0;
 }
 
 .sq-duel-search:focus-within {
@@ -99,10 +129,11 @@
   list-style: none;
 }
 
+/* Trois groupes séparés par 12 px : contexte, issue, puis moment et action. */
 .sq-duel-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 12px;
   padding: 12px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
@@ -111,7 +142,7 @@
 }
 
 .sq-duel-card.is-waiting {
-  border-left-color: var(--sq-gold-rpg);
+  border-left-color: var(--sq-green-athletic);
 }
 
 .sq-duel-card.is-live {
@@ -124,6 +155,31 @@
 
 .sq-duel-card p {
   margin: 0;
+}
+
+.sq-duel-card-meta-group,
+.sq-duel-card-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Issue du duel : score et résultat dans une même surface. */
+.sq-duel-card-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--sq-surface-card-subtle);
+  /* Rayon intérieur = rayon extérieur (12 px) − padding (12 px). */
+  border-radius: 0;
+}
+
+/* Moment, consigne et bouton : séparés du reste par un filet. */
+.sq-duel-card-foot {
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--sq-border);
 }
 
 .sq-duel-card-head {
@@ -168,7 +224,7 @@
 .sq-duel-card-result {
   font-size: 0.88rem;
   font-weight: 700;
-  color: var(--sq-gold-rpg-text);
+  color: var(--sq-accent-text);
 }
 
 /* Action attendue de moi : réponse, confirmation, sélection à compléter. */
@@ -201,9 +257,9 @@
 }
 
 .sq-duel-badge.is-waiting {
-  color: var(--sq-gold-rpg-text);
-  background: var(--sq-gold-rpg-bg);
-  border-color: var(--sq-gold-rpg-shade);
+  color: var(--sq-accent-text);
+  background: var(--sq-green-athletic-bg);
+  border-color: var(--sq-green-athletic-shade);
 }
 
 .sq-duel-badge.is-live {
@@ -236,6 +292,40 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px;
+}
+
+/* Titre et statut ensemble : le statut qualifie le duel, il ne se range pas avec les faits. */
+.sq-duel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+/* Ce que le joueur peut faire maintenant : une surface, une étape après l'autre. */
+.sq-duel-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg, 12px);
+}
+
+.sq-duel-zone:empty,
+.sq-duel-danger:empty {
+  display: none;
+}
+
+.sq-duel-zone > .sq-duel-block + .sq-duel-block {
+  padding-top: 16px;
+  border-top: 1px solid var(--sq-border);
+}
+
+/* Annulation : isolée en bas, hors de la zone d'action. */
+.sq-duel-danger {
+  padding-top: 4px;
 }
 
 .sq-duel-title {
@@ -357,7 +447,7 @@
   margin: 0;
   font-size: 1rem;
   font-weight: 800;
-  color: var(--sq-gold-rpg-text);
+  color: var(--sq-accent-text);
 }
 
 .sq-duel-result.is-draw {
@@ -457,7 +547,8 @@
   line-height: 1.4;
   color: var(--sq-text-main);
   background: var(--sq-surface-card);
-  border-radius: var(--sq-radius-md, 8px);
+  /* Rayon intérieur = rayon extérieur (12 px) − padding (14 px), borné à 0. */
+  border-radius: 0;
 }
 
 .sq-duel-privacy p {

@@ -8,6 +8,7 @@ import {
 } from "@ionic/react";
 import { Link, useNavigate } from "react-router-dom";
 import { documentTextOutline, playCircle } from "ionicons/icons";
+import { coachOutline } from "../components/customIcons";
 import TopBar from "../components/TopBar";
 import AbbreviatedText from "../components/AbbreviatedText";
 import ActivityTrace from "../components/ActivityTrace";
@@ -283,10 +284,10 @@ const Home: React.FC = () => {
             )}
           </section>
 
-          {/* Coach IA : bilan hebdomadaire */}
+          {/* Coach : bilan hebdomadaire */}
           <section
             className="sq-card sq-card-interactive sq-home-coach-card"
-            aria-label="Coach IA"
+            aria-label="Coach"
             onClick={() => setIsCoachOpen(true)}
             role="button"
             tabIndex={0}
@@ -298,11 +299,13 @@ const Home: React.FC = () => {
             }}
           >
             <div className="sq-home-coach-content">
-              <span className="sq-home-coach-avatar" aria-hidden="true">
-                ⏱️
-              </span>
+              <IonIcon
+                icon={coachOutline}
+                className="sq-home-coach-avatar"
+                aria-hidden="true"
+              />
               <div className="sq-home-coach-text">
-                <h2 className="sq-home-coach-title">Coach IA</h2>
+                <h2 className="sq-home-coach-title">Coach</h2>
                 <p className="sq-home-coach-desc">
                   Bilan de progression hebdomadaire
                 </p>
