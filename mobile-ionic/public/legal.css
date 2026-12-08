@@ -1,0 +1,232 @@
+/* Documents légaux statiques : lisibles sur un téléphone de 360 px, clair et sombre.
+   Couleurs reprises des jetons --sq-* de src/theme/design-system.css. */
+:root {
+  color-scheme: light dark;
+  --legal-text: #0f172a;
+  --legal-muted: #475569;
+  --legal-bg: #fbfcf8;
+  --legal-surface: #ffffff;
+  --legal-border: #e2e8f0;
+  --legal-link: #4d7c0f;
+  --legal-brand: #aff33e;
+  --legal-brand-fg: #000000;
+  --legal-brand-soft: rgba(175, 243, 62, 0.16);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --legal-text: #f8fafc;
+    --legal-muted: #94a3b8;
+    --legal-bg: #020617;
+    --legal-surface: #0f172a;
+    --legal-border: #1e293b;
+    --legal-link: #c3f668;
+    --legal-brand-soft: rgba(175, 243, 62, 0.12);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: 16px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  margin: 0;
+  padding: max(16px, env(safe-area-inset-top)) 16px
+    calc(48px + env(safe-area-inset-bottom));
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  font-size: 1rem;
+  line-height: 1.65;
+  color: var(--legal-text);
+  background: var(--legal-bg);
+}
+
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+h1 {
+  margin: 16px 0 12px;
+  padding-bottom: 12px;
+  background: linear-gradient(var(--legal-brand), var(--legal-brand)) left
+    bottom / 48px 4px no-repeat;
+  font-size: clamp(1.5rem, 6vw, 2rem);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+h2 {
+  margin: 0 0 12px;
+  padding-top: 8px;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+h3 {
+  margin: 20px 0 6px;
+  font-size: 1.05rem;
+  line-height: 1.35;
+}
+
+p,
+ul,
+ol,
+dl {
+  margin: 0 0 12px;
+}
+
+ul,
+ol {
+  padding-left: 1.25rem;
+}
+
+li + li {
+  margin-top: 4px;
+}
+
+section {
+  margin-block: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--legal-border);
+}
+
+a {
+  color: var(--legal-link);
+  text-underline-offset: 0.2em;
+}
+
+a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* Lien « Retour à Velocity » : première cible tactile de la page. */
+main > a:first-child {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+main > a:first-child::before {
+  content: "‹";
+  margin-right: 8px;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.draft {
+  padding: 12px 14px;
+  border-left: 4px solid var(--legal-brand);
+  border-radius: 8px;
+  background: var(--legal-brand-soft);
+}
+
+/* Sommaire : pastilles qui passent à la ligne, cibles de 44 px. */
+nav[aria-label="Dans cette page"] ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+nav[aria-label="Dans cette page"] li + li {
+  margin-top: 0;
+}
+
+nav[aria-label="Dans cette page"] a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid var(--legal-border);
+  border-radius: 999px;
+  background: var(--legal-surface);
+  font-size: 0.9rem;
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+nav[aria-label="Dans cette page"] a:hover {
+  border-color: var(--legal-brand);
+  background: var(--legal-brand-soft);
+}
+
+/* Listes de définitions (mentions légales) empilées sur mobile. */
+dl {
+  display: grid;
+  gap: 4px;
+}
+
+dt {
+  margin-top: 10px;
+  font-weight: 600;
+}
+
+dt:first-child {
+  margin-top: 0;
+}
+
+dd {
+  margin: 0;
+  color: var(--legal-muted);
+}
+
+@media (min-width: 640px) {
+  body {
+    padding-inline: 24px;
+  }
+
+  dl {
+    grid-template-columns: minmax(180px, 34%) 1fr;
+    column-gap: 20px;
+    row-gap: 10px;
+  }
+
+  dt {
+    margin-top: 0;
+  }
+}
+
+@media print {
+  nav[aria-label="Dans cette page"],
+  main > a:first-child {
+    display: none;
+  }
+
+  body {
+    background: #fff;
+    color: #000;
+  }
+
+  h1 {
+    background: none;
+  }
+}

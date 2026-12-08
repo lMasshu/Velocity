@@ -117,6 +117,17 @@ describe("Settings page", () => {
     ).toBeInTheDocument();
   });
 
+  it("rend les mentions légales et les droits accessibles depuis Confidentialité", async () => {
+    renderSettings("confidentialite");
+
+    expect(
+      await screen.findByRole("link", { name: "Mentions légales" }),
+    ).toHaveAttribute("href", "/legal.html#mentions");
+    expect(
+      screen.getByRole("link", { name: "Droits sur mes données" }),
+    ).toHaveAttribute("href", "/privacypolicy.html#droits");
+  });
+
   it("présente les six rubriques dans le menu des paramètres", () => {
     renderSettings("");
     expect(

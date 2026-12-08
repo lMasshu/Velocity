@@ -63,6 +63,14 @@ services:
       AMQP_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672
       RAID_WORKER_ENABLED: ${RAID_WORKER_ENABLED:-false}
       FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
+      PRIVACY_PILOT: ${PRIVACY_PILOT:-false}
+      PRIVACY_PILOT_EMAILS: ${PRIVACY_PILOT_EMAILS:-}
+      PRIVACY_PILOT_RETENTION_DAYS: ${PRIVACY_PILOT_RETENTION_DAYS:-}
+      PRIVACY_CONTACT_EMAIL: ${PRIVACY_CONTACT_EMAIL:-}
+      PRIVACY_WEB_ORIGIN: ${PRIVACY_WEB_ORIGIN:-}
+      PRIVACY_MAIL_FROM: ${PRIVACY_MAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      PRIVACY_ERASURE_JOURNAL_URL: ${PRIVACY_ERASURE_JOURNAL_URL:-}
       GOOGLE_APPLICATION_CREDENTIALS: /run/stride-quest/firebase/service-account.json
     volumes:
       # Répertoire hôte dédié, monté uniquement dans l’API ; peut rester vide si FCM est désactivé.

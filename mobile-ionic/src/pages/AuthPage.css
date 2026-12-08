@@ -121,7 +121,7 @@
 }
 
 .sq-auth-field input:focus-visible {
-  outline: 3px solid var(--sq-border-highlight);
+  outline: 2px solid var(--sq-text-main);
   outline-offset: 1px;
   border-color: var(--sq-green-athletic);
 }
@@ -156,7 +156,7 @@
 .sq-auth-submit:focus-visible,
 .sq-auth-quick:focus-visible,
 .sq-auth-google:focus-visible {
-  outline: 3px solid var(--sq-border-highlight);
+  outline: 2px solid var(--sq-text-main);
   outline-offset: 2px;
 }
 
@@ -193,7 +193,7 @@
 .sq-auth-quick {
   min-height: 48px;
   padding: 8px 12px;
-  border: 1px solid var(--sq-border-highlight);
+  border: 1px solid color-mix(in srgb, var(--sq-text-main) 30%, transparent);
   border-radius: var(--sq-radius-md, 12px);
   background: var(--sq-bg-base);
   color: var(--sq-text-main);
@@ -239,6 +239,95 @@
   border-radius: 50%;
   box-shadow: var(--sq-shadow-sm);
   cursor: pointer;
+}
+
+/* Inscription : choix du moyen avant le formulaire. */
+.sq-auth-choice {
+  display: grid;
+  gap: 12px;
+}
+
+.sq-auth-choice-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 20px;
+  border: 1px solid color-mix(in srgb, var(--sq-text-main) 30%, transparent);
+  border-radius: var(--sq-radius-md, 12px);
+  background: var(--sq-bg-base);
+  color: var(--sq-text-main);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sq-auth-choice-button ion-icon {
+  flex: none;
+  font-size: 1.25rem;
+}
+
+.sq-auth-choice-button svg,
+.sq-auth-choice-button ion-spinner {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/* Bouton Google : fond blanc et logo officiel, comme recommandé par Google. */
+.sq-auth-choice-button--google {
+  background: #ffffff;
+  border-color: #dadce0;
+  color: #1f1f1f;
+}
+
+/* Focus contrasté dans toutes les palettes (le vert lime disparaît sur fond clair). */
+.sq-auth-choice-button:focus-visible,
+.sq-auth-back:focus-visible {
+  outline: 2px solid var(--sq-text-main);
+  outline-offset: 2px;
+}
+
+/* Variante sombre officielle du bouton Google : pas de bloc blanc éblouissant. */
+[data-theme="dark"] .sq-auth-choice-button--google {
+  background: #131314;
+  border-color: #8e918f;
+  color: #e3e3e3;
+}
+
+.sq-auth-choice-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.sq-auth-choice-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.sq-auth-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  min-height: 44px;
+  margin: -8px 0 -4px;
+  padding: 0 8px 0 0;
+  border: 0;
+  background: none;
+  color: var(--sq-text-muted);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-auth-choice-button:active:not(:disabled) {
+    transform: none;
+  }
 }
 
 @media (max-height: 650px) {

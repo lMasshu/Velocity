@@ -15,6 +15,22 @@ function fill(label: RegExp | string, value: string) {
 }
 
 describe("AuthPage", () => {
+  it("donne accès aux documents légaux avant la création du compte", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("tab", { name: "Inscription" }));
+
+    expect(
+      screen.getByText(/En continuant, vous acceptez nos/),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("link", { name: "politique de confidentialité" }),
+    ).toHaveAttribute("href", "/privacypolicy.html");
+    expect(
+      screen.getByRole("link", { name: "conditions d’utilisation" }),
+    ).toHaveAttribute("href", "/legal.html#conditions");
+  });
+
   it("validates touched fields before submission and rechecks confirmation", () => {
     renderPage();
     fireEvent.click(screen.getByRole("tab", { name: "Inscription" }));
@@ -282,5 +298,35 @@ describe("AuthPage", () => {
       /Connexion Google annulée/,
     );
     expect(auth.loginWithGoogle).toHaveBeenCalledOnce();
+  });
+
+  it("propose Google ou l’e-mail avant le formulaire d’inscription", async () => {
+    const auth = renderPage(
+      fakeAuth({
+        status: "anonymous",
+        player: null,
+        googleAvailable: true,
+        loginWithGoogle: vi.fn().mockResolvedValue(undefined),
+      }),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Inscription" }));
+
+    expect(screen.queryByLabelText("Pseudo")).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "S’inscrire avec Google" }),
+    );
+    await waitFor(() => expect(auth.loginWithGoogle).toHaveBeenCalledOnce());
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "S’inscrire avec une adresse e-mail",
+      }),
+    );
+    expect(screen.getByLabelText("Pseudo")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Autres options d’inscription" }),
+    );
+    expect(screen.queryByLabelText("Pseudo")).not.toBeInTheDocument();
   });
 });

@@ -50,6 +50,7 @@ import { registerPushRoutes } from './pushRoutes.js';
 import type { PgPushRepository } from '../repositories/postgres/pgPushRepo.js';
 import { createInboxCursor } from './inboxCursor.js';
 import { registerAdminRoutes } from './adminRoutes.js';
+import { registerPrivacyRoutes, type PrivacyOptions } from './privacyRoutes.js';
 import { registerRouteLibraryRoutes } from './routeLibraryRoutes.js';
 import { registerTeamRoutes } from './teamRoutes.js';
 import { TeamService } from '../../core/services/teamService.js';
@@ -118,6 +119,7 @@ declare module '@fastify/jwt' {
 }
 
 export interface AppDependencies {
+  privacy?: PrivacyOptions;
   pushRepo?: PgPushRepository;
   achievementRepo?: AchievementRepository;
   strava?: StravaConnection;
@@ -463,6 +465,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     player: toPlayerProfile(player),
   });
   if (deps.pushRepo) registerPushRoutes(app, authenticate, deps.pushRepo);
+  registerPrivacyRoutes(app, authenticate, playerRepo, deps.privacy);
 
   const raidBatchSchema = z.object({
     recordingId: z.string().uuid(),

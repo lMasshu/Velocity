@@ -5,11 +5,12 @@ import pg from 'pg';
 import { z } from 'zod';
 import { PgLiveRaids } from './infrastructure/repositories/postgres/pgLiveRaids.js';
 import { PgRaidQueue } from './infrastructure/repositories/postgres/pgRaidQueue.js';
+import { tolerateIdleClientErrors } from './infrastructure/repositories/postgres/poolErrors.js';
 
 const queueName = process.env.RAID_QUEUE_NAME || 'raid.batches.v1';
 const url = process.env.AMQP_URL;
 if (!url || !process.env.DATABASE_URL) throw new Error('AMQP_URL et DATABASE_URL sont nécessaires au worker');
-const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const pool = tolerateIdleClientErrors(new pg.Pool({ connectionString: process.env.DATABASE_URL }), 'worker des raids');
 const jobs = new PgRaidQueue(pool);
 const raids = new PgLiveRaids(pool);
 let running = true;

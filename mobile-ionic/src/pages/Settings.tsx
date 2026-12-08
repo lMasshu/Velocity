@@ -20,6 +20,7 @@ import {
 } from "ionicons/icons";
 import { lazy, Suspense } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
+import LegalLinks from "../components/LegalLinks";
 import StravaSettingsSection from "../components/StravaSettingsSection";
 import PushSettingsSection from "../components/PushSettingsSection";
 import { useAuth } from "../auth/authContext";
@@ -92,7 +93,7 @@ const sections = [
   {
     id: "confidentialite",
     title: "Confidentialité",
-    description: "Visibilité et comptes bloqués",
+    description: "Visibilité, comptes bloqués et informations légales",
     icon: shieldCheckmarkOutline,
   },
   {
@@ -202,6 +203,16 @@ function SettingsSection({ section }: { section: string }) {
         <div className="settings-section-stack" key={player?.id}>
           <AccountVisibilitySection player={player} onChanged={refreshPlayer} />
           <BlockedPlayersSection />
+          <section
+            aria-labelledby="privacy-settings-heading"
+            className="privacy-settings"
+          >
+            <h2 id="privacy-settings-heading">Mes données personnelles</h2>
+            <Link to="/mes-donnees" className="privacy-settings-action">
+              Gérer mes demandes sur mes données
+            </Link>
+            <LegalLinks />
+          </section>
         </div>
       );
     case "notifications":

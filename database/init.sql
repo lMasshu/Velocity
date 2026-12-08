@@ -290,7 +290,7 @@ CREATE TABLE IF NOT EXISTS private_messages (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     position BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE,
     sender_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
-    recipient_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    recipient_id UUID REFERENCES players(id) ON DELETE SET NULL,
     client_message_id UUID NOT NULL,
     body TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -738,3 +738,62 @@ CREATE TABLE IF NOT EXISTS duel_participants (
 );
 -- Duels d'un joueur : accès des participants figés, retrait de sa sélection à son départ
 CREATE INDEX IF NOT EXISTS duel_participants_player_idx ON duel_participants (player_id);
+
+-- Demandes de droits RGPD : même schéma que 034_privacy_requests.sql.
+CREATE TABLE IF NOT EXISTS privacy_officers (
+    player_id UUID PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS privacy_requests (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    player_id UUID REFERENCES players(id) ON DELETE SET NULL,
+    kind TEXT NOT NULL CHECK (kind IN (
+        'access', 'rectification', 'erasure', 'restriction', 'objection', 'portability', 'withdrawal'
+    )),
+    detail TEXT NOT NULL CHECK (char_length(detail) <= 2000),
+    status TEXT NOT NULL CHECK (status IN (
+        'awaiting_confirmation', 'received', 'needs_information', 'extended', 'completed', 'refused', 'erasing'
+    )),
+    confirmation_hash TEXT,
+    confirmation_expires_at TIMESTAMPTZ,
+    response TEXT CHECK (char_length(response) <= 4000),
+    supplement TEXT CHECK (char_length(supplement) <= 2000),
+    exported_json JSONB,
+    export_expires_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    due_at TIMESTAMPTZ NOT NULL DEFAULT (((now() AT TIME ZONE 'UTC') + INTERVAL '1 month') AT TIME ZONE 'UTC'),
+    closed_at TIMESTAMPTZ,
+    CHECK ((confirmation_hash IS NULL) = (confirmation_expires_at IS NULL))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS privacy_requests_open_idx
+    ON privacy_requests (player_id, kind) WHERE closed_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS privacy_requests_due_idx ON privacy_requests (due_at) WHERE closed_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS privacy_request_decisions (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    request_id UUID NOT NULL REFERENCES privacy_requests(id) ON DELETE CASCADE,
+    officer_id UUID REFERENCES players(id) ON DELETE SET NULL,
+    decision TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Sur une base existante, 034 pose ces contraintes après les autres migrations.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_attribute WHERE attrelid = 'players'::regclass
+            AND attname = 'account_status' AND NOT attisdropped
+    ) THEN
+        ALTER TABLE players ADD COLUMN IF NOT EXISTS privacy_erasure_pending BOOLEAN NOT NULL DEFAULT FALSE
+            CHECK (NOT privacy_erasure_pending OR account_status = 'banned');
+    END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS privacy_erasure_jobs (
+    request_id UUID PRIMARY KEY REFERENCES privacy_requests(id) ON DELETE CASCADE,
+    email CITEXT NOT NULL,
+    erased_at TIMESTAMPTZ,
+    retry_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
