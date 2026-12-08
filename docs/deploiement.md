@@ -502,6 +502,26 @@ foreach ($p in 22,5432,6379) { "VM2 $p : " + (Test-NetConnection 10.1.136.70 -Po
 ```
 ✅ VM1 : `True` pour 22/80/443, `False` pour le reste. VM2 : tout à `False`.
 
+**9.4 Relance automatique du réseau** — le 7/12, après un gel mémoire, `systemd-networkd` a laissé `ens18`
+en échec sans renouveler le bail DHCP : VM1 est restée 28 h hors ligne. Un minuteur vérifie toutes les
+2 minutes que `ens18` a une adresse et n'est pas en échec, sinon il lance `networkctl reconfigure ens18`.
+💻 :
+```powershell
+scp infrastructure\deploy\common\network-watchdog.* vm1:/tmp/
+```
+```powershell
+scp infrastructure\deploy\common\network-watchdog.* vm2:/tmp/
+```
+🟦🟩 :
+```bash
+sudo install -m 755 /tmp/network-watchdog.sh /usr/local/sbin/network-watchdog
+sudo install -m 644 /tmp/network-watchdog.service /tmp/network-watchdog.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now network-watchdog.timer
+systemctl list-timers network-watchdog.timer
+```
+✅ Le minuteur apparaît avec une prochaine exécution. Ses interventions se lisent avec
+`journalctl -t network-watchdog`.
+
 ---
 
 ## Contrat pour les devs (apps/ws, apps/workers)

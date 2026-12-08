@@ -1,0 +1,7 @@
+[Unit]
+Description=Relance le réseau si systemd-networkd a abandonné ens18
+After=systemd-networkd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/network-watchdog ens18
