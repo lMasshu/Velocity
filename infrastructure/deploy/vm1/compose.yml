@@ -97,11 +97,19 @@ services:
       - "127.0.0.1:15672:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+    # Plafond mémoire, swap compris : une saturation reste dans le conteneur au lieu de geler VM1.
+    # Le 5/12, des contrôles de santé empilés (~190 machines Erlang) ont rempli RAM et swap ;
+    # VM1 a gelé et perdu son bail DHCP. RabbitMQ 4 règle son seuil mémoire sur cette limite.
+    mem_limit: 768m
+    memswap_limit: 768m
     healthcheck:
+      # Chaque contrôle démarre une machine Erlang (~50 Mo) et Docker ne l'arrête pas à l'expiration :
+      # un intervalle de 10 s égal au délai laissait les contrôles lents s'empiler.
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 10s
-      retries: 10
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
     networks: [backend]
 
   # Services pas encore écrits par les devs : activés avec COMPOSE_PROFILES=realtime dans le .env
