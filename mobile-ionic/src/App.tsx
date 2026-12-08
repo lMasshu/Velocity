@@ -35,19 +35,22 @@ import {
 } from "./services/workoutOutbox";
 const loadMap = () => import("./pages/Map");
 const loadDefis = () => import("./pages/Defis");
+const loadActivityDetail = () => import("./pages/ActivityDetail");
+const loadSettings = () => import("./pages/Settings");
+const loadPrivacyRequests = () => import("./pages/PrivacyRequests");
 const MapPage = lazy(loadMap);
 const Defis = lazy(loadDefis);
 import Parcours from "./pages/Parcours";
 import ParcoursDetail from "./pages/ParcoursDetail";
 import TeamProfile from "./pages/TeamProfile";
-const ActivityDetail = lazy(() => import("./pages/ActivityDetail"));
+const ActivityDetail = lazy(loadActivityDetail);
 import Profile from "./pages/Profile";
 import Notifications from "./pages/Notifications";
 import FriendSearch from "./pages/FriendSearch";
 import FriendProfile from "./pages/FriendProfile";
 import Messages from "./pages/Messages";
-const Settings = lazy(() => import("./pages/Settings"));
-const PrivacyRequests = lazy(() => import("./pages/PrivacyRequests"));
+const Settings = lazy(loadSettings);
+const PrivacyRequests = lazy(loadPrivacyRequests);
 import { PRIVACY_PATH, PRIVACY_RETURN_KEY } from "./services/privacyRequests";
 import SportSelection from "./pages/SportSelection";
 import AuthPage from "./pages/AuthPage";
@@ -88,8 +91,9 @@ import MessageArrivalNotice from "./components/MessageArrivalNotice";
 import AndroidPushBridge from "./components/AndroidPushBridge";
 import LocationNotice from "./components/LocationNotice";
 import { formatChallengePoints } from "./services/collectiveChallenge";
+import { fonduePages } from "./navigation/fonduePages";
 
-setupIonicReact();
+setupIonicReact({ navAnimation: fonduePages });
 
 // Pages "poussées" où la barre d'onglets est masquée
 const ROUTES_WITHOUT_TAB_BAR = ["/notifications", "/parametres", "/messages"];
@@ -203,6 +207,10 @@ const AppTabs: React.FC = () => {
     if (!playerId || pathname !== "/accueil") return;
     const warmTabs = () => {
       void loadDefis().catch(() => undefined);
+      // Pages « poussées » : leur morceau est prêt avant le tap, sans squelette à l'ouverture
+      void loadSettings().catch(() => undefined);
+      void loadPrivacyRequests().catch(() => undefined);
+      void loadActivityDetail().catch(() => undefined);
       void loadMap()
         .then(() => import("mapbox-gl"))
         .then(({ default: mapbox }) => mapbox.prewarm())
