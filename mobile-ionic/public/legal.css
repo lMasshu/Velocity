@@ -1,26 +1,27 @@
-/* Documents légaux statiques : lisibles sur un téléphone de 360 px, clair et sombre. */
+/* Documents légaux statiques : lisibles sur un téléphone de 360 px, clair et sombre.
+   Couleurs reprises des jetons --sq-* de src/theme/design-system.css. */
 :root {
   color-scheme: light dark;
-  --legal-text: #172019;
-  --legal-muted: #4b5a50;
+  --legal-text: #0f172a;
+  --legal-muted: #475569;
   --legal-bg: #fbfcf8;
   --legal-surface: #ffffff;
-  --legal-border: #d9e0d6;
-  --legal-link: #235543;
-  --legal-draft-bg: #fff7e0;
-  --legal-draft-border: #c99a1d;
+  --legal-border: #e2e8f0;
+  --legal-link: #4d7c0f;
+  --legal-brand: #aff33e;
+  --legal-brand-fg: #000000;
+  --legal-brand-soft: rgba(175, 243, 62, 0.16);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --legal-text: #e2e8f0;
-    --legal-muted: #a3b1c2;
-    --legal-bg: #0f172a;
-    --legal-surface: #162033;
-    --legal-border: #2b3a52;
-    --legal-link: #a7f3d0;
-    --legal-draft-bg: #2a2410;
-    --legal-draft-border: #d6a72a;
+    --legal-text: #f8fafc;
+    --legal-muted: #94a3b8;
+    --legal-bg: #020617;
+    --legal-surface: #0f172a;
+    --legal-border: #1e293b;
+    --legal-link: #c3f668;
+    --legal-brand-soft: rgba(175, 243, 62, 0.12);
   }
 }
 
@@ -67,6 +68,9 @@ main {
 
 h1 {
   margin: 16px 0 12px;
+  padding-bottom: 12px;
+  background: linear-gradient(var(--legal-brand), var(--legal-brand)) left
+    bottom / 48px 4px no-repeat;
   font-size: clamp(1.5rem, 6vw, 2rem);
   line-height: 1.2;
   letter-spacing: -0.02em;
@@ -138,10 +142,9 @@ main > a:first-child::before {
 
 .draft {
   padding: 12px 14px;
-  border: 1px solid var(--legal-draft-border);
-  border-left-width: 4px;
+  border-left: 4px solid var(--legal-brand);
   border-radius: 8px;
-  background: var(--legal-draft-bg);
+  background: var(--legal-brand-soft);
 }
 
 /* Sommaire : pastilles qui passent à la ligne, cibles de 44 px. */
@@ -169,6 +172,11 @@ nav[aria-label="Dans cette page"] a {
   font-size: 0.9rem;
   line-height: 1.3;
   text-decoration: none;
+}
+
+nav[aria-label="Dans cette page"] a:hover {
+  border-color: var(--legal-brand);
+  background: var(--legal-brand-soft);
 }
 
 /* Listes de définitions (mentions légales) empilées sur mobile. */
@@ -216,5 +224,9 @@ dd {
   body {
     background: #fff;
     color: #000;
+  }
+
+  h1 {
+    background: none;
   }
 }
