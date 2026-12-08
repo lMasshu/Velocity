@@ -1,6 +1,11 @@
 import { FormEvent, useRef, useState } from "react";
 import { IonContent, IonIcon, IonPage, IonSpinner } from "@ionic/react";
-import { eyeOffOutline, eyeOutline } from "ionicons/icons";
+import {
+  chevronBackOutline,
+  eyeOffOutline,
+  eyeOutline,
+  mailOutline,
+} from "ionicons/icons";
 import { authErrorMessage, useAuth } from "../auth/authContext";
 import {
   AuthFormValues as FormValues,
@@ -10,6 +15,7 @@ import {
   validateAuthForm,
   validateAuthField,
 } from "../auth/authForm";
+import { LegalConsent } from "../components/LegalLinks";
 import "./AuthPage.css";
 
 const GoogleLogo: React.FC = () => (
@@ -43,6 +49,8 @@ const AuthPage: React.FC = () => {
     androidCredentialSelector,
   } = useAuth();
   const [mode, setMode] = useState<Mode>("login");
+  // Inscription : choix du moyen (Google ou e-mail) avant d'afficher le formulaire.
+  const [registerWithEmail, setRegisterWithEmail] = useState(false);
   const [values, setValues] = useState<FormValues>({
     username: "",
     email: "",
@@ -77,6 +85,8 @@ const AuthPage: React.FC = () => {
     ) : null;
 
   const isRegister = mode === "register";
+  const showRegisterChoice =
+    isRegister && googleAvailable && !registerWithEmail;
   const passwordEval = evaluatePassword(values.password);
 
   const update =
@@ -88,6 +98,7 @@ const AuthPage: React.FC = () => {
   const switchMode = (next: Mode) => {
     if (submitting.current) return;
     setMode(next);
+    setRegisterWithEmail(false);
     setShowPassword(false);
     setTouched({});
     setError(null);
@@ -239,203 +250,261 @@ const AuthPage: React.FC = () => {
               </>
             )}
 
-            <form
-              className="sq-auth-form"
-              key={mode}
-              onSubmit={handleSubmit}
-              noValidate
-            >
-              {isRegister && (
-                <label className="sq-auth-field" htmlFor="auth-username">
-                  <span id="auth-username-label">Pseudo</span>
-                  <input
-                    id="auth-username"
-                    {...fieldProps("username")}
-                    name="username"
-                    autoComplete="username"
-                    value={values.username}
-                    onChange={update("username")}
-                    maxLength={40}
-                    required
-                  />
-                  {fieldMessage("username")}
-                </label>
-              )}
-
-              <label className="sq-auth-field" htmlFor="auth-email">
-                <span id="auth-email-label">E-mail</span>
-                <input
-                  id="auth-email"
-                  {...fieldProps("email")}
-                  type="email"
-                  name="email"
-                  inputMode="email"
-                  autoComplete={isRegister ? "email" : "username"}
-                  autoCapitalize="none"
-                  value={values.email}
-                  onChange={update("email")}
-                  maxLength={254}
-                  required
-                />
-                {fieldMessage("email")}
-              </label>
-
-              <div className="sq-auth-field">
-                <label
-                  id="auth-password-label"
-                  htmlFor={isRegister ? "register-password" : "login-password"}
+            {showRegisterChoice && (
+              <div className="sq-auth-choice">
+                <button
+                  type="button"
+                  className="sq-auth-choice-button sq-auth-choice-button--google"
+                  onClick={handleGoogle}
+                  disabled={busy !== null}
+                  aria-busy={busy === "google"}
                 >
-                  Mot de passe
-                </label>
-                <div className="sq-auth-password">
-                  <input
-                    {...fieldProps("password")}
-                    key={isRegister ? "reg-pwd" : "login-pwd"}
-                    id={isRegister ? "register-password" : "login-password"}
-                    type={showPassword ? "text" : "password"}
-                    name={isRegister ? "new-password" : "password"}
-                    aria-describedby={
-                      [
-                        fieldError("password") ? "auth-password-error" : "",
-                        isRegister && values.password.length === 0
-                          ? "auth-password-hint"
-                          : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ") || undefined
-                    }
-                    autoComplete={
-                      isRegister ? "new-password" : "current-password"
-                    }
-                    value={values.password}
-                    onChange={update("password")}
-                    maxLength={128}
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="sq-auth-eye"
-                    onClick={() => setShowPassword((shown) => !shown)}
-                    aria-label={
-                      showPassword
-                        ? "Masquer le mot de passe"
-                        : "Afficher le mot de passe"
-                    }
-                  >
-                    <IonIcon
-                      icon={showPassword ? eyeOutline : eyeOffOutline}
-                      aria-hidden="true"
-                    />
-                  </button>
-                </div>
-                {fieldMessage("password")}
-                {isRegister && values.password.length > 0 && (
-                  <div
-                    className="sq-password-strength-container"
-                    aria-live="polite"
-                  >
-                    <div className="sq-password-meter-header">
-                      <span className="sq-password-meter-title">
-                        Norme de sécurité (CNIL / ANSSI)
-                      </span>
-                      <span
-                        className={`sq-password-meter-badge sq-strength-${passwordEval.colorClass}`}
-                      >
-                        {passwordEval.label}
-                      </span>
-                    </div>
-                    <div
-                      className="sq-password-meter-track"
-                      role="progressbar"
-                      aria-valuenow={passwordEval.score}
-                      aria-valuemin={0}
-                      aria-valuemax={passwordEval.maxScore}
-                      aria-label="Force du mot de passe"
-                    >
-                      <div
-                        className={`sq-password-meter-fill sq-strength-${passwordEval.colorClass}`}
-                        style={{
-                          width: `${(passwordEval.score / passwordEval.maxScore) * 100}%`,
-                        }}
-                      />
-                    </div>
-                    <ul className="sq-password-checklist">
-                      {passwordEval.criteria.map((c) => (
-                        <li
-                          key={c.id}
-                          className={`sq-password-check-item ${c.met ? "met" : "unmet"}`}
-                        >
-                          <span
-                            className="sq-password-check-icon"
-                            aria-hidden="true"
-                          >
-                            {c.met ? "✓" : "○"}
-                          </span>
-                          <span>{c.label}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {isRegister && values.password.length === 0 && (
-                  <small id="auth-password-hint">
-                    Au moins {MIN_PASSWORD_LENGTH} caractères avec majuscule,
-                    minuscule, chiffre et symbole.
-                  </small>
+                  {busy === "google" ? (
+                    <IonSpinner name="crescent" aria-label="Chargement" />
+                  ) : (
+                    <GoogleLogo />
+                  )}
+                  <span>S’inscrire avec Google</span>
+                </button>
+                <button
+                  type="button"
+                  className="sq-auth-choice-button"
+                  onClick={() => {
+                    setError(null);
+                    setRegisterWithEmail(true);
+                  }}
+                  disabled={busy !== null}
+                >
+                  <IonIcon icon={mailOutline} aria-hidden="true" />
+                  <span>S’inscrire avec une adresse e-mail</span>
+                </button>
+                {error && (
+                  <p className="sq-auth-error" role="alert">
+                    {error}
+                  </p>
                 )}
               </div>
+            )}
 
-              {isRegister && (
-                <label className="sq-auth-field" htmlFor="auth-confirm">
-                  <span id="auth-confirm-label">Confirmer le mot de passe</span>
+            {isRegister && googleAvailable && registerWithEmail && (
+              <button
+                type="button"
+                className="sq-auth-back"
+                onClick={() => {
+                  if (submitting.current) return;
+                  setError(null);
+                  setTouched({});
+                  setRegisterWithEmail(false);
+                }}
+              >
+                <IonIcon icon={chevronBackOutline} aria-hidden="true" />
+                Autres options d’inscription
+              </button>
+            )}
+
+            {!showRegisterChoice && (
+              <form
+                className="sq-auth-form"
+                key={mode}
+                onSubmit={handleSubmit}
+                noValidate
+              >
+                {isRegister && (
+                  <label className="sq-auth-field" htmlFor="auth-username">
+                    <span id="auth-username-label">Pseudo</span>
+                    <input
+                      id="auth-username"
+                      {...fieldProps("username")}
+                      name="username"
+                      autoComplete="username"
+                      value={values.username}
+                      onChange={update("username")}
+                      maxLength={40}
+                      required
+                    />
+                    {fieldMessage("username")}
+                  </label>
+                )}
+
+                <label className="sq-auth-field" htmlFor="auth-email">
+                  <span id="auth-email-label">E-mail</span>
                   <input
-                    id="auth-confirm"
-                    {...fieldProps("confirm")}
-                    type={showPassword ? "text" : "password"}
-                    name="confirm"
-                    autoComplete="new-password"
-                    value={values.confirm}
-                    onChange={update("confirm")}
-                    maxLength={128}
+                    id="auth-email"
+                    {...fieldProps("email")}
+                    type="email"
+                    name="email"
+                    inputMode="email"
+                    autoComplete={isRegister ? "email" : "username"}
+                    autoCapitalize="none"
+                    value={values.email}
+                    onChange={update("email")}
+                    maxLength={254}
                     required
                   />
-                  {fieldMessage("confirm")}
+                  {fieldMessage("email")}
                 </label>
-              )}
 
-              {error && (
-                <p className="sq-auth-error" role="alert">
-                  {error}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                className="sq-auth-submit sq-morph-button"
-                disabled={busy !== null}
-                aria-busy={busy === "form"}
-                aria-label={
-                  busy === "form"
-                    ? isRegister
-                      ? "Création du compte en cours"
-                      : "Connexion en cours"
-                    : undefined
-                }
-                data-busy={busy === "form"}
-              >
-                <span className="sq-morph-face">
-                  {busy === "form" ? (
-                    <IonSpinner name="crescent" aria-label="Chargement" />
-                  ) : isRegister ? (
-                    "Créer mon compte"
-                  ) : (
-                    "Se connecter"
+                <div className="sq-auth-field">
+                  <label
+                    id="auth-password-label"
+                    htmlFor={
+                      isRegister ? "register-password" : "login-password"
+                    }
+                  >
+                    Mot de passe
+                  </label>
+                  <div className="sq-auth-password">
+                    <input
+                      {...fieldProps("password")}
+                      key={isRegister ? "reg-pwd" : "login-pwd"}
+                      id={isRegister ? "register-password" : "login-password"}
+                      type={showPassword ? "text" : "password"}
+                      name={isRegister ? "new-password" : "password"}
+                      aria-describedby={
+                        [
+                          fieldError("password") ? "auth-password-error" : "",
+                          isRegister && values.password.length === 0
+                            ? "auth-password-hint"
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ") || undefined
+                      }
+                      autoComplete={
+                        isRegister ? "new-password" : "current-password"
+                      }
+                      value={values.password}
+                      onChange={update("password")}
+                      maxLength={128}
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="sq-auth-eye"
+                      onClick={() => setShowPassword((shown) => !shown)}
+                      aria-label={
+                        showPassword
+                          ? "Masquer le mot de passe"
+                          : "Afficher le mot de passe"
+                      }
+                    >
+                      <IonIcon
+                        icon={showPassword ? eyeOutline : eyeOffOutline}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </div>
+                  {fieldMessage("password")}
+                  {isRegister && values.password.length > 0 && (
+                    <div
+                      className="sq-password-strength-container"
+                      aria-live="polite"
+                    >
+                      <div className="sq-password-meter-header">
+                        <span className="sq-password-meter-title">
+                          Norme de sécurité (CNIL / ANSSI)
+                        </span>
+                        <span
+                          className={`sq-password-meter-badge sq-strength-${passwordEval.colorClass}`}
+                        >
+                          {passwordEval.label}
+                        </span>
+                      </div>
+                      <div
+                        className="sq-password-meter-track"
+                        role="progressbar"
+                        aria-valuenow={passwordEval.score}
+                        aria-valuemin={0}
+                        aria-valuemax={passwordEval.maxScore}
+                        aria-label="Force du mot de passe"
+                      >
+                        <div
+                          className={`sq-password-meter-fill sq-strength-${passwordEval.colorClass}`}
+                          style={{
+                            width: `${(passwordEval.score / passwordEval.maxScore) * 100}%`,
+                          }}
+                        />
+                      </div>
+                      <ul className="sq-password-checklist">
+                        {passwordEval.criteria.map((c) => (
+                          <li
+                            key={c.id}
+                            className={`sq-password-check-item ${c.met ? "met" : "unmet"}`}
+                          >
+                            <span
+                              className="sq-password-check-icon"
+                              aria-hidden="true"
+                            >
+                              {c.met ? "✓" : "○"}
+                            </span>
+                            <span>{c.label}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
-                </span>
-              </button>
-            </form>
+                  {isRegister && values.password.length === 0 && (
+                    <small id="auth-password-hint">
+                      Au moins {MIN_PASSWORD_LENGTH} caractères avec majuscule,
+                      minuscule, chiffre et symbole.
+                    </small>
+                  )}
+                </div>
 
-            {googleAvailable && (
+                {isRegister && (
+                  <label className="sq-auth-field" htmlFor="auth-confirm">
+                    <span id="auth-confirm-label">
+                      Confirmer le mot de passe
+                    </span>
+                    <input
+                      id="auth-confirm"
+                      {...fieldProps("confirm")}
+                      type={showPassword ? "text" : "password"}
+                      name="confirm"
+                      autoComplete="new-password"
+                      value={values.confirm}
+                      onChange={update("confirm")}
+                      maxLength={128}
+                      required
+                    />
+                    {fieldMessage("confirm")}
+                  </label>
+                )}
+
+                {error && (
+                  <p className="sq-auth-error" role="alert">
+                    {error}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  className="sq-auth-submit sq-morph-button"
+                  disabled={busy !== null}
+                  aria-busy={busy === "form"}
+                  aria-label={
+                    busy === "form"
+                      ? isRegister
+                        ? "Création du compte en cours"
+                        : "Connexion en cours"
+                      : undefined
+                  }
+                  data-busy={busy === "form"}
+                >
+                  <span className="sq-morph-face">
+                    {busy === "form" ? (
+                      <IonSpinner name="crescent" aria-label="Chargement" />
+                    ) : isRegister ? (
+                      "Créer mon compte"
+                    ) : (
+                      "Se connecter"
+                    )}
+                  </span>
+                </button>
+              </form>
+            )}
+
+            {googleAvailable && !isRegister && (
               <>
                 <div className="sq-auth-divider" aria-hidden="true">
                   <span>ou</span>
@@ -459,6 +528,7 @@ const AuthPage: React.FC = () => {
               </>
             )}
           </section>
+          <LegalConsent />
         </main>
       </IonContent>
     </IonPage>

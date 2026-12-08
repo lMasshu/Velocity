@@ -20,7 +20,7 @@ android {
         recette {
             initWith debug
             matchingFallbacks = ['debug']
-            applicationIdSuffix = '.recette'
+            applicationIdSuffix = providers.gradleProperty('rgpdRecette').isPresent() ? '.rgpd' : '.recette'
         }
         release {
             minifyEnabled false

@@ -242,3 +242,42 @@
   margin: 0;
   color: var(--sq-text-muted);
 }
+
+/* Confidentialité : bloc « Mes données personnelles » avec action principale distincte. */
+.privacy-settings {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg);
+  background: var(--sq-surface-card);
+}
+
+.privacy-settings h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  letter-spacing: -0.01em;
+}
+
+.privacy-settings-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 10px 16px;
+  border-radius: var(--sq-radius-md);
+  background: var(--sq-color-primary);
+  color: var(--sq-primary-fg);
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+.privacy-settings-action:focus-visible {
+  outline: 2px solid var(--sq-text-main);
+  outline-offset: 2px;
+}
+
+.privacy-settings-action:active {
+  transform: scale(0.98);
+}

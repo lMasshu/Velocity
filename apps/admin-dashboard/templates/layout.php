@@ -47,6 +47,9 @@ use StrideAdmin\Security;
             <span class="sq-tab-count sq-tabular"><?= Security::e((string) $openReportsCount) ?></span>
           <?php endif; ?>
         </a>
+        <a class="sq-tab <?= $activeTab === 'privacy' ? 'sq-tab-active' : '' ?>" href="/privacy.php">
+          Demandes RGPD
+        </a>
       </nav>
 
       <div class="sq-controls">
