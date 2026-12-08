@@ -91,8 +91,9 @@ import MessageArrivalNotice from "./components/MessageArrivalNotice";
 import AndroidPushBridge from "./components/AndroidPushBridge";
 import LocationNotice from "./components/LocationNotice";
 import { formatChallengePoints } from "./services/collectiveChallenge";
+import { fonduePages } from "./navigation/fonduePages";
 
-setupIonicReact();
+setupIonicReact({ navAnimation: fonduePages });
 
 // Pages "poussées" où la barre d'onglets est masquée
 const ROUTES_WITHOUT_TAB_BAR = ["/notifications", "/parametres", "/messages"];
