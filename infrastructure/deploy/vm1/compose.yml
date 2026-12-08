@@ -31,6 +31,10 @@ services:
       - "443:443"
     volumes:
       - /opt/stride-quest/certs:/etc/nginx/certs:ro
+    # Plafonds mémoire (swap compris) sur chaque service : un conteneur qui s'emballe
+    # est arrêté seul au lieu de faire geler VM1 (incident du 5/12, voir le service rabbitmq).
+    mem_limit: 256m
+    memswap_limit: 256m
     security_opt: ["no-new-privileges:true"]
     depends_on:
       api:
@@ -75,8 +79,12 @@ services:
     volumes:
       # Répertoire hôte dédié, monté uniquement dans l’API ; peut rester vide si FCM est désactivé.
       - /opt/stride-quest/firebase:/run/stride-quest/firebase:ro
+    mem_limit: 512m
+    memswap_limit: 512m
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      # Le contrôle s'arrête seul après 4 s : Docker ne tue pas un contrôle expiré, et un fetch
+      # sans délai resterait bloqué si l'API ne répond plus, comme les contrôles RabbitMQ du 5/12.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -181,6 +189,8 @@ services:
     ports:
       # Accessible uniquement en local via tunnel SSH (comme RabbitMQ sur 15672).
       - "127.0.0.1:8080:8080"
+    mem_limit: 256m
+    memswap_limit: 256m
     environment:
       API_INTERNAL_URL: http://api:3000
       ADMIN_SESSION_NAME: sq_admin_sid
