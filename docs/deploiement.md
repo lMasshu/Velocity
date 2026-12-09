@@ -13,10 +13,11 @@ Fichiers utilisés : `infrastructure/deploy/` et `.github/workflows/deploy.yml`.
  Téléphones / PC (réseau ou VPN IUT)
         │ HTTPS 443 / WSS (CA maison)
         ▼
-┌──────────────── VM1 10.1.136.55 (exposée : 22, 80→443, 443) ────────────────┐
+┌──────────── VM1 10.1.136.55 (exposée : 22, 80→443, 443, 8443) ──────────────┐
 │  nginx ──/api/*──► api:3000 ──AMQP──► rabbitmq:5672 ◄── workers            │
 │    │   ──/ws/*───► ws:3001                                                   │
-│    └── / (front web Ionic)        rabbitmq admin : 127.0.0.1:15672 (tunnel)  │
+│    ├── / (front web Ionic)        rabbitmq admin : 127.0.0.1:15672 (tunnel)  │
+│    └── :8443 ────► admin-dashboard:8080 (panel d'administration PHP)         │
 │  réseau Docker interne « backend » : aucun autre port publié                 │
 └──────────────────────────────┬──────────────────────────────────────────────┘
                      WireGuard  │ 10.10.0.1 ⇄ 10.10.0.2 (UDP 51820, chiffré)
@@ -35,11 +36,11 @@ Fichiers utilisés : `infrastructure/deploy/` et `.github/workflows/deploy.yml`.
 | WireGuard | 51820/udp VM2 | 10.1.136.55 uniquement |
 | PostgreSQL / Redis | 5432, 6379 VM2 | tunnel wg0, 10.10.0.1 uniquement |
 | RabbitMQ admin | 15672 VM1 | 127.0.0.1 → tunnel SSH |
-| Dashboard admin PHP | 8080 VM1 | 127.0.0.1 → tunnel SSH (`ssh -N -L 8080:127.0.0.1:8080 vm1`) |
+| Panel d'administration (HTTPS) | 8443/tcp VM1 | réseau IUT (connexion réservée aux comptes admin) |
 
 **Pourquoi ce n'est pas contourné par Docker** : Docker écrit ses propres règles iptables pour
 les ports publiés, sans passer par UFW. Ici :
-- VM1 ne publie que 80/443 (voulus publics) ainsi que 15672 et 8080 sur 127.0.0.1 (injoignables de l'extérieur) ;
+- VM1 ne publie que 80, 443 et 8443 (voulus publics, tous servis par Nginx) ainsi que 15672 sur 127.0.0.1 (injoignable de l'extérieur) ;
 - Nginx renvoie `404` sur `/api/admin/*` : seul le conteneur `admin-dashboard` y accède sur le réseau interne `backend` ;
 - Pour promouvoir le premier compte administrateur sur VM2 : `UPDATE players SET role = 'admin' WHERE email = 'admin@exemple.fr';` ;
 - VM2 ne publie **aucun** port : Postgres et Redis tournent en `network_mode: host` et n'écoutent
@@ -138,6 +139,7 @@ sudo ufw default allow outgoing
 sudo ufw allow 22/tcp
 sudo ufw allow 80/tcp
 sudo ufw allow 443/tcp
+sudo ufw allow 8443/tcp comment 'panel admin (HTTPS)'
 sudo ufw enable
 sudo ufw status verbose
 ```
@@ -329,7 +331,7 @@ exit
 ```bash
 sudo ss -tlnp | grep -v 127.0.0
 ```
-✅ Seuls 22, 80 et 443 écoutent sur une adresse publique (`0.0.0.0`).
+✅ Seuls 22, 80, 443 et 8443 écoutent sur une adresse publique (`0.0.0.0`).
 
 **Interface RabbitMQ** : 💻 `ssh -N sae-vm1-rabbitmq`, puis ouvre http://localhost:15672 sur ton PC
 (utilisateur `stride`, mot de passe = `RABBITMQ_PASSWORD` du `.env`). `Ctrl+C` ferme le tunnel.
@@ -499,6 +501,56 @@ ce fichier ailleurs. Le domaine des clés (RP) peut être différent de l'URL de
 (`:app:assembleRecette`, voir `docs/build-android.md`). La variante recette hérite de *debug* : elle fait
 confiance à la CA installée sur le téléphone, qui doit être sur le réseau ou le VPN de l'IUT.
 
+### Panel d'administration (port 8443)
+
+Adresse : **https://10.1.136.55:8443** (réseau ou VPN IUT, `ca.crt` installée). Nginx le sert en HTTPS
+avec le même certificat que l'appli ; le conteneur `admin-dashboard` ne publie aucun port.
+
+1. 🟦 **Pare-feu de VM1** (une fois, sur une VM déjà installée) :
+   ```bash
+   sudo ufw allow 8443/tcp comment 'panel admin (HTTPS)'
+   ```
+   Docker contourne UFW pour ses ports publiés : 8443 répond dès le déploiement. La règle garde UFW
+   conforme à ce qui est réellement ouvert, comme pour 80 et 443.
+2. 🟩 **Donner le rôle admin** à un compte existant de l'appli (sur VM2, adapter l'e-mail) :
+   ```bash
+   sudo docker exec -it stride-data-postgres-1 psql -U stride_admin -d stride_quest -c "UPDATE players SET role = 'admin' WHERE email = 'prenom.nom@exemple.fr';"
+   ```
+   ✅ `UPDATE 1`. Se connecter ensuite au panel avec l'e-mail et le mot de passe de ce compte.
+
+Protections : connexion limitée à 20 essais par minute et par IP (Nginx), rôle revérifié par l'API à
+chaque connexion, cookie de session `Secure`, `HttpOnly` et `SameSite=Strict`, jeton CSRF sur chaque
+formulaire. Limite : tout le réseau de l'IUT voit la page de connexion ; seul un mot de passe admin la
+protège. Durcissement possible plus tard : certificat client signé par la CA maison.
+
+### Export Strava (optionnel)
+
+Le compose transmet déjà les variables `STRAVA_*` à l'API ; les migrations `014` et `015` sont jouées
+par `migrate`. Strava ne rappelle pas le serveur : il redirige seulement le **navigateur** du joueur vers
+le callback, donc une adresse privée de l'IUT convient. L'API appelle `www.strava.com` en HTTPS sortant.
+
+1. **Le dev propriétaire de l'application Strava** (https://www.strava.com/settings/api) met
+   `10.1.136.55` dans *Authorization Callback Domain* (sans `https://` ni chemin ; un seul domaine par
+   application) et transmet en privé le *Client ID* et le *Client Secret* (secret : jamais sur un salon).
+2. 🟦 `sudo nano /opt/stride-quest/.env` : renseigner
+   ```
+   STRAVA_CLIENT_ID=<Client ID>
+   STRAVA_CLIENT_SECRET=<Client Secret>
+   STRAVA_TOKEN_KEY=
+   STRAVA_CALLBACK_URL=https://10.1.136.55/api/strava/callback
+   STRAVA_RETURN_URL=https://10.1.136.55/parametres
+   ```
+   puis générer la clé de chiffrement des jetons Strava directement dans le fichier :
+   ```bash
+   sudo sed -i "s|^STRAVA_TOKEN_KEY=.*|STRAVA_TOKEN_KEY=$(openssl rand -hex 32)|" /opt/stride-quest/.env
+   ```
+   Ne plus la changer : une nouvelle clé rend illisibles les liaisons existantes (les joueurs doivent
+   relier Strava à nouveau).
+3. Redéployer (Actions → *Deploy recette* → *Run workflow*). Si une des cinq valeurs manque ou si la clé
+   n'est pas en hexadécimal sur 64 caractères, l'API démarre sans Strava (bouton désactivé).
+4. Tester : **Paramètres → Applications → Strava → Connecter**, autoriser chez Strava, puis exporter une
+   sortie depuis son détail. Sur Android, fermer l'onglet Strava après l'autorisation.
+
 ---
 
 ## Phase 9 — Durcissement final
@@ -536,12 +588,12 @@ recommençant `status numbered` entre les deux, car les numéros changent. Reten
 
 **9.3 💻 Contrôle final des ports**
 ```powershell
-foreach ($p in 22,80,443,15672,5672,3000) { "VM1 $p : " + (Test-NetConnection 10.1.136.55 -Port $p -WarningAction SilentlyContinue).TcpTestSucceeded }
+foreach ($p in 22,80,443,8443,8080,15672,5672,3000) { "VM1 $p : " + (Test-NetConnection 10.1.136.55 -Port $p -WarningAction SilentlyContinue).TcpTestSucceeded }
 ```
 ```powershell
 foreach ($p in 22,5432,6379) { "VM2 $p : " + (Test-NetConnection 10.1.136.70 -Port $p -WarningAction SilentlyContinue).TcpTestSucceeded }
 ```
-✅ VM1 : `True` pour 22/80/443, `False` pour le reste. VM2 : tout à `False`.
+✅ VM1 : `True` pour 22/80/443/8443, `False` pour le reste. VM2 : tout à `False`.
 
 **9.4 Relance automatique du réseau** — le 7/12, après un gel mémoire, `systemd-networkd` a laissé `ens18`
 en échec sans renouveler le bail DHCP : VM1 est restée 28 h hors ligne. Un minuteur vérifie toutes les
