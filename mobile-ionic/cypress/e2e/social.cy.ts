@@ -70,6 +70,38 @@ function ouvrirProfilDepuisDiscussion() {
   cy.contains("h1", peer.username).should("be.visible");
 }
 
+/**
+ * Titre de l'écran affiché entre le retour et le menu, centré dans la barre
+ * quand la largeur le permet.
+ */
+function verifierTitreCentre(largeur: number, centre: boolean) {
+  cy.viewport(largeur, 800);
+  cy.get(
+    "ion-router-outlet .ion-page:not(.ion-page-hidden) ion-header ion-title",
+  ).should(($titre) => {
+    expect($titre).to.have.length(1);
+    const titre = $titre[0];
+    const barre = titre.closest("ion-toolbar")!;
+    const texte = titre.ownerDocument.createRange();
+    texte.selectNodeContents(titre);
+    const rect = texte.getBoundingClientRect();
+    const cadre = barre.getBoundingClientRect();
+    const retour = barre
+      .querySelector('[slot="start"]')!
+      .getBoundingClientRect();
+    const menu = barre.querySelector('[slot="end"]')?.getBoundingClientRect();
+    expect(rect.width, `largeur du titre à ${largeur} px`).to.be.greaterThan(0);
+    expect(rect.left).to.be.at.least(retour.right);
+    if (menu) expect(rect.right).to.be.at.most(menu.left);
+    if (centre) {
+      expect(
+        rect.left + rect.width / 2,
+        `centre du titre à ${largeur} px`,
+      ).to.be.closeTo(cadre.left + cadre.width / 2, 1);
+    }
+  });
+}
+
 // Sortie d'un ami : vraies réponses de l'API (fixtures friend-activit*.json), sans aucune
 // position dans la série ni tracé dans le fil.
 const coureur = {
@@ -274,6 +306,26 @@ describe("Découverte et conversation entre amis", () => {
     cy.get('ion-searchbar input[aria-label="Rechercher un joueur"]').should(
       "be.visible",
     );
+  });
+
+  it("centre le nom de l’ami dans la conversation et le titre de son profil", () => {
+    preparerConversation();
+    visit(`${peerPath}/messages`);
+    cy.get(`a[aria-label="Voir le profil de ${peer.username}"]:visible`);
+    verifierTitreCentre(320, false);
+    verifierTitreCentre(360, true);
+    verifierTitreCentre(390, true);
+
+    ouvrirProfilDepuisDiscussion();
+    verifierTitreCentre(320, false);
+    verifierTitreCentre(360, true);
+    verifierTitreCentre(390, true);
+
+    // Profil ouvert depuis l'onglet Amis : retour « Amis » et menu du joueur.
+    visit(peerPath);
+    cy.contains("h1", peer.username).should("be.visible");
+    verifierTitreCentre(320, true);
+    verifierTitreCentre(390, true);
   });
 
   it("revient au profil puis à la recherche d’amis en gardant le pseudo saisi", () => {
