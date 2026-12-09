@@ -5,7 +5,11 @@ import {
   RouteResult,
   TransportProfile,
 } from "./mapboxDirections";
-import { searchPointsOfInterest } from "./mapboxGeocoding";
+import {
+  isCommercialMapboxPlace,
+  isDiscoveryMapboxPlace,
+  searchNearbyPointsOfInterest,
+} from "./mapboxGeocoding";
 import { haversineMeters } from "./geo";
 import { formatMetricNumber } from "./formatMetricNumber";
 
@@ -608,23 +612,23 @@ export function extractPoisFromMapbox(
       if (/^[A-Z]\s?\d+$/i.test(name)) continue;
 
       const layerId = (f.layer?.id || "").toLowerCase();
+      // Une rue (« Rue de la Fontaine ») n'est pas un lieu à découvrir.
+      if (/road|street|path|transit/.test(layerId)) continue;
       const hasRuralKeyword = RURAL_KEYWORDS.some((kw) => lower.includes(kw));
+      const placeClass =
+        typeof props?.class === "string" ? props.class : undefined;
+      const maki = typeof props?.maki === "string" ? props.maki : undefined;
 
+      // Seuls la nature et le patrimoine comptent : ni commerce ni restaurant.
       const isRelevant =
-        hasRuralKeyword ||
-        layerId.includes("poi") ||
-        layerId.includes("natural") ||
-        layerId.includes("park") ||
-        layerId.includes("landuse") ||
-        layerId.includes("water") ||
-        layerId.includes("wood") ||
-        layerId.includes("label") ||
-        layerId.includes("place") ||
-        props?.class === "wood" ||
-        props?.class === "park" ||
-        props?.class === "place" ||
-        props?.type === "wood" ||
-        props?.maki;
+        !isCommercialMapboxPlace(placeClass, maki) &&
+        (hasRuralKeyword ||
+          isDiscoveryMapboxPlace(placeClass, maki) ||
+          layerId.includes("natural") ||
+          layerId.includes("park") ||
+          layerId.includes("water") ||
+          layerId.includes("wood") ||
+          props?.type === "wood");
 
       if (!isRelevant) continue;
 
@@ -770,22 +774,25 @@ export async function findNearbyPoiTarget(
     }
   }
 
-  // 2. Tirer au sort 2 ou 3 catégories d'exploration diversifiées en ligne
+  // 2. Tirer au sort quelques catégories d'exploration diversifiées en ligne
   const shuffled = [...POI_EXPLORATION_CATEGORIES].sort(
     () => 0.5 - Math.random(),
   );
-  const selectedTypes = shuffled.slice(0, 3);
+  const selectedTypes = shuffled.slice(0, 5);
+  // Le trajet réel dépasse la distance à vol d'oiseau d'environ 20 % : un lieu
+  // plus lointain donnerait un aller trop long, refusé ensuite.
+  const maxStraightKm = preferredMaxKm * 0.85;
 
   // Recherche de lieux réels correspondants dans le rayon
   for (const poiType of selectedTypes) {
     try {
-      const pois = await searchPointsOfInterest(
+      const pois = await searchNearbyPointsOfInterest(
         poiType.query,
-        mapboxToken,
         origin,
+        maxStraightKm,
+        mapboxToken,
       );
-      if (pois && pois.length > 0) {
-        // Filtrer strictement les POI dans le rayon souhaité (entre 200m et distance cible * 1.35)
+      if (pois.length > 0) {
         const candidates = pois.filter((poi) => {
           const dLat = (poi.coordinates[1] - origin[1]) * 111;
           const dLng =
@@ -794,9 +801,7 @@ export async function findNearbyPoiTarget(
             Math.cos((origin[1] * Math.PI) / 180);
           const dist = Math.sqrt(dLat * dLat + dLng * dLng);
           return (
-            dist >= 0.25 &&
-            dist <= preferredMaxKm * 1.35 &&
-            isNew(poi.coordinates)
+            dist >= 0.25 && dist <= maxStraightKm && isNew(poi.coordinates)
           );
         });
 

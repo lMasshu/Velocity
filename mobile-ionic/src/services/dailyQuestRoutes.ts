@@ -8,6 +8,8 @@ import {
 } from "./questGenerator";
 import { getQuestCheckpoints } from "./questProgress";
 
+const MAX_POI_ROAD_GAP_METERS = 250;
+
 export function questDistanceToleranceKm(targetKm: number): number {
   return Math.max(0.2, targetKm * 0.13);
 }
@@ -55,7 +57,9 @@ export async function findDailyQuestRoute(
         const end = quest.route.coordinates.at(-1)!;
         if (
           quest.route.distanceKm <= targetDistanceKm + tolerance &&
-          haversineMeters(end, quest.destination) <= 50
+          // Le centre d'un bois ou d'un étang est loin de la route ; la
+          // réussite se valide sur la fin du tracé, toujours atteignable.
+          haversineMeters(end, quest.destination) <= MAX_POI_ROAD_GAP_METERS
         ) {
           const returnRoute = await fetchMultiPointRoute(
             [quest.destination, origin],
