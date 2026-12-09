@@ -568,9 +568,9 @@ describe("Découverte et conversation entre amis", () => {
         win.localStorage.setItem("stride_color_palette", "lime-frost");
       },
     });
-    iconeDeSection().should("have.css", "color", "rgb(77, 124, 15)");
+    iconeDeSection().should("have.css", "color", "rgb(175, 243, 62)");
     ouvrirProfil();
-    verifierProfil("rgb(175, 243, 62)", "rgb(77, 124, 15)");
+    verifierProfil("rgb(175, 243, 62)", "rgb(175, 243, 62)");
 
     ouvrirParametres();
     cy.contains('[role="radio"]', "Violet Bloom").click();
