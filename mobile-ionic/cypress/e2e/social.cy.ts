@@ -71,35 +71,42 @@ function ouvrirProfilDepuisDiscussion() {
 }
 
 /**
- * Titre de l'écran affiché entre le retour et le menu, centré dans la barre
- * quand la largeur le permet.
+ * Titre de l'écran affiché centré dans la barre ou, si la place manque, collé au
+ * retour ou au menu sans les chevaucher. La largeur des textes dépend des polices
+ * du système : la position attendue se calcule, la CI Linux décalant le titre à
+ * des largeurs où Windows le centre.
  */
-function verifierTitreCentre(largeur: number, centre: boolean) {
-  cy.viewport(largeur, 800);
-  cy.get(
-    "ion-router-outlet .ion-page:not(.ion-page-hidden) ion-header ion-title",
-  ).should(($titre) => {
-    expect($titre).to.have.length(1);
-    const titre = $titre[0];
-    const barre = titre.closest("ion-toolbar")!;
-    const texte = titre.ownerDocument.createRange();
-    texte.selectNodeContents(titre);
-    const rect = texte.getBoundingClientRect();
-    const cadre = barre.getBoundingClientRect();
-    const retour = barre
-      .querySelector('[slot="start"]')!
-      .getBoundingClientRect();
-    const menu = barre.querySelector('[slot="end"]')?.getBoundingClientRect();
-    expect(rect.width, `largeur du titre à ${largeur} px`).to.be.greaterThan(0);
-    expect(rect.left).to.be.at.least(retour.right);
-    if (menu) expect(rect.right).to.be.at.most(menu.left);
-    if (centre) {
+function verifierTitreCentre() {
+  for (const largeur of [320, 360, 390, 1280]) {
+    cy.viewport(largeur, 800);
+    cy.get(
+      "ion-router-outlet .ion-page:not(.ion-page-hidden) ion-header ion-title",
+    ).should(($titre) => {
+      expect($titre).to.have.length(1);
+      const titre = $titre[0];
+      const barre = titre.closest("ion-toolbar")!;
+      const texte = titre.ownerDocument.createRange();
+      texte.selectNodeContents(titre);
+      const rect = texte.getBoundingClientRect();
+      const cadre = barre.getBoundingClientRect();
+      const retour = barre
+        .querySelector('[slot="start"]')!
+        .getBoundingClientRect();
+      const menu = barre
+        .querySelector('[slot="end"]')
+        ?.getBoundingClientRect();
+      const demi = rect.width / 2;
+      let attendu = Math.max(cadre.left + cadre.width / 2, retour.right + demi);
+      if (menu) attendu = Math.min(attendu, menu.left - demi);
+      expect(demi, `largeur du titre à ${largeur} px`).to.be.greaterThan(0);
+      expect(rect.left).to.be.at.least(retour.right - 0.5);
+      if (menu) expect(rect.right).to.be.at.most(menu.left + 0.5);
       expect(
-        rect.left + rect.width / 2,
+        rect.left + demi,
         `centre du titre à ${largeur} px`,
-      ).to.be.closeTo(cadre.left + cadre.width / 2, 1);
-    }
-  });
+      ).to.be.closeTo(attendu, 1);
+    });
+  }
 }
 
 // Sortie d'un ami : vraies réponses de l'API (fixtures friend-activit*.json), sans aucune
@@ -312,20 +319,15 @@ describe("Découverte et conversation entre amis", () => {
     preparerConversation();
     visit(`${peerPath}/messages`);
     cy.get(`a[aria-label="Voir le profil de ${peer.username}"]:visible`);
-    verifierTitreCentre(320, false);
-    verifierTitreCentre(360, true);
-    verifierTitreCentre(390, true);
+    verifierTitreCentre();
 
     ouvrirProfilDepuisDiscussion();
-    verifierTitreCentre(320, false);
-    verifierTitreCentre(360, true);
-    verifierTitreCentre(390, true);
+    verifierTitreCentre();
 
     // Profil ouvert depuis l'onglet Amis : retour « Amis » et menu du joueur.
     visit(peerPath);
     cy.contains("h1", peer.username).should("be.visible");
-    verifierTitreCentre(320, true);
-    verifierTitreCentre(390, true);
+    verifierTitreCentre();
   });
 
   it("revient au profil puis à la recherche d’amis en gardant le pseudo saisi", () => {
