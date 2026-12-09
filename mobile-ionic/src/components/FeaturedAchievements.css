@@ -1,6 +1,6 @@
 .sq-featured-trophies {
   container-type: inline-size;
-  padding-block-start: 0.875rem;
+  padding-block-start: 1rem;
   border-block-start: 1px solid var(--sq-border);
 }
 

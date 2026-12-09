@@ -1,5 +1,5 @@
 .reward-picker {
-  margin-top: 28px;
+  margin-top: 32px;
 }
 
 .reward-picker-preview {
@@ -66,7 +66,46 @@
   font-size: 0.9rem;
 }
 
-.reward-picker-hint a {
+/* Lien unique vers la vitrine, en tête des récompenses : une rangée entière à toucher. */
+.reward-picker-showcase {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  margin-top: 32px;
+  padding: 12px 16px;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg);
+  background: var(--sq-surface-card);
+  color: var(--sq-text-main);
+  text-decoration: none;
+}
+
+.reward-picker-showcase > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.reward-picker-showcase small {
+  color: var(--sq-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.reward-picker-showcase ion-icon {
+  flex-shrink: 0;
   color: var(--sq-accent-text);
-  font-weight: 600;
+  font-size: 1.1rem;
+}
+
+.reward-picker-showcase:hover {
+  border-color: color-mix(in srgb, var(--sq-accent-text) 45%, var(--sq-border));
+}
+
+.reward-picker-showcase:focus-visible {
+  outline: 2px solid var(--sq-accent-text);
+  outline-offset: 2px;
 }

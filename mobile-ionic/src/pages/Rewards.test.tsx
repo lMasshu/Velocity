@@ -89,6 +89,11 @@ describe("Rewards", () => {
     expect(locked.getByText(/Verrouillé/)).toHaveTextContent(
       /1\s234 sur 1\s500/,
     );
+    expect(
+      locked.getByRole("progressbar", {
+        name: "Progression de Cadre 15 objectifs communs",
+      }),
+    ).toHaveAttribute("value", "1234");
     expect(locked.queryByRole("link")).toBeNull();
     expect(screen.queryByRole("radio")).toBeNull();
   });

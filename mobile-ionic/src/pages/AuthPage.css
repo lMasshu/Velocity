@@ -49,7 +49,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px;
+  padding: 24px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-lg, 16px);
@@ -90,13 +90,13 @@
 .sq-auth-form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .sq-auth-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   font-size: 0.85rem;
   font-weight: 700;
 }
@@ -109,7 +109,7 @@
 .sq-auth-field input {
   width: 100%;
   min-height: 46px;
-  padding: 0 14px;
+  padding: 0 16px;
   box-sizing: border-box;
   font: inherit;
   font-size: 1rem;
@@ -131,7 +131,7 @@
 }
 
 .sq-auth-password input {
-  padding-right: 52px;
+  padding-right: 56px;
 }
 
 .sq-auth-eye {
@@ -162,7 +162,7 @@
 
 .sq-auth-error {
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 12px;
   font-size: 0.9rem;
   color: var(--ion-color-danger);
   background: color-mix(in srgb, var(--ion-color-danger) 10%, transparent);
@@ -254,7 +254,7 @@
   gap: 12px;
   width: 100%;
   min-height: 52px;
-  padding: 12px 20px;
+  padding: 12px 24px;
   border: 1px solid color-mix(in srgb, var(--sq-text-main) 30%, transparent);
   border-radius: var(--sq-radius-md, 12px);
   background: var(--sq-bg-base);
@@ -311,7 +311,7 @@
 .sq-auth-back {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   align-self: flex-start;
   min-height: 44px;
   margin: -8px 0 -4px;
@@ -358,7 +358,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   background: var(--sq-bg-base);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-md, 12px);
@@ -380,7 +380,7 @@
 .sq-password-meter-badge {
   font-size: 0.75rem;
   font-weight: 700;
-  padding: 2px 8px;
+  padding: 4px 8px;
   border-radius: 9999px;
   text-transform: uppercase;
   letter-spacing: 0.04em;

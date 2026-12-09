@@ -34,7 +34,7 @@
 .guild-master-title-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .guild-master-avatar {
@@ -136,7 +136,7 @@
 .coach-report-container {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .coach-report-meta {
@@ -148,7 +148,7 @@
 .coach-report-badge {
   font-size: 0.8rem;
   font-weight: 700;
-  padding: 4px 10px;
+  padding: 4px 8px;
   border-radius: var(--sq-radius-full, 9999px);
   background: color-mix(in srgb, var(--sq-color-primary) 18%, transparent);
   color: var(--sq-color-primary);
@@ -181,11 +181,11 @@
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-md, 12px);
-  padding: 10px 6px;
+  padding: 8px;
   text-align: center;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   box-shadow: var(--sq-shadow-sm);
 }
 
@@ -214,7 +214,7 @@
   background: var(--sq-surface-card);
   border: 1.5px solid var(--sq-border);
   border-radius: var(--sq-radius-lg, 16px);
-  padding: 18px;
+  padding: 16px;
   box-shadow: var(--sq-shadow-sm);
 }
 
@@ -233,7 +233,7 @@
 }
 
 .coach-parchment-body p {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   /* Le coach écrit ses listes une ligne par élément : on garde ces retours à la ligne. */
   white-space: pre-line;
   font-size: 0.92rem;
@@ -277,7 +277,7 @@
 }
 
 .coach-goal-editor {
-  padding: 14px 16px;
+  padding: 16px;
   background: var(--sq-surface-card);
   border: 1.5px solid var(--sq-color-primary);
   border-radius: var(--sq-radius-md, 12px);
@@ -292,7 +292,7 @@
 
 .coach-goal-reminder button {
   min-height: 36px;
-  padding: 6px 12px;
+  padding: 8px 12px;
   font: inherit;
   font-size: 0.85rem;
   font-weight: 700;
@@ -305,14 +305,14 @@
 
 /* Conseils de la semaine */
 .coach-advice-card {
-  padding: 14px 16px;
+  padding: 16px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-md, 12px);
 }
 
 .coach-advice-card h3 {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   font-size: 0.95rem;
   font-weight: 800;
   color: var(--sq-text-main);
@@ -324,13 +324,13 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .coach-advice-card li {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 8px;
   font-size: 0.9rem;
   line-height: 1.45;
   color: var(--sq-text-main);
@@ -338,7 +338,7 @@
 
 .coach-advice-card li ion-icon {
   flex-shrink: 0;
-  margin-top: 2px;
+  margin-top: 4px;
   font-size: 1.1rem;
   color: var(--sq-color-primary);
 }

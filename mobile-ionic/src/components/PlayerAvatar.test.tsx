@@ -57,8 +57,8 @@ describe("PlayerAvatar avec un cadre", () => {
     // La photo garde la taille de la classe : aucune marge propre au cadre.
     expect(face!.getAttribute("style")).toBeNull();
     expect(root.getAttribute("style")).toBeNull();
-    // Le carré commun des cadres (demi-côté 54) sert de viewBox.
-    expect(svg).toHaveAttribute("viewBox", "-4 -4 108 108");
+    // Le carré commun des cadres (demi-côté 46) sert de viewBox.
+    expect(svg).toHaveAttribute("viewBox", "4 4 92 92");
   });
 
   it("dore tous les cadres, quelle que soit leur rareté", () => {

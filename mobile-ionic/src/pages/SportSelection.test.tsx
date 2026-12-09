@@ -204,23 +204,17 @@ describe("Choix du sport avant une sortie", () => {
 describe("Alerte d'allure", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("saisit l'allure en minutes et secondes, sans « : » à taper", () => {
+  it("accepte une allure dans un seul champ, sans « : » à taper", () => {
     navigate.mockClear();
     renderPage();
     fireEvent.click(screen.getByRole("radio", { name: "Course" }));
     fireEvent.click(screen.getByRole("checkbox", { name: /Activer/ }));
 
-    fireEvent.change(screen.getByLabelText("Plus rapide (min/km) : minutes"), {
+    fireEvent.change(screen.getByLabelText("Plus rapide (min/km)"), {
       target: { value: "5" },
     });
-    fireEvent.change(screen.getByLabelText("Plus rapide (min/km) : secondes"), {
-      target: { value: "0" },
-    });
-    fireEvent.change(screen.getByLabelText("Plus lent (min/km) : minutes"), {
-      target: { value: "6" },
-    });
-    fireEvent.change(screen.getByLabelText("Plus lent (min/km) : secondes"), {
-      target: { value: "00" },
+    fireEvent.change(screen.getByLabelText("Plus lent (min/km)"), {
+      target: { value: "6.30" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Lancer l'activité" }));
 
@@ -230,11 +224,23 @@ describe("Alerte d'allure", () => {
         state: expect.objectContaining({
           paceAlert: expect.objectContaining({
             unit: "pace",
-            label: "5:00 – 6:00 min/km",
+            label: "5:00 – 6:30 min/km",
           }),
         }),
       }),
     );
+  });
+
+  it("remet l'allure en m:ss en quittant le champ", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("radio", { name: "Course" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Activer/ }));
+    const field = screen.getByLabelText("Plus rapide (min/km)");
+
+    fireEvent.change(field, { target: { value: "530" } });
+    fireEvent.blur(field);
+
+    expect(field).toHaveValue("5:30");
   });
 
   it("refuse une allure dont les secondes sont supérieures à 59", () => {
@@ -242,18 +248,15 @@ describe("Alerte d'allure", () => {
     renderPage();
     fireEvent.click(screen.getByRole("radio", { name: "Course" }));
     fireEvent.click(screen.getByRole("checkbox", { name: /Activer/ }));
-    fireEvent.change(screen.getByLabelText("Plus rapide (min/km) : minutes"), {
-      target: { value: "5" },
+    fireEvent.change(screen.getByLabelText("Plus rapide (min/km)"), {
+      target: { value: "5:75" },
     });
-    fireEvent.change(screen.getByLabelText("Plus rapide (min/km) : secondes"), {
-      target: { value: "75" },
-    });
-    fireEvent.change(screen.getByLabelText("Plus lent (min/km) : minutes"), {
+    fireEvent.change(screen.getByLabelText("Plus lent (min/km)"), {
       target: { value: "6" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Lancer l'activité" }));
 
     expect(navigate).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent("mm:ss");
+    expect(screen.getByRole("alert")).toHaveTextContent("min/km");
   });
 });

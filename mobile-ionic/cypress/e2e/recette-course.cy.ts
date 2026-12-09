@@ -186,19 +186,23 @@ function expectApiActivities(
   });
 }
 
+/**
+ * Lance une sortie depuis le choix du sport : sans sortie en cours,
+ * /enregistrer y renvoie toujours.
+ */
+function launchFromSportSelection(sport = "Course") {
+  cy.location("pathname", { timeout: 20_000 }).should(
+    "eq",
+    "/enregistrer/sport",
+  );
+  cy.contains("[role=radio]:visible", new RegExp(`^${sport}$`)).click();
+  cy.contains("button:visible", "Lancer l'activité").click();
+  cy.location("pathname").should("eq", "/enregistrer");
+}
+
 /** Démarre, met en pause, reprend, termine et enregistre une sortie du sport choisi. */
 function recordRun(runSeconds: number, sport = "Course") {
-  // Le GPS simulé place le joueur avant le départ.
-  cy.get(".map-workout-live-hud").should("be.visible");
-  cy.contains(".map-workout-live-hud [role=radio]", sport).click();
-  cy.contains(".map-workout-live-hud [role=radio]", sport).should(
-    "have.attr",
-    "aria-checked",
-    "true",
-  );
-  cy.contains(".map-workout-live-hud button", /^Démarrer$/, { timeout: 30_000 })
-    .should("be.enabled")
-    .click();
+  launchFromSportSelection(sport);
   finishRun(runSeconds);
 }
 
@@ -429,26 +433,20 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
     });
   });
 
-  it("GPS refusé : le joueur est prévenu et ne peut pas lancer une course vide", () => {
+  it("GPS refusé : le joueur est prévenu pendant la sortie", () => {
     createAccount().then((session) => {
       visitAs(session, "/enregistrer", "denied");
+      launchFromSportSelection();
       cy.contains("[role=alert]", "Localisation refusée", {
         timeout: 20_000,
       }).should("be.visible");
       cy.contains("[role=alert] button", "Réessayer").should("be.visible");
-      cy.contains(".map-workout-live-hud button", /^Démarrer$/).should(
-        "be.disabled",
-      );
     });
   });
 
-  it("vélo choisi avant le départ : vitesse en km/h et sortie enregistrée comme vélo", () => {
+  it("vélo choisi avant le départ : sortie enregistrée comme vélo", () => {
     createAccount().then((session) => {
       visitAs(session, "/enregistrer");
-      cy.contains(".map-workout-live-hud [role=radio]", "Vélo").click();
-      cy.get(".map-workout-live-hud [aria-label='Vitesse (km/h)']").should(
-        "be.visible",
-      );
       recordRun(8, "Vélo");
       expectApiActivities(session, 1).then(([activity]) => {
         expect(activity.activityType, "sport").to.equal("bike");
@@ -492,9 +490,10 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
         expect(activity.activityType, "sport").to.equal("hike");
       });
 
-      // Un retour arrière ne relance pas de sortie ; « Enregistrer » repropose le choix.
+      // Un retour arrière ne relance pas de sortie : il ramène au choix du sport,
+      // tout comme « Enregistrer ».
       cy.go("back");
-      cy.location("pathname").should("eq", "/enregistrer");
+      cy.location("pathname").should("eq", "/enregistrer/sport");
       cy.contains("button:visible", /^Pause$/).should("not.exist");
       cy.get("ion-tab-button[tab=enregistrer]").click();
       cy.location("pathname").should("eq", "/enregistrer/sport");
@@ -505,9 +504,7 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
   it("« Annuler » dans la fenêtre de fin reprend la course sans rien perdre", () => {
     createAccount().then((session) => {
       visitAs(session, "/enregistrer");
-      cy.contains(".map-workout-live-hud button", /^Démarrer$/, {
-        timeout: 30_000,
-      }).click();
+      launchFromSportSelection();
       cy.wait(3000);
       cy.contains("button:visible", /^Terminer$/).click();
       cy.contains("ion-alert button", "Annuler").click();

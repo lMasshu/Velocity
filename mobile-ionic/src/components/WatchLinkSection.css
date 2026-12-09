@@ -1,5 +1,5 @@
 .watch-link-section {
-  margin-top: 36px;
+  margin-top: 40px;
 }
 
 .watch-link-card {
@@ -68,7 +68,7 @@
 .watch-link-actions button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 44px;
   padding: 0 16px;
   font: inherit;

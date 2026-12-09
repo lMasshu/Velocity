@@ -24,7 +24,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   padding: 12px;
   border: 1px solid var(--sq-border);
@@ -35,7 +35,7 @@
 .friend-exploits dt {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--sq-text-secondary);
   font-size: 0.72rem;
   font-weight: 700;
@@ -53,7 +53,7 @@
 .friend-exploits dd {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 3px;
+  gap: 4px;
   margin: 0;
   min-width: 0;
 }
@@ -71,7 +71,7 @@
 .friend-exploit-detail {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
   color: var(--sq-text-secondary);
   font-size: 0.78rem;
@@ -134,7 +134,7 @@
 .friend-trophy-text {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -167,7 +167,7 @@
   display: inline-flex;
   align-items: center;
   justify-self: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 44px;
   padding: 0 16px;
   border: 1px solid var(--sq-border);

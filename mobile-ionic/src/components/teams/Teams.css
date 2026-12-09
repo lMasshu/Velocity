@@ -7,7 +7,7 @@
 .sq-teams-panel {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
   container-type: inline-size;
 }
 
@@ -23,7 +23,7 @@
 
 .sq-teams-notice {
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 12px;
   font-size: 0.9rem;
   color: var(--sq-text-main);
   background: var(--sq-green-athletic-bg);
@@ -34,7 +34,7 @@
 .sq-team-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   padding: 16px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
@@ -95,7 +95,7 @@
   justify-content: space-between;
   gap: 8px;
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 12px;
   font-size: 0.88rem;
   color: var(--sq-text-main);
   background: var(--sq-danger-raid-bg);
@@ -109,7 +109,7 @@
 
 .sq-team-empty {
   margin: 0;
-  padding: 18px 12px;
+  padding: 16px 12px;
   font-size: 0.9rem;
   color: var(--sq-text-secondary);
   text-align: center;
@@ -191,7 +191,7 @@
 }
 
 .sq-team-overview:has(.sq-profile-edit-button) .sq-team-overview-identity {
-  padding-inline-end: 36px;
+  padding-inline-end: 40px;
 }
 
 .sq-team-overview-avatar {
@@ -255,8 +255,8 @@
 .sq-team-fact {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 8px;
+  padding: 4px 8px;
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--sq-text-main);
@@ -286,7 +286,7 @@
 .sq-team-sport-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -317,7 +317,7 @@
 .sq-team-sport-editor {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .sq-team-section-tabs .sq-profile-tabs {
@@ -374,9 +374,9 @@
 .sq-team-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-height: 60px;
-  padding: 8px 10px 8px 12px;
+  padding: 8px 8px 8px 12px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-lg, 12px);
@@ -398,7 +398,7 @@
 .sq-team-player {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex: 1;
   min-width: 0;
   min-height: 44px;
@@ -421,9 +421,6 @@ a.sq-team-player .sq-team-player-username {
 }
 
 .sq-team-avatar {
-  /* Place de l'anneau, que reprend un cadre équipé (PlayerAvatar.css). */
-  --sq-framed-ring-gap: 3px;
-
   display: flex;
   flex-shrink: 0;
   align-items: center;
@@ -443,7 +440,7 @@ a.sq-team-player .sq-team-player-username {
 .sq-team-player-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -451,7 +448,7 @@ a.sq-team-player .sq-team-player-username {
 .sq-team-player-name {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   font-size: 0.95rem;
   font-weight: 700;
@@ -532,7 +529,7 @@ a.sq-team-player .sq-team-player-username {
   flex-direction: column;
   flex-shrink: 0;
   align-items: flex-end;
-  gap: 2px;
+  gap: 4px;
   text-align: right;
 }
 
@@ -571,7 +568,7 @@ a.sq-team-player .sq-team-player-username {
 .sq-team-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .sq-team-field-label {

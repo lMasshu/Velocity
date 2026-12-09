@@ -375,6 +375,12 @@ const FRANCE: LiveRaid = {
   zone: null,
 };
 
+/** Arrivée sur l'enregistrement par « Lancer l'activité » : la sortie démarre aussitôt. */
+const LAUNCHED_RECORDING = {
+  pathname: "/enregistrer",
+  state: { autoStart: true },
+};
+
 /** Page d'enregistrement d'un joueur connecté, avec le flux des défis collectifs. */
 function renderRecordingWithChallenge() {
   vi.spyOn(apiClient, "listRaids").mockResolvedValue([FRANCE]);
@@ -386,7 +392,7 @@ function renderRecordingWithChallenge() {
     withAuth(
       <MemoryRouter
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-        initialEntries={["/enregistrer"]}
+        initialEntries={[LAUNCHED_RECORDING]}
       >
         <MapPage />
       </MemoryRouter>,
@@ -411,7 +417,6 @@ it("pendant la sortie, montre la progression du défi collectif visé et la cont
     },
   );
   const { append } = renderRecordingWithChallenge();
-  fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
   [49, 49.00036].forEach((latitude, index) => {
     const timestamp = 101_000 + index * 4000;
     vi.mocked(Date.now).mockReturnValue(timestamp);
@@ -454,7 +459,6 @@ it("hors ligne, affiche la contribution estimée au défi collectif, en points",
   localStorage.clear();
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   renderRecordingWithChallenge();
-  fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
 
   // L'arrondi et l'accord de l'estimation sont vérifiés dans collectiveChallenge.test.ts.
   const status = await screen.findByText(/^≈ /);
@@ -545,7 +549,7 @@ it("oriente le marqueur selon le cap du téléphone, sans écouter hors de la ca
     render(
       <MemoryRouter
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-        initialEntries={["/enregistrer"]}
+        initialEntries={[LAUNCHED_RECORDING]}
       >
         <MapPage />
       </MemoryRouter>,
@@ -604,7 +608,7 @@ it("dessine le marqueur choisi dans Apparence et le redessine pendant la sortie"
     render(
       <MemoryRouter
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-        initialEntries={["/enregistrer"]}
+        initialEntries={[LAUNCHED_RECORDING]}
       >
         <MapPage />
       </MemoryRouter>,
@@ -894,6 +898,22 @@ it("enregistre le sport choisi avant le départ et affiche la vitesse à vélo",
   localStorage.clear();
 });
 
+it("sans sortie en cours, /enregistrer renvoie au choix du sport", async () => {
+  render(
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      initialEntries={["/enregistrer"]}
+    >
+      <Routes>
+        <Route path="/enregistrer" element={<MapPage />} />
+        <Route path="/enregistrer/sport" element={<p>choix du sport</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText("choix du sport")).toBeInTheDocument();
+});
+
 it("après l'enregistrement, ouvre l'historique du profil", async () => {
   vi.spyOn(apiClient, "saveActivity").mockResolvedValue(SAVE_OK);
   function ProfileStub() {
@@ -908,7 +928,7 @@ it("après l'enregistrement, ouvre l'historique du profil", async () => {
   render(
     <MemoryRouter
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-      initialEntries={["/enregistrer"]}
+      initialEntries={[LAUNCHED_RECORDING]}
     >
       <Routes>
         <Route path="/enregistrer" element={<MapPage />} />
@@ -916,7 +936,6 @@ it("après l'enregistrement, ouvre l'historique du profil", async () => {
       </Routes>
     </MemoryRouter>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
   vi.mocked(Date.now).mockReturnValue(102000);
   fireEvent.click(screen.getByRole("button", { name: "Terminer" }));
   await act(async () =>

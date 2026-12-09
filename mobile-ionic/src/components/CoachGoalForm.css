@@ -25,7 +25,7 @@
   background: var(--sq-surface-card-subtle);
   border: 1.5px solid var(--sq-border);
   border-radius: var(--sq-radius-md, 12px);
-  padding: 10px 12px;
+  padding: 8px 12px;
   margin-top: -6px;
 }
 
@@ -60,7 +60,7 @@ textarea.coach-goal-input {
 
 .coach-goal-chip {
   min-height: 36px;
-  padding: 6px 12px;
+  padding: 8px 12px;
   font: inherit;
   font-size: 0.82rem;
   font-weight: 600;
@@ -90,12 +90,12 @@ textarea.coach-goal-input {
 .coach-goal-buttons {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .coach-goal-cancel {
   min-height: 44px;
-  padding: 10px 18px;
+  padding: 8px 16px;
   font: inherit;
   font-size: 0.9rem;
   font-weight: 600;
@@ -108,7 +108,7 @@ textarea.coach-goal-input {
 
 .coach-goal-save {
   min-height: 44px;
-  padding: 10px 18px;
+  padding: 8px 16px;
   font: inherit;
   font-size: 0.9rem;
   font-weight: 700;

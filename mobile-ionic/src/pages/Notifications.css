@@ -40,8 +40,8 @@
 .notif-filter-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
+  gap: 8px;
+  padding: 8px 16px;
   border-radius: var(--sq-radius-full, 999px);
   background: var(--sq-surface-card, #131926);
   border: 1px solid var(--sq-border, #1f293d);
@@ -93,7 +93,7 @@
 .notif-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .notif-card {
@@ -103,7 +103,7 @@
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-md, 12px);
-  padding: 14px;
+  padding: 16px;
   position: relative;
   cursor: pointer;
   transition:
@@ -218,7 +218,7 @@
    ========================================================================== */
 
 .notif-empty-card {
-  padding: 40px 20px;
+  padding: 40px 24px;
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -257,7 +257,7 @@
   align-self: flex-start;
   margin-top: 8px;
   min-height: 36px;
-  padding: 0 14px;
+  padding: 0 16px;
   font: inherit;
   font-size: 0.82rem;
   font-weight: 700;

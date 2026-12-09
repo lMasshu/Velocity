@@ -11,8 +11,8 @@ export interface PlayerAvatarProps {
   className?: string;
   /**
    * Cadre équipé (`equippedFrame` de l'API) ; absent, `null` ou inconnu : aucun. Il remplace
-   * l'anneau de la classe et en garde la place (`--sq-framed-ring-gap`, 0 sans anneau) : la
-   * photo garde sa taille et le cadre en recouvre le bord.
+   * l'anneau de la classe : la photo garde sa taille et le cadre en épouse le bord, sans la
+   * couvrir.
    */
   frame?: string | null;
 }

@@ -31,14 +31,14 @@
   color: var(--sq-text-muted);
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
-  padding: 2px 8px;
+  padding: 4px 8px;
   border-radius: var(--sq-radius-full, 999px);
 }
 
 .sq-trace-canvas-wrap--route {
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
+  gap: 8px;
 }
 
 .sq-trace-canvas-wrap--route .sq-trace-elevation-chip {

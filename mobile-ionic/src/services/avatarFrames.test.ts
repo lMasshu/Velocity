@@ -4,7 +4,7 @@ import { AVATAR_FRAMES, avatarFrame } from "./avatarFrames";
 describe("cadres d'avatar", () => {
   it("ont tous la même taille", () => {
     const extents = Object.values(AVATAR_FRAMES).map(({ extent }) => extent);
-    expect(new Set(extents)).toEqual(new Set([54]));
+    expect(new Set(extents)).toEqual(new Set([46]));
   });
 
   it("ne dessinent rien hors de leur taille commune ni sur la photo", () => {
@@ -36,6 +36,25 @@ describe("cadres d'avatar", () => {
         }
       }
     }
+  });
+
+  it("s'épaississent d'un cadre à l'autre, sauf le cristal, plus chargé et plus fin", () => {
+    const mainStroke = (id: string) =>
+      Math.max(
+        ...AVATAR_FRAMES[id].elements
+          .map(({ attrs }) => Number(attrs.strokeWidth))
+          .filter((width) => width > 0),
+      );
+    const progression = Object.keys(AVATAR_FRAMES)
+      .filter((id) => id !== "frame-objectives-15")
+      .map(mainStroke);
+    for (let i = 1; i < progression.length; i++) {
+      expect(progression[i]).toBeGreaterThan(progression[i - 1]);
+    }
+    expect(progression.at(-1)! / progression[0]).toBeCloseTo(2);
+    expect(mainStroke("frame-objectives-15")).toBeLessThan(
+      mainStroke("frame-level-100") / 1.5,
+    );
   });
 
   it("ignorent un identifiant inconnu ou hérité", () => {

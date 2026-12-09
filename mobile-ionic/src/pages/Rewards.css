@@ -1,6 +1,6 @@
 .rewards-intro,
 .rewards-state {
-  margin: 0 0 20px;
+  margin: 0 0 24px;
   color: var(--sq-text-muted);
   line-height: 1.5;
 }
@@ -14,7 +14,8 @@
 
 .rewards-count {
   color: var(--sq-text-muted);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -34,8 +35,8 @@
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr);
   align-items: center;
-  gap: 14px;
-  padding: 14px;
+  gap: 16px;
+  padding: 16px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-lg);
@@ -49,6 +50,22 @@
   :root:not([data-theme="light"]) .rewards-card {
     --rewards-ink: var(--sq-trophy-title, var(--sq-text-main));
   }
+}
+
+/* La récompense portée se repère sans lire le statut. */
+.rewards-card.is-equipped {
+  border-color: color-mix(in srgb, var(--sq-accent-text) 55%, transparent);
+}
+
+/* Tous les aperçus occupent la même case de 72 px : les textes s'alignent d'une carte à
+   l'autre, quel que soit le type de récompense. */
+.rewards-preview {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
 }
 
 .rewards-avatar {
@@ -68,78 +85,168 @@
   align-items: start;
 }
 
+.rewards-card--banner .rewards-preview {
+  width: 100%;
+  height: auto;
+}
+
 .rewards-banner {
+  width: 100%;
   border-radius: var(--sq-radius-md);
 }
 
-/* Pastilles d'une palette régionale, à la place de l'avatar. */
-.rewards-palette {
+/* Settings.css étire l'aperçu de palette sur toute la ligne en écran étroit : ici il garde
+   sa case, sinon le texte se retrouve écrasé dans la première colonne. */
+.rewards-card .rewards-palette {
+  grid-column: auto;
   width: 72px;
+  height: 72px;
   border-radius: var(--sq-radius-md);
 }
 
-/* Marqueur de carte, à la largeur des autres aperçus. */
-.rewards-marker {
+/* Marqueur de carte, à la taille des autres aperçus. */
+.rewards-card .rewards-marker {
   width: 72px;
+  height: 72px;
   gap: 8px;
+  border-radius: var(--sq-radius-md);
 }
 
-/* Une palette ou un marqueur verrouillé garde ses couleurs : en gris, l'aperçu ne dirait
-   plus rien. */
-.rewards-card.is-locked .rewards-palette,
-.rewards-card.is-locked .rewards-marker {
-  opacity: 0.45;
-}
-
-.rewards-section + .rewards-section {
-  margin-top: 28px;
-}
-
-/* Verrouillé : la récompense reste lisible, mais éteinte. */
+/* Verrouillé : l'aperçu reste reconnaissable mais éteint. Une palette ou un marqueur garde
+   ses couleurs, sinon l'aperçu ne dirait plus rien. */
 .rewards-card.is-locked .rewards-avatar,
 .rewards-card.is-locked .rewards-banner {
   filter: grayscale(1);
-  opacity: 0.45;
+  opacity: 0.5;
+}
+
+.rewards-card.is-locked .rewards-palette,
+.rewards-card.is-locked .rewards-marker {
+  opacity: 0.6;
+}
+
+/* Cadenas posé sur l'aperçu : l'état se lit d'un coup d'œil, sans lire la ligne de statut. */
+.rewards-lock {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--sq-surface-card);
+  border-radius: 50%;
+  background: var(--sq-surface-card-subtle, var(--sq-surface-card));
+  color: var(--sq-text-muted);
+  font-size: 0.8rem;
+}
+
+.rewards-card--banner .rewards-lock {
+  right: 8px;
+  bottom: 8px;
+}
+
+.rewards-section + .rewards-section {
+  margin-top: 32px;
 }
 
 .rewards-copy {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 
-.rewards-copy strong {
+/* Nom et rareté sur une ligne, la pastille passe dessous si le nom est long. */
+.rewards-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.rewards-title strong {
   color: var(--sq-text-main);
+  line-height: 1.2;
+  text-wrap: balance;
 }
 
 .rewards-rarity {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--rewards-ink) 14%, transparent);
   color: var(--rewards-ink);
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .rewards-condition {
   color: var(--sq-text-muted);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
 }
 
 .rewards-status,
 .rewards-equip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  font-size: 0.85rem;
+  gap: 8px;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
 .rewards-status {
+  margin-top: 4px;
   color: var(--sq-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rewards-status--equipped {
+  color: var(--sq-accent-text);
 }
 
 .rewards-equip {
   align-self: flex-start;
   min-height: 44px;
   color: var(--sq-accent-text);
+  text-decoration: none;
+}
+
+.rewards-equip:hover,
+.rewards-equip:focus-visible {
+  text-decoration: underline;
+}
+
+.rewards-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rewards-progress progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sq-text-main) 12%, transparent);
+}
+
+.rewards-progress progress::-webkit-progress-bar {
+  border-radius: inherit;
+  background: transparent;
+}
+
+.rewards-progress progress::-webkit-progress-value {
+  border-radius: 999px;
+  background: var(--rewards-ink);
+}
+
+.rewards-progress progress::-moz-progress-bar {
+  border-radius: 999px;
+  background: var(--rewards-ink);
 }

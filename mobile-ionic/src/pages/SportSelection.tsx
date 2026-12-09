@@ -23,6 +23,8 @@ import {
 import { usesSpeed } from "../services/activityStats";
 import {
   buildPaceAlertTarget,
+  formatPaceBound,
+  parsePaceBound,
   type PaceAlertConfig,
 } from "../services/paceAlert";
 import { RECORDING_PATH } from "../hooks/useWorkoutInProgress";
@@ -53,48 +55,35 @@ export interface WorkoutLaunchState {
 /** Historique pris en compte pour les sports les plus pratiqués. */
 const FAVORITES_HISTORY_DAYS = 365;
 
-/**
- * Assemble une allure « m:ss » à partir des minutes et des secondes saisies.
- * Renvoie « » si les minutes manquent (la validation signalera la borne absente).
- */
-function composePace(minutes: string, seconds: string): string {
-  const min = minutes.trim();
-  if (min === "") return "";
-  return `${min}:${(seconds.trim() || "0").padStart(2, "0")}`;
+/** Réécrit une allure lisible en « m:ss » ; laisse la saisie telle quelle sinon. */
+function normalizePace(raw: string): string {
+  const seconds = parsePaceBound(raw);
+  return seconds === null ? raw : formatPaceBound(seconds);
 }
 
-/** Une borne d'allure : minutes, « : » visible, secondes. Chiffres uniquement. */
-const PaceField: React.FC<{
+/**
+ * Une borne de l'alerte : un seul champ. Pour l'allure, la saisie est libre
+ * (« 5:30 », « 5.30 », « 530 »…) et se remet en « m:ss » en quittant le champ.
+ */
+const BoundField: React.FC<{
   label: string;
-  minutes: string;
-  seconds: string;
-  onMinutes: (value: string) => void;
-  onSeconds: (value: string) => void;
-}> = ({ label, minutes, seconds, onMinutes, onSeconds }) => (
-  <div className="sq-pace-alert-time">
-    <span className="sq-pace-alert-time-label">{label}</span>
-    <div className="sq-pace-alert-time-fields">
-      <input
-        type="text"
-        inputMode="numeric"
-        placeholder="5"
-        aria-label={`${label} : minutes`}
-        maxLength={2}
-        value={minutes}
-        onChange={(event) => onMinutes(event.target.value.replace(/\D/g, ""))}
-      />
-      <span aria-hidden="true">:</span>
-      <input
-        type="text"
-        inputMode="numeric"
-        placeholder="00"
-        aria-label={`${label} : secondes`}
-        maxLength={2}
-        value={seconds}
-        onChange={(event) => onSeconds(event.target.value.replace(/\D/g, ""))}
-      />
-    </div>
-  </div>
+  placeholder: string;
+  pace: boolean;
+  value: string;
+  onChange: (value: string) => void;
+}> = ({ label, placeholder, pace, value, onChange }) => (
+  <label>
+    <span>{label}</span>
+    <input
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      placeholder={placeholder}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onBlur={pace ? () => onChange(normalizePace(value)) : undefined}
+    />
+  </label>
 );
 
 /** Page intermédiaire : choix du sport, puis lancement de la sortie. */
@@ -109,14 +98,9 @@ const SportSelection: React.FC = () => {
   const [counts, setCounts] = useState<Partial<Record<SportType, number>>>({});
   // Alerte d'allure facultative, désactivée par défaut.
   const [alertOn, setAlertOn] = useState(false);
-  // Vitesse (km/h) : une valeur par borne.
+  // Une valeur par borne : km/h pour la vitesse, min/km saisie librement pour l'allure.
   const [firstBound, setFirstBound] = useState("");
   const [secondBound, setSecondBound] = useState("");
-  // Allure : minutes et secondes séparées, car le clavier numérique n'a pas « : ».
-  const [firstMin, setFirstMin] = useState("");
-  const [firstSec, setFirstSec] = useState("");
-  const [secondMin, setSecondMin] = useState("");
-  const [secondSec, setSecondSec] = useState("");
   const [alertError, setAlertError] = useState<string | null>(null);
   const speedUnit = usesSpeed(sport);
 
@@ -125,10 +109,6 @@ const SportSelection: React.FC = () => {
     if (usesSpeed(next) !== speedUnit) {
       setFirstBound("");
       setSecondBound("");
-      setFirstMin("");
-      setFirstSec("");
-      setSecondMin("");
-      setSecondSec("");
     }
     setAlertError(null);
     setSport(next);
@@ -162,9 +142,9 @@ const SportSelection: React.FC = () => {
 
   const launch = (): void => {
     let paceAlert: PaceAlertConfig | undefined;
-    // Allure composée en « m:ss » à partir des deux champs ; vide si les minutes manquent.
-    const first = speedUnit ? firstBound : composePace(firstMin, firstSec);
-    const second = speedUnit ? secondBound : composePace(secondMin, secondSec);
+    // Allure remise en « m:ss » pour le libellé, quelle que soit la forme saisie.
+    const first = speedUnit ? firstBound : normalizePace(firstBound);
+    const second = speedUnit ? secondBound : normalizePace(secondBound);
     if (alertOn) {
       const built = buildPaceAlertTarget(
         speedUnit ? "speed" : "pace",
@@ -179,7 +159,7 @@ const SportSelection: React.FC = () => {
               ? "La première borne doit être inférieure ou égale à la seconde."
               : speedUnit
                 ? "Bornes en km/h : nombres positifs, par exemple 18 ou 18,5."
-                : "Bornes en min/km au format mm:ss, par exemple 5:00.",
+                : "Bornes en min/km, par exemple 5:30, 5.30 ou 530.",
         );
         return;
       }
@@ -253,51 +233,22 @@ const SportSelection: React.FC = () => {
             {alertOn && (
               <>
                 <div className="sq-pace-alert-bounds">
-                  {speedUnit ? (
-                    <>
-                      <label>
-                        <span>Minimum (km/h)</span>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          placeholder="18"
-                          value={firstBound}
-                          onChange={(event) =>
-                            setFirstBound(event.target.value)
-                          }
-                        />
-                      </label>
-                      <label>
-                        <span>Maximum (km/h)</span>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          placeholder="22"
-                          value={secondBound}
-                          onChange={(event) =>
-                            setSecondBound(event.target.value)
-                          }
-                        />
-                      </label>
-                    </>
-                  ) : (
-                    <>
-                      <PaceField
-                        label="Plus rapide (min/km)"
-                        minutes={firstMin}
-                        seconds={firstSec}
-                        onMinutes={setFirstMin}
-                        onSeconds={setFirstSec}
-                      />
-                      <PaceField
-                        label="Plus lent (min/km)"
-                        minutes={secondMin}
-                        seconds={secondSec}
-                        onMinutes={setSecondMin}
-                        onSeconds={setSecondSec}
-                      />
-                    </>
-                  )}
+                  <BoundField
+                    label={
+                      speedUnit ? "Minimum (km/h)" : "Plus rapide (min/km)"
+                    }
+                    placeholder={speedUnit ? "18" : "5:00"}
+                    pace={!speedUnit}
+                    value={firstBound}
+                    onChange={setFirstBound}
+                  />
+                  <BoundField
+                    label={speedUnit ? "Maximum (km/h)" : "Plus lent (min/km)"}
+                    placeholder={speedUnit ? "22" : "6:00"}
+                    pace={!speedUnit}
+                    value={secondBound}
+                    onChange={setSecondBound}
+                  />
                 </div>
                 <ul className="sq-pace-alert-legend">
                   <li>

@@ -409,6 +409,7 @@ const Profile: React.FC = () => {
   }));
 
   const displayName = accountPlayer?.username ?? "";
+  const countFormat = new Intl.NumberFormat("fr-FR");
   // Un cadre équipé remplace l'anneau vert, à la même place.
   const framed = avatarFrame(accountPlayer?.equippedFrame) !== null;
   const banner = useOwnBanner(accountPlayer?.id);
@@ -427,6 +428,7 @@ const Profile: React.FC = () => {
               aria-label="Fiche de profil"
             >
               {banner && <ProfileBanner banner={banner} className="is-hero" />}
+              {/* En-tête centré : avatar, nom, compteurs, actions, puis les infos du compte. */}
               <div className="sq-profile-avatar-row">
                 <div className="sq-profile-avatar-container">
                   <div
@@ -439,18 +441,84 @@ const Profile: React.FC = () => {
                       className="sq-profile-avatar"
                     />
                   </div>
+                  {/* Repère visuel : le niveau est annoncé par le compteur « Niveau ». */}
                   {progress && (
-                    <span className="sq-profile-avatar-level-chip">
+                    <span
+                      className="sq-profile-avatar-level-chip"
+                      aria-hidden="true"
+                    >
                       Niv. {progress.level}
                     </span>
                   )}
                 </div>
 
                 <div className="sq-profile-identity">
-                  <div className="sq-profile-identity-tags">
+                  <h1 className="sq-profile-username">
+                    {displayName ||
+                      (isLoading
+                        ? "Chargement du profil…"
+                        : "Profil indisponible")}
+                  </h1>
+
+                  <ul className="sq-profile-counters">
+                    <li>
+                      <Link
+                        to="/amis"
+                        className="sq-profile-counter"
+                        aria-label={`${countFormat.format(friendsCount)} ami${friendsCount > 1 ? "s" : ""}`}
+                      >
+                        <strong className="sq-tabular">
+                          {countFormat.format(friendsCount)}
+                        </strong>
+                        <span>Ami{friendsCount > 1 ? "s" : ""}</span>
+                      </Link>
+                    </li>
+                    <li className="sq-profile-counter">
+                      <strong className="sq-tabular">
+                        {countFormat.format(realActivities.length)}
+                      </strong>
+                      <span>Sortie{realActivities.length > 1 ? "s" : ""}</span>
+                    </li>
+                    {progress && (
+                      <li className="sq-profile-counter">
+                        <strong className="sq-tabular">{progress.level}</strong>
+                        <span>Niveau</span>
+                      </li>
+                    )}
+                  </ul>
+
+                  {playerId && (
+                    <div className="sq-profile-actions">
+                      <button
+                        type="button"
+                        className="sq-profile-action is-primary"
+                        onClick={() => setEditingAccount(playerId)}
+                      >
+                        <IonIcon icon={pencilOutline} aria-hidden="true" />
+                        <span>Modifier le profil</span>
+                      </button>
+                      <Link to={REWARDS_PATH} className="sq-profile-action">
+                        <IonIcon icon={ribbonOutline} aria-hidden="true" />
+                        <span>Récompenses</span>
+                      </Link>
+                    </div>
+                  )}
+
+                  {/* Infos du compte, comme une bio : une ligne chacune, groupées. */}
+                  <div className="sq-profile-meta">
+                    {accountPlayer?.teamName && (
+                      <Link
+                        to={TEAMS_TAB_PATH}
+                        className="sq-profile-meta-row sq-profile-meta-link"
+                      >
+                        <IonIcon icon={peopleOutline} aria-hidden="true" />
+                        <span>Équipe : {accountPlayer.teamName}</span>
+                      </Link>
+                    )}
+
                     {practicedSport ? (
-                      <span className="sq-badge sq-profile-sport-badge">
-                        <IonIcon icon={medalOutline} />
+                      <span className="sq-profile-meta-row">
+                        <IonIcon icon={medalOutline} aria-hidden="true" />
                         <span>Sport pratiqué : {practicedSport}</span>
                       </span>
                     ) : (
@@ -463,50 +531,13 @@ const Profile: React.FC = () => {
                         Indiquer mon sport pratiqué
                       </IonButton>
                     )}
-                  </div>
 
-                  <h1 className="sq-profile-username">
-                    {displayName ||
-                      (isLoading
-                        ? "Chargement du profil…"
-                        : "Profil indisponible")}
-                  </h1>
-
-                  {accountPlayer?.teamName && (
-                    <Link to={TEAMS_TAB_PATH} className="sq-profile-team-label">
-                      <IonIcon icon={peopleOutline} aria-hidden="true" />
-                      <span>Équipe : {accountPlayer.teamName}</span>
-                    </Link>
-                  )}
-
-                  {accountPlayer?.email && (
-                    <div className="sq-profile-email-chip">
-                      <IonIcon icon={mailOutline} />
-                      <span>{accountPlayer.email}</span>
-                    </div>
-                  )}
-
-                  <div className="sq-profile-social-row">
-                    <IonButton
-                      routerLink="/amis"
-                      fill="clear"
-                      size="small"
-                      className="sq-profile-friends-chip"
-                    >
-                      <IonIcon slot="start" icon={peopleOutline} />
-                      <span>
-                        {friendsCount} ami{friendsCount > 1 ? "s" : ""}
+                    {accountPlayer?.email && (
+                      <span className="sq-profile-meta-row">
+                        <IonIcon icon={mailOutline} aria-hidden="true" />
+                        <span>{accountPlayer.email}</span>
                       </span>
-                    </IonButton>
-                    <IonButton
-                      routerLink={REWARDS_PATH}
-                      fill="clear"
-                      size="small"
-                      className="sq-profile-friends-chip"
-                    >
-                      <IonIcon slot="start" icon={ribbonOutline} />
-                      <span>Récompenses</span>
-                    </IonButton>
+                    )}
                   </div>
                 </div>
               </div>
@@ -542,16 +573,6 @@ const Profile: React.FC = () => {
                 </div>
               )}
               <FeaturedAchievements trophies={trophies} />
-              {playerId && (
-                <button
-                  type="button"
-                  className="sq-profile-edit-button"
-                  aria-label="Modifier le profil"
-                  onClick={() => setEditingAccount(playerId)}
-                >
-                  <IonIcon icon={pencilOutline} aria-hidden="true" />
-                </button>
-              )}
             </header>
             {playerId && editingAccount === playerId && (
               <IonModal

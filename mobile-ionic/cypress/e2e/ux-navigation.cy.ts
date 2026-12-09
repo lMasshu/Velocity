@@ -307,7 +307,11 @@ describe("Navigation et contrôle utilisateur", () => {
   });
   it("laisse le recentrage au-dessus du panneau des métriques", () => {
     cy.viewport(390, 844);
+    // Sans sortie en cours, /enregistrer renvoie au choix du sport.
     visit("/enregistrer");
+    cy.location("pathname").should("eq", "/enregistrer/sport");
+    cy.contains("button:visible", "Lancer l'activité").click();
+    cy.contains("button", "Carte GPS").click();
     cy.get(".sq-workout-hud").should("be.visible");
     cy.get(".locate-btn").should((button) => {
       const control = button[0].getBoundingClientRect();
@@ -393,8 +397,9 @@ describe("Navigation et contrôle utilisateur", () => {
         contributions: [],
       }),
     );
-    visit("/enregistrer");
-    cy.contains("button", "Démarrer").click();
+    // « Lancer l'activité » démarre la sortie directement sur les statistiques.
+    visit("/enregistrer/sport");
+    cy.contains("button:visible", "Lancer l'activité").click();
     cy.contains("button", "Statistiques").click();
     cy.contains(".map-workout-challenge-status", region, {
       timeout: 30_000,

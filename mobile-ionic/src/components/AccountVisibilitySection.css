@@ -1,17 +1,17 @@
 /* Même espacement que les autres sections des Paramètres (compte : 36 px). */
 .account-visibility-section {
-  margin-bottom: 36px;
+  margin-bottom: 40px;
 }
 
 .account-visibility-options {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
 .account-visibility-option {
   display: grid;
   gap: 4px;
-  padding: 14px 16px;
+  padding: 16px;
   font: inherit;
   text-align: left;
   color: var(--sq-text-main);
@@ -43,7 +43,7 @@
 }
 
 .account-visibility-status {
-  margin: 10px 0 0;
+  margin: 8px 0 0;
   font-size: 0.9rem;
   color: var(--sq-text-muted);
 }
@@ -63,7 +63,7 @@
 
 .account-visibility-status.is-error button {
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 16px;
   font: inherit;
   font-weight: 700;
   color: var(--sq-text-main);
