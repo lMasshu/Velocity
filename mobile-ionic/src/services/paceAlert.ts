@@ -1,7 +1,7 @@
 import type { LivePaceState } from "./livePace";
 
 /** Durée pendant laquelle un écart doit être mesuré avant la première vibration. */
-export const PACE_ALERT_CONFIRM_MS = 5000;
+export const PACE_ALERT_CONFIRM_MS = 3000;
 /** Intervalle entre deux signaux tant que l'allure reste hors des bornes. */
 export const PACE_ALERT_REPEAT_MS = 3000;
 /** Au-delà de cet âge, une mesure n'est plus utilisable. */
@@ -104,7 +104,7 @@ export interface PaceAlertSample {
 export type PaceAlertSignal = "fast" | "slow" | null;
 
 export interface PaceAlertState {
-  /** Zone hors cible en cours de confirmation (5 s avant le premier signal). */
+  /** Zone hors cible en cours de confirmation (3 s avant le premier signal). */
   pending: { zone: "fast" | "slow"; sinceMs: number } | null;
   /** Signal répété toutes les 3 s tant que la vitesse reste hors cible. */
   repeating: { zone: "fast" | "slow"; nextAtMs: number } | null;
@@ -119,7 +119,7 @@ export function initialPaceAlertState(): PaceAlertState {
 /**
  * Avance la machine d'alerte d'une mesure. Renvoie le nouvel état et le signal
  * à jouer maintenant, ou null.
- * - Hors cible : premier signal après 5 s de confirmation, puis un signal toutes les 3 s.
+ * - Hors cible : premier signal après 3 s de confirmation, puis un signal toutes les 3 s.
  * - Retour dans la cible : répétition arrêtée immédiatement.
  * - Mesure non utilisable (GPS faible, arrêt, périmée) : tout s'arrête, sans signal.
  */
@@ -174,7 +174,7 @@ export function stepPaceAlert(
     };
   }
 
-  // Nouvelle direction (ou première sortie de cible) : confirmation de 5 s.
+  // Nouvelle direction (ou première sortie de cible) : confirmation de 3 s.
   // Pendant la confirmation, la répétition précédente est suspendue.
   const pending =
     previous.pending && previous.pending.zone === zone

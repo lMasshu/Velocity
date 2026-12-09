@@ -322,7 +322,7 @@ const SportSelection: React.FC = () => {
                   </li>
                 </ul>
                 <p className="sq-pace-alert-help">
-                  Le signal commence après 5 s hors de la plage, se répète tant
+                  Le signal commence après 3 s hors de la plage, se répète tant
                   que tu n'y es pas revenu, et seulement avec un GPS fiable.
                 </p>
               </>

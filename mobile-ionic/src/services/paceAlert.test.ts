@@ -144,13 +144,13 @@ describe("classifySpeed (bornes incluses)", () => {
 });
 
 describe("stepPaceAlert", () => {
-  it("ne signale pas un écart de moins de 5 s", () => {
-    const { fired } = feed([FAST, FAST, FAST, FAST, FAST, IN]);
+  it("ne signale pas un écart de moins de 3 s", () => {
+    const { fired } = feed([FAST, FAST, IN]);
     expect(fired).toEqual([]);
   });
 
-  it("signale après 5 s hors cible, puis toutes les 3 s tant que ça dure", () => {
-    // Premier signal à t = 6 s (index 5), répétitions à t = 9 s et t = 12 s.
+  it("signale après 3 s hors cible, puis toutes les 3 s tant que ça dure", () => {
+    // Premier signal à t = 4 s (index 3), répétitions à t = 7 s et t = 10 s.
     const { signals } = feed([
       FAST,
       FAST,
@@ -165,8 +165,8 @@ describe("stepPaceAlert", () => {
       FAST,
       FAST,
     ]);
-    expect(firedAt(signals)).toEqual([5, 8, 11]);
-    expect(signals[5]).toBe("fast");
+    expect(firedAt(signals)).toEqual([3, 6, 9]);
+    expect(signals[3]).toBe("fast");
   });
 
   it("répète aussi le signal « trop lent »", () => {
@@ -181,8 +181,8 @@ describe("stepPaceAlert", () => {
       SLOW,
       SLOW,
     ]);
-    expect(firedAt(signals)).toEqual([5, 8]);
-    expect(signals[8]).toBe("slow");
+    expect(firedAt(signals)).toEqual([3, 6]);
+    expect(signals[6]).toBe("slow");
   });
 
   it("s'arrête dès que l'allure revient dans la cible", () => {
@@ -190,50 +190,39 @@ describe("stepPaceAlert", () => {
       FAST,
       FAST,
       FAST,
-      FAST,
-      FAST,
-      FAST, // signal à l'index 5
+      FAST, // signal à l'index 3
       IN, // retour dans la cible : plus de répétition
       FAST,
       FAST,
       FAST,
       FAST,
       FAST,
-      FAST, // nouvelle confirmation de 5 s
       FAST,
-      FAST,
-      FAST,
-      FAST,
-      FAST,
-      FAST,
+      FAST, // nouvelle confirmation de 3 s
     ]);
-    // Nouveau premier signal à l'index 12 (5 s après le début du nouvel écart).
-    expect(firedAt(signals)).toEqual([5, 12, 15, 18]);
+    // Nouveau premier signal à l'index 8 (3 s après le début du nouvel écart), puis 11.
+    expect(firedAt(signals)).toEqual([3, 8, 11]);
   });
 
-  it("un écart bref de moins de 5 s est sans effet", () => {
-    const { fired } = feed([FAST, FAST, FAST, IN, FAST, FAST, IN, IN]);
+  it("un écart bref de moins de 3 s est sans effet", () => {
+    const { fired } = feed([FAST, FAST, IN, FAST, FAST, IN, IN]);
     expect(fired).toEqual([]);
   });
 
-  it("un changement de sens suspend la répétition et exige 5 s", () => {
+  it("un changement de sens suspend la répétition et exige 3 s", () => {
     const { signals } = feed([
       FAST,
       FAST,
       FAST,
-      FAST,
-      FAST,
-      FAST, // signal fast à l'index 5, répétition prévue à l'index 8
+      FAST, // signal fast à l'index 3, répétition prévue à l'index 6
       SLOW,
       SLOW,
       SLOW,
-      SLOW,
-      SLOW,
-      SLOW, // trop lent : confirmation de 5 s
+      SLOW, // trop lent : confirmation de 3 s
     ]);
-    expect(signals[8]).toBeNull(); // pas de « trop rapide » pendant la confirmation
-    expect(firedAt(signals)).toEqual([5, 11]);
-    expect(signals[11]).toBe("slow");
+    expect(signals[6]).toBeNull(); // pas de « trop rapide » pendant la confirmation
+    expect(firedAt(signals)).toEqual([3, 7]);
+    expect(signals[7]).toBe("slow");
   });
 
   it("une mesure inutilisable arrête la répétition, sans signal", () => {
@@ -241,19 +230,15 @@ describe("stepPaceAlert", () => {
       FAST,
       FAST,
       FAST,
-      FAST,
-      FAST,
-      FAST, // signal à l'index 5
+      FAST, // signal à l'index 3
       null, // GPS faible : arrêt
       FAST,
       FAST,
       FAST,
-      FAST,
-      FAST,
-      FAST, // 5 s à reconstituer
+      FAST, // 3 s à reconstituer
     ]);
-    expect(signals[6]).toBeNull();
-    expect(firedAt(signals)).toEqual([5, 12]);
+    expect(signals[4]).toBeNull();
+    expect(firedAt(signals)).toEqual([3, 8]);
   });
 
   it("refuse une mesure à l'état arrêté ou en attente", () => {
