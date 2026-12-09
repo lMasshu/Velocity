@@ -272,10 +272,43 @@
   --sq-bg-header: rgba(25, 13, 16, 0.92);
 }
 
+/* Palettes régionales (#168) : services/regionalPalettes.ts pose les --sq-region-* sur html
+   et body. Seuls les accents changent ; surfaces, textes et ombres restent ceux de Lime Frost.
+   L'accent en texte et le contour de focus prennent la teinte lisible de chaque mode. En
+   sombre, la couleur principale est aussi cette teinte, avec un texte noir comme le lime :
+   les textes colorés par --sq-color-primary ou --sq-green-athletic y restent lisibles. */
+[data-theme="light"][data-palette^="region-"] {
+  --sq-border-highlight: rgba(var(--sq-region-rgb), 0.45);
+  --sq-border-focus: var(--sq-region-accent-light);
+  --sq-green-athletic: var(--sq-region-primary);
+  --sq-green-athletic-tint: var(--sq-region-tint);
+  --sq-green-athletic-shade: var(--sq-region-shade);
+  --sq-green-athletic-bg: rgba(var(--sq-region-rgb), 0.15);
+  --sq-color-primary: var(--sq-region-primary);
+  --sq-primary-rgb: var(--sq-region-rgb);
+  --sq-primary-fg: var(--sq-region-fg);
+  --sq-primary-fg-rgb: var(--sq-region-fg-rgb);
+  --sq-accent-text: var(--sq-region-accent-light);
+}
+
+[data-theme="dark"][data-palette^="region-"] {
+  --sq-border-highlight: rgba(var(--sq-region-dark-rgb), 0.45);
+  --sq-border-focus: var(--sq-region-accent-dark);
+  --sq-green-athletic: var(--sq-region-accent-dark);
+  --sq-green-athletic-tint: var(--sq-region-dark-tint);
+  --sq-green-athletic-shade: var(--sq-region-dark-shade);
+  --sq-green-athletic-bg: rgba(var(--sq-region-dark-rgb), 0.15);
+  --sq-color-primary: var(--sq-region-accent-dark);
+  --sq-primary-rgb: var(--sq-region-dark-rgb);
+  --sq-primary-fg: #000000;
+  --sq-primary-fg-rgb: 0, 0, 0;
+  --sq-accent-text: var(--sq-region-accent-dark);
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not([data-palette="violet-bloom"]):not(
       [data-palette="scarlet-snow"]
-    ) {
+    ):not([data-palette^="region-"]) {
     --sq-bg-base: #020617;
     --sq-surface-card: #0f172a;
     --sq-surface-card-subtle: #1e293b;

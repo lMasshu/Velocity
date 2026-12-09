@@ -11,7 +11,14 @@ function memoryRewards(facts: Map<string, Partial<RewardFacts>>): RewardReposito
   return {
     async readState(playerId): Promise<RewardState> {
       return {
-        facts: { level: 1, completedObjectives: 0, completedNational: 0, completedEvents: [], ...facts.get(playerId) },
+        facts: {
+          level: 1,
+          completedObjectives: 0,
+          completedNational: 0,
+          completedEvents: [],
+          completedRegions: [],
+          ...facts.get(playerId),
+        },
         equipped: equipped.get(playerId) ?? { frame: null, banner: null },
       };
     },
@@ -117,6 +124,27 @@ it('montre la bannière avec le profil complet, jamais sur l’en-tête d’un c
     await follow(camille, alice);
     await follow(alice, camille);
     expect((await profile(camille)).banner).toMatchObject({ id: 'banner-france' });
+  } finally {
+    await app.close();
+  }
+});
+
+it('liste les palettes régionales sans les enregistrer sur le compte', async () => {
+  const facts = new Map<string, Partial<RewardFacts>>();
+  const app = await buildTestApp({ rewardRepo: memoryRewards(facts) });
+  try {
+    const alice = await registerPlayer(app);
+    facts.set(alice.playerId, { completedRegions: ['53'] });
+
+    const { rewards, equipped } = (await app.inject({ url: '/api/rewards', headers: alice.headers })).json();
+    expect(rewards).toContainEqual(expect.objectContaining({ id: 'palette-region-53', slot: 'palette', unlocked: true }));
+    expect(rewards).toContainEqual(expect.objectContaining({ id: 'palette-region-11', unlocked: false }));
+    expect(equipped).toEqual({ frame: null, banner: null });
+    // La palette se choisit sur l'appareil : l'API ne l'enregistre pas.
+    const response = await app.inject({
+      method: 'PUT', url: '/api/rewards/equipped', headers: alice.headers, payload: { palette: 'palette-region-53' },
+    });
+    expect(response.statusCode).toBe(400);
   } finally {
     await app.close();
   }

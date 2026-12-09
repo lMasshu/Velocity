@@ -54,6 +54,32 @@ describe("useThemeMode hook", () => {
     );
   });
 
+  it("applique une palette régionale par ses variables, puis les retire", () => {
+    localStorage.setItem("stride_color_palette", "region-93");
+    const { result } = renderHook(() => useThemeMode());
+
+    expect(result.current.palette).toBe("region-93");
+    for (const element of [document.documentElement, document.body]) {
+      expect(element.getAttribute("data-palette")).toBe("region-93");
+      expect(element.style.getPropertyValue("--sq-region-primary")).toBe(
+        "#9277d6",
+      );
+    }
+
+    act(() => result.current.setPalette("lime-frost"));
+    expect(
+      document.documentElement.style.getPropertyValue("--sq-region-primary"),
+    ).toBe("");
+    expect(document.body.style.getPropertyValue("--sq-region-fg")).toBe("");
+  });
+
+  it("ignore une palette régionale inconnue", () => {
+    localStorage.setItem("stride_color_palette", "region-99");
+    expect(renderHook(() => useThemeMode()).result.current.palette).toBe(
+      "lime-frost",
+    );
+  });
+
   it("keeps palette and appearance preferences independent", () => {
     const { result } = renderHook(() => useThemeMode());
 

@@ -67,9 +67,11 @@ describe.skipIf(!url)('récompenses PostGIS', () => {
         completedObjectives: 2,
         completedNational: 0,
         completedEvents: [{ raidId: paris.id, name: 'Course de Paris', imageUrl: null }],
+        completedRegions: ['11'],
       });
-      expect((await rewards.readState(carol.id))?.facts)
-        .toEqual({ level: 1, completedObjectives: 0, completedNational: 0, completedEvents: [] });
+      expect((await rewards.readState(carol.id))?.facts).toEqual({
+        level: 1, completedObjectives: 0, completedNational: 0, completedEvents: [], completedRegions: [],
+      });
       expect(await notified(alice.id)).toEqual([{
         dedupe_key: parisBanner,
         payload: { reward: { id: parisBanner, name: 'Bannière Course de Paris' } },
@@ -79,19 +81,33 @@ describe.skipIf(!url)('récompenses PostGIS', () => {
       }, {
         dedupe_key: 'frame-objectives-1',
         payload: { reward: { id: 'frame-objectives-1', name: 'Cadre objectif commun' } },
+      }, {
+        dedupe_key: 'palette-region-11',
+        payload: { reward: { id: 'palette-region-11', name: 'Palette Île-de-France' } },
       }]);
       expect(await notified(carol.id)).toEqual([]);
 
       // Contribution tardive à un défi déjà atteint (délai de grâce) : Bob débloque à son tour.
       await raids.confirm(bob.id, parisBatch(+now + 1_000), new Date(+now + 1_000));
       expect((await rewards.readState(bob.id))?.facts.completedObjectives).toBe(2);
-      expect(await rewardKeys(bob.id)).toEqual([parisBanner, 'frame-objectives-1']);
-      expect(await notified(alice.id)).toHaveLength(3);
+      expect(await rewardKeys(bob.id)).toEqual([parisBanner, 'frame-objectives-1', 'palette-region-11']);
+      expect(await notified(alice.id)).toHaveLength(4);
 
       // Nouvelle contribution d'Alice aux mêmes défis : déjà comptés, aucun seuil franchi.
-      // La notification est d'abord retirée pour que le dédoublonnage ne masque pas une erreur.
-      await pool.query(`DELETE FROM notifications WHERE player_id = $1 AND dedupe_key = 'frame-objectives-1'`, [alice.id]);
+      // Les notifications sont d'abord retirées pour que le dédoublonnage ne masque pas une erreur.
+      await pool.query(`DELETE FROM notifications WHERE player_id = $1
+        AND dedupe_key IN ('frame-objectives-1', 'palette-region-11')`, [alice.id]);
       await raids.confirm(alice.id, parisBatch(+now + 2_000), new Date(+now + 2_000));
+      expect(await rewardKeys(alice.id)).toEqual([parisBanner, 'frame-level-5']);
+
+      // Un autre défi de l'Île-de-France, que ce lot fait atteindre : la région était déjà
+      // comptée par le premier, la palette n'est pas notifiée une seconde fois.
+      await pool.query(`
+        INSERT INTO raids (cycle_code, name, max_health, current_health, location, radius_meters, opens_at, expires_at)
+        VALUES ('11', 'Île-de-France', 1, 1, ST_SetSRID(ST_MakePoint(2.3522, 48.8566), 4326), 1000, $1, $2)
+      `, [new Date(+now - 30_000), new Date(+now + 3_600_000)]);
+      await raids.confirm(alice.id, parisBatch(+now + 2_500), new Date(+now + 2_500));
+      expect((await rewards.readState(alice.id))?.facts).toMatchObject({ completedObjectives: 3, completedRegions: ['11'] });
       expect(await rewardKeys(alice.id)).toEqual([parisBanner, 'frame-level-5']);
 
       // Dave contribue à un événement à Lyon, que le lot d'Erin fait atteindre ensuite :
@@ -138,7 +154,7 @@ describe.skipIf(!url)('récompenses PostGIS', () => {
       `, [new Date(+now - 60_000), new Date(+now + 3_600_000)]);
       await raids.confirm(gina.id, batchAt(46.2044, 6.1432)(+now + 6_000), new Date(+now + 6_000));
       expect((await rewards.readState(gina.id))?.facts)
-        .toEqual({ level: 1, completedObjectives: 1, completedNational: 1, completedEvents: [] });
+        .toEqual({ level: 1, completedObjectives: 1, completedNational: 1, completedEvents: [], completedRegions: [] });
       expect(await rewardKeys(gina.id)).toEqual(['banner-france', 'frame-objectives-1']);
 
       // Niveau 5 franchi par un gain d'XP : notifié une fois, pas au gain suivant.

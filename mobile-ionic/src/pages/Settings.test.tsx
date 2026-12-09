@@ -74,6 +74,37 @@ describe("Settings page", () => {
     );
   });
 
+  it("propose les seules palettes régionales débloquées et les applique aussitôt", async () => {
+    const palette = (code: string, unlocked: boolean) => ({
+      id: `palette-region-${code}`,
+      slot: "palette" as const,
+      name: "Palette",
+      description: "Condition",
+      rarity: "rare" as const,
+      unlocked,
+      progress: unlocked ? 1 : 0,
+      target: 1,
+    });
+    vi.spyOn(apiClient, "getRewards").mockResolvedValue({
+      rewards: [palette("53", true), palette("11", false)],
+      equipped: { frame: null, banner: null },
+    });
+    renderSettings("apparence");
+
+    const brittany = await screen.findByRole("radio", {
+      name: /Océan breton.*Bretagne/,
+    });
+    expect(screen.queryByRole("radio", { name: /Zinc des toits/ })).toBeNull();
+
+    fireEvent.click(brittany);
+    expect(brittany).toHaveAttribute("aria-checked", "true");
+    expect(localStorage.getItem("stride_color_palette")).toBe("region-53");
+    expect(document.documentElement).toHaveAttribute(
+      "data-palette",
+      "region-53",
+    );
+  });
+
   it("présente le compte connecté et le déconnecte au clic", async () => {
     const session = fakeAuth({
       player: {

@@ -168,6 +168,48 @@ describe("Rewards", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("montre les palettes régionales, équipée selon la palette de l'appareil", async () => {
+    localStorage.setItem("stride_color_palette", "region-53");
+    mocks.getRewards.mockResolvedValue({
+      rewards: [
+        reward({
+          id: "palette-region-53",
+          slot: "palette",
+          name: "Palette Bretagne",
+          rarity: "rare",
+          progress: 1,
+          target: 1,
+        }),
+        reward({
+          id: "palette-region-11",
+          slot: "palette",
+          name: "Palette Île-de-France",
+          rarity: "rare",
+          unlocked: false,
+          progress: 0,
+          target: 1,
+        }),
+      ],
+      equipped: { frame: null, banner: null },
+    });
+    const { container } = renderRewards();
+
+    const palettes = within(
+      (
+        await screen.findByRole("heading", { name: "Palettes régionales" })
+      ).closest("section")!,
+    );
+    expect(palettes.getByText("1 sur 2")).toBeInTheDocument();
+    expect(card("Palette Bretagne").getByText("Équipé")).toBeInTheDocument();
+    expect(
+      card("Palette Île-de-France").getByText(/Verrouillé/),
+    ).toBeInTheDocument();
+    expect(container.querySelector(".rewards-palette span")).toHaveStyle({
+      backgroundColor: "#1f6fd6",
+    });
+    localStorage.clear();
+  });
+
   it("affiche une erreur si les récompenses ne se chargent pas", async () => {
     mocks.getRewards.mockRejectedValue(new Error("Hors ligne"));
     renderRewards();

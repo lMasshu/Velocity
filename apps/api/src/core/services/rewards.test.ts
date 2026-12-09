@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RARITIES } from './achievements.js';
+import { regions } from './regions.js';
 import type { RewardFacts } from './rewards.js';
 import {
   crossedRewards,
@@ -13,7 +14,13 @@ import {
 } from './rewards.js';
 
 const EVENT_ID = '7d4a2f1e-9b3c-4e8a-a1d2-3c4b5a6f7e80';
-const noFacts: RewardFacts = { level: 1, completedObjectives: 0, completedNational: 0, completedEvents: [] };
+const noFacts: RewardFacts = {
+  level: 1,
+  completedObjectives: 0,
+  completedNational: 0,
+  completedEvents: [],
+  completedRegions: [],
+};
 const marathon = { raidId: EVENT_ID, name: 'Marathon de Paris', imageUrl: `/api/raids/${EVENT_ID}/image?v=1` };
 
 describe('catalogue des récompenses', () => {
@@ -101,5 +108,41 @@ describe('bannières de profil', () => {
     expect(newlyUnlockedRewards(before, after).map(({ id }) => id))
       .toEqual(['frame-objectives-5', 'banner-france', `banner-event-${EVENT_ID}`]);
     expect(newlyUnlockedRewards(after, after)).toEqual([]);
+  });
+});
+
+describe('palettes régionales', () => {
+  it('propose une palette par région, débloquée par un défi régional atteint dans cette région', () => {
+    const palettes = rewards.filter(({ slot }) => slot === 'palette');
+    expect(palettes.map(({ id }) => id)).toEqual(regions.map(({ code }) => `palette-region-${code}`));
+
+    const views = rewardViews({ ...noFacts, completedRegions: ['53'] });
+    expect(views.find(({ id }) => id === 'palette-region-53')).toEqual({
+      id: 'palette-region-53',
+      slot: 'palette',
+      name: 'Palette Bretagne',
+      description: 'Contribuer à un défi collectif « Bretagne » dont l’objectif commun est atteint.',
+      rarity: 'rare',
+      unlocked: true,
+      progress: 1,
+      target: 1,
+    });
+    expect(views.find(({ id }) => id === 'palette-region-93')).toMatchObject({
+      name: 'Palette Provence-Alpes-Côte d’Azur',
+      unlocked: false,
+      progress: 0,
+    });
+  });
+
+  it('ne s’équipe pas sur le compte : la palette reste propre à l’appareil', () => {
+    expect(isKnownRewardId('frame', 'palette-region-53')).toBe(false);
+    expect(isKnownRewardId('banner', 'palette-region-53')).toBe(false);
+  });
+
+  it('repère une région nouvellement atteinte, pas une région déjà comptée', () => {
+    const before = { ...noFacts, completedRegions: ['11'] };
+    expect(newlyUnlockedRewards(before, { ...noFacts, completedRegions: ['11', '84'] }).map(({ id }) => id))
+      .toEqual(['palette-region-84']);
+    expect(newlyUnlockedRewards(before, before)).toEqual([]);
   });
 });

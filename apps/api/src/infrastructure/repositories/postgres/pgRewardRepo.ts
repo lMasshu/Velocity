@@ -1,7 +1,7 @@
 import type { Pool } from 'pg';
 import type { RewardRepository, RewardState } from '../../../core/ports/rewardRepository.js';
 import { raidBossImagePath } from '../../../core/services/raidBossImage.js';
-import type { CompletedEvent, EquippedRewards, RewardFacts, RewardSlot } from '../../../core/services/rewards.js';
+import type { CompletedEvent, EquippedRewards, RewardFacts } from '../../../core/services/rewards.js';
 import { crossedRewards, newlyUnlockedRewards } from '../../../core/services/rewards.js';
 import { levelForExperience } from '../../../core/services/xpRules.js';
 import { isUuid } from './pgErrors.js';
@@ -22,6 +22,9 @@ interface EventRow {
 const LEGACY_NATIONAL_SQL = `r.id IN ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'bbbbbbbc-bbbb-4bbb-8bbb-bbbbbbbbbbbb')`;
 const NATIONAL_SQL = `(r.cycle_code = 'national' OR ${LEGACY_NATIONAL_SQL})`;
 const EVENT_SQL = `(r.cycle_code IS NULL AND NOT ${LEGACY_NATIONAL_SQL})`;
+/** Codes des régions dont un défi régional (code de cycle = code de région) est compté. */
+const regionsSql = (filter = 'TRUE') => `COALESCE(array_agg(DISTINCT r.cycle_code)
+  FILTER (WHERE r.cycle_code <> 'national' AND ${filter}), '{}')`;
 
 /**
  * Objectifs communs atteints : défis collectifs `completed` auxquels le joueur a contribué
@@ -33,12 +36,15 @@ const COMPLETED_OBJECTIVES_SQL = `
          count(*) FILTER (WHERE ${NATIONAL_SQL})::int AS national,
          COALESCE(jsonb_agg(jsonb_build_object(
            'raidId', r.id, 'name', r.name, 'imageUpdatedAt', r.boss_image_updated_at
-         ) ORDER BY r.finished_at DESC NULLS LAST, r.id) FILTER (WHERE ${EVENT_SQL}), '[]') AS events
+         ) ORDER BY r.finished_at DESC NULLS LAST, r.id) FILTER (WHERE ${EVENT_SQL}), '[]') AS events,
+         ${regionsSql()} AS regions
     FROM raids r
    WHERE r.status = 'completed'
      AND r.id IN (SELECT c.raid_id FROM raid_contributions c WHERE c.player_id = p.id)`;
 
-const slotColumns: Record<RewardSlot, string> = { frame: 'equipped_frame', banner: 'equipped_banner' };
+type EquippedSlot = keyof EquippedRewards;
+
+const slotColumns: Record<EquippedSlot, string> = { frame: 'equipped_frame', banner: 'equipped_banner' };
 
 function toCompletedEvents(rows: readonly EventRow[]): CompletedEvent[] {
   return rows.map(({ raidId, name, imageUpdatedAt }) => ({
@@ -58,10 +64,11 @@ export class PgRewardRepository implements RewardRepository {
       completed: number;
       national: number;
       events: EventRow[];
+      regions: string[];
       equipped_frame: string | null;
       equipped_banner: string | null;
     }>(
-      `SELECT p.level, o.completed, o.national, o.events, p.equipped_frame, p.equipped_banner
+      `SELECT p.level, o.completed, o.national, o.events, o.regions, p.equipped_frame, p.equipped_banner
          FROM players p
          CROSS JOIN LATERAL (${COMPLETED_OBJECTIVES_SQL}) o
         WHERE p.id = $1`,
@@ -75,13 +82,14 @@ export class PgRewardRepository implements RewardRepository {
         completedObjectives: row.completed,
         completedNational: row.national,
         completedEvents: toCompletedEvents(row.events),
+        completedRegions: row.regions,
       },
       equipped: { frame: row.equipped_frame, banner: row.equipped_banner },
     };
   }
 
   async equip(playerId: string, changes: Partial<EquippedRewards>): Promise<void> {
-    const slots = (Object.keys(slotColumns) as RewardSlot[]).filter((slot) => changes[slot] !== undefined);
+    const slots = (Object.keys(slotColumns) as EquippedSlot[]).filter((slot) => changes[slot] !== undefined);
     if (slots.length === 0) return;
     // Les colonnes viennent de `slotColumns`, jamais du client ; seules les valeurs sont paramétrées.
     const assignments = slots.map((slot, index) => `${slotColumns[slot]} = $${index + 2}`).join(', ');
@@ -132,16 +140,29 @@ interface ObjectiveFactsRow {
   before_national: number;
   after_events: EventRow[];
   before_events: EventRow[];
+  after_regions: string[];
+  before_regions: string[];
 }
 
-function objectiveFacts(completed: number, national: number, events: readonly EventRow[]): RewardFacts {
+function objectiveFacts(
+  completed: number,
+  national: number,
+  events: readonly EventRow[],
+  regions: readonly string[],
+): RewardFacts {
   // Le niveau ne change pas dans un lot de défi collectif : il est notifié par `notifyLevelRewards`.
-  return { level: 0, completedObjectives: completed, completedNational: national, completedEvents: toCompletedEvents(events) };
+  return {
+    level: 0,
+    completedObjectives: completed,
+    completedNational: national,
+    completedEvents: toCompletedEvents(events),
+    completedRegions: regions,
+  };
 }
 
 /**
- * Notifie les récompenses d'objectifs communs (cadres, bannières) débloquées par un lot de défi
- * collectif, dans sa transaction. `completedRaidIds` : défis atteints auxquels le lot contribue ;
+ * Notifie les récompenses d'objectifs communs (cadres, bannières, palettes) débloquées par un
+ * lot de défi collectif, dans sa transaction. `completedRaidIds` : défis atteints auxquels le lot contribue ;
  * `newlyCompletedRaidIds` : ceux que ce lot a fait atteindre. Avant le lot, un joueur ne comptait
  * ni ces derniers, ni les lignes du lot. Rien n'est notifié en dessous d'un seuil déjà franchi
  * avant la mise en ligne : pas de rattrapage.
@@ -174,7 +195,10 @@ export async function notifyObjectiveRewards(
             count(DISTINCT c.raid_id) FILTER (WHERE ${NATIONAL_SQL})::int AS after_national,
             count(DISTINCT c.raid_id) FILTER (WHERE ${NATIONAL_SQL} AND ${before})::int AS before_national,
             COALESCE(jsonb_agg(DISTINCT ${event}) FILTER (WHERE ${batchEvent}), '[]') AS after_events,
-            COALESCE(jsonb_agg(DISTINCT ${event}) FILTER (WHERE ${batchEvent} AND ${before}), '[]') AS before_events
+            COALESCE(jsonb_agg(DISTINCT ${event}) FILTER (WHERE ${batchEvent} AND ${before}), '[]') AS before_events,
+            -- Une région peut avoir été atteinte par un défi d'un autre cycle : comptée sur tout l'historique.
+            ${regionsSql()} AS after_regions,
+            ${regionsSql(before)} AS before_regions
        FROM raid_contributions c
        JOIN raids r ON r.id = c.raid_id AND r.status = 'completed'
       WHERE c.player_id IN (SELECT player_id FROM contributors)
@@ -183,7 +207,7 @@ export async function notifyObjectiveRewards(
   );
   await insertRewardNotifications(db, rows.flatMap((row) =>
     newlyUnlockedRewards(
-      objectiveFacts(row.before_completed, row.before_national, row.before_events),
-      objectiveFacts(row.after_completed, row.after_national, row.after_events),
+      objectiveFacts(row.before_completed, row.before_national, row.before_events, row.before_regions),
+      objectiveFacts(row.after_completed, row.after_national, row.after_events, row.after_regions),
     ).map(({ id, name }) => ({ playerId: row.player_id, id, name }))));
 }

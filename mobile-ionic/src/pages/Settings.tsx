@@ -33,7 +33,14 @@ import ProfileBanner from "../components/ProfileBanner";
 import RewardPicker, {
   type RewardPickerTexts,
 } from "../components/RewardPicker";
-import { useRewardCollection } from "../hooks/useRewardCollection";
+import {
+  useRewardCollection,
+  type RewardCollectionLoad,
+} from "../hooks/useRewardCollection";
+import {
+  LIME_FROST_SURFACES,
+  REGIONAL_PALETTES,
+} from "../services/regionalPalettes";
 
 // Sections chargées à l'ouverture des Paramètres : elles sortent du bundle principal
 // (budget de 500 000 octets, cf. vite.config.ts) ; la page Ionic reste montée.
@@ -267,6 +274,29 @@ function ConnectedApps() {
   );
 }
 
+/** Palettes régionales débloquées, plus celle en place si le catalogue n'est pas encore lu. */
+function regionalPaletteOptions(
+  load: RewardCollectionLoad,
+  current: ColorPalette,
+): PaletteOption[] {
+  const unlocked = new Set(
+    load.state === "ready"
+      ? load.value.rewards
+          .filter(({ slot, unlocked }) => slot === "palette" && unlocked)
+          .map(({ id }) => id)
+      : [],
+  );
+  return REGIONAL_PALETTES.filter(
+    ({ id, rewardId }) =>
+      unlocked.has(rewardId) || (load.state !== "ready" && id === current),
+  ).map(({ id, name, region, primary }): PaletteOption => ({
+    id,
+    name,
+    description: region,
+    colors: [primary, ...LIME_FROST_SURFACES],
+  }));
+}
+
 function AppearanceSettings() {
   const {
     palette,
@@ -276,6 +306,11 @@ function AppearanceSettings() {
     mapTheme,
     setMapTheme,
   } = useThemeMode();
+  const rewards = useRewardCollection();
+  const paletteOptions = [
+    ...PALETTES,
+    ...regionalPaletteOptions(rewards.load, palette),
+  ];
 
   return (
     <>
@@ -318,7 +353,7 @@ function AppearanceSettings() {
           role="radiogroup"
           aria-label="Palette de couleurs"
         >
-          {PALETTES.map((option) => {
+          {paletteOptions.map((option) => {
             const isSelected = palette === option.id;
 
             return (
@@ -349,7 +384,7 @@ function AppearanceSettings() {
           })}
         </div>
       </section>
-      <AppearanceRewards />
+      <AppearanceRewards collection={rewards} />
     </>
   );
 }
@@ -372,10 +407,13 @@ const BANNER_TEXTS: RewardPickerTexts = {
   empty: "Aucune bannière débloquée pour l’instant.",
 };
 
-/** Récompenses équipables (#168) : un seul chargement du catalogue pour tous les choix. */
-function AppearanceRewards() {
+/** Récompenses équipables (#168) : le catalogue chargé une fois pour toute l'apparence. */
+function AppearanceRewards({
+  collection: { load, saving, equip },
+}: {
+  collection: ReturnType<typeof useRewardCollection>;
+}) {
   const { player } = useAuth();
-  const { load, saving, equip } = useRewardCollection();
 
   return (
     <>
