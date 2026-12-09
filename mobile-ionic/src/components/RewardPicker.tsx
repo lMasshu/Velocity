@@ -1,10 +1,8 @@
 import { IonIcon } from "@ionic/react";
 import { checkmarkCircle } from "ionicons/icons";
 import { useId, type ReactNode } from "react";
-import { Link } from "react-router-dom";
 import type { RewardCollectionLoad } from "../hooks/useRewardCollection";
 import type { RewardDto, RewardSlot } from "../services/apiClient";
-import { REWARDS_PATH } from "../services/rewardPaths";
 import "./RewardPicker.css";
 
 function selectedRewardId(
@@ -30,8 +28,8 @@ export interface RewardPickerTexts {
 
 /**
  * Choix d'une récompense équipée (#168), dans Paramètres › Apparence : seules les récompenses
- * débloquées de l'emplacement sont proposées, plus « Aucun ». La vitrine des récompenses
- * montre aussi les verrouillées. Le cadre et la bannière équipés viennent du compte ; un
+ * débloquées de l'emplacement sont proposées, plus « Aucun ». Le lien vers la vitrine (qui
+ * montre aussi les verrouillées) est posé une seule fois, au-dessus des sélecteurs. Le cadre et la bannière équipés viennent du compte ; un
  * choix gardé sur l'appareil (marqueur de carte) est fourni par `selectedId`.
  */
 export default function RewardPicker({
@@ -129,10 +127,9 @@ export default function RewardPicker({
               );
             })}
           </div>
-          <p className="reward-picker-hint">
-            {unlocked.length === 0 ? `${texts.empty} ` : ""}
-            <Link to={REWARDS_PATH}>Voir toutes les récompenses</Link>
-          </p>
+          {unlocked.length === 0 && (
+            <p className="reward-picker-hint">{texts.empty}</p>
+          )}
         </>
       )}
     </section>

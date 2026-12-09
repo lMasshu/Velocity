@@ -48,6 +48,7 @@ import {
   LIME_FROST_SURFACES,
   REGIONAL_PALETTES,
 } from "../services/regionalPalettes";
+import { REWARDS_PATH } from "../services/rewardPaths";
 
 // Sections chargées à l'ouverture des Paramètres : elles sortent du bundle principal
 // (budget de 500 000 octets, cf. vite.config.ts) ; la page Ionic reste montée.
@@ -323,9 +324,9 @@ function AppearanceSettings() {
 
   return (
     <>
-      <section aria-labelledby="palette-heading">
+      <section aria-labelledby="display-heading">
         <div className="settings-section-heading">
-          <h2 id="palette-heading">Thème de l’interface</h2>
+          <h2 id="display-heading">Affichage</h2>
         </div>
 
         <div className="settings-appearance-row">
@@ -355,6 +356,15 @@ function AppearanceSettings() {
           >
             Mode sombre
           </IonToggle>
+        </div>
+      </section>
+
+      <section
+        aria-labelledby="palette-heading"
+        className="settings-theme-section"
+      >
+        <div className="settings-section-heading">
+          <h2 id="palette-heading">Thème</h2>
         </div>
 
         <div
@@ -503,6 +513,16 @@ function AppearanceRewards({
           <MapMarkerPreview marker={markerForReward(reward?.id ?? null)} />
         )}
       />
+      <Link to={REWARDS_PATH} className="reward-picker-showcase">
+        <span>
+          <strong>Toutes les récompenses</strong>
+          <small>
+            Cadres, bannières et marqueurs se débloquent avec le niveau et les
+            défis collectifs.
+          </small>
+        </span>
+        <IonIcon icon={chevronForward} aria-hidden="true" />
+      </Link>
     </>
   );
 }

@@ -11,11 +11,10 @@
   border-radius: inherit;
 }
 
-/* Avatar avec un cadre (#168) : le cadre prend la place de l'anneau de la classe et recouvre
-   le bord de la photo, qui garde sa taille ; la ligne ne bouge pas. Fond, bordure et anneau de
-   la classe s'effacent : les classes d'avatar les posent avec des sélecteurs plus précis,
-   d'où !important. `--sq-framed-ring-gap` (posée avec la classe) : place de cet anneau autour
-   de la photo, 0 sans anneau. */
+/* Avatar avec un cadre (#168) : le cadre remplace l'anneau de la classe et entoure la photo,
+   qui garde sa taille ; la ligne ne bouge pas. Fond, bordure et anneau de la classe
+   s'effacent : les classes d'avatar les posent avec des sélecteurs plus précis, d'où
+   !important. */
 .sq-player-avatar[data-frame] {
   position: relative;
   overflow: visible;
@@ -35,14 +34,17 @@
   background: var(--sq-surface-card-subtle);
 }
 
-/* Doré des trophées légendaires (design-system.css) pour tous les cadres : foncé en clair,
-   vif en sombre. */
+/* Le dessin est dimensionné d'après la photo (repère de avatarFrames.ts : photo de rayon 34
+   dans un carré de demi-côté 46, soit 46 / 34 = 135,3 % de la photo) : son bord tombe
+   toujours sur celui de la photo, et le cadre l'épouse sans la couvrir, quelle que soit la
+   taille de l'avatar. Doré des trophées légendaires (design-system.css) pour tous les
+   cadres : foncé en clair, vif en sombre. */
 .sq-player-avatar-frame {
   position: absolute;
-  top: calc(-1 * var(--sq-framed-ring-gap, 0px));
-  left: calc(-1 * var(--sq-framed-ring-gap, 0px));
-  width: calc(100% + 2 * var(--sq-framed-ring-gap, 0px));
-  height: calc(100% + 2 * var(--sq-framed-ring-gap, 0px));
+  top: -17.65%;
+  left: -17.65%;
+  width: 135.29%;
+  height: 135.29%;
   overflow: visible;
   pointer-events: none;
   color: var(--sq-trophy-title-light, var(--sq-text-main));

@@ -37,9 +37,9 @@
 .sq-workout-gps-alert {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 0 0 10px;
-  padding: 10px 12px;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
   font-size: 0.85rem;
   line-height: 1.35;
   color: var(--sq-text-main);

@@ -3,7 +3,7 @@
   gap: 16px;
   width: min(100% - 32px, 760px);
   margin: 0 auto;
-  padding: 18px 0 calc(32px + var(--ion-safe-area-bottom, 0px));
+  padding: 16px 0 calc(32px + var(--ion-safe-area-bottom, 0px));
 }
 
 .sq-team-profile-card {

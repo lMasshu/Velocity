@@ -51,7 +51,7 @@ select {
 .sq-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-weight: 700;
   font-size: 1rem;
   letter-spacing: -0.01em;
@@ -81,14 +81,14 @@ select {
 .sq-tabs {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .sq-tab {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
+  padding: 8px 16px;
   border-radius: var(--sq-radius-sm);
   font-weight: 600;
   font-size: 0.9rem;
@@ -112,7 +112,7 @@ select {
 .sq-tab-count {
   font-size: 0.75rem;
   font-weight: 700;
-  padding: 2px 7px;
+  padding: 4px 8px;
   border-radius: var(--sq-radius-full);
   background-color: var(--sq-danger-raid-bg);
   color: var(--sq-danger-text);
@@ -121,7 +121,7 @@ select {
 .sq-controls {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
@@ -130,7 +130,7 @@ select {
   background-color: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-sm);
-  padding: 7px 10px;
+  padding: 8px;
   font-size: 0.88rem;
   color: var(--sq-text-main);
 }
@@ -145,8 +145,8 @@ select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 8px 14px;
+  gap: 8px;
+  padding: 8px 16px;
   border-radius: var(--sq-radius-sm);
   font-weight: 600;
   font-size: 0.88rem;
@@ -199,7 +199,7 @@ select {
 .sq-mod-subform {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--sq-border);
 }
@@ -210,7 +210,7 @@ select {
 }
 
 .sq-btn-sm {
-  padding: 5px 10px;
+  padding: 4px 8px;
   font-size: 0.8rem;
 }
 
@@ -231,7 +231,7 @@ select {
   padding: 24px;
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 32px;
 }
 
 .sq-page-head {
@@ -240,7 +240,7 @@ select {
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  padding-bottom: 14px;
+  padding-bottom: 16px;
   border-bottom: 1px solid var(--sq-border);
 }
 
@@ -266,7 +266,7 @@ select {
 }
 
 .sq-range-link {
-  padding: 7px 14px;
+  padding: 8px 16px;
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--sq-text-muted);
@@ -314,12 +314,12 @@ select {
 }
 
 .sq-kpi-cell {
-  padding: 18px 20px;
+  padding: 16px 24px;
   border-right: 1px solid var(--sq-border);
   border-bottom: 1px solid var(--sq-border);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .sq-kpi-label {
@@ -343,20 +343,20 @@ select {
 .sq-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
+  gap: 24px;
 }
 
 .sq-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  gap: 24px;
 }
 
 .sq-panel {
   background-color: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-lg);
-  padding: 20px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -420,7 +420,7 @@ select {
 .sq-dist-item {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .sq-dist-head {
@@ -479,7 +479,7 @@ select {
 .sq-table th,
 .sq-table td {
   text-align: left;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--sq-border);
   vertical-align: top;
 }
@@ -506,7 +506,7 @@ select {
 .sq-pill {
   display: inline-flex;
   align-items: center;
-  padding: 3px 9px;
+  padding: 4px 8px;
   border-radius: var(--sq-radius-full);
   font-size: 0.74rem;
   font-weight: 700;
@@ -540,13 +540,13 @@ select {
 .sq-filter-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
 }
 
 .sq-flags-list {
   margin: 0;
-  padding-left: 18px;
+  padding-left: 16px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -556,14 +556,14 @@ select {
 .sq-actions-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
 }
 
 .sq-inline-form {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
 }
 
@@ -595,22 +595,22 @@ select {
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-lg);
   box-shadow: var(--sq-shadow-md);
-  padding: 28px;
+  padding: 32px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 .sq-login-form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .sq-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .sq-field label {
@@ -620,7 +620,7 @@ select {
 
 .sq-field input {
   width: 100%;
-  padding: 10px 12px;
+  padding: 8px 12px;
 }
 
 .sq-w-full {
@@ -653,7 +653,7 @@ select {
 }
 
 .sq-edit-raid-form {
-  margin-top: 10px;
+  margin-top: 8px;
   padding: 12px;
   border-radius: var(--sq-radius-md);
   border: 1px solid var(--sq-border);
@@ -703,8 +703,8 @@ select {
 .sq-boss-preview {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 10px 12px;
+  gap: 16px;
+  padding: 8px 12px;
   border-radius: var(--sq-radius-md);
   border: 1px solid var(--sq-border);
   background-color: var(--sq-surface-card-subtle);
@@ -730,7 +730,7 @@ select {
 
   .sq-topbar-inner,
   .sq-main {
-    padding: 14px 16px;
+    padding: 16px;
   }
 }
 

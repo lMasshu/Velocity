@@ -2,7 +2,7 @@
 .sq-pace-alert-live {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   margin-bottom: 12px;
   padding: 16px;
 }
@@ -107,7 +107,7 @@
   top: 12px;
   left: 12px;
   right: 12px;
-  margin-top: env(safe-area-inset-top, 6px);
+  margin-top: env(safe-area-inset-top, 8px);
   z-index: 30;
   display: flex;
   align-items: center;
@@ -160,8 +160,8 @@
   border-radius: 12px;
   display: flex;
   align-items: center;
-  padding: 0 14px;
-  gap: 10px;
+  padding: 0 16px;
+  gap: 8px;
   box-shadow: var(--sq-shadow-sm);
   transition: border-color 0.15s ease;
 }
@@ -233,7 +233,7 @@
   padding: 12px 16px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   cursor: pointer;
   border-bottom: 1px solid #202634;
   transition: background-color 0.15s ease;
@@ -262,7 +262,7 @@
 
 .result-badge {
   font-size: 0.7rem;
-  padding: 2px 6px;
+  padding: 4px 8px;
   border-radius: 4px;
   background: #252c3c;
   color: #9ca3af;
@@ -340,14 +340,14 @@
 .poi-action-btn {
   border: none;
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   transition: opacity 0.15s ease;
 }
 
@@ -377,10 +377,10 @@
   border: 1px solid #283040;
   border-radius: 12px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  padding: 6px;
+  padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 190px;
 }
 
@@ -390,7 +390,7 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: #9ca3af;
-  padding: 6px 10px 4px;
+  padding: 8px 8px 4px;
 }
 
 .theme-option {
@@ -399,7 +399,7 @@
   border-radius: 8px;
   color: #d1d5db;
   text-align: left;
-  padding: 8px 10px;
+  padding: 8px;
   font-size: 0.82rem;
   font-weight: 500;
   cursor: pointer;
@@ -429,7 +429,7 @@
   z-index: 20;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   transition: bottom 0.28s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -531,7 +531,7 @@
   background: #161922;
   border: 1px solid #262c3a;
   border-radius: 12px;
-  padding: 10px 14px;
+  padding: 8px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -542,14 +542,14 @@
 .active-quest-content {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   overflow: hidden;
 }
 
 .active-quest-title-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .active-quest-tag {
@@ -559,7 +559,7 @@
   color: #22c55e;
   background: #14281c;
   border: 1px solid #1e4d2b;
-  padding: 1px 6px;
+  padding: 1px 8px;
   border-radius: 4px;
 }
 
@@ -634,7 +634,7 @@
   font-family: var(--sq-font-sans);
   font-size: 0.75rem;
   font-weight: 700;
-  padding: 3px 8px;
+  padding: 4px 8px;
   border-radius: var(--sq-radius-full);
   background: var(--sq-surface-card);
   color: var(--sq-text-main);
@@ -707,7 +707,7 @@
 .selected-poi-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   overflow: hidden;
 }
 
@@ -757,7 +757,7 @@
   border-radius: 10px !important;
   border: 1px solid #283040 !important;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
-  padding: 10px 14px !important;
+  padding: 8px 16px !important;
 }
 
 .mapboxgl-popup-anchor-top .mapboxgl-popup-tip {
@@ -808,11 +808,11 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   max-width: 520px;
   margin-left: auto;
   margin-right: auto;
-  margin-top: env(safe-area-inset-top, 6px);
+  margin-top: env(safe-area-inset-top, 8px);
   pointer-events: none;
 }
 
@@ -839,7 +839,7 @@
 }
 
 .map-workout-segment-btn {
-  padding: 6px 18px;
+  padding: 8px 16px;
   font-family: var(--sq-font-sans);
   font-size: 0.85rem;
   font-weight: 600;
@@ -859,7 +859,7 @@
 
 .map-workout-challenge-status {
   align-self: stretch;
-  padding: 6px 12px;
+  padding: 8px 12px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-md, 12px);
@@ -887,11 +887,11 @@
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-xl, 20px);
-  padding: 16px 20px;
+  padding: 16px 24px;
   box-shadow: var(--sq-shadow-md);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .map-workout-live-metrics {
@@ -903,7 +903,7 @@
 .live-metric-item {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .live-metric-val {
@@ -951,7 +951,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 20px 20px 24px 20px;
+  padding: 24px 24px 24px 24px;
   box-sizing: border-box;
   overflow-y: auto;
 }
@@ -978,7 +978,7 @@
   color: var(--sq-green-athletic);
   background: var(--sq-surface-card-subtle);
   border: 1px solid var(--sq-border);
-  padding: 4px 10px;
+  padding: 4px 8px;
   border-radius: var(--sq-radius-full);
 }
 
@@ -987,7 +987,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 30px 0;
+  padding: 32px 0;
   text-align: center;
 }
 
@@ -1005,7 +1005,7 @@
   font-weight: 900;
   color: var(--sq-text-main);
   line-height: 1;
-  margin: 12px 0 6px 0;
+  margin: 12px 0 8px 0;
   letter-spacing: -0.04em;
 }
 
@@ -1138,10 +1138,10 @@
 .sq-gps-quality-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-size: 0.72rem;
   font-weight: 700;
-  padding: 3px 8px;
+  padding: 4px 8px;
   border-radius: var(--sq-radius-full);
   text-transform: uppercase;
   letter-spacing: 0.04em;

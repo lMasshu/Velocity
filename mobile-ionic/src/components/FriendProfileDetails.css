@@ -6,7 +6,7 @@
 .friend-detail-profile {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 16px;
   width: min(calc(100% - 24px), 40rem);
   margin: 16px auto max(24px, env(safe-area-inset-bottom));
 }
@@ -22,8 +22,8 @@
 .friend-profile-panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-  padding: clamp(16px, 4.5vw, 22px);
+  gap: 16px;
+  padding: clamp(16px, 4.5vw, 24px);
   border-radius: var(--sq-radius-lg);
 }
 
@@ -36,9 +36,6 @@
 }
 
 .friend-profile-avatar {
-  /* Place de l'anneau autour de la photo, que reprend un cadre équipé (PlayerAvatar.css). */
-  --sq-framed-ring-gap: 4px;
-
   position: relative;
   flex: none;
 }
@@ -62,7 +59,7 @@
   display: grid;
   width: clamp(72px, 20vw, 84px);
   height: clamp(72px, 20vw, 84px);
-  padding: 2px;
+  padding: 4px;
   border: 2px solid var(--sq-green-athletic);
   border-radius: 50%;
 }
@@ -87,7 +84,7 @@
   position: absolute;
   right: -6px;
   bottom: -4px;
-  padding: 2px 7px;
+  padding: 4px 8px;
   border: 1px solid var(--sq-border-highlight);
   border-radius: var(--sq-radius-full);
   background:
@@ -107,7 +104,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   flex: 1;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   justify-items: start;
 }
@@ -116,7 +113,7 @@
 .friend-profile-relations {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   max-width: 100%;
 }
 
@@ -157,7 +154,7 @@
 .friend-profile-since {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--sq-text-secondary);
   font-size: 0.85rem;
 }
@@ -170,8 +167,8 @@
 .friend-profile-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
+  gap: 4px;
+  padding: 4px 8px;
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-full);
   background: var(--sq-surface-card-subtle);
@@ -196,9 +193,9 @@
 .friend-profile-network > div {
   display: flex;
   flex-direction: column-reverse;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
-  padding-inline: 18px;
+  padding-inline: 16px;
   border-inline-start: 1px solid var(--sq-border);
 }
 
@@ -261,7 +258,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  padding-top: 14px;
+  padding-top: 16px;
   border-top: 1px solid var(--sq-border-subtle);
 }
 
@@ -271,7 +268,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 2px 12px;
+  gap: 4px 12px;
 }
 
 .friend-profile-xp-header h2 {
@@ -300,7 +297,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 2px 12px;
+  gap: 4px 12px;
 }
 
 .friend-profile-panel h2 {
@@ -325,7 +322,7 @@
   display: flex;
   flex-direction: column-reverse;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   padding: 12px clamp(8px, 2.6vw, 12px);
   border: 1px solid var(--sq-border);
@@ -336,7 +333,7 @@
 .friend-profile-stats dt {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: var(--sq-text-secondary);
   font-size: 0.75rem;
   line-height: 1.2;
@@ -366,7 +363,7 @@
 }
 
 .friend-profile-empty {
-  padding: 14px;
+  padding: 16px;
   border: 1px dashed var(--sq-border);
   border-radius: var(--sq-radius-md);
   color: var(--sq-text-secondary);

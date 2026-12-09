@@ -31,15 +31,15 @@
 .sq-duel-finder-head {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: 8px;
+  padding: 16px;
 }
 
 .sq-duel-finder-results {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px;
+  padding: 16px;
   border-top: 1px solid var(--sq-border);
 }
 
@@ -112,7 +112,7 @@
 .sq-duel-group {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .sq-duel-groups {
@@ -122,7 +122,7 @@
 .sq-duel-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -167,8 +167,8 @@
 .sq-duel-card-outcome {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 8px 12px;
   background: var(--sq-surface-card-subtle);
   border-radius: var(--sq-radius-md, 8px);
 }
@@ -209,7 +209,7 @@
 .sq-duel-card-score {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 4px 16px;
   font-size: 0.85rem;
   color: var(--sq-text-main);
 }
@@ -245,7 +245,7 @@
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
-  padding: 3px 10px;
+  padding: 4px 8px;
   font-size: 0.75rem;
   font-weight: 700;
   color: var(--sq-text-main);
@@ -282,7 +282,7 @@
 .sq-duel-detail {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .sq-duel-detail-bar {
@@ -305,7 +305,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 14px;
+  padding: 16px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-lg, 12px);
@@ -346,7 +346,7 @@
 .sq-duel-confirm {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .sq-duel-block-title {
@@ -360,7 +360,7 @@
 .sq-duel-timeline {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 12px;
   background: var(--sq-surface-card-subtle);
@@ -371,7 +371,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 2px 12px;
+  gap: 4px 12px;
   font-size: 0.85rem;
 }
 
@@ -389,7 +389,7 @@
 .sq-duel-scores {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
   margin: 0;
 }
 
@@ -411,7 +411,7 @@
 .sq-duel-score dt {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -458,7 +458,7 @@
   justify-content: space-between;
   gap: 4px 12px;
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 12px;
   font-size: 0.88rem;
   color: var(--sq-text-main);
   border: 1px dashed var(--sq-border);
@@ -473,7 +473,7 @@
 .sq-duel-counts {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -483,7 +483,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 2px 12px;
+  gap: 4px 12px;
   font-size: 0.85rem;
   color: var(--sq-text-main);
 }
@@ -504,7 +504,7 @@
    -------------------------------------------------------------------------- */
 
 .sq-duel-confirm {
-  padding: 14px;
+  padding: 16px;
   background: var(--sq-surface-card-subtle);
   border: 1px solid var(--sq-border-highlight);
   border-radius: var(--sq-radius-lg, 12px);
@@ -531,7 +531,7 @@
 .sq-duel-confirm-points ion-icon,
 .sq-duel-privacy ion-icon {
   flex-shrink: 0;
-  margin-top: 2px;
+  margin-top: 4px;
   font-size: 1.1rem;
   color: var(--sq-accent-text);
 }
@@ -540,7 +540,7 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   font-size: 0.88rem;
   line-height: 1.4;
   color: var(--sq-text-main);
@@ -553,7 +553,7 @@
 }
 
 .sq-duel-privacy p + p {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 /* En un contre un, le total adverse est la distance du joueur : mis en avant. */
@@ -568,7 +568,7 @@
 .sq-duel-selection {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   margin: 0;
   padding: 12px;
@@ -579,7 +579,7 @@
 .sq-duel-candidates {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -588,9 +588,9 @@
 .sq-duel-candidate {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-height: 52px;
-  padding: 4px 10px;
+  padding: 4px 8px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-md, 8px);
@@ -614,7 +614,7 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   min-height: 44px;
   cursor: pointer;
@@ -632,8 +632,8 @@
 .sq-duel-opponent {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 8px 12px;
   background: var(--sq-green-athletic-bg);
   border: 1px solid var(--sq-border-highlight);
   border-radius: var(--sq-radius-lg, 12px);

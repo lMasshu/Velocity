@@ -39,6 +39,11 @@ function openTab(name: RegExp) {
   fireEvent.click(screen.getByRole("tab", { name }));
 }
 
+/** Compteur « Niveau » de l’en-tête du profil (chiffre au-dessus du libellé). */
+function levelCounter(): HTMLElement | null {
+  return screen.getByText("Niveau").closest(".sq-profile-counter");
+}
+
 /** Ouvre le fil des amis sans démonter le profil, comme le font les onglets Ionic. */
 function FriendsFeedLink() {
   const navigate = useNavigate();
@@ -238,8 +243,7 @@ describe("Profile Page", () => {
       "sq-visually-hidden",
     );
     expect(screen.queryByText(/\bXP\b/)).not.toBeInTheDocument();
-    expect(screen.getByText("Niv. 1")).toBeInTheDocument();
-    expect(screen.queryByText("Niveau 1")).not.toBeInTheDocument();
+    expect(levelCounter()).toHaveTextContent(/^1\s*Niveau$/);
     expect(screen.queryByText(/Novice des Sentiers/i)).not.toBeInTheDocument();
     // Plus de bandeau « Se connecter » ni de déconnexion ici (elle est dans les Paramètres).
     expect(screen.queryByRole("button", { name: /se connecter/i })).toBeNull();
@@ -265,7 +269,9 @@ describe("Profile Page", () => {
 
     renderProfile(fakeAuth({ player: account }));
 
-    expect(await screen.findByText("Niv. 8")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(levelCounter()).toHaveTextContent(/^8\s*Niveau$/),
+    );
     expect(screen.getByText("0 / 1 000 pts")).toBeInTheDocument();
     expect(screen.getByText("1 000 pts avant le niveau 9")).toBeInTheDocument();
     expect(
@@ -290,7 +296,10 @@ describe("Profile Page", () => {
     getFriends.mockResolvedValue([friend]);
     renderProfile();
 
-    expect(await screen.findByText("1 ami")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "1 ami" })).toHaveAttribute(
+      "href",
+      "/amis",
+    );
     expect(screen.queryByText(/compagnon/)).not.toBeInTheDocument();
   });
 

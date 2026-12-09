@@ -1,6 +1,6 @@
 /* Même espacement que les autres sections des Paramètres (compte : 36 px). */
 .blocked-players-section {
-  margin-bottom: 36px;
+  margin-bottom: 40px;
 }
 
 /* Bouton qui déplie la liste : même carte que les lignes de la liste. */
@@ -10,7 +10,7 @@
   justify-content: space-between;
   width: 100%;
   min-height: 48px;
-  padding: 0 14px;
+  padding: 0 16px;
   font: inherit;
   font-weight: 700;
   color: var(--sq-text-main);
@@ -38,7 +38,7 @@
 }
 
 .blocked-players-panel {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .blocked-players-list {
@@ -53,7 +53,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-md, 12px);
@@ -90,7 +90,7 @@
 .blocked-player button,
 .blocked-players-status.is-error button {
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 16px;
   font: inherit;
   font-weight: 700;
   color: var(--sq-text-main);
@@ -106,7 +106,7 @@
 }
 
 .blocked-players-status {
-  margin: 10px 0 0;
+  margin: 8px 0 0;
   font-size: 0.9rem;
   color: var(--sq-text-muted);
 }

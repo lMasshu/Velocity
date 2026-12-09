@@ -40,9 +40,7 @@ describe("Settings page", () => {
       screen.getByRole("heading", { name: "Apparence" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/aventure/i)).toBeNull();
-    expect(
-      screen.getByRole("heading", { name: "Thème de l’interface" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Thème" })).toBeInTheDocument();
     expect(
       screen.getByRole("radiogroup", { name: "Palette de couleurs" }),
     ).toBeInTheDocument();
@@ -144,6 +142,13 @@ describe("Settings page", () => {
     ).toHaveAttribute("aria-checked", "true");
     expect(localStorage.getItem("stride_map_marker")).toBe("balise");
     expect(equip).not.toHaveBeenCalled();
+    // Un seul lien vers la vitrine pour les trois sélecteurs de récompenses.
+    expect(
+      screen.getAllByRole("link", { name: /Toutes les récompenses/ }),
+    ).toHaveLength(1);
+    expect(
+      screen.getByRole("link", { name: /Toutes les récompenses/ }),
+    ).toHaveAttribute("href", "/profil/recompenses");
   });
 
   it("présente le compte connecté et le déconnecte au clic", async () => {

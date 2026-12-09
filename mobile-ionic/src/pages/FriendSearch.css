@@ -10,7 +10,7 @@
   --background: var(--sq-bg-header, var(--sq-surface-card));
   --border-width: 0 0 1px 0;
   --border-color: var(--sq-border, #1f293d);
-  padding: 0 12px 6px;
+  padding: 0 12px 8px;
 }
 
 .friends-searchbar {
@@ -29,7 +29,7 @@
   padding: 16px 16px calc(var(--sq-tab-bar-height, 60px) + 24px) 16px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
 }
 
 /* ==========================================================================
@@ -60,7 +60,7 @@
   gap: 16px;
   overflow-x: auto;
   /* Place pour l'anneau des avatars, sinon rogné par le défilement horizontal */
-  padding: 5px 5px 2px;
+  padding: 4px 4px 4px;
   /* Le bouton « › » signale déjà la suite */
   scrollbar-width: none;
 }
@@ -73,7 +73,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .friends-profile-link {
@@ -96,9 +96,6 @@
 /* Avatars dans l'esprit de la carte profil : disque sombre, anneau d'accent, initiale dorée.
    --sq-gold-rpg-text reste lisible en clair comme en sombre. */
 .friends-bubble-avatar {
-  /* Place de l'anneau, que reprend un cadre équipé (PlayerAvatar.css). */
-  --sq-framed-ring-gap: 4px;
-
   width: 52px;
   height: 52px;
   border-radius: 50%;
@@ -189,7 +186,7 @@
 }
 
 .guild-leaderboard-subtitle {
-  margin: 2px 0 0;
+  margin: 4px 0 0;
   font-size: 0.78rem;
   color: var(--sq-text-secondary, #94a3b8);
 }
@@ -199,7 +196,7 @@
 .guild-podium {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
   align-items: flex-end;
   padding-top: 8px;
 }
@@ -212,7 +209,7 @@
   background: var(--sq-surface-card-subtle, rgba(255, 255, 255, 0.03));
   border: 1px solid var(--sq-border-subtle, rgba(255, 255, 255, 0.06));
   border-radius: var(--sq-radius-md, 8px);
-  padding: 12px 6px 10px;
+  padding: 12px 8px 8px;
   position: relative;
   transition: transform 0.15s ease-out;
 }
@@ -243,11 +240,8 @@
 }
 
 .guild-podium-avatar-container {
-  /* Place de l'anneau, que reprend un cadre équipé (PlayerAvatar.css). */
-  --sq-framed-ring-gap: 2px;
-
   position: relative;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .guild-podium-avatar {
@@ -302,7 +296,7 @@
   /* Accent et or lisibles dans chaque palette : le lime et l'or clair bruts tombaient
      sous 1,6:1 sur fond clair. */
   color: var(--sq-accent-text);
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .podium-gold .guild-podium-score {
@@ -322,13 +316,13 @@
 .friends-list-section {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .friends-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .friends-card {
@@ -339,7 +333,7 @@
   background: var(--sq-surface-card, #131926);
   border: 1px solid var(--sq-border, #1f293d);
   border-radius: var(--sq-radius-lg, 12px);
-  padding: 12px 14px;
+  padding: 12px 16px;
   transition:
     border-color 0.15s ease-out,
     background-color 0.15s ease-out;
@@ -360,9 +354,6 @@
 }
 
 .friends-avatar-wrap {
-  /* Place de l'anneau, que reprend un cadre équipé (PlayerAvatar.css). */
-  --sq-framed-ring-gap: 4px;
-
   position: relative;
   flex-shrink: 0;
 }
@@ -388,7 +379,7 @@
   bottom: -4px;
   right: -5px;
   min-width: 18px;
-  padding: 1px 5px;
+  padding: 1px 4px;
   /* Fond vert léger posé sur la carte, comme le badge « Niveau » du profil ami. */
   background:
     linear-gradient(var(--sq-green-athletic-bg), var(--sq-green-athletic-bg)),
@@ -406,7 +397,7 @@
 .friends-info {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -414,7 +405,7 @@
 .friends-name-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -431,7 +422,7 @@
 .friends-role-badge {
   font-size: 0.68rem;
   font-weight: 600;
-  padding: 1px 6px;
+  padding: 1px 8px;
   border-radius: 4px;
   background: rgba(22, 163, 74, 0.12);
   color: var(--sq-color-primary, #16a34a);
@@ -479,7 +470,7 @@
 .friends-status-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-size: 0.7rem;
   font-weight: 500;
   margin-top: 1px;
@@ -582,7 +573,7 @@
 
 .friends-error {
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 12px;
   font-size: 0.85rem;
   color: var(--ion-color-danger, #ef4444);
   background: rgba(239, 68, 68, 0.08);
@@ -617,11 +608,11 @@
 }
 
 .friends-search-dropdown .friends-list {
-  gap: 6px;
+  gap: 8px;
 }
 
 .friends-search-dropdown .friends-card {
-  padding: 8px 10px;
+  padding: 8px;
 }
 
 .friends-search-status {

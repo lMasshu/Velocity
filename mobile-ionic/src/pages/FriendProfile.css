@@ -5,7 +5,7 @@
 
 .friend-detail-status {
   width: min(calc(100% - 32px), 34rem);
-  margin: 20px auto;
+  margin: 24px auto;
 }
 
 .friend-detail-avatar {
@@ -28,7 +28,7 @@
 .friend-detail-skeleton {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 16px;
   width: min(calc(100% - 24px), 40rem);
   margin: 16px auto;
 }
@@ -37,7 +37,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  padding: clamp(16px, 4.5vw, 22px);
+  padding: clamp(16px, 4.5vw, 24px);
   box-shadow: none;
 }
 
@@ -58,7 +58,7 @@
 .friend-detail-skeleton-lines {
   display: grid;
   flex: 1;
-  gap: 9px;
+  gap: 8px;
 }
 
 .friend-detail-skeleton .friend-detail-skeleton-line {
@@ -98,7 +98,7 @@
   align-items: center;
   max-width: 100%;
   min-height: 44px;
-  gap: 9px;
+  gap: 8px;
   color: var(--sq-text-main);
   text-decoration: none;
 }
@@ -150,7 +150,7 @@
   justify-content: flex-end;
   min-height: 100%;
   margin: 0;
-  padding: 12px clamp(12px, 4vw, 28px) 6px;
+  padding: 12px clamp(12px, 4vw, 32px) 8px;
   list-style: none;
 }
 
@@ -168,7 +168,7 @@
   align-items: flex-end;
   justify-content: flex-start;
   gap: 8px;
-  margin: 2px 0;
+  margin: 4px 0;
 }
 
 .friend-chat-message[data-message-side="own"] {
@@ -176,18 +176,18 @@
 }
 
 .friend-chat-group-end {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .friend-chat-avatar {
   width: 28px;
   height: 28px;
-  margin-bottom: 2px;
+  margin-bottom: 4px;
   font-size: 0.75rem;
 }
 
 .friend-chat-message[data-message-side="received"]:not(.friend-chat-group-end) {
-  padding-inline-start: 36px;
+  padding-inline-start: 40px;
 }
 
 .friend-chat-message-copy {
@@ -203,7 +203,7 @@
 }
 
 .friend-chat-bubble {
-  padding: 9px 13px;
+  padding: 8px 12px;
   margin: 0;
   max-width: 100%;
   border: 1px solid var(--sq-border);
@@ -230,13 +230,13 @@
 }
 
 .friend-chat-message-copy time {
-  padding-inline: 5px;
+  padding-inline: 4px;
   color: var(--sq-text-secondary);
   font-size: 0.72rem;
 }
 
 .friend-chat-author {
-  padding-inline: 5px;
+  padding-inline: 4px;
   color: var(--sq-text-secondary);
   font-size: 0.76rem;
   font-weight: 650;
@@ -247,7 +247,7 @@
   display: grid;
   gap: 8px;
   margin-top: auto;
-  padding: 10px clamp(12px, 4vw, 28px) max(10px, env(safe-area-inset-bottom));
+  padding: 8px clamp(12px, 4vw, 32px) max(8px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--sq-border);
   background: var(--sq-bg-base);
 }
@@ -265,7 +265,7 @@
   width: 100%;
   field-sizing: content;
   resize: none;
-  padding: 10px 14px;
+  padding: 8px 16px;
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-xl);
   background: var(--sq-surface-card);
@@ -297,7 +297,7 @@
 }
 
 .friend-chat-error {
-  margin: 6px 12px;
+  margin: 8px 12px;
   padding: 8px 12px;
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-md);
@@ -312,7 +312,7 @@
 .friend-chat-button {
   min-height: 44px;
   justify-self: start;
-  padding: 6px 14px;
+  padding: 8px 16px;
   background: var(--sq-surface-card);
   color: var(--sq-text-main);
   border: 1px solid var(--sq-border-highlight);
@@ -326,7 +326,7 @@
   flex: none;
   align-self: center;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin: 4px 0 8px;
 }
 

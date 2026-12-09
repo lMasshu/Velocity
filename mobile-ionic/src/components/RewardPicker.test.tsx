@@ -139,9 +139,8 @@ describe("RewardPicker", () => {
       picker("Cadre d’avatar").getByRole("radio", { name: /Aucun/ }),
     ).toHaveAttribute("aria-checked", "true");
     expect(mocks.getRewards).toHaveBeenCalledTimes(1);
-    expect(
-      screen.getAllByRole("link", { name: "Voir toutes les récompenses" })[0],
-    ).toHaveAttribute("href", "/profil/recompenses");
+    // Le lien vers la vitrine est posé une seule fois par la page Apparence.
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("équipe un cadre, rafraîchit le joueur connecté et prévient le profil", async () => {

@@ -10,7 +10,7 @@
 .sq-profile-container {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
   max-width: 640px;
   margin: 0 auto;
   padding: 16px 16px calc(var(--sq-tab-bar-height, 60px) + 24px) 16px;
@@ -25,23 +25,27 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 20px;
+  gap: 16px;
+  padding: 24px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-lg, 16px);
   box-shadow: var(--sq-shadow-sm);
 }
 
+/* En-tête centré, sur le modèle des profils de réseaux sociaux mobiles : avatar, nom,
+   compteurs, actions, puis les infos du compte comme une bio. Proximité : 8 px entre le
+   nom et ses compteurs, 16 px avant les actions et avant les infos. */
 .sq-profile-avatar-row {
   display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 16px;
+  text-align: center;
 }
 
 /* Bannière équipée (#168) : collée en haut de la carte, l'avatar la chevauche d'un tiers. */
 .sq-profile-hero.has-banner .sq-profile-avatar-container {
-  align-self: flex-start;
   margin-top: -52px;
 }
 
@@ -49,31 +53,73 @@
   background: var(--sq-surface-card);
 }
 
-/* Le crayon se pose sur l'image de la bannière, claire ou sombre : une pastille de 36 px
-   le garde lisible sans réduire la zone tactile de 44 px. */
-.sq-profile-hero.has-banner .sq-profile-edit-button {
-  background: radial-gradient(
-    circle,
-    rgb(0 0 0 / 55%) 17.5px,
-    transparent 18px
-  );
-  color: #ffffff;
-}
-
-.sq-profile-hero:has(.sq-profile-edit-button) .sq-profile-identity {
-  padding-inline-end: 1.75rem;
-}
-
+/* « Modifier le profil » : échelle d'espacement de 8 px et loi de proximité. Plus deux
+   éléments sont liés, plus ils sont proches :
+   - 4 px (demi-pas) entre deux lignes d'un même bloc (pseudo et e-mail) ;
+   - 8 px entre un libellé et son champ, un titre et sa description, des boutons voisins ;
+   - 16 px entre les blocs d'une même section ;
+   - 24 px de part et d'autre du filet qui sépare deux sections.
+   Jetons --sq-space-* : design-system.css. Les sections Compte et Sport viennent des
+   Paramètres : leur rythme propre à cette fenêtre n'est repris qu'ici. */
 .sq-profile-editor {
   display: grid;
-  gap: 1.5rem;
+  gap: var(--sq-space-3);
+}
+
+.sq-profile-editor > section {
+  margin: 0;
+}
+
+.sq-profile-editor > section + section {
+  padding-block-start: var(--sq-space-3);
+  border-block-start: 1px solid var(--sq-border);
+}
+
+.sq-profile-editor .settings-section-heading {
+  display: grid;
+  gap: var(--sq-space-1);
+  margin-bottom: var(--sq-space-2);
+}
+
+.sq-profile-editor .settings-section-heading h2 {
+  margin: 0;
+}
+
+.sq-profile-editor .account-card {
+  gap: var(--sq-space-2);
+  padding: var(--sq-space-2);
+}
+
+.sq-profile-editor .account-identity {
+  gap: var(--sq-space-2);
+}
+
+.sq-profile-editor .account-names {
+  gap: var(--sq-space-half);
+}
+
+.sq-profile-editor .account-photo,
+.sq-profile-editor .account-photo-actions,
+.sq-profile-editor .practiced-sport-field {
+  gap: var(--sq-space-1);
+}
+
+.sq-profile-editor .account-photo-button {
+  gap: var(--sq-space-1);
+  padding: 0 var(--sq-space-2);
+}
+
+.sq-profile-editor .practiced-sport-status {
+  margin: var(--sq-space-1) 0 0;
+}
+
+.sq-profile-editor .practiced-sport-field select {
+  padding: 0 var(--sq-space-2);
 }
 
 .sq-featured-editor {
   display: grid;
-  gap: 0.75rem;
-  padding-block-start: 1rem;
-  border-block-start: 1px solid var(--sq-border);
+  gap: var(--sq-space-2);
 }
 
 .sq-featured-editor-header {
@@ -81,7 +127,7 @@
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: 0.25rem 0.75rem;
+  gap: var(--sq-space-1) var(--sq-space-2);
 }
 
 .sq-featured-editor-header h2,
@@ -99,14 +145,16 @@
   white-space: nowrap;
 }
 
+/* La consigne décrit les emplacements : elle leur est collée (8 px) ; le pied du formulaire
+   s'en détache (16 px de part et d'autre de son filet). */
 .sq-featured-form {
   display: grid;
-  gap: 1rem;
+  gap: var(--sq-space-1);
 }
 
 .sq-featured-options {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--sq-space-2);
   min-inline-size: 0;
   margin: 0;
   padding: 0;
@@ -115,7 +163,7 @@
 
 .sq-featured-slot {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--sq-space-1);
   min-width: 0;
   font-size: 0.875rem;
 }
@@ -124,10 +172,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content 0.5rem;
   align-items: center;
-  column-gap: 0.75rem;
+  column-gap: var(--sq-space-1);
   width: 100%;
   min-height: 44px;
-  padding: 0.5rem 0.75rem;
+  padding: var(--sq-space-1) var(--sq-space-2);
   border: 1px solid var(--sq-border);
   border-radius: 0.5rem;
   background: var(--sq-surface-card);
@@ -186,8 +234,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.75rem;
-  padding-block-start: 0.75rem;
+  gap: var(--sq-space-1);
+  margin-block-start: var(--sq-space-1);
+  padding-block-start: var(--sq-space-2);
   border-block-start: 1px solid var(--sq-border);
 }
 
@@ -196,9 +245,6 @@
 }
 
 .sq-profile-avatar-container {
-  /* Place de l'anneau autour de la photo, que reprend un cadre équipé (PlayerAvatar.css). */
-  --sq-framed-ring-gap: 4px;
-
   position: relative;
   display: inline-flex;
   flex-shrink: 0;
@@ -208,7 +254,7 @@
   width: 76px;
   height: 76px;
   border-radius: 50%;
-  padding: 2px;
+  padding: 4px;
   border: 2px solid var(--sq-green-athletic);
   display: flex;
   align-items: center;
@@ -246,7 +292,7 @@
   color: var(--sq-accent-text);
   font-size: 0.7rem;
   font-weight: 700;
-  padding: 2px 6px;
+  padding: 4px 8px;
   border-radius: var(--sq-radius-full, 9999px);
   box-shadow: var(--sq-shadow-sm);
   text-transform: uppercase;
@@ -256,20 +302,14 @@
 .sq-profile-identity {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  flex: 1;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
   min-width: 0;
 }
 
-.sq-profile-identity-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
 .sq-profile-username {
-  margin: 4px 0 0 0;
+  margin: 0;
   font-size: 1.45rem;
   font-weight: 700;
   color: var(--sq-text-main, #f8fafc);
@@ -277,29 +317,138 @@
   line-height: 1.2;
 }
 
-.sq-profile-social-row {
-  margin-top: 4px;
+/* Le nom et ses compteurs forment un seul groupe : 8 px entre eux au lieu de 16. */
+.sq-profile-counters {
+  display: flex;
+  justify-content: center;
+  margin: -8px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.sq-profile-friends-chip {
-  --color: var(--sq-text-muted, #94a3b8);
-  --padding-start: 0;
-  --padding-end: 8px;
-  font-size: 0.8rem;
-  font-weight: 500;
-  height: 28px;
-  margin: 0;
-  text-transform: none;
+.sq-profile-counters > li {
+  display: flex;
 }
 
-.sq-profile-friends-chip ion-icon {
-  color: var(--sq-green-athletic-tint, #22c55e);
-  font-size: 1rem;
-  /* Ionic décale l'icône de -0.3em à gauche ; sans marge intérieure (--padding-start: 0)
-     elle sortait du bouton et était coupée. */
-  margin-inline-start: 0;
-  margin-inline-end: 6px;
-  flex-shrink: 0;
+.sq-profile-counters > li + li {
+  border-inline-start: 1px solid var(--sq-border);
+}
+
+.sq-profile-counter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 88px;
+  min-height: 44px;
+  padding: 4px 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.sq-profile-counter strong {
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--sq-text-main);
+}
+
+.sq-profile-counter span {
+  font-size: 0.75rem;
+  color: var(--sq-text-muted);
+}
+
+a.sq-profile-counter:focus-visible,
+.sq-profile-action:focus-visible {
+  outline: 2px solid var(--sq-accent-text);
+  outline-offset: 2px;
+  border-radius: var(--sq-radius-md);
+}
+
+/* Deux boutons de même largeur côte à côte, 8 px d'écart. */
+.sq-profile-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+  max-width: 360px;
+}
+
+.sq-profile-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md);
+  background: var(--sq-surface-card-subtle);
+  color: var(--sq-text-main);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sq-profile-action.is-primary {
+  border-color: transparent;
+  background: var(--sq-green-athletic);
+  color: var(--sq-primary-fg, #000000);
+  font-weight: 700;
+}
+
+.sq-profile-action ion-icon {
+  flex: none;
+  font-size: 16px;
+}
+
+/* Équipe, sport et e-mail : lignes serrées (4 px) car elles décrivent toutes le compte. */
+/* Alignées à gauche, sur toute la largeur : des lignes centrées de longueurs différentes
+   se lisent mal. */
+.sq-profile-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  gap: 4px;
+  min-width: 0;
+  text-align: start;
+}
+
+.sq-profile-meta-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 24px;
+  color: var(--sq-text-muted);
+  font-size: 0.85rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.sq-profile-meta-row ion-icon {
+  flex: none;
+  font-size: 16px;
+  color: var(--sq-accent-text);
+}
+
+/* Le lien garde une zone tactile de 44 px sans écarter les lignes voisines. */
+.sq-profile-meta-link {
+  position: relative;
+  color: var(--sq-text-secondary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sq-profile-meta-link::after {
+  content: "";
+  position: absolute;
+  inset: -10px 0;
 }
 
 /* Points de progression */
@@ -307,7 +456,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 14px;
+  padding-top: 16px;
   border-top: 1px solid var(--sq-border-subtle, rgba(255, 255, 255, 0.08));
 }
 
@@ -353,11 +502,11 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  padding: 0 2px;
+  padding: 0 4px;
 }
 
 .sq-profile-section-sub {
-  margin: 2px 0 0 0;
+  margin: 4px 0 0 0;
   font-size: 0.8rem;
   color: var(--sq-text-subtle, #64748b);
 }
@@ -382,14 +531,14 @@
   justify-content: space-between;
   gap: 12px;
   height: 140px;
-  padding-top: 10px;
+  padding-top: 8px;
 }
 
 .sq-barchart-col {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex: 1;
   height: 100%;
 }
@@ -477,7 +626,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 16px;
 }
 
 .sq-profile-activity-card .sq-activity-card-header {
@@ -493,7 +642,7 @@
   color: var(--sq-green-athletic);
   font-size: 1.35rem;
   flex-shrink: 0;
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .sq-profile-activity-card .sq-activity-identity {
@@ -532,7 +681,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 0.78rem;
   color: var(--sq-text-subtle, #64748b);
 }
@@ -563,7 +712,7 @@
 .sq-profile-activity-card .sq-activity-metric {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .sq-profile-activity-card .sq-activity-metric-label {
@@ -582,8 +731,8 @@
 .sq-profile-activity-card .sq-activity-badge-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
+  gap: 8px;
+  padding: 8px;
   border-radius: var(--sq-radius-sm, 8px);
   background: var(--sq-gold-rpg-bg, rgba(217, 119, 6, 0.15));
   border: 1px solid rgba(217, 119, 6, 0.35);
@@ -616,25 +765,11 @@
   object-fit: cover;
 }
 
-.sq-profile-email-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.8rem;
-  color: var(--sq-text-muted);
-  margin-top: 2px;
-}
-
-.sq-profile-email-chip ion-icon {
-  font-size: 14px;
-  color: var(--sq-color-primary);
-}
-
 .sq-profile-auth-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 10px;
+  gap: 8px;
+  margin-top: 8px;
   flex-wrap: wrap;
 }
 
@@ -653,7 +788,7 @@
 .sq-profile-cloud-text {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-size: 0.82rem;
   color: var(--sq-text-main);
 }
@@ -687,12 +822,12 @@
 .sq-profile-logout-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   background: transparent;
   color: var(--sq-text-muted);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-md);
-  padding: 6px 12px;
+  padding: 8px 12px;
   font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
@@ -714,7 +849,7 @@
 .sq-profile-sync-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 0.72rem;
   font-weight: 600;
   padding: 4px 8px;
@@ -749,7 +884,7 @@
   color: var(--sq-text-subtle);
   border-radius: var(--sq-radius-sm, 6px);
   font-size: 0.72rem;
-  padding: 3px 8px;
+  padding: 4px 8px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -759,19 +894,14 @@
   border-color: var(--sq-border-focus);
 }
 
-/* Sport pratiqué (choisi dans les Paramètres) */
-.sq-profile-sport-badge {
-  color: var(--sq-text-main);
-  background: var(--sq-surface-card-subtle);
-  border: 1px solid var(--sq-border);
-}
-
+/* Sport pratiqué pas encore choisi : lien vers l’éditeur du profil */
 .sq-profile-sport-add {
   --padding-start: 0;
   --padding-end: 0;
   margin: 0;
-  min-height: 28px;
-  font-size: 0.8rem;
+  min-height: 24px;
+  height: 24px;
+  font-size: 0.85rem;
   font-weight: 700;
   text-transform: none;
 }

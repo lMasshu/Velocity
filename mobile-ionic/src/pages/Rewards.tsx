@@ -7,7 +7,11 @@ import {
   IonTitle,
   IonToolbar,
 } from "@ionic/react";
-import { checkmarkCircle, lockClosedOutline } from "ionicons/icons";
+import {
+  checkmarkCircle,
+  chevronForward,
+  lockClosedOutline,
+} from "ionicons/icons";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/authContext";
@@ -233,39 +237,60 @@ function RewardSection({
         </span>
       </div>
       <ul className={`rewards-list rewards-list--${slot}`}>
-        {rewards.map((reward) => (
-          <li
-            key={reward.id}
-            className={`rewards-card rewards-card--${slot} sq-trophy-${reward.rarity} ${reward.unlocked ? "" : "is-locked"}`}
-          >
-            {preview(reward)}
-            <div className="rewards-copy">
-              <strong>{reward.name}</strong>
-              <span className="rewards-rarity">
-                {RARITY_LABELS[reward.rarity]}
-              </span>
-              <span className="rewards-condition">{reward.description}</span>
-              {reward.unlocked ? (
-                equippedId === reward.id ? (
-                  <span className="rewards-status">
-                    <IonIcon icon={checkmarkCircle} aria-hidden="true" />
-                    Équipé
+        {rewards.map((reward) => {
+          const equipped = reward.unlocked && equippedId === reward.id;
+          return (
+            <li
+              key={reward.id}
+              className={`rewards-card rewards-card--${slot} sq-trophy-${reward.rarity}${reward.unlocked ? "" : " is-locked"}${equipped ? " is-equipped" : ""}`}
+            >
+              <div className="rewards-preview">
+                {preview(reward)}
+                {!reward.unlocked && (
+                  <span className="rewards-lock" aria-hidden="true">
+                    <IonIcon icon={lockClosedOutline} />
                   </span>
+                )}
+              </div>
+              <div className="rewards-copy">
+                <div className="rewards-title">
+                  <strong>{reward.name}</strong>
+                  <span className="rewards-rarity">
+                    {RARITY_LABELS[reward.rarity]}
+                  </span>
+                </div>
+                <span className="rewards-condition">{reward.description}</span>
+                {reward.unlocked ? (
+                  equipped ? (
+                    <span className="rewards-status rewards-status--equipped">
+                      <IonIcon icon={checkmarkCircle} aria-hidden="true" />
+                      Équipé
+                    </span>
+                  ) : (
+                    <Link to={APPEARANCE_PATH} className="rewards-equip">
+                      Équiper dans Apparence
+                      <IonIcon icon={chevronForward} aria-hidden="true" />
+                    </Link>
+                  )
                 ) : (
-                  <Link to={APPEARANCE_PATH} className="rewards-equip">
-                    Équiper dans Apparence
-                  </Link>
-                )
-              ) : (
-                <span className="rewards-status">
-                  <IonIcon icon={lockClosedOutline} aria-hidden="true" />
-                  Verrouillé · {formatMetricNumber(reward.progress)} sur{" "}
-                  {formatMetricNumber(reward.target)}
-                </span>
-              )}
-            </div>
-          </li>
-        ))}
+                  <div className="rewards-progress">
+                    <span className="rewards-status">
+                      Verrouillé · {formatMetricNumber(reward.progress)} sur{" "}
+                      {formatMetricNumber(reward.target)}
+                    </span>
+                    {reward.target > 1 && (
+                      <progress
+                        aria-label={`Progression de ${reward.name}`}
+                        value={Math.min(reward.progress, reward.target)}
+                        max={reward.target}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

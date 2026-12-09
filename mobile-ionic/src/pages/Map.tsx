@@ -46,7 +46,10 @@ import {
 import { sportLabel } from "../services/friendActivityFormat";
 import { estimateOutingXp } from "../services/xpRules";
 import { levelProgress } from "../services/playerLevel";
-import { setWorkoutInProgress } from "../hooks/useWorkoutInProgress";
+import {
+  NEW_WORKOUT_PATH,
+  setWorkoutInProgress,
+} from "../hooks/useWorkoutInProgress";
 import type { GuideRoute, WorkoutLaunchState } from "./SportSelection";
 import {
   paceAlertDisplayLabel,
@@ -195,6 +198,8 @@ const MapPage: React.FC = () => {
   const navigate = useNavigate();
   // Ionic garde les pages montées : seuls les effets de l'onglet visible travaillent.
   const pageActive = location.pathname === "/enregistrer";
+  // Vrai entre la fin d'une sauvegarde et l'arrivée sur le profil (navigation en transition).
+  const leavingRecordingRef = useRef(false);
 
   // Quêtes procédurales & défis
   const [activeQuest, setActiveQuest] = useState<GeneratedQuest | null>(null);
@@ -445,6 +450,8 @@ const MapPage: React.FC = () => {
             tone: "success",
           });
         }
+        // On part vers le profil : la page vidée ne doit pas renvoyer au choix du sport.
+        leavingRecordingRef.current = true;
         if (
           latestWorkoutRef.current.metrics.recordingSessionId === savedSessionId
         ) {
@@ -985,6 +992,35 @@ const MapPage: React.FC = () => {
 
   // Génération rapide de quête sur commande depuis le panel Admin
   const [isGeneratingAdminQuest, setIsGeneratingAdminQuest] = useState(false);
+
+  // Sans sortie ni quête en cours, /enregistrer renvoie au choix du sport
+  // (lien direct, rechargement, retour arrière, sortie abandonnée…).
+  // Une demande de lancement (sport ou défi) est d'abord consommée par les effets ci-dessus.
+  useEffect(() => {
+    if (!pageActive) {
+      leavingRecordingRef.current = false;
+      return;
+    }
+    if (
+      sessionInProgress ||
+      isGeneratingAdminQuest ||
+      leavingRecordingRef.current
+    ) {
+      return;
+    }
+    const handoff = location.state as {
+      autoStart?: boolean;
+      dailyQuest?: GeneratedQuest;
+    } | null;
+    if (handoff?.autoStart || handoff?.dailyQuest) return;
+    navigate(NEW_WORKOUT_PATH, { replace: true });
+  }, [
+    pageActive,
+    sessionInProgress,
+    isGeneratingAdminQuest,
+    location.state,
+    navigate,
+  ]);
 
   const handleAdminGenerateQuest = async (
     type: "loop" | "poi",

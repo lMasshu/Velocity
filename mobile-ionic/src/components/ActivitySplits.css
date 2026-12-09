@@ -29,7 +29,7 @@
 }
 
 .sq-activity-splits-table .sq-activity-splits-cell {
-  padding: 10px 4px;
+  padding: 8px 4px;
   border-bottom: 1px solid var(--sq-border);
   color: var(--sq-text-main);
   font-weight: 400;
@@ -99,7 +99,7 @@
   display: block;
   max-width: 14rem;
   height: 6px;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 /* Opacité 0,8 : au moins 3:1 sur la carte dans les six thèmes (3,24:1 en lime clair) ;

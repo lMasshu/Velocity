@@ -46,13 +46,13 @@
 }
 
 .sq-activity-detail-start {
-  margin-top: 6px;
+  margin-top: 8px;
   font-size: 0.92rem;
   font-weight: 600;
 }
 
 .sq-activity-detail-meta {
-  margin-top: 2px;
+  margin-top: 4px;
   font-size: 0.85rem;
 }
 
@@ -85,7 +85,7 @@
    surface rosée passait pour une alerte en scarlet clair. */
 .sq-activity-detail-no-trace {
   margin: 0;
-  padding: 20px 16px;
+  padding: 24px 16px;
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-lg);
   background: var(--sq-surface-card);

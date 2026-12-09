@@ -106,8 +106,8 @@
 .sq-raid-boss-state {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 8px;
+  padding: 4px 8px;
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-full);
   font-size: 0.8rem;

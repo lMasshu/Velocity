@@ -28,12 +28,53 @@ export type PaceAlertParseResult =
   | { ok: true; target: PaceAlertTarget }
   | { ok: false; reason: "missing" | "invalid" | "order" };
 
-/** Accepte « m:ss » (min/km) et renvoie le nombre de secondes par km. */
+/**
+ * Lit une allure (min/km) saisie librement et renvoie le nombre de secondes par km.
+ * Tolérante (loi de Postel), car le clavier numérique n'a pas « : » :
+ * - « 5 » → 5:00 ; « 530 » ou « 1030 » → 5:30, 10:30 (deux derniers chiffres = secondes) ;
+ * - séparateurs « : . , ' ’ h m min » ou espace : « 5:30 », « 5.30 », « 5'30 », « 5 min 30 » ;
+ * - un seul chiffre après « . » ou « , » est une décimale : « 5,5 » → 5:30 ;
+ *   après un autre séparateur, ce sont des secondes : « 5:5 » → 5:05 ;
+ * - suffixes ignorés : « s », « sec », « " », « min/km », « /km ».
+ * Refuse les secondes ≥ 60 et l'allure nulle.
+ */
 export function parsePaceBound(raw: string): number | null {
-  const match = /^(\d{1,3}):([0-5]\d)$/.exec(raw.trim());
-  if (!match) return null;
-  const seconds = Number(match[1]) * 60 + Number(match[2]);
-  return seconds > 0 ? seconds : null;
+  const text = raw
+    .trim()
+    .toLowerCase()
+    .replace(/\s*(mi?n\s*)?\/\s*km$/, "")
+    .replace(/\s*(sec|s|"|″|”)$/, "")
+    .trim();
+  let minutes: number;
+  let seconds: number;
+  const separated = /^(\d{1,2})\s*([:.,'’′h]|mi?n|m|\s)\s*(\d{0,2})$/.exec(
+    text,
+  );
+  if (/^\d{1,2}$/.test(text)) {
+    minutes = Number(text);
+    seconds = 0;
+  } else if (/^\d{3,4}$/.test(text)) {
+    minutes = Number(text.slice(0, -2));
+    seconds = Number(text.slice(-2));
+  } else if (separated) {
+    const [, min, separator, sec] = separated;
+    minutes = Number(min);
+    const decimal =
+      (separator === "." || separator === ",") && sec.length === 1;
+    seconds = decimal ? Number(sec) * 6 : Number(sec || "0");
+  } else {
+    return null;
+  }
+  if (seconds >= 60) return null;
+  const total = minutes * 60 + seconds;
+  return total > 0 ? total : null;
+}
+
+/** Affiche une allure en secondes par km sous la forme « m:ss ». */
+export function formatPaceBound(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
 /** Accepte une vitesse en km/h, avec point ou virgule décimale. */

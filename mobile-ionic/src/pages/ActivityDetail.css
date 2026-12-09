@@ -35,7 +35,7 @@
 /* Bandeaux d'état sous le titre : attente, refus, résumé hors ligne. */
 .sq-activity-detail-notice {
   margin: 0;
-  padding: 12px 14px;
+  padding: 12px 16px;
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-md);
   background: var(--sq-surface-card-subtle);
@@ -56,7 +56,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 16px;
+  gap: 8px 16px;
 }
 
 .sq-activity-detail-notice--action p {
@@ -100,7 +100,7 @@
 .sq-activity-detail-retry {
   flex-shrink: 0;
   min-height: 44px;
-  padding-block: 10px;
+  padding-block: 8px;
 }
 
 /* Dans un bandeau, le bouton prend la surface des cartes pour s'en détacher. */

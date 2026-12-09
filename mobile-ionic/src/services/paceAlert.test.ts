@@ -8,6 +8,7 @@ import {
   paceAlertDisplayState,
   paceAlertLabel,
   paceAlertPattern,
+  formatPaceBound,
   parsePaceBound,
   parseSpeedBound,
   stepPaceAlert,
@@ -67,13 +68,39 @@ const SLOW = 2.6; // plus lent que 2,78 m/s
 const IN = 3.0; // dans la cible
 
 describe("parsePaceBound / parseSpeedBound", () => {
-  it("accepte les allures mm:ss et refuse les formes invalides", () => {
+  it("accepte les allures sous des formes variées", () => {
     expect(parsePaceBound("5:00")).toBe(300);
     expect(parsePaceBound("6:10")).toBe(370);
+    expect(parsePaceBound("5")).toBe(300);
+    expect(parsePaceBound("530")).toBe(330);
+    expect(parsePaceBound("1030")).toBe(630);
+    expect(parsePaceBound("5.30")).toBe(330);
+    expect(parsePaceBound("5,30")).toBe(330);
+    expect(parsePaceBound("5,5")).toBe(330);
+    expect(parsePaceBound("5:5")).toBe(305);
+    expect(parsePaceBound("5'30\"")).toBe(330);
+    expect(parsePaceBound("5 30")).toBe(330);
+    expect(parsePaceBound("5 min 30")).toBe(330);
+    expect(parsePaceBound("5m30s")).toBe(330);
+    expect(parsePaceBound(" 5:30 min/km ")).toBe(330);
+    expect(parsePaceBound("5:")).toBe(300);
+  });
+
+  it("refuse les allures impossibles ou illisibles", () => {
     expect(parsePaceBound("5:60")).toBeNull();
+    expect(parsePaceBound("575")).toBeNull();
     expect(parsePaceBound("0:00")).toBeNull();
-    expect(parsePaceBound("5")).toBeNull();
+    expect(parsePaceBound("0")).toBeNull();
+    expect(parsePaceBound("")).toBeNull();
     expect(parsePaceBound("abc")).toBeNull();
+    expect(parsePaceBound("5:30:10")).toBeNull();
+    expect(parsePaceBound("12345")).toBeNull();
+  });
+
+  it("affiche une allure en m:ss", () => {
+    expect(formatPaceBound(330)).toBe("5:30");
+    expect(formatPaceBound(305)).toBe("5:05");
+    expect(formatPaceBound(630)).toBe("10:30");
   });
 
   it("accepte les vitesses avec virgule ou point, et refuse le reste", () => {
@@ -107,7 +134,7 @@ describe("buildPaceAlertTarget", () => {
       ok: false,
       reason: "missing",
     });
-    expect(buildPaceAlertTarget("pace", "5:00", "6")).toEqual({
+    expect(buildPaceAlertTarget("pace", "5:00", "6:75")).toEqual({
       ok: false,
       reason: "invalid",
     });

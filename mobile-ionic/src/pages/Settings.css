@@ -34,7 +34,7 @@
 }
 
 .settings-section-heading h2 {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   font-size: 1.2rem;
   letter-spacing: -0.02em;
 }
@@ -48,7 +48,7 @@
   display: flex;
   min-height: 48px;
   margin-bottom: 12px;
-  padding-inline: 14px;
+  padding-inline: 16px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-md);
@@ -61,7 +61,7 @@
   gap: 16px;
   width: 100%;
   min-height: 92px;
-  padding: 14px;
+  padding: 16px;
   color: var(--sq-text-main);
   text-align: left;
   background: var(--sq-surface-card);
@@ -106,7 +106,7 @@
 
 .settings-palette-copy {
   display: grid;
-  gap: 5px;
+  gap: 4px;
 }
 
 .settings-palette-copy strong {
@@ -182,7 +182,7 @@
   justify-content: space-between;
   gap: 12px;
   min-height: 48px;
-  padding: 6px 14px;
+  padding: 8px 16px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-md);
@@ -190,7 +190,7 @@
 
 .settings-map-theme select {
   min-height: 44px;
-  padding: 0 10px;
+  padding: 0 8px;
   font: inherit;
   color: var(--sq-text-main);
   background: var(--sq-surface-card-subtle);
@@ -297,7 +297,7 @@
   align-items: center;
   justify-content: center;
   min-height: 48px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   border-radius: var(--sq-radius-md);
   background: var(--sq-color-primary);
   color: var(--sq-primary-fg);
@@ -313,4 +313,9 @@
 
 .privacy-settings-action:active {
   transform: scale(0.98);
+}
+
+/* Même écart entre les sections de l'apparence que les sélecteurs de récompenses. */
+.settings-theme-section {
+  margin-top: 32px;
 }
