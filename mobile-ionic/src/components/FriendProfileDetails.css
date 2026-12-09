@@ -43,6 +43,21 @@
   flex: none;
 }
 
+/* Bannière équipée (#168) : collée en haut de la carte, l'avatar la chevauche d'un tiers. */
+.friend-profile-hero.has-banner {
+  --sq-banner-bleed-top: calc(-1 * clamp(16px, 4.5vw, 22px));
+  --sq-banner-bleed-inline: calc(-1 * clamp(16px, 4.5vw, 22px));
+}
+
+.friend-profile-hero.has-banner .friend-profile-avatar {
+  align-self: flex-start;
+  margin-top: -50px;
+}
+
+.friend-profile-hero.has-banner .friend-profile-avatar-ring {
+  background: var(--sq-surface-card);
+}
+
 .friend-profile-avatar-ring {
   display: grid;
   width: clamp(72px, 20vw, 84px);

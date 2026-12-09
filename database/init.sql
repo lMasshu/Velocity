@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS players (
     featured_achievement_ids TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(featured_achievement_ids) <= 3),
     -- Cadre d'avatar équipé (#168), identifiant du catalogue des récompenses ; NULL : aucun
     equipped_frame TEXT CHECK (char_length(equipped_frame) <= 80),
+    -- Bannière de profil équipée (#168), France ou événement atteint ; NULL : aucune
+    equipped_banner TEXT CHECK (char_length(equipped_banner) <= 80),
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     username VARCHAR(40) NOT NULL UNIQUE,
     -- Identifiant de connexion, unique sans tenir compte de la casse

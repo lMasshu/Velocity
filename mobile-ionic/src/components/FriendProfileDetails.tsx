@@ -29,6 +29,7 @@ import AbbreviatedText from "./AbbreviatedText";
 import FeaturedAchievements from "./FeaturedAchievements";
 import FriendTrophies from "./FriendTrophies";
 import PlayerAvatar from "./PlayerAvatar";
+import ProfileBanner from "./ProfileBanner";
 import "./FriendProfileDetails.css";
 
 const NBSP = "\u00a0";
@@ -80,10 +81,16 @@ export default function FriendProfileDetails({
   const framed = avatarFrame(player.equippedFrame) !== null;
   const relation = relationBadge(following, followsMe);
   const isPrivate = player.accountVisibility === "private";
+  // La bannière accompagne le profil complet : jamais sur l'en-tête d'un compte privé.
+  const banner = restricted ? undefined : profile.banner;
 
   return (
     <main className="friend-detail-profile">
-      <section className="sq-card friend-profile-hero" aria-labelledby={nameId}>
+      <section
+        className={`sq-card friend-profile-hero${banner ? " has-banner" : ""}`}
+        aria-labelledby={nameId}
+      >
+        {banner && <ProfileBanner banner={banner} className="is-hero" />}
         <header className="friend-profile-identity">
           <div className="friend-profile-avatar">
             <div

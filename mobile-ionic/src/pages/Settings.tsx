@@ -28,7 +28,12 @@ import { ColorPalette, useThemeMode } from "../hooks/useThemeMode";
 import { useWatchLink } from "../hooks/useWatchLink";
 import { isAndroidPush } from "../services/androidPush";
 import "./Settings.css";
-import AvatarFrameSettings from "../components/AvatarFrameSettings";
+import PlayerAvatar from "../components/PlayerAvatar";
+import ProfileBanner from "../components/ProfileBanner";
+import RewardPicker, {
+  type RewardPickerTexts,
+} from "../components/RewardPicker";
+import { useRewardCollection } from "../hooks/useRewardCollection";
 
 // Sections chargées à l'ouverture des Paramètres : elles sortent du bundle principal
 // (budget de 500 000 octets, cf. vite.config.ts) ; la page Ionic reste montée.
@@ -344,7 +349,68 @@ function AppearanceSettings() {
           })}
         </div>
       </section>
-      <AvatarFrameSettings />
+      <AppearanceRewards />
+    </>
+  );
+}
+
+const FRAME_TEXTS: RewardPickerTexts = {
+  title: "Cadre d’avatar",
+  noneName: "Aucun",
+  noneDescription: "Avatar sans cadre",
+  loading: "Chargement des cadres…",
+  error: "Les cadres sont indisponibles pour le moment.",
+  empty: "Aucun cadre débloqué pour l’instant.",
+};
+
+const BANNER_TEXTS: RewardPickerTexts = {
+  title: "Bannière de profil",
+  noneName: "Aucune",
+  noneDescription: "Profil sans bannière",
+  loading: "Chargement des bannières…",
+  error: "Les bannières sont indisponibles pour le moment.",
+  empty: "Aucune bannière débloquée pour l’instant.",
+};
+
+/** Récompenses équipables (#168) : un seul chargement du catalogue pour tous les choix. */
+function AppearanceRewards() {
+  const { player } = useAuth();
+  const { load, saving, equip } = useRewardCollection();
+
+  return (
+    <>
+      <RewardPicker
+        slot="frame"
+        load={load}
+        saving={saving}
+        onChoose={(id) => void equip("frame", id)}
+        texts={FRAME_TEXTS}
+        renderPreview={(reward) => (
+          <PlayerAvatar
+            username={player?.username ?? "?"}
+            avatarUrl={player?.avatarUrl}
+            frame={reward?.id}
+            className="reward-picker-avatar"
+          />
+        )}
+      />
+      <RewardPicker
+        slot="banner"
+        load={load}
+        saving={saving}
+        onChoose={(id) => void equip("banner", id)}
+        texts={BANNER_TEXTS}
+        renderPreview={(reward) =>
+          reward ? (
+            <ProfileBanner
+              banner={{ id: reward.id, imageUrl: reward.imageUrl ?? null }}
+              className="reward-picker-banner"
+            />
+          ) : (
+            <span className="reward-picker-banner-none" aria-hidden="true" />
+          )
+        }
+      />
     </>
   );
 }

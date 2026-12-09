@@ -49,6 +49,8 @@ import ErrorBoundary from "../components/ErrorBoundary";
 import { historyOutline } from "../components/customIcons";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
 import PlayerAvatar from "../components/PlayerAvatar";
+import ProfileBanner from "../components/ProfileBanner";
+import { useOwnBanner } from "../hooks/useOwnBanner";
 import ActivityTrace from "../components/ActivityTrace";
 import {
   levelPointsText,
@@ -409,6 +411,7 @@ const Profile: React.FC = () => {
   const displayName = accountPlayer?.username ?? "";
   // Un cadre équipé remplace l'anneau vert, à la même place.
   const framed = avatarFrame(accountPlayer?.equippedFrame) !== null;
+  const banner = useOwnBanner(accountPlayer?.id);
   const practicedSport = practicedSportLabel(accountPlayer?.practicedSport);
 
   return (
@@ -420,9 +423,10 @@ const Profile: React.FC = () => {
           <main className="sq-profile-container">
             {/* En-tête du profil */}
             <header
-              className="sq-card sq-profile-hero"
+              className={`sq-card sq-profile-hero${banner ? " has-banner" : ""}`}
               aria-label="Fiche de profil"
             >
+              {banner && <ProfileBanner banner={banner} className="is-hero" />}
               <div className="sq-profile-avatar-row">
                 <div className="sq-profile-avatar-container">
                   <div

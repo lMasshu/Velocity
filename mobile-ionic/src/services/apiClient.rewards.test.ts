@@ -12,6 +12,7 @@ function jsonResponse(status: number, body: unknown) {
 }
 
 const API = "http://test-api:3000";
+const EVENT_BANNER = "banner-event-7d4a2f1e-9b3c-4e8a-a1d2-3c4b5a6f7e80";
 
 const LEVEL_5 = {
   id: "frame-level-5",
@@ -40,47 +41,105 @@ describe("ApiClient : récompenses", () => {
     vi.restoreAllMocks();
   });
 
-  it("lit les récompenses et écarte les emplacements inconnus", async () => {
+  it("lit les récompenses, bannières comprises, et écarte les emplacements inconnus", async () => {
+    const event = {
+      ...LEVEL_5,
+      id: EVENT_BANNER,
+      slot: "banner",
+      imageUrl: "/api/raids/7d4a/image?v=1",
+    };
     fetchMock.mockResolvedValueOnce(
       jsonResponse(200, {
         rewards: [
           LEVEL_5,
-          { ...LEVEL_5, id: "banner-france", slot: "banner" },
+          event,
+          { ...LEVEL_5, id: "palette-inconnue", slot: "palette" },
           { ...LEVEL_5, id: "frame-level-10", progress: -1 },
           { ...LEVEL_5, id: "frame-level-20", rarity: "mythique" },
         ],
-        equipped: { frame: "frame-level-5" },
+        equipped: { frame: "frame-level-5", banner: EVENT_BANNER },
       }),
     );
 
     expect(await client.getRewards()).toEqual({
-      rewards: [LEVEL_5, { ...LEVEL_5, id: "frame-level-20" }],
-      equipped: { frame: "frame-level-5" },
+      rewards: [LEVEL_5, event, { ...LEVEL_5, id: "frame-level-20" }],
+      equipped: { frame: "frame-level-5", banner: EVENT_BANNER },
     });
     expect(fetchMock.mock.calls[0][0]).toBe(`${API}/api/rewards`);
   });
 
-  it("refuse une réponse sans cadre équipé valide", async () => {
+  it("lit une API antérieure, sans bannière équipée, et ignore un choix mal formé", async () => {
     fetchMock.mockResolvedValueOnce(
       jsonResponse(200, { rewards: [LEVEL_5], equipped: { frame: 5 } }),
     );
+
+    expect((await client.getRewards()).equipped).toEqual({
+      frame: null,
+      banner: null,
+    });
+  });
+
+  it("refuse une réponse sans choix équipés", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { rewards: [LEVEL_5] }));
 
     await expect(client.getRewards()).rejects.toThrow(
       "Réponse des récompenses invalide.",
     );
   });
 
-  it("équipe un cadre par PUT et renvoie le choix enregistré", async () => {
+  it("équipe une récompense par PUT et renvoie les choix enregistrés", async () => {
     fetchMock.mockResolvedValueOnce(
-      jsonResponse(200, { equipped: { frame: null } }),
+      jsonResponse(200, { equipped: { frame: null, banner: "banner-france" } }),
     );
 
-    expect(await client.equipFrame(null)).toEqual({ frame: null });
+    expect(await client.equipRewards({ banner: "banner-france" })).toEqual({
+      frame: null,
+      banner: "banner-france",
+    });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(`${API}/api/rewards/equipped`);
     expect(init).toMatchObject({
       method: "PUT",
-      body: JSON.stringify({ frame: null }),
+      body: JSON.stringify({ banner: "banner-france" }),
     });
+  });
+
+  it("lit la bannière d'un profil public et ignore une bannière mal formée", async () => {
+    const profile = {
+      player: {
+        id: "p2",
+        username: "Camille",
+        level: 3,
+        experience: 2100,
+        avatarUrl: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+      following: true,
+      followsMe: true,
+      followerCount: 1,
+      followingCount: 1,
+      activitySummary: null,
+    };
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          ...profile,
+          banner: {
+            id: "banner-france",
+            name: "Bannière France",
+            imageUrl: null,
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(200, { ...profile, banner: { id: 3 } }),
+      );
+
+    expect((await client.getFriendProfile("p2")).banner).toEqual({
+      id: "banner-france",
+      name: "Bannière France",
+      imageUrl: null,
+    });
+    expect(await client.getFriendProfile("p2")).not.toHaveProperty("banner");
   });
 });

@@ -29,10 +29,12 @@ describe.skipIf(!url)('récompenses PostGIS', () => {
       await pool.query(`UPDATE raids SET current_health = 1
         WHERE cycle_code = '11' AND opens_at <= $1 AND expires_at > $1`, [now]);
       // Événement de l'administration, sans points de progression : il compte aussi.
-      await pool.query(`
+      const { rows: [paris] } = await pool.query<{ id: string }>(`
         INSERT INTO raids (name, max_health, current_health, location, radius_meters, opens_at, expires_at)
-        VALUES ('Événement', 1, 1, ST_SetSRID(ST_MakePoint(2.3522, 48.8566), 4326), 1000, $1, $2)
+        VALUES ('Course de Paris', 1, 1, ST_SetSRID(ST_MakePoint(2.3522, 48.8566), 4326), 1000, $1, $2)
+        RETURNING id
       `, [new Date(+now - 60_000), new Date(+now + 3_600_000)]);
+      const parisBanner = `banner-event-${paris.id}`;
       const { rows: [alice, bob, carol] } = await pool.query<{ id: string }>(`
         INSERT INTO players (username, email, password_hash) VALUES
           ('alice', 'alice@test.example', 'hash'), ('bob', 'bob@test.example', 'hash'),
@@ -60,9 +62,18 @@ describe.skipIf(!url)('récompenses PostGIS', () => {
       // Rejouer le même lot ne crée rien de plus.
       await raids.confirm(alice.id, first, now);
 
-      expect((await rewards.readState(alice.id))?.facts).toEqual({ level: 5, completedObjectives: 2 });
-      expect((await rewards.readState(carol.id))?.facts).toEqual({ level: 1, completedObjectives: 0 });
+      expect((await rewards.readState(alice.id))?.facts).toEqual({
+        level: 5,
+        completedObjectives: 2,
+        completedNational: 0,
+        completedEvents: [{ raidId: paris.id, name: 'Course de Paris', imageUrl: null }],
+      });
+      expect((await rewards.readState(carol.id))?.facts)
+        .toEqual({ level: 1, completedObjectives: 0, completedNational: 0, completedEvents: [] });
       expect(await notified(alice.id)).toEqual([{
+        dedupe_key: parisBanner,
+        payload: { reward: { id: parisBanner, name: 'Bannière Course de Paris' } },
+      }, {
         dedupe_key: 'frame-level-5',
         payload: { reward: { id: 'frame-level-5', name: 'Cadre niveau 5' } },
       }, {
@@ -74,14 +85,14 @@ describe.skipIf(!url)('récompenses PostGIS', () => {
       // Contribution tardive à un défi déjà atteint (délai de grâce) : Bob débloque à son tour.
       await raids.confirm(bob.id, parisBatch(+now + 1_000), new Date(+now + 1_000));
       expect((await rewards.readState(bob.id))?.facts.completedObjectives).toBe(2);
-      expect(await rewardKeys(bob.id)).toEqual(['frame-objectives-1']);
-      expect(await notified(alice.id)).toHaveLength(2);
+      expect(await rewardKeys(bob.id)).toEqual([parisBanner, 'frame-objectives-1']);
+      expect(await notified(alice.id)).toHaveLength(3);
 
       // Nouvelle contribution d'Alice aux mêmes défis : déjà comptés, aucun seuil franchi.
       // La notification est d'abord retirée pour que le dédoublonnage ne masque pas une erreur.
       await pool.query(`DELETE FROM notifications WHERE player_id = $1 AND dedupe_key = 'frame-objectives-1'`, [alice.id]);
       await raids.confirm(alice.id, parisBatch(+now + 2_000), new Date(+now + 2_000));
-      expect(await rewardKeys(alice.id)).toEqual(['frame-level-5']);
+      expect(await rewardKeys(alice.id)).toEqual([parisBanner, 'frame-level-5']);
 
       // Dave contribue à un événement à Lyon, que le lot d'Erin fait atteindre ensuite :
       // Dave est notifié alors que le lot n'est pas le sien.
@@ -98,8 +109,22 @@ describe.skipIf(!url)('récompenses PostGIS', () => {
       expect(await rewardKeys(dave.id)).toEqual([]);
       await pool.query('UPDATE raids SET current_health = 1 WHERE id = $1', [lyon.id]);
       await raids.confirm(erin.id, lyonBatch(+now + 4_000), new Date(+now + 4_000));
-      expect(await rewardKeys(dave.id)).toEqual(['frame-objectives-1']);
-      expect(await rewardKeys(erin.id)).toEqual(['frame-objectives-1']);
+      const lyonBanner = `banner-event-${lyon.id}`;
+      expect(await rewardKeys(dave.id)).toEqual([lyonBanner, 'frame-objectives-1']);
+      expect(await rewardKeys(erin.id)).toEqual([lyonBanner, 'frame-objectives-1']);
+
+      // Le lot de Frank fait atteindre l'objectif national : Alice, qui y avait contribué avec
+      // son premier lot, débloque aussi la bannière France.
+      const { rows: [frank] } = await pool.query<{ id: string }>(`
+        INSERT INTO players (username, email, password_hash) VALUES ('frank', 'frank@test.example', 'hash')
+        RETURNING id`);
+      await pool.query(`UPDATE raids SET current_health = 1
+        WHERE cycle_code = 'national' AND opens_at <= $1 AND expires_at > $1`, [now]);
+      await raids.confirm(frank.id, lyonBatch(+now + 5_000), new Date(+now + 5_000));
+      // Il passe aussi par l'événement de Lyon, déjà atteint : contribution tardive, comptée.
+      expect(await rewardKeys(frank.id)).toEqual([lyonBanner, 'banner-france', 'frame-objectives-1']);
+      expect(await rewardKeys(alice.id)).toEqual([parisBanner, 'banner-france', 'frame-level-5']);
+      expect((await rewards.readState(alice.id))?.facts.completedNational).toBe(1);
 
       // Niveau 5 franchi par un gain d'XP : notifié une fois, pas au gain suivant.
       const players = new PgPlayerRepository(pool);
@@ -109,8 +134,19 @@ describe.skipIf(!url)('récompenses PostGIS', () => {
       expect(await rewardKeys(carol.id)).toEqual(['frame-level-5']);
 
       // Le cadre équipé est lu avec le joueur public.
-      await rewards.equip(alice.id, 'frame', 'frame-objectives-1');
-      expect((await rewards.readState(alice.id))?.equipped).toEqual({ frame: 'frame-objectives-1' });
+      await rewards.equip(alice.id, { frame: 'frame-objectives-1', banner: parisBanner });
+      expect((await rewards.readState(alice.id))?.equipped).toEqual({ frame: 'frame-objectives-1', banner: parisBanner });
+      await rewards.equip(alice.id, { banner: null });
+      expect((await rewards.readState(alice.id))?.equipped).toEqual({ frame: 'frame-objectives-1', banner: null });
+
+      // L'image téléversée par l'administration accompagne la bannière de l'événement.
+      await pool.query(`UPDATE raids SET boss_image = '\\x00', boss_image_mime = 'image/png',
+        boss_image_updated_at = '2026-12-01T00:00:00Z' WHERE id = $1`, [paris.id]);
+      expect((await rewards.readState(alice.id))?.facts.completedEvents).toEqual([{
+        raidId: paris.id,
+        name: 'Course de Paris',
+        imageUrl: `/api/raids/${paris.id}/image?v=${Date.parse('2026-12-01T00:00:00Z')}`,
+      }]);
       const { rows: [publicAlice] } = await pool.query(`SELECT ${PUBLIC_COLUMNS} FROM players p WHERE p.id = $1`, [alice.id]);
       expect(publicAlice.equipped_frame).toBe('frame-objectives-1');
       expect(await rewards.readState(randomUUID())).toBeNull();

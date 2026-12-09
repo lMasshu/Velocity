@@ -376,9 +376,39 @@ export interface SearchedPlayerDto extends PublicPlayerDto {
   following: boolean;
 }
 
+/** Bannière équipée d'un joueur (#168), seulement avec son profil complet. */
+export interface ProfileBannerDto {
+  id: string;
+  name: string;
+  /** Image d'un événement de l'administration ; `null` : bannière dessinée ou visuel neutre. */
+  imageUrl: string | null;
+}
+
+function withBanner(value: unknown): { banner?: ProfileBannerDto } {
+  const banner = toProfileBanner(value);
+  return banner ? { banner } : {};
+}
+
+function toProfileBanner(value: unknown): ProfileBannerDto | null {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("id" in value && typeof value.id === "string") ||
+    !("name" in value && typeof value.name === "string")
+  ) {
+    return null;
+  }
+  const imageUrl =
+    "imageUrl" in value && typeof value.imageUrl === "string"
+      ? value.imageUrl
+      : null;
+  return { id: value.id, name: value.name, imageUrl };
+}
+
 export interface FriendProfileDto {
   teamName?: string;
   featuredAchievements?: FeaturedAchievement[];
+  banner?: ProfileBannerDto;
   player: PublicPlayerDto;
   following: boolean;
   followsMe: boolean;
@@ -546,20 +576,32 @@ function isNonNegativeNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
-/** Récompense cosmétique (#168) avec l'état du joueur ; seuls les cadres existent pour l'instant. */
+/** Emplacements de récompense que cette version de l'application sait afficher. */
+export const REWARD_SLOTS = ["frame", "banner"] as const;
+export type RewardSlot = (typeof REWARD_SLOTS)[number];
+
+function isRewardSlot(value: unknown): value is RewardSlot {
+  return REWARD_SLOTS.some((slot) => slot === value);
+}
+
+/** Récompense cosmétique (#168) avec l'état du joueur. */
 export interface RewardDto {
   id: string;
-  slot: "frame";
+  slot: RewardSlot;
   name: string;
   description: string;
   rarity: TrophyRarity;
   unlocked: boolean;
   progress: number;
   target: number;
+  /** Image téléversée de l'événement, pour une bannière d'événement. */
+  imageUrl?: string | null;
 }
 
+/** Récompenses équipées enregistrées sur le compte. */
 export interface EquippedRewardsDto {
   frame: string | null;
+  banner: string | null;
 }
 
 export interface RewardCollectionDto {
@@ -567,13 +609,18 @@ export interface RewardCollectionDto {
   equipped: EquippedRewardsDto;
 }
 
-function isEquippedRewards(value: unknown): value is EquippedRewardsDto {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "frame" in value &&
-    (value.frame === null || typeof value.frame === "string")
-  );
+function optionalId(value: object, key: RewardSlot): string | null {
+  const id: unknown = key in value ? Reflect.get(value, key) : null;
+  return typeof id === "string" ? id : null;
+}
+
+/** Choix équipés ; un emplacement absent (API antérieure) vaut « aucun ». */
+function toEquippedRewards(value: unknown): EquippedRewardsDto | null {
+  if (typeof value !== "object" || value === null) return null;
+  return {
+    frame: optionalId(value, "frame"),
+    banner: optionalId(value, "banner"),
+  };
 }
 
 /** Récompense complète ; un emplacement inconnu (API plus récente) est écarté. */
@@ -582,7 +629,7 @@ function toReward(value: unknown): RewardDto | null {
     typeof value !== "object" ||
     value === null ||
     !("id" in value && typeof value.id === "string") ||
-    !("slot" in value && value.slot === "frame") ||
+    !("slot" in value && isRewardSlot(value.slot)) ||
     !("name" in value && typeof value.name === "string") ||
     !("description" in value && typeof value.description === "string") ||
     !("unlocked" in value && typeof value.unlocked === "boolean") ||
@@ -600,6 +647,10 @@ function toReward(value: unknown): RewardDto | null {
     unlocked: value.unlocked,
     progress: value.progress,
     target: value.target,
+    ...("imageUrl" in value &&
+    (typeof value.imageUrl === "string" || value.imageUrl === null)
+      ? { imageUrl: value.imageUrl }
+      : {}),
   };
 }
 
@@ -1434,13 +1485,16 @@ export class ApiClient {
   async getRewards(signal?: AbortSignal): Promise<RewardCollectionDto> {
     const response = await this.authorizedFetch("/api/rewards", { signal });
     const data: unknown = await response.json();
+    const equipped =
+      typeof data === "object" && data !== null && "equipped" in data
+        ? toEquippedRewards(data.equipped)
+        : null;
     if (
       typeof data !== "object" ||
       data === null ||
       !("rewards" in data) ||
       !Array.isArray(data.rewards) ||
-      !("equipped" in data) ||
-      !isEquippedRewards(data.equipped)
+      !equipped
     ) {
       throw new Error("Réponse des récompenses invalide.");
     }
@@ -1448,27 +1502,29 @@ export class ApiClient {
       rewards: data.rewards
         .map(toReward)
         .filter((reward): reward is RewardDto => reward !== null),
-      equipped: data.equipped,
+      equipped,
     };
   }
 
-  /** Équipe un cadre débloqué, ou aucun (`null`). Le serveur refuse un cadre verrouillé (409). */
-  async equipFrame(frame: string | null): Promise<EquippedRewardsDto> {
+  /**
+   * Équipe des récompenses débloquées, ou aucune (`null`) pour un emplacement. Le serveur
+   * refuse une récompense verrouillée (409) sans rien enregistrer.
+   */
+  async equipRewards(
+    changes: Partial<EquippedRewardsDto>,
+  ): Promise<EquippedRewardsDto> {
     const response = await this.authorizedFetch("/api/rewards/equipped", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ frame }),
+      body: JSON.stringify(changes),
     });
     const data: unknown = await response.json();
-    if (
-      typeof data !== "object" ||
-      data === null ||
-      !("equipped" in data) ||
-      !isEquippedRewards(data.equipped)
-    ) {
-      throw new Error("Réponse des récompenses invalide.");
-    }
-    return data.equipped;
+    const equipped =
+      typeof data === "object" && data !== null && "equipped" in data
+        ? toEquippedRewards(data.equipped)
+        : null;
+    if (!equipped) throw new Error("Réponse des récompenses invalide.");
+    return equipped;
   }
 
   async getDailyQuestOffers(
@@ -1802,6 +1858,7 @@ export class ApiClient {
             ),
           }
         : {}),
+      ...withBanner("banner" in data ? data.banner : undefined),
     };
   }
 

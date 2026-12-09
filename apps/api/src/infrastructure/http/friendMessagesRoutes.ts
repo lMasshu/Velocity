@@ -11,6 +11,8 @@ import {
   visibleProfileDetails,
 } from '../../core/services/profileVisibility.js';
 import type { AchievementRepository } from '../../core/ports/achievementRepository.js';
+import type { RewardRepository } from '../../core/ports/rewardRepository.js';
+import { equippedBannerView } from '../../core/services/rewards.js';
 import type { IActivityRepository } from '../../core/ports/activityRepository.js';
 import type { IModerationRepository } from '../../core/ports/moderationRepository.js';
 import type { IPlayerRepository } from '../../core/ports/playerRepository.js';
@@ -65,6 +67,7 @@ export function registerFriendMessagesRoutes(
   inboxCursor: ReturnType<typeof createInboxCursor>,
   teams: Pick<TeamService, 'visibleTeamName'>,
   achievementRepo?: AchievementRepository,
+  rewardRepo?: RewardRepository,
 ): void {
   const profileUrl = '/api/friends/:id';
   const messagesUrl = '/api/friends/:id/messages';
@@ -153,14 +156,18 @@ export function registerFriendMessagesRoutes(
     const visible = visibleProfileDetails(player, details);
     const profile = { player: toPublicPlayer(player), ...visible };
     if (visible.restricted) return profile;
-    const [teamName, featuredAchievements] = await Promise.all([
+    // La bannière suit le reste du profil : un événement localisé pourrait révéler une région.
+    const [teamName, featuredAchievements, rewards] = await Promise.all([
       teams.visibleTeamName(req.user.sub, player.id),
       achievementRepo ? readFeaturedAchievements(achievementRepo, player.id) : undefined,
+      rewardRepo?.readState(player.id),
     ]);
+    const banner = rewards ? equippedBannerView(rewards.facts, rewards.equipped) : null;
     return {
       ...profile,
       ...(teamName ? { teamName } : {}),
       ...(featuredAchievements ? { featuredAchievements } : {}),
+      ...(banner ? { banner } : {}),
     };
   });
 

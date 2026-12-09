@@ -68,7 +68,7 @@ describe("Rewards", () => {
           target: 1500,
         }),
       ],
-      equipped: { frame: "frame-level-5" },
+      equipped: { frame: "frame-level-5", banner: null },
     });
     renderRewards();
 
@@ -90,6 +90,49 @@ describe("Rewards", () => {
     );
     expect(locked.queryByRole("link")).toBeNull();
     expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("regroupe les bannières dans leur section, image d'événement comprise", async () => {
+    mocks.getRewards.mockResolvedValue({
+      rewards: [
+        reward({}),
+        reward({
+          id: "banner-france",
+          slot: "banner",
+          name: "Bannière France",
+          description: "Contribuer à un objectif national atteint.",
+          rarity: "rare",
+          unlocked: false,
+          progress: 0,
+          target: 1,
+        }),
+        reward({
+          id: "banner-event-7d4a",
+          slot: "banner",
+          name: "Bannière Marathon",
+          rarity: "epic",
+          progress: 1,
+          target: 1,
+          imageUrl: "/api/raids/7d4a/image?v=1",
+        }),
+      ],
+      equipped: { frame: null, banner: "banner-event-7d4a" },
+    });
+    const { container } = renderRewards();
+
+    const banners = within(
+      (
+        await screen.findByRole("heading", { name: "Bannières de profil" })
+      ).closest("section")!,
+    );
+    expect(banners.getByText("1 sur 2")).toBeInTheDocument();
+    expect(banners.queryByText("Cadre niveau 5")).toBeNull();
+    expect(card("Bannière Marathon").getByText("Équipé")).toBeInTheDocument();
+    expect(card("Bannière France").getByText(/Verrouillé/)).toBeInTheDocument();
+    expect(container.querySelector(".rewards-banner img")).toHaveAttribute(
+      "src",
+      "/api/raids/7d4a/image?v=1",
+    );
   });
 
   it("affiche une erreur si les récompenses ne se chargent pas", async () => {

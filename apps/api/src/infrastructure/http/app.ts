@@ -1030,6 +1030,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     createInboxCursor(deps.jwtSecret),
     teamService,
     deps.achievementRepo,
+    deps.rewardRepo,
   );
 
   // Blocages : le joueur bloqué et celui qui bloque deviennent introuvables l'un pour l'autre.
