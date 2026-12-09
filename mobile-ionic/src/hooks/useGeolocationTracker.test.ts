@@ -15,6 +15,7 @@ import {
 import {
   BACKGROUND_TRACKING_NOTIFICATION,
   backgroundLocationToPosition,
+  speedOverWindow,
   useGeolocationTracker,
 } from "./useGeolocationTracker";
 import { useActiveWorkout } from "./useActiveWorkout";
@@ -972,5 +973,33 @@ describe("suivi en arrière-plan pendant une sortie", () => {
       timestamp: 42,
       coords: { latitude: 49.8941, speed: 3.2, heading: 90, course: null },
     });
+  });
+});
+
+describe("speedOverWindow", () => {
+  const start: [number, number] = [2.2958, 49.8941];
+  // À cette latitude, un degré de longitude ≈ 74 500 m.
+  const eastOf = (meters: number): [number, number] => [
+    start[0] + meters / 74_500,
+    start[1],
+  ];
+
+  it("donne une vitesse de marche après 3 s, là où un pas d'une seconde reste sous le bruit", () => {
+    const history = [{ coords: start, timestamp: 0, accuracy: 4 }];
+    // 1,3 m/s pendant 3,5 s : 4,55 m, au-dessus du bruit (2 m).
+    const speed = speedOverWindow(history, eastOf(4.55), 3500, 4);
+    expect(speed).toBeGreaterThan(1.1);
+    expect(speed).toBeLessThan(1.5);
+  });
+
+  it("renvoie 0 à l'arrêt, dans le bruit GPS", () => {
+    const history = [{ coords: start, timestamp: 0, accuracy: 4 }];
+    expect(speedOverWindow(history, eastOf(1), 4000, 4)).toBe(0);
+  });
+
+  it("ne calcule rien sans mesure entre 3 et 6 s", () => {
+    const history = [{ coords: start, timestamp: 0, accuracy: 4 }];
+    expect(speedOverWindow(history, eastOf(5), 1000, 4)).toBeNull();
+    expect(speedOverWindow(history, eastOf(5), 7000, 4)).toBeNull();
   });
 });

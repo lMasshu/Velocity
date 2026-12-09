@@ -65,6 +65,51 @@ export function backgroundLocationToPosition(
   };
 }
 
+/** Fenêtre de calcul de la vitesse quand le téléphone ne la fournit pas. */
+const SPEED_WINDOW_MIN_MS = 3000;
+const SPEED_WINDOW_MAX_MS = 6000;
+
+interface SpeedFix {
+  coords: LngLat;
+  timestamp: number;
+  accuracy: number;
+}
+
+/** Au-delà de 5 s sans point, c'est une coupure GPS : rien ne se mesure à travers. */
+export function continuousSpeedHistory(
+  history: SpeedFix[],
+  timestamp: number,
+): SpeedFix[] {
+  const last = history[history.length - 1];
+  return last !== undefined && timestamp - last.timestamp <= 5000
+    ? history
+    : [];
+}
+
+/**
+ * Vitesse (m/s) entre une mesure actuelle et une mesure datée de 3 à 6 s.
+ * Sur 3 s, la marche (1 à 2 m/s) dépasse le bruit GPS ; l'arrêt reste à 0.
+ * Renvoie null sans historique suffisant.
+ */
+export function speedOverWindow(
+  history: SpeedFix[],
+  coords: LngLat,
+  timestamp: number,
+  accuracy: number,
+): number | null {
+  let anchor: SpeedFix | null = null;
+  // L'historique est chronologique : la dernière mesure acceptable est la plus récente.
+  for (const fix of history) {
+    const age = timestamp - fix.timestamp;
+    if (age >= SPEED_WINDOW_MIN_MS && age <= SPEED_WINDOW_MAX_MS) anchor = fix;
+  }
+  if (!anchor) return null;
+  const seconds = (timestamp - anchor.timestamp) / 1000;
+  const meters = haversineMeters(coords, anchor.coords);
+  const noise = Math.max(anchor.accuracy, accuracy) * 0.5;
+  return meters <= noise ? 0 : meters / seconds;
+}
+
 export const GPS_TRACKING_OPTIONS = {
   enableHighAccuracy: true,
   timeout: 10000,
@@ -105,8 +150,10 @@ export function useGeolocationTracker(
   const lastTimestampRef = useRef(0);
   const lastBackgroundTimestampRef = useRef(0);
   const speedEpochRef = useRef(0);
+  const speedWindowRef = useRef<SpeedFix[]>([]);
   const resetSpeedHistory = useCallback((): void => {
     lastFixRef.current = null;
+    speedWindowRef.current = [];
     speedEpochRef.current = Date.now();
   }, []);
 
@@ -115,6 +162,7 @@ export function useGeolocationTracker(
       setStatus("idle");
       setError(null);
       lastFixRef.current = null;
+      speedWindowRef.current = [];
       lastTimestampRef.current = 0;
       lastBackgroundTimestampRef.current = 0;
       return;
@@ -198,35 +246,48 @@ export function useGeolocationTracker(
       ) {
         speed = coords.speed;
         speedSource = "native";
-      } else if (lastFixRef.current && accuracy !== null && accuracy <= 25) {
-        const prev = lastFixRef.current;
-        const deltaSeconds = (timestamp - prev.timestamp) / 1000;
+      } else if (accuracy !== null && accuracy <= 25) {
+        // Fenêtre de 3 à 6 s : la marche (1 à 2 m/s) se distingue du bruit GPS.
+        const windowSpeed = speedOverWindow(
+          continuousSpeedHistory(speedWindowRef.current, timestamp),
+          [coords.longitude, coords.latitude],
+          timestamp,
+          accuracy,
+        );
+        if (windowSpeed !== null) {
+          speed = windowSpeed;
+          speedSource = "derived";
+        } else if (lastFixRef.current) {
+          // Pas encore 3 s d'historique : estimation sur le dernier intervalle.
+          const prev = lastFixRef.current;
+          const deltaSeconds = (timestamp - prev.timestamp) / 1000;
 
-        if (deltaSeconds >= 0.5 && deltaSeconds <= 5) {
-          const deltaMeters = haversineMeters(
-            [coords.longitude, coords.latitude],
-            prev.coords,
-          );
+          if (deltaSeconds >= 0.5 && deltaSeconds <= 5) {
+            const deltaMeters = haversineMeters(
+              [coords.longitude, coords.latitude],
+              prev.coords,
+            );
 
-          // Seuil anti-bruit GPS : si déplacement sous l'imprécision, vitesse nulle
-          if (
-            deltaMeters < 1.5 ||
-            (deltaMeters < accuracy * 0.25 && deltaMeters < 3.0)
-          ) {
-            speed = 0;
-          } else {
-            const instantSpeed = deltaMeters / deltaSeconds;
-            // Rejeter les téléportations absurdes (> 45 m/s = 162 km/h)
-            if (instantSpeed <= 45) {
-              if (typeof prev.speed === "number" && prev.speed >= 0) {
-                speed = Number(0.6 * instantSpeed + 0.4 * prev.speed);
-              } else {
-                speed = instantSpeed;
+            // Seuil anti-bruit GPS : si déplacement sous l'imprécision, vitesse nulle
+            if (
+              deltaMeters < 1.5 ||
+              (deltaMeters < accuracy * 0.25 && deltaMeters < 3.0)
+            ) {
+              speed = 0;
+            } else {
+              const instantSpeed = deltaMeters / deltaSeconds;
+              // Rejeter les téléportations absurdes (> 45 m/s = 162 km/h)
+              if (instantSpeed <= 45) {
+                if (typeof prev.speed === "number" && prev.speed >= 0) {
+                  speed = Number(0.6 * instantSpeed + 0.4 * prev.speed);
+                } else {
+                  speed = instantSpeed;
+                }
               }
             }
           }
+          if (speed !== null) speedSource = "derived";
         }
-        if (speed !== null) speedSource = "derived";
       }
 
       lastFixRef.current = {
@@ -240,6 +301,23 @@ export function useGeolocationTracker(
         timestamp <= speedEpochRef.current
       )
         lastFixRef.current = null;
+      if (
+        accuracy !== null &&
+        accuracy <= 25 &&
+        timestamp > speedEpochRef.current
+      ) {
+        const kept = continuousSpeedHistory(speedWindowRef.current, timestamp);
+        speedWindowRef.current = [
+          ...kept.filter(
+            (fix) => timestamp - fix.timestamp < SPEED_WINDOW_MAX_MS,
+          ),
+          {
+            coords: [coords.longitude, coords.latitude],
+            timestamp,
+            accuracy,
+          },
+        ];
+      }
 
       setError(null);
       setStatus("tracking");
@@ -390,6 +468,7 @@ export function useGeolocationTracker(
               if (cancelled) return;
               if (backgroundError || !location) {
                 lastFixRef.current = null;
+                speedWindowRef.current = [];
                 listeners.current.onSignalLost?.();
                 if (backgroundError?.code === "NOT_AUTHORIZED") {
                   setStatus("denied");
@@ -447,6 +526,7 @@ export function useGeolocationTracker(
 
             if (watchError || !nextPosition) {
               lastFixRef.current = null;
+              speedWindowRef.current = [];
               listeners.current.onSignalLost?.();
               const errorMessage =
                 watchError instanceof Error
