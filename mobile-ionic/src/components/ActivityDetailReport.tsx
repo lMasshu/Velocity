@@ -3,6 +3,7 @@ import ActivityBestEfforts from "./ActivityBestEfforts";
 import ActivityCharts from "./ActivityCharts";
 import ActivityDetailStats from "./ActivityDetailStats";
 import ActivitySplits from "./ActivitySplits";
+import ActivityStory from "./ActivityStory";
 import ActivityTrace from "./ActivityTrace";
 import { analyzeSeries } from "../services/activityAnalysis";
 import {
@@ -84,7 +85,7 @@ function TraceFigure({
 
 /**
  * Corps du détail d'une sortie, le même pour le propriétaire et ses amis : titre, carte,
- * statistiques, graphiques, passages et meilleurs efforts. Le curseur des graphiques se
+ * statistiques, graphiques, la sortie en chiffres, passages et meilleurs efforts. Le curseur des graphiques se
  * reporte sur la carte.
  */
 export default function ActivityDetailReport({
@@ -147,6 +148,7 @@ export default function ActivityDetailReport({
         )}
       </div>
 
+      <ActivityStory facts={facts} />
       <ActivitySplits splits={analysis.splits} activityType={activityType} />
       <ActivityBestEfforts
         efforts={analysis.bestEfforts}
