@@ -70,6 +70,45 @@ function ouvrirProfilDepuisDiscussion() {
   cy.contains("h1", peer.username).should("be.visible");
 }
 
+/**
+ * Titre de l'écran affiché centré dans la barre ou, si la place manque, collé au
+ * retour ou au menu sans les chevaucher. La largeur des textes dépend des polices
+ * du système : la position attendue se calcule, la CI Linux décalant le titre à
+ * des largeurs où Windows le centre.
+ */
+function verifierTitreCentre() {
+  for (const largeur of [320, 360, 390, 1280]) {
+    cy.viewport(largeur, 800);
+    cy.get(
+      "ion-router-outlet .ion-page:not(.ion-page-hidden) ion-header ion-title",
+    ).should(($titre) => {
+      expect($titre).to.have.length(1);
+      const titre = $titre[0];
+      const barre = titre.closest("ion-toolbar")!;
+      const texte = titre.ownerDocument.createRange();
+      texte.selectNodeContents(titre);
+      const rect = texte.getBoundingClientRect();
+      const cadre = barre.getBoundingClientRect();
+      const retour = barre
+        .querySelector('[slot="start"]')!
+        .getBoundingClientRect();
+      const menu = barre
+        .querySelector('[slot="end"]')
+        ?.getBoundingClientRect();
+      const demi = rect.width / 2;
+      let attendu = Math.max(cadre.left + cadre.width / 2, retour.right + demi);
+      if (menu) attendu = Math.min(attendu, menu.left - demi);
+      expect(demi, `largeur du titre à ${largeur} px`).to.be.greaterThan(0);
+      expect(rect.left).to.be.at.least(retour.right - 0.5);
+      if (menu) expect(rect.right).to.be.at.most(menu.left + 0.5);
+      expect(
+        rect.left + demi,
+        `centre du titre à ${largeur} px`,
+      ).to.be.closeTo(attendu, 1);
+    });
+  }
+}
+
 // Sortie d'un ami : vraies réponses de l'API (fixtures friend-activit*.json), sans aucune
 // position dans la série ni tracé dans le fil.
 const coureur = {
@@ -251,6 +290,44 @@ describe("Découverte et conversation entre amis", () => {
     cy.get('[aria-label="Conversations"] a').should("be.visible");
     boutonRetour("Retour à l’accueil").click();
     cy.location("pathname").should("eq", "/accueil");
+  });
+
+  it("rouvre la liste des amis après une conversation quittée par le retour du navigateur", () => {
+    preparerConversation();
+    visit("/accueil");
+    cy.get('[aria-label="Messages"]:visible').click();
+    cy.get('[aria-label="Conversations"] a').click();
+    cy.contains("Sortie au parc ?").should("be.visible");
+    ouvrirProfilDepuisDiscussion();
+
+    // Flèche du navigateur ou geste du téléphone, sans les boutons de l’appli.
+    cy.go("back");
+    cy.location("pathname").should("eq", `${peerPath}/messages`);
+    cy.go("back");
+    cy.location("pathname").should("eq", "/messages");
+    cy.go("back");
+    cy.location("pathname").should("eq", "/accueil");
+
+    cy.get('ion-tab-button[tab="amis"]').click();
+    cy.location("pathname").should("eq", "/amis");
+    cy.get('ion-searchbar input[aria-label="Rechercher un joueur"]').should(
+      "be.visible",
+    );
+  });
+
+  it("centre le nom de l’ami dans la conversation et le titre de son profil", () => {
+    preparerConversation();
+    visit(`${peerPath}/messages`);
+    cy.get(`a[aria-label="Voir le profil de ${peer.username}"]:visible`);
+    verifierTitreCentre();
+
+    ouvrirProfilDepuisDiscussion();
+    verifierTitreCentre();
+
+    // Profil ouvert depuis l'onglet Amis : retour « Amis » et menu du joueur.
+    visit(peerPath);
+    cy.contains("h1", peer.username).should("be.visible");
+    verifierTitreCentre();
   });
 
   it("revient au profil puis à la recherche d’amis en gardant le pseudo saisi", () => {

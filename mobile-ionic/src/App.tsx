@@ -88,6 +88,7 @@ import { RAID_RECEIPT } from "./services/workoutOutbox";
 import { useNotificationPolling } from "./data/notificationReadState";
 import MessageUnreadProvider from "./data/MessageUnreadProvider";
 import MessageArrivalNotice from "./components/MessageArrivalNotice";
+import AmisTabButton from "./components/AmisTabButton";
 import AndroidPushBridge from "./components/AndroidPushBridge";
 import LocationNotice from "./components/LocationNotice";
 import { formatChallengePoints } from "./services/collectiveChallenge";
@@ -390,10 +391,10 @@ const AppTabs: React.FC = () => {
           </IonLabel>
         </IonTabButton>
 
-        <IonTabButton tab="amis" href="/amis">
+        <AmisTabButton tab="amis" href="/amis">
           <IonIcon icon={isActive("/amis") ? people : peopleOutline} />
           <IonLabel>Amis</IonLabel>
-        </IonTabButton>
+        </AmisTabButton>
       </IonTabBar>
     </IonTabs>
   );
