@@ -101,8 +101,7 @@
   height: 58px;
   overflow: hidden;
   border: 1px solid var(--sq-border);
-  /* Rayon intérieur = rayon de la carte (16 px) − padding (14 px). */
-  border-radius: 2px;
+  border-radius: var(--sq-radius-md);
 }
 
 .settings-palette-copy {

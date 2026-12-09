@@ -744,8 +744,3 @@
 .guild-my-rank strong {
   color: var(--sq-accent-text);
 }
-
-/* Rayon intérieur = rayon de la carte (16 px) − padding (16 px) : 0. */
-.friends-empty-card .friends-error {
-  border-radius: 0;
-}

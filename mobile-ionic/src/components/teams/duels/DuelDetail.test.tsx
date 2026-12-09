@@ -617,7 +617,8 @@ describe("détail d'un duel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Duel introuvable. Il n’est plus accessible depuis ton équipe.",
     );
-    expect(onDuelChanged).toHaveBeenCalled();
+    // La relecture de la liste part d'un effet, après l'affichage de l'alerte.
+    await waitFor(() => expect(onDuelChanged).toHaveBeenCalled());
     expect(
       screen.getByRole("button", { name: "Retour aux duels" }),
     ).toBeInTheDocument();

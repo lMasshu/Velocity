@@ -37,7 +37,18 @@
   padding: 12px 14px;
   color: var(--sq-text-main);
   text-decoration: none;
-  border-radius: var(--sq-radius-lg);
+}
+
+/* Les lignes sont séparées par des filets droits : seules la première et la
+   dernière suivent les coins de la liste (son rayon moins sa bordure de 1 px). */
+.message-inbox-list li:first-child > .message-thread {
+  border-top-left-radius: calc(var(--sq-radius-xl) - 1px);
+  border-top-right-radius: calc(var(--sq-radius-xl) - 1px);
+}
+
+.message-inbox-list li:last-child > .message-thread {
+  border-bottom-left-radius: calc(var(--sq-radius-xl) - 1px);
+  border-bottom-right-radius: calc(var(--sq-radius-xl) - 1px);
 }
 
 .message-thread-unread {
