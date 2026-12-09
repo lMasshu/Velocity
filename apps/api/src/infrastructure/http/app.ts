@@ -5,6 +5,8 @@ import type { PgPasskeyRepository } from '../repositories/postgres/pgPasskeyRepo
 import { registerPasskeyRoutes } from './passkeyRoutes.js';
 import { achievementProgress, achievements, achievementViews, readFeaturedAchievements, selectFeaturedAchievements } from '../../core/services/achievements.js';
 import type { AchievementRepository } from '../../core/ports/achievementRepository.js';
+import type { RewardRepository } from '../../core/ports/rewardRepository.js';
+import { registerRewardRoutes } from './rewardRoutes.js';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
@@ -122,6 +124,8 @@ export interface AppDependencies {
   privacy?: PrivacyOptions;
   pushRepo?: PgPushRepository;
   achievementRepo?: AchievementRepository;
+  /** Récompenses cosmétiques (#168) ; absent : routes en 503. */
+  rewardRepo?: RewardRepository;
   strava?: StravaConnection;
   stravaExports?: StravaExports;
   raidQueue?: Pick<import('../repositories/postgres/pgRaidQueue.js').PgRaidQueue, 'accept' | 'get'>;
@@ -856,6 +860,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     await repo.saveFeaturedIds(playerId, achievementIds);
     return { achievementIds, featuredAchievements };
   });
+
+  registerRewardRoutes(app, authenticate, deps.rewardRepo);
 
   app.post<{ Params: { id: string } }>('/api/players/me/achievements/:id/claim', {
     preHandler: authenticate,

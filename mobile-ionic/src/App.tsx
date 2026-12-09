@@ -38,6 +38,7 @@ const loadDefis = () => import("./pages/Defis");
 const loadActivityDetail = () => import("./pages/ActivityDetail");
 const loadSettings = () => import("./pages/Settings");
 const loadPrivacyRequests = () => import("./pages/PrivacyRequests");
+const loadRewards = () => import("./pages/Rewards");
 const MapPage = lazy(loadMap);
 const Defis = lazy(loadDefis);
 import Parcours from "./pages/Parcours";
@@ -51,7 +52,9 @@ import FriendProfile from "./pages/FriendProfile";
 import Messages from "./pages/Messages";
 const Settings = lazy(loadSettings);
 const PrivacyRequests = lazy(loadPrivacyRequests);
+const Rewards = lazy(loadRewards);
 import { PRIVACY_PATH, PRIVACY_RETURN_KEY } from "./services/privacyRequests";
+import { REWARDS_PATH } from "./services/rewardPaths";
 import SportSelection from "./pages/SportSelection";
 import AuthPage from "./pages/AuthPage";
 import AuthProvider from "./auth/AuthProvider";
@@ -211,6 +214,7 @@ const AppTabs: React.FC = () => {
       // Pages « poussées » : leur morceau est prêt avant le tap, sans squelette à l'ouverture
       void loadSettings().catch(() => undefined);
       void loadPrivacyRequests().catch(() => undefined);
+      void loadRewards().catch(() => undefined);
       void loadActivityDetail().catch(() => undefined);
       void loadMap()
         .then(() => import("mapbox-gl"))
@@ -295,6 +299,20 @@ const AppTabs: React.FC = () => {
           }
         />
         <Route path="/profil" element={<Profile />} />
+        <Route
+          path={REWARDS_PATH}
+          element={
+            <IonPage>
+              <Suspense
+                fallback={
+                  <PageSkeleton insidePage label="Chargement des récompenses" />
+                }
+              >
+                <Rewards />
+              </Suspense>
+            </IonPage>
+          }
+        />
         <Route
           path="/activites/:activityId"
           element={

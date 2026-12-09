@@ -148,6 +148,9 @@ function notificationMessage(dto: NotificationDto): string | null {
     }
     case "duel_closed":
       return "Un duel auquel tu as participé est terminé. Découvre le résultat.";
+    case "reward_unlocked":
+      if (!dto.data?.reward?.name) return null;
+      return `Récompense débloquée : ${quoted([dto.data.reward.name])} ! Équipe-la dans les paramètres d’apparence.`;
     default:
       return null;
   }

@@ -65,6 +65,7 @@ const SuggestionCard: React.FC<SuggestionCardProps> = ({
           <PlayerAvatar
             username={suggestion.username}
             avatarUrl={suggestion.avatarUrl}
+            frame={suggestion.equippedFrame}
             className="friend-suggestion-avatar"
           />
           <span className="friend-suggestion-level">

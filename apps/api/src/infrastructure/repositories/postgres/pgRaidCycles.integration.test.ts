@@ -234,8 +234,12 @@ describe.skipIf(!url)('cycles de raid PostGIS', () => {
       const nationalPush = emitted.find(([token]) => token === 'sans_gps')![1];
       expect(await push.target(id('sans_gps'), nationalPush)).toEqual({ category: 'quests' });
       expect(inbox.map(({ type }) => type).sort()).toEqual(
-        ['achievement', 'raid_defeated', 'raid_started', 'raid_started'],
+        // Le premier objectif commun atteint débloque aussi le premier cadre de défi collectif (#168).
+        ['achievement', 'raid_defeated', 'raid_started', 'raid_started', 'reward_unlocked'],
       );
+      expect(inbox.find(({ type }) => type === 'reward_unlocked')).toMatchObject({
+        data: { reward: { id: 'frame-objectives-1', name: 'Cadre objectif commun' } },
+      });
       expect(inbox.find(({ type }) => type === 'raid_defeated')).toMatchObject({
         read: false, data: { bossName: national, xp: 500 },
       });

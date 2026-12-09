@@ -1,0 +1,123 @@
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import pg from 'pg';
+import { describe, expect, it } from 'vitest';
+import { PgLiveRaids } from './pgLiveRaids.js';
+import { PgPlayerRepository } from './pgPlayerRepo.js';
+import { PgRaidCycles } from './pgRaidCycles.js';
+import { PgRewardRepository } from './pgRewardRepo.js';
+import { PUBLIC_COLUMNS } from './pgSocialRepo.js';
+
+const url = process.env.TEST_DATABASE_URL;
+
+describe.skipIf(!url)('récompenses PostGIS', () => {
+  it('débloque les cadres d’objectifs communs pour les contributeurs, une fois, et ceux de niveau au palier', async () => {
+    const schema = `rewards_${randomUUID().replaceAll('-', '')}`;
+    const admin = new pg.Pool({ connectionString: url });
+    const pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema},public` });
+    try {
+      await admin.query(`CREATE SCHEMA ${schema}`);
+      await pool.query(await readFile(new URL('../../../../../../database/init.sql', import.meta.url), 'utf8'));
+      const cycles = new PgRaidCycles(pool);
+      await cycles.installDefaults();
+      const now = new Date();
+      await cycles.reconcile(now);
+      const raids = new PgLiveRaids(pool);
+      const rewards = new PgRewardRepository(pool);
+
+      // Île-de-France presque atteinte ; le national reste loin de son objectif (non atteint).
+      await pool.query(`UPDATE raids SET current_health = 1
+        WHERE cycle_code = '11' AND opens_at <= $1 AND expires_at > $1`, [now]);
+      // Événement de l'administration, sans points de progression : il compte aussi.
+      await pool.query(`
+        INSERT INTO raids (name, max_health, current_health, location, radius_meters, opens_at, expires_at)
+        VALUES ('Événement', 1, 1, ST_SetSRID(ST_MakePoint(2.3522, 48.8566), 4326), 1000, $1, $2)
+      `, [new Date(+now - 60_000), new Date(+now + 3_600_000)]);
+      const { rows: [alice, bob, carol] } = await pool.query<{ id: string }>(`
+        INSERT INTO players (username, email, password_hash) VALUES
+          ('alice', 'alice@test.example', 'hash'), ('bob', 'bob@test.example', 'hash'),
+          ('carol', 'carol@test.example', 'hash')
+        RETURNING id`);
+
+      const batchAt = (latitude: number, longitude: number) => (at: number) => ({
+        recordingId: randomUUID(), sequence: 0, sport: 'run' as const,
+        samples: [
+          { latitude, longitude, accuracyM: 4, period: 0, recordedAt: new Date(at - 20_000).toISOString() },
+          { latitude, longitude: longitude + 0.0004, accuracyM: 4, period: 0, recordedAt: new Date(at - 10_000).toISOString() },
+        ],
+      });
+      const parisBatch = batchAt(48.8566, 2.3522);
+      const lyonBatch = batchAt(45.764, 4.8357);
+      const rewardKeys = async (playerId: string) => (await notified(playerId)).map(({ dedupe_key }) => dedupe_key);
+      const notified = async (playerId: string) => (await pool.query<{ dedupe_key: string; payload: unknown }>(
+        `SELECT dedupe_key, payload FROM notifications
+          WHERE player_id = $1 AND type = 'reward_unlocked' ORDER BY dedupe_key`, [playerId])).rows;
+
+      // La récompense de l'Île-de-France (150 points) fera passer Alice au niveau 5.
+      await pool.query('UPDATE players SET experience = 3900, level = 4 WHERE id = $1', [alice.id]);
+      const first = parisBatch(+now);
+      expect((await raids.confirm(alice.id, first, now))?.contributions).toHaveLength(3);
+      // Rejouer le même lot ne crée rien de plus.
+      await raids.confirm(alice.id, first, now);
+
+      expect((await rewards.readState(alice.id))?.facts).toEqual({ level: 5, completedObjectives: 2 });
+      expect((await rewards.readState(carol.id))?.facts).toEqual({ level: 1, completedObjectives: 0 });
+      expect(await notified(alice.id)).toEqual([{
+        dedupe_key: 'frame-level-5',
+        payload: { reward: { id: 'frame-level-5', name: 'Cadre niveau 5' } },
+      }, {
+        dedupe_key: 'frame-objectives-1',
+        payload: { reward: { id: 'frame-objectives-1', name: 'Cadre objectif commun' } },
+      }]);
+      expect(await notified(carol.id)).toEqual([]);
+
+      // Contribution tardive à un défi déjà atteint (délai de grâce) : Bob débloque à son tour.
+      await raids.confirm(bob.id, parisBatch(+now + 1_000), new Date(+now + 1_000));
+      expect((await rewards.readState(bob.id))?.facts.completedObjectives).toBe(2);
+      expect(await rewardKeys(bob.id)).toEqual(['frame-objectives-1']);
+      expect(await notified(alice.id)).toHaveLength(2);
+
+      // Nouvelle contribution d'Alice aux mêmes défis : déjà comptés, aucun seuil franchi.
+      // La notification est d'abord retirée pour que le dédoublonnage ne masque pas une erreur.
+      await pool.query(`DELETE FROM notifications WHERE player_id = $1 AND dedupe_key = 'frame-objectives-1'`, [alice.id]);
+      await raids.confirm(alice.id, parisBatch(+now + 2_000), new Date(+now + 2_000));
+      expect(await rewardKeys(alice.id)).toEqual(['frame-level-5']);
+
+      // Dave contribue à un événement à Lyon, que le lot d'Erin fait atteindre ensuite :
+      // Dave est notifié alors que le lot n'est pas le sien.
+      const { rows: [dave, erin] } = await pool.query<{ id: string }>(`
+        INSERT INTO players (username, email, password_hash) VALUES
+          ('dave', 'dave@test.example', 'hash'), ('erin', 'erin@test.example', 'hash')
+        RETURNING id`);
+      const { rows: [lyon] } = await pool.query<{ id: string }>(`
+        INSERT INTO raids (name, max_health, current_health, location, radius_meters, opens_at, expires_at)
+        VALUES ('Événement Lyon', 1000000, 1000000, ST_SetSRID(ST_MakePoint(4.8357, 45.764), 4326), 1000, $1, $2)
+        RETURNING id
+      `, [new Date(+now - 60_000), new Date(+now + 3_600_000)]);
+      await raids.confirm(dave.id, lyonBatch(+now + 3_000), new Date(+now + 3_000));
+      expect(await rewardKeys(dave.id)).toEqual([]);
+      await pool.query('UPDATE raids SET current_health = 1 WHERE id = $1', [lyon.id]);
+      await raids.confirm(erin.id, lyonBatch(+now + 4_000), new Date(+now + 4_000));
+      expect(await rewardKeys(dave.id)).toEqual(['frame-objectives-1']);
+      expect(await rewardKeys(erin.id)).toEqual(['frame-objectives-1']);
+
+      // Niveau 5 franchi par un gain d'XP : notifié une fois, pas au gain suivant.
+      const players = new PgPlayerRepository(pool);
+      await pool.query('UPDATE players SET experience = 3950, level = 4 WHERE id = $1', [carol.id]);
+      await players.addExperience(carol.id, 100);
+      await players.addExperience(carol.id, 100);
+      expect(await rewardKeys(carol.id)).toEqual(['frame-level-5']);
+
+      // Le cadre équipé est lu avec le joueur public.
+      await rewards.equip(alice.id, 'frame', 'frame-objectives-1');
+      expect((await rewards.readState(alice.id))?.equipped).toEqual({ frame: 'frame-objectives-1' });
+      const { rows: [publicAlice] } = await pool.query(`SELECT ${PUBLIC_COLUMNS} FROM players p WHERE p.id = $1`, [alice.id]);
+      expect(publicAlice.equipped_frame).toBe('frame-objectives-1');
+      expect(await rewards.readState(randomUUID())).toBeNull();
+    } finally {
+      await pool.end();
+      await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+      await admin.end();
+    }
+  }, 30_000);
+});

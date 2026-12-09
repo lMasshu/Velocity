@@ -63,6 +63,8 @@ export interface Player {
   suspendedUntil?: Date | null;
   /** Note interne / motif de la dernière action de modération. */
   moderationNote?: string | null;
+  /** Cadre d'avatar équipé (catalogue des récompenses) ; absent ou `null` : aucun. */
+  equippedFrame?: string | null;
 }
 
 /** Données nécessaires à la création d'un compte (l'identifiant est généré par le dépôt). */
@@ -80,6 +82,7 @@ export type NewPlayer = Omit<
   | 'accountStatus'
   | 'suspendedUntil'
   | 'moderationNote'
+  | 'equippedFrame'
 > & {
   coachEnabled?: boolean;
   coachGoal?: CoachGoal;
@@ -101,6 +104,7 @@ export interface PlayerProfile {
   avatarUrl: string | null;
   practicedSport: PracticedSport | null;
   accountVisibility: AccountVisibility;
+  equippedFrame: string | null;
 }
 
 /** Vue publique (consultée par d'autres joueurs) : sans e-mail ni secrets. */
@@ -116,6 +120,8 @@ export interface PublicPlayer {
   practicedSport?: PracticedSport | null;
   /** Compte public ou privé (un compte privé n'est vu en entier que par ses amis). */
   accountVisibility?: AccountVisibility;
+  /** Cadre d'avatar équipé, visible partout où l'avatar apparaît ; `null` : aucun. */
+  equippedFrame?: string | null;
 }
 
 /**
@@ -141,6 +147,7 @@ export function toPlayerProfile(player: Player): PlayerProfile {
     avatarUrl: avatarPath(player.id, player.avatarUpdatedAt),
     practicedSport: player.practicedSport ?? null,
     accountVisibility: player.accountVisibility ?? 'public',
+    equippedFrame: player.equippedFrame ?? null,
   };
 }
 
@@ -154,6 +161,7 @@ export function toPublicPlayer(player: Player): PublicPlayer {
     avatarUrl: avatarPath(player.id, player.avatarUpdatedAt),
     practicedSport: player.practicedSport ?? null,
     accountVisibility: player.accountVisibility ?? 'public',
+    equippedFrame: player.equippedFrame ?? null,
   };
 }
 

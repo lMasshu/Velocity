@@ -18,6 +18,7 @@ import {
   peopleCircleOutline,
   personAddOutline,
   podiumOutline,
+  ribbonOutline,
   shieldCheckmarkOutline,
   trophyOutline,
 } from "ionicons/icons";
@@ -31,6 +32,7 @@ import {
 } from "../data/notificationReadState";
 import { formatRelativeTime } from "../services/relativeTime";
 import { TEAM_DUELS_PATH, TEAMS_TAB_PATH } from "../services/teamsDto";
+import { REWARDS_PATH } from "../services/rewardPaths";
 import { useToasts } from "../hooks/useToasts";
 import ScrollRail from "../components/ScrollRail";
 import { duelOutline } from "../components/customIcons";
@@ -62,6 +64,7 @@ const ICONS: Record<NotificationType, string> = {
   duel_received: duelOutline,
   duel_selected: checkmarkCircleOutline,
   duel_closed: podiumOutline,
+  reward_unlocked: ribbonOutline,
 };
 
 /**
@@ -81,6 +84,7 @@ const CATEGORY_OF: Record<
   duel_received: "amis",
   duel_selected: "amis",
   duel_closed: "amis",
+  reward_unlocked: "succes",
 };
 
 /** Étiquette affichée sur la carte, au singulier. */
@@ -94,6 +98,7 @@ const TAG_OF: Record<NotificationType, string> = {
   duel_received: "Duel",
   duel_selected: "Duel",
   duel_closed: "Duel",
+  reward_unlocked: "Récompense",
 };
 
 /**
@@ -110,6 +115,7 @@ const DESTINATION_OF: Record<NotificationType, string | null> = {
   duel_received: TEAM_DUELS_PATH,
   duel_selected: TEAM_DUELS_PATH,
   duel_closed: TEAM_DUELS_PATH,
+  reward_unlocked: REWARDS_PATH,
 };
 
 const Notifications: React.FC = () => {

@@ -428,7 +428,8 @@ export function toValidList<T>(
 
 /**
  * Joueur recopié champ par champ. Une photo absente vaut `null` ; un sport du profil inconnu
- * (API plus récente) s'affiche comme non renseigné, sans écarter le joueur.
+ * (API plus récente) s'affiche comme non renseigné, sans écarter le joueur. Un cadre d'avatar
+ * qui n'est pas une chaîne est ignoré : purement décoratif, il n'écarte pas le joueur.
  */
 export function toTeamPlayer(value: unknown): TeamPlayerDto | null {
   if (!isRecord(value)) return null;
@@ -442,6 +443,7 @@ export function toTeamPlayer(value: unknown): TeamPlayerDto | null {
     avatarUrl,
     practicedSport,
     accountVisibility,
+    equippedFrame,
   } = value;
   if (
     !isText(id) ||
@@ -468,6 +470,7 @@ export function toTeamPlayer(value: unknown): TeamPlayerDto | null {
     avatarUrl: typeof avatarUrl === "string" ? avatarUrl : null,
     practicedSport: isPracticedSport(practicedSport) ? practicedSport : null,
     accountVisibility,
+    ...(typeof equippedFrame === "string" ? { equippedFrame } : {}),
   };
 }
 
