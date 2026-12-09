@@ -420,8 +420,3 @@
   overflow-wrap: anywhere;
   color: var(--sq-text-main);
 }
-
-/* Rayon intérieur = rayon de la carte (16 px) − padding (16 px) : 0. */
-.sq-defis-daily-card .sq-defis-daily-art {
-  border-radius: 0;
-}

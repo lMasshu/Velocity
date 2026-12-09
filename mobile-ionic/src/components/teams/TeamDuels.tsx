@@ -1,7 +1,8 @@
 import { IonIcon } from "@ionic/react";
-import { addCircleOutline, flashOutline } from "ionicons/icons";
+import { addCircleOutline } from "ionicons/icons";
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { apiClient } from "../../services/apiClient";
+import { duelOutline } from "../customIcons";
 import type {
   DuelDetailDto,
   DuelDto,
@@ -132,7 +133,7 @@ export default function TeamDuels({
     >
       <FriendsSectionHeading
         id={titleId}
-        icon={flashOutline}
+        icon={duelOutline}
         title="Duels"
         subtitle={`${team.name} face à une autre équipe, sur la distance cumulée`}
       />
