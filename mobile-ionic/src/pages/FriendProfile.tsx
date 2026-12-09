@@ -187,7 +187,8 @@ function FriendProfilePage({
   return (
     <IonPage>
       <IonHeader className={conversation ? "messages-header" : undefined}>
-        <IonToolbar>
+        {/* Nom du joueur centré entre le retour et le menu, comme dans `TopBar`. */}
+        <IonToolbar className="top-bar-navigation">
           <IonButtons slot="start">
             <FriendsBackButton {...retour} />
           </IonButtons>
