@@ -19,6 +19,7 @@ interface MapboxFeature {
   place_type?: string[];
   properties?: {
     category?: string;
+    maki?: string;
   };
   context?: { id: string; text: string }[];
 }
@@ -41,6 +42,7 @@ interface OsmNominatimItem {
   display_name: string;
   lon: string;
   lat: string;
+  class?: string;
   type?: string;
 }
 
@@ -145,6 +147,149 @@ export async function searchPointsOfInterest(
   }
 
   // Aucun moteur n'a répondu : pas de lieu inventé, la recherche reste vide.
+  return [];
+}
+
+/**
+ * Types OpenStreetMap acceptés pour un défi Découverte : nature, eau et
+ * patrimoine. Une classe absente ou une valeur hors liste (commerce,
+ * restaurant, salle de sport…) est refusée ; `true` accepte toute la classe.
+ */
+const DISCOVERY_OSM_TYPES: Record<string, true | readonly string[]> = {
+  natural: true,
+  waterway: true,
+  water: true,
+  historic: true,
+  leisure: ["park", "garden", "nature_reserve", "common"],
+  tourism: ["viewpoint", "attraction", "artwork", "museum", "picnic_site"],
+  amenity: [
+    "fountain",
+    "lavoir",
+    "place_of_worship",
+    "drinking_water",
+    "water_point",
+  ],
+  man_made: [
+    "bridge",
+    "windmill",
+    "watermill",
+    "water_well",
+    "lighthouse",
+    "tower",
+  ],
+  building: ["church", "chapel", "cathedral"],
+  boundary: ["protected_area", "national_park"],
+  landuse: ["forest", "meadow"],
+};
+
+export function isDiscoveryOsmPlace(osmClass?: string, type?: string): boolean {
+  const accepted = osmClass ? DISCOVERY_OSM_TYPES[osmClass] : undefined;
+  return accepted === true || (!!type && !!accepted?.includes(type));
+}
+
+/** Catégories et icônes Mapbox (en anglais) d'un lieu naturel ou patrimonial. */
+const DISCOVERY_MAPBOX_PATTERN =
+  /park|garden|nature|forest|wood|lake|pond|river|water|beach|mountain|hill|peak|viewpoint|scenic|historic|monument|memorial|castle|ruin|church|chapel|cathedral|worship|religio|landmark|landform|wetland|museum|fountain|bridge|mill/;
+const COMMERCIAL_MAPBOX_PATTERN =
+  /restaurant|food|parking|caf[eé]|bar\b|pub|shop|store|grocery|supermarket|bakery|hotel|lodging|fuel|car\b|bank|pharmacy|fitness|gym/;
+
+export function isCommercialMapboxPlace(
+  category?: string,
+  maki?: string,
+): boolean {
+  return COMMERCIAL_MAPBOX_PATTERN.test(
+    `${category ?? ""} ${maki ?? ""}`.toLowerCase(),
+  );
+}
+
+export function isDiscoveryMapboxPlace(
+  category?: string,
+  maki?: string,
+): boolean {
+  return (
+    DISCOVERY_MAPBOX_PATTERN.test(
+      `${category ?? ""} ${maki ?? ""}`.toLowerCase(),
+    ) && !isCommercialMapboxPlace(category, maki)
+  );
+}
+
+/**
+ * Lieux naturels ou patrimoniaux portant ce mot dans un carré de `radiusKm`
+ * autour d'`origin` (ni commerce ni restaurant).
+ * Contrairement à `searchPointsOfInterest`, la zone est imposée au moteur :
+ * une recherche mondiale « lavoir » ne renvoie presque jamais un lieu proche.
+ */
+export async function searchNearbyPointsOfInterest(
+  query: string,
+  origin: [number, number],
+  radiusKm: number,
+  token?: string,
+): Promise<PoiResult[]> {
+  const dLat = radiusKm / 111;
+  const dLng = radiusKm / (111 * Math.cos((origin[1] * Math.PI) / 180));
+  const [west, south, east, north] = [
+    origin[0] - dLng,
+    origin[1] - dLat,
+    origin[0] + dLng,
+    origin[1] + dLat,
+  ].map((value) => value.toFixed(5));
+
+  if (token) {
+    try {
+      const response = await fetch(
+        `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(
+          query,
+        )}.json?access_token=${encodeURIComponent(
+          token,
+        )}&types=poi&language=fr&proximity=${origin[0]},${origin[1]}&bbox=${west},${south},${east},${north}&limit=10`,
+      );
+      if (response.ok) {
+        const data = (await response.json()) as { features?: MapboxFeature[] };
+        const features = (data.features ?? []).filter((feat) =>
+          isDiscoveryMapboxPlace(
+            feat.properties?.category,
+            feat.properties?.maki,
+          ),
+        );
+        if (features.length)
+          return features.map((feat) => ({
+            id: feat.id,
+            name: feat.text || feat.place_name,
+            placeName: feat.place_name,
+            coordinates: feat.center,
+            category: feat.properties?.category,
+          }));
+      }
+    } catch (error) {
+      console.warn("Recherche Mapbox autour du joueur impossible :", error);
+    }
+  }
+
+  try {
+    const response = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
+        query,
+      )}&viewbox=${west},${north},${east},${south}&bounded=1&limit=10&accept-language=fr`,
+    );
+    if (response.ok) {
+      const list = (await response.json()) as OsmNominatimItem[];
+      if (Array.isArray(list))
+        return list
+          .filter((item) => isDiscoveryOsmPlace(item.class, item.type))
+          .map((item) => ({
+            id: `osm-${item.place_id}`,
+            name: item.name || item.display_name.split(",")[0],
+            placeName: item.display_name,
+            coordinates: [parseFloat(item.lon), parseFloat(item.lat)],
+            category: item.type ? `📍 ${item.type}` : "📍 Lieu",
+          }));
+    }
+  } catch (error) {
+    console.warn(
+      "Recherche OpenStreetMap autour du joueur impossible :",
+      error,
+    );
+  }
   return [];
 }
 
