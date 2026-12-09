@@ -622,7 +622,10 @@
 /* Bannière POI sélectionné */
 .map-selected-poi-banner {
   position: absolute;
-  top: calc(18px + 48px + env(safe-area-inset-top, 6px));
+  top: max(
+    66px + env(safe-area-inset-top, 6px),
+    var(--map-header-bottom, 0px) + 14px
+  );
   left: 16px;
   right: 16px;
   z-index: 38;
@@ -732,6 +735,9 @@
    SÉLECTEUR DE SEGMENT & ÉCRAN STATISTIQUES (MAQUETTE P2 & P3)
 ======================================================= */
 
+/* Onglets puis, pendant une sortie qui vise un défi collectif, son statut sur
+   une ligne pleine largeur. --map-header-bottom (Map.tsx) donne le bas réel de
+   cette rangée à l'écran Statistiques et aux bannières de la carte. */
 .map-unified-header {
   position: absolute;
   top: 12px;
@@ -739,9 +745,9 @@
   right: 16px;
   z-index: 40;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
+  gap: 6px;
   max-width: 520px;
   margin-left: auto;
   margin-right: auto;
@@ -788,6 +794,20 @@
   background: var(--sq-green-athletic);
   color: var(--sq-primary-fg, #000000);
   font-weight: 700;
+}
+
+.map-workout-challenge-status {
+  align-self: stretch;
+  padding: 6px 12px;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+  box-shadow: var(--sq-shadow-sm);
+  color: var(--sq-text-main);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
 }
 
 /* =======================================================
@@ -858,7 +878,10 @@
 /* Écran Statistiques Plein Écran (Maquette Page 2) */
 .sq-workout-stats-screen {
   position: absolute;
-  top: calc(56px + env(safe-area-inset-top, 6px));
+  top: max(
+    56px + env(safe-area-inset-top, 6px),
+    var(--map-header-bottom, 0px) + 4px
+  );
   left: 0;
   right: 0;
   bottom: var(--sq-tab-bar-height, 60px);

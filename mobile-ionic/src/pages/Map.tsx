@@ -9,7 +9,13 @@ import {
   locateOutline,
   buildOutline,
 } from "ionicons/icons";
-import { useEffect, useRef, useState, useCallback } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useCallback,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import AbbreviatedText from "../components/AbbreviatedText";
 import RollingNumber from "../components/RollingNumber";
@@ -1027,36 +1033,37 @@ const MapPage: React.FC = () => {
     workout.resetWorkout();
   };
 
+  // Le statut du défi collectif ajoute une ou plusieurs lignes sous les onglets :
+  // l'écran Statistiques et les bannières de la carte partent du bas réel de la rangée.
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    const header = headerRef.current;
+    if (!shell || !header) return;
+    const placeBelowHeader = () =>
+      shell.style.setProperty(
+        "--map-header-bottom",
+        `${header.offsetTop + header.offsetHeight}px`,
+      );
+    placeBelowHeader();
+    const observer = new ResizeObserver(placeBelowHeader);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <>
       <IonContent fullscreen className="map-page-content">
-        <div className="map-shell">
+        <div ref={shellRef} className="map-shell">
           {workout.metrics.recordingError && (
             <div role="alert">{workout.metrics.recordingError}</div>
           )}
           {/* Conteneur Plein Écran de la Carte Mapbox */}
           <div ref={mapContainer} className="map-mapbox-container" />
 
-          {/* Barre Supérieure Épurée : Sélecteur Statistiques / Carte */}
-          <div className="map-unified-header">
-            {status === "recording" &&
-              liveRaids
-                ?.filter((raid) => raid.id === raidTarget)
-                .map((raid) => (
-                  <div key={raid.id} role="status">
-                    {collectiveChallengeStatus(raid)}
-                  </div>
-                ))}
-            {status === "recording" && raidSport && offline && (
-              <div role="status">
-                {liveRaids?.length
-                  ? estimatedContributionStatus(raidEstimate)
-                  : "Vérification à la reconnexion"}
-              </div>
-            )}
-            {status === "recording" && !offline && raidPending && (
-              <div role="status">Contribution en attente de validation</div>
-            )}
+          {/* Barre Supérieure Épurée : Sélecteur Statistiques / Carte, puis statut du défi collectif */}
+          <div ref={headerRef} className="map-unified-header">
             <div className="map-workout-segment-bar" role="tablist">
               <button
                 type="button"
@@ -1073,6 +1080,30 @@ const MapPage: React.FC = () => {
                 Carte GPS
               </button>
             </div>
+            {status === "recording" &&
+              liveRaids
+                ?.filter((raid) => raid.id === raidTarget)
+                .map((raid) => (
+                  <div
+                    key={raid.id}
+                    role="status"
+                    className="map-workout-challenge-status"
+                  >
+                    {collectiveChallengeStatus(raid)}
+                  </div>
+                ))}
+            {status === "recording" && raidSport && offline && (
+              <div role="status" className="map-workout-challenge-status">
+                {liveRaids?.length
+                  ? estimatedContributionStatus(raidEstimate)
+                  : "Vérification à la reconnexion"}
+              </div>
+            )}
+            {status === "recording" && !offline && raidPending && (
+              <div role="status" className="map-workout-challenge-status">
+                Contribution en attente de validation
+              </div>
+            )}
           </div>
 
           {/* Parcours de la bibliothèque suivi pendant la sortie */}
