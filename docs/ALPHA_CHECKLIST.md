@@ -124,6 +124,10 @@ Sous Chrome, `ux-navigation.cy.ts` vérifie le centrage du titre d’accueil à 
 - [ ] **À vérifier sur Android — Recetter le défi collectif en cours et le bilan personnel.**
   - **Existant** : la carte montre les limites des zones et la cible de l’enregistrement ; Défis affiche les défis collectifs en cours et récents.
   - **Validation attendue** : les deux comptes voient le même défi collectif et la même progression après actualisation ; après sa course, le contributeur voit sa contribution confirmée. Vérifier aussi l'état sans défi collectif en cours.
+  - **Correctif — statut du défi sur l’en-tête des statistiques (09/12/2026)** : pendant une sortie, le statut du défi collectif s’affichait à côté des onglets Statistiques et Carte, sur plusieurs lignes, et recouvrait le nom du sport et les badges « GPS Optimal » et « En cours ». Il passe désormais sur une ligne pleine largeur sous les onglets. L’écran Statistiques et les bannières de la carte partent du bas réel de cette rangée.
+    - **Preuves** : mesures sous Chrome à 320, 360, 390 et 412 px, en clair et en sombre, avec « Provence-Alpes-Côte d’Azur ». Le statut tient sur deux lignes, de 53 à 100 px, et l’écran Statistiques commence à 104 px. Sur la carte, la bannière du parcours suivi commence à 114 px. Nouveau scénario Cypress dans `ux-navigation.cy.ts` (11/11) : il échoue avec l’ancienne mise en page. `npm run check` vert.
+    - **Non vérifié** : affichage sur un téléphone Android réel.
+    - **Fait par : @à_confirmer** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
 
 ### 5. Découvrir des personnes et discuter avec ses amis
 

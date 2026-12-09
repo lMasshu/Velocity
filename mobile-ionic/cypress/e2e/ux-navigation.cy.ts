@@ -319,4 +319,93 @@ describe("Navigation et contrôle utilisateur", () => {
       expect(control.bottom).to.be.lessThan(hud.top);
     });
   });
+  it("place le statut du défi collectif sous les onglets, sans recouvrir l’en-tête des statistiques", () => {
+    // Région au nom le plus long, sur l’écran le plus étroit visé.
+    const region = "Provence-Alpes-Côte d'Azur";
+    cy.viewport(320, 640);
+    // Une course en mouvement : ses relevés partent au défi collectif.
+    cy.on("window:before:load", (win) => {
+      let step = 0;
+      const position = () =>
+        ({
+          coords: {
+            latitude: 43.2965 + step * 0.00002,
+            longitude: 5.3698 + step * 0.00002,
+            accuracy: 5,
+            altitude: null,
+            altitudeAccuracy: null,
+            heading: null,
+            speed: 3,
+          },
+          timestamp: Date.now(),
+        }) as unknown as GeolocationPosition;
+      Object.defineProperty(win.navigator, "geolocation", {
+        configurable: true,
+        value: {
+          getCurrentPosition: (success: PositionCallback) =>
+            win.setTimeout(() => success(position()), 20),
+          watchPosition: (success: PositionCallback) =>
+            win.setInterval(() => {
+              step += 1;
+              success(position());
+            }, 1000),
+          clearWatch: (id: number) => win.clearInterval(id),
+        },
+      });
+    });
+    cy.intercept("GET", /\/api\/raids\?/, [
+      {
+        id: "93",
+        name: region,
+        maxHealth: 2_500_000,
+        currentHealth: 875_000,
+        personalDamage: 1_234_567,
+        status: "active",
+        scope: "regional",
+        regionCode: "93",
+        regionName: region,
+        imageUrl: null,
+        expiresAt: "2099-01-01T00:00:00.000Z",
+        runWeight: 1,
+        bikeWeight: 1,
+        swimWeight: 1,
+        elevationWeight: 0,
+        zone: null,
+      },
+    ]);
+    cy.intercept("POST", "**/api/raids/region", { regionCode: "93" });
+    cy.intercept("GET", "**/api/raids/events", {
+      headers: { "content-type": "text/event-stream" },
+      body: "",
+    });
+    cy.intercept("GET", /\/api\/raids\/batches\/[^/]+$/, {
+      statusCode: 404,
+      body: {},
+    });
+    cy.intercept("POST", /\/api\/raids\/batches\/async$/, {
+      statusCode: 404,
+      body: {},
+    });
+    cy.intercept("POST", /\/api\/raids\/batches$/, (request) =>
+      request.reply({
+        recordingId: request.body.recordingId,
+        targetRaidId: "93",
+        contributions: [],
+      }),
+    );
+    visit("/enregistrer");
+    cy.contains("button", "Démarrer").click();
+    cy.contains("button", "Statistiques").click();
+    cy.contains(".map-workout-challenge-status", region, {
+      timeout: 30_000,
+    }).should((status) => {
+      const bottom = status[0].getBoundingClientRect().bottom;
+      const header = status[0].ownerDocument
+        .querySelector(".sq-workout-stats-header")
+        ?.getBoundingClientRect();
+      expect(Boolean(header)).to.equal(true);
+      if (!header) throw new Error("En-tête des statistiques introuvable");
+      expect(bottom).to.be.at.most(header.top);
+    });
+  });
 });
