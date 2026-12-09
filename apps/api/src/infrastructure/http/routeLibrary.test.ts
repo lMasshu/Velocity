@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { CoordinatePair } from '../../core/entities/activity.js';
+import { InMemoryRouteLibraryRepository } from '../repositories/inMemory/inMemoryRouteLibraryRepo.js';
 import { buildTestApp, registerPlayer, type TestSession } from '../../test/testApp.js';
 
 const LAT = 45.7578;
@@ -70,6 +71,8 @@ describe('bibliothèque de parcours (HTTP)', () => {
       expect(route).toEqual({
         id: expect.any(String),
         activityType: 'run',
+        name: null,
+        source: 'community',
         coordinates: expect.any(Array),
         distanceMeters: 2000,
         elevationGainMeters: 25,
@@ -93,12 +96,86 @@ describe('bibliothèque de parcours (HTTP)', () => {
     }
   });
 
+  it('expose un itinéraire importé, nommé et publié sans aucun joueur', async () => {
+    const repo = new InMemoryRouteLibraryRepository();
+    await repo.saveImportedRoute({
+      importRef: 'osm:relation/31867',
+      name: 'Centre-ville – Salouël',
+      activityType: 'bike',
+      coordinates: loop(),
+      distanceMeters: 2000,
+      elevationGainMeters: 35,
+      isLoop: true,
+    });
+    const app = await buildTestApp({ routeLibraryRepo: repo });
+    try {
+      const lea = await registerPlayer(app);
+      const list = await app.inject({ url: listUrl, headers: lea.headers });
+      expect(list.statusCode).toBe(200);
+      expect(list.json().routes).toEqual([
+        {
+          id: expect.any(String),
+          activityType: 'bike',
+          name: 'Centre-ville – Salouël',
+          source: 'imported',
+          coordinates: expect.any(Array),
+          distanceMeters: 2000,
+          elevationGainMeters: 35,
+          medianDurationSeconds: 0,
+          isLoop: true,
+          playerCount: 0,
+          completionCount: 0,
+          difficulty: 'easy',
+          distanceFromOriginMeters: expect.any(Number),
+        },
+      ]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('trie la liste par proximité (par défaut) ou par longueur', async () => {
+    const repo = new InMemoryRouteLibraryRepository();
+    const save = (importRef: string, east: number, distanceMeters: number) =>
+      repo.saveImportedRoute({
+        importRef,
+        name: importRef,
+        activityType: 'run',
+        coordinates: loop(east),
+        distanceMeters,
+        elevationGainMeters: 10,
+        isLoop: true,
+      });
+    await save('proche-long', 0, 8000);
+    await save('loin-court', 1500, 3000);
+    const app = await buildTestApp({ routeLibraryRepo: repo });
+    try {
+      const lea = await registerPlayer(app);
+      const names = async (sort: string) =>
+        (await app.inject({ url: `${listUrl}${sort}`, headers: lea.headers }))
+          .json()
+          .routes.map((route: { name: string }) => route.name);
+      expect(await names('')).toEqual(['proche-long', 'loin-court']);
+      expect(await names('&sort=nearest')).toEqual(['proche-long', 'loin-court']);
+      expect(await names('&sort=shortest')).toEqual(['loin-court', 'proche-long']);
+      expect(await names('&sort=longest')).toEqual(['proche-long', 'loin-court']);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('refuse une requête invalide et masque les parcours non publiés', async () => {
     const app = await buildTestApp();
     try {
       const lea = await registerPlayer(app);
       expect((await app.inject({ url: listUrl })).statusCode).toBe(401);
-      for (const query of ['lat=91&lng=4', 'lat=45&lng=4&radiusKm=7', 'lat=45&lng=4&sport=swim', 'lng=4']) {
+      for (const query of [
+        'lat=91&lng=4',
+        'lat=45&lng=4&radiusKm=7',
+        'lat=45&lng=4&sport=swim',
+        'lat=45&lng=4&sort=random',
+        'lng=4',
+      ]) {
         expect((await app.inject({ url: `/api/routes?${query}`, headers: lea.headers })).statusCode).toBe(400);
       }
       expect((await app.inject({ url: '/api/routes/pas-un-uuid', headers: lea.headers })).statusCode).toBe(404);

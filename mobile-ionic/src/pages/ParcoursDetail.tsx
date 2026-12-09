@@ -3,6 +3,7 @@ import { IonContent, IonFooter, IonIcon, IonPage } from "@ionic/react";
 import { navigateCircle } from "ionicons/icons";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import ActivityTrace from "../components/ActivityTrace";
+import DifficultyStars from "../components/DifficultyStars";
 import TopBar from "../components/TopBar";
 import {
   RECORDING_PATH,
@@ -18,7 +19,7 @@ import {
   formatKm,
   isLibraryRoute,
   peopleLabel,
-  routeTitle,
+  routeDisplayTitle,
   type LibraryRouteDto,
 } from "../services/libraryRoutes";
 import { reversePlaceName } from "../services/mapboxGeocoding";
@@ -124,7 +125,7 @@ export default function ParcoursDetail(): React.JSX.Element {
       view: "map",
       guideRoute: {
         id: route.id,
-        title: routeTitle(route),
+        title: routeDisplayTitle(route),
         coordinates: route.coordinates,
       },
     };
@@ -194,22 +195,36 @@ export default function ParcoursDetail(): React.JSX.Element {
             >
               <ActivityTrace
                 coordinates={route.coordinates}
-                label={`Tracé : ${routeTitle(route)}`}
+                label={`Tracé : ${routeDisplayTitle(route)}`}
               />
               <header className="sq-route-detail-header">
                 <div className="sq-parcours-item-heading">
-                  <h1>{routeTitle(route)}</h1>
-                  <span
-                    className={`sq-parcours-difficulty is-${route.difficulty}`}
-                  >
-                    {DIFFICULTY_LABELS[route.difficulty]}
-                  </span>
+                  <h1>{routeDisplayTitle(route)}</h1>
+                  <DifficultyStars
+                    difficulty={route.difficulty}
+                    label={`Difficulté : ${DIFFICULTY_LABELS[route.difficulty]}`}
+                  />
                 </div>
                 <p className="sq-route-detail-muted">
-                  {sportLabel(route.activityType)} • Fait par{" "}
-                  {peopleLabel(route.playerCount)} •{" "}
-                  {formatMetricNumber(route.completionCount)}{" "}
-                  {route.completionCount > 1 ? "passages" : "passage"}
+                  {sportLabel(route.activityType)} •{" "}
+                  {route.source === "imported" ? (
+                    <>
+                      Itinéraire importé d’OpenStreetMap
+                      {route.completionCount > 0 && (
+                        <>
+                          {" "}
+                          • {formatMetricNumber(route.completionCount)}{" "}
+                          {route.completionCount > 1 ? "passages" : "passage"}
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      Fait par {peopleLabel(route.playerCount)} •{" "}
+                      {formatMetricNumber(route.completionCount)}{" "}
+                      {route.completionCount > 1 ? "passages" : "passage"}
+                    </>
+                  )}
                 </p>
               </header>
 
@@ -224,7 +239,11 @@ export default function ParcoursDetail(): React.JSX.Element {
                 </div>
                 <div>
                   <dt>Durée habituelle</dt>
-                  <dd>{formatActiveDuration(route.medianDurationSeconds)}</dd>
+                  <dd>
+                    {route.medianDurationSeconds > 0
+                      ? formatActiveDuration(route.medianDurationSeconds)
+                      : "—"}
+                  </dd>
                 </div>
                 <div>
                   <dt>Type</dt>

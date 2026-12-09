@@ -11,6 +11,7 @@ import {
   type LibraryRouteDto,
   type NearbyLibraryRouteDto,
   type RouteRadiusKm,
+  type RouteSort,
 } from "./libraryRoutes";
 import type { PracticedSport } from "./practicedSports";
 import type { SportType } from "./activityStats";
@@ -1671,7 +1672,8 @@ export class ApiClient {
 
   /**
    * Parcours publiés dont le départ est à moins de `radiusKm` de ma position,
-   * du plus proche au plus lointain. Sans sport, tous les sports enregistrables.
+   * dans l'ordre `sort` (du plus proche au plus lointain par défaut). Sans sport,
+   * tous les sports enregistrables.
    */
   async getLibraryRoutes(
     params: {
@@ -1679,6 +1681,7 @@ export class ApiClient {
       longitude: number;
       radiusKm: RouteRadiusKm;
       sport: SportType | null;
+      sort?: RouteSort;
     },
     signal?: AbortSignal,
   ): Promise<NearbyLibraryRouteDto[]> {
@@ -1688,6 +1691,7 @@ export class ApiClient {
       radiusKm: String(params.radiusKm),
     });
     if (params.sport) query.set("sport", params.sport);
+    if (params.sort) query.set("sort", params.sort);
     const res = await this.authorizedFetch(`/api/routes?${query.toString()}`, {
       method: "GET",
       signal,

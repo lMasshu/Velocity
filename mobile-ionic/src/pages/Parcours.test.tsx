@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Parcours from "./Parcours";
@@ -35,6 +41,8 @@ const gps = (
 const ROUTE: NearbyLibraryRouteDto = {
   id: "8b7f6a2e-0000-4000-8000-000000000001",
   activityType: "run",
+  name: null,
+  source: "community",
   coordinates: [
     [4.832, 45.7578],
     [4.838, 45.7578],
@@ -88,10 +96,18 @@ describe("Bibliothèque de parcours", () => {
 
     const card = await screen.findByRole("link", { name: /Boucle de 5,2 km/ });
     expect(list).toHaveBeenCalledWith(
-      { latitude: 45.7578, longitude: 4.832, radiusKm: 10, sport: null },
+      {
+        latitude: 45.7578,
+        longitude: 4.832,
+        radiusKm: 10,
+        sport: null,
+        sort: "nearest",
+      },
       expect.any(AbortSignal),
     );
-    expect(card).toHaveTextContent("Moyen");
+    expect(
+      within(card).getByRole("img", { name: "Difficulté : Moyen" }),
+    ).toHaveTextContent("★★☆");
     expect(card).toHaveTextContent("Course à pied • 5,2 km • 40 m D+");
     expect(card).toHaveTextContent("Départ à 1,2 km");
     expect(card).toHaveTextContent("12 personnes");
@@ -100,6 +116,25 @@ describe("Bibliothèque de parcours", () => {
     expect(
       vi.mocked(geolocation.useGeolocationTracker),
     ).toHaveBeenLastCalledWith(false);
+  });
+
+  it("nomme un itinéraire importé et ne prétend pas qu'il a des passages", async () => {
+    const imported: NearbyLibraryRouteDto = {
+      ...ROUTE,
+      name: "Centre-ville – Salouël",
+      source: "imported",
+      playerCount: 0,
+      completionCount: 0,
+    };
+    vi.spyOn(apiClient, "getLibraryRoutes").mockResolvedValue([imported]);
+    renderList();
+
+    const card = await screen.findByRole("link", {
+      name: /Centre-ville – Salouël/,
+    });
+    expect(card).toHaveTextContent("Centre-ville – Salouël");
+    expect(card).toHaveTextContent("Itinéraire importé");
+    expect(card).not.toHaveTextContent("0 personne");
   });
 
   it("filtre par sport et par rayon, filtres gardés dans l'URL", async () => {
@@ -132,6 +167,39 @@ describe("Bibliothèque de parcours", () => {
     expect(
       await screen.findByText("Aucun parcours de vtt à moins de 25 km."),
     ).toBeInTheDocument();
+  });
+
+  it("trie la liste, tri gardé dans l'URL et relu au chargement", async () => {
+    const list = vi.spyOn(apiClient, "getLibraryRoutes").mockResolvedValue([]);
+    renderList("/parcours?tri=longest");
+    const sorting = screen.getByRole("combobox", { name: "Trier par" });
+    expect(sorting).toHaveValue("longest");
+    expect(
+      [...sorting.querySelectorAll("option")].map((o) => o.textContent),
+    ).toEqual(["Plus proches", "Plus courts", "Plus longs", "Plus fréquentés"]);
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: "longest" }),
+        expect.any(AbortSignal),
+      ),
+    );
+
+    fireEvent.change(sorting, { target: { value: "popular" } });
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: "popular", radiusKm: 10 }),
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(screen.getByTestId("where")).toHaveTextContent(
+      "/parcours?tri=popular",
+    );
+
+    // Le tri par défaut ne s'écrit pas dans l'URL.
+    fireEvent.change(sorting, { target: { value: "nearest" } });
+    await waitFor(() =>
+      expect(screen.getByTestId("where")).toHaveTextContent(/^\/parcours$/),
+    );
   });
 
   it("propose tous les sports enregistrables, sans la natation", () => {

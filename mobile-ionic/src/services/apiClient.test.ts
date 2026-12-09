@@ -311,6 +311,8 @@ describe("ApiClient", () => {
     const route = {
       id: "44444444-4444-4444-8444-444444444444",
       activityType: "run",
+      name: null,
+      source: "community",
       coordinates: [
         [4.83, 45.75],
         [4.84, 45.76],

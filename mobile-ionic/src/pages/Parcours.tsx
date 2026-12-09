@@ -7,24 +7,34 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { flushSync } from "react-dom";
-import { compassOutline, peopleOutline } from "ionicons/icons";
+import {
+  compassOutline,
+  peopleOutline,
+  swapVerticalOutline,
+} from "ionicons/icons";
 import TopBar from "../components/TopBar";
 import ActivityTrace from "../components/ActivityTrace";
+import DifficultyStars from "../components/DifficultyStars";
 import { useGeolocationTracker } from "../hooks/useGeolocationTracker";
 import { apiClient } from "../services/apiClient";
 import type { SportType } from "../services/activityStats";
 import { sportLabel } from "../services/friendActivityFormat";
 import {
   DEFAULT_ROUTE_RADIUS_KM,
+  DEFAULT_ROUTE_SORT,
   DIFFICULTY_LABELS,
   distanceFromMeLabel,
   formatKm,
   isRouteRadius,
+  isRouteSort,
   peopleLabel,
   ROUTE_RADIUS_KM,
-  routeTitle,
+  ROUTE_SORTS,
+  routeCountLabel,
+  routeDisplayTitle,
   type NearbyLibraryRouteDto,
   type RouteRadiusKm,
+  type RouteSort,
 } from "../services/libraryRoutes";
 import { formatMetricNumber } from "../services/formatMetricNumber";
 import { isRecordableSport, RECORDABLE_SPORTS } from "../services/workoutSport";
@@ -55,6 +65,8 @@ const Parcours: React.FC = () => {
   const radiusKm: RouteRadiusKm = isRouteRadius(rawRadius)
     ? rawRadius
     : DEFAULT_ROUTE_RADIUS_KM;
+  const rawSort = params.get("tri");
+  const sort: RouteSort = isRouteSort(rawSort) ? rawSort : DEFAULT_ROUTE_SORT;
   const setParam = (key: string, value: string | null) =>
     setParams(
       (current) => {
@@ -84,7 +96,7 @@ const Parcours: React.FC = () => {
     const controller = new AbortController();
     setList({ status: "loading" });
     apiClient
-      .getLibraryRoutes({ ...origin, radiusKm, sport }, controller.signal)
+      .getLibraryRoutes({ ...origin, radiusKm, sport, sort }, controller.signal)
       .then(
         (routes) => setList({ status: "ready", routes }),
         (error: unknown) => {
@@ -99,7 +111,7 @@ const Parcours: React.FC = () => {
         },
       );
     return () => controller.abort();
-  }, [origin, radiusKm, sport, attempt]);
+  }, [origin, radiusKm, sport, sort, attempt]);
 
   const linkState = (route: NearbyLibraryRouteDto): RouteLinkState => ({
     from: location.pathname + location.search,
@@ -172,13 +184,14 @@ const Parcours: React.FC = () => {
           <header className="sq-parcours-header">
             <h1 className="sq-parcours-title">Bibliothèque de parcours</h1>
             <p className="sq-parcours-subtitle">
-              Les parcours faits par au moins 3 personnes autour de vous.
+              Les parcours faits par au moins 3 personnes autour de vous, et les
+              itinéraires balisés importés d’OpenStreetMap.
             </p>
           </header>
 
           <div className="sq-parcours-filters">
             <label className="sq-parcours-sport-field">
-              <span>Sport</span>
+              <span className="sq-parcours-filter-label">Sport</span>
               <select
                 value={sport ?? ""}
                 onChange={(event) => {
@@ -194,29 +207,31 @@ const Parcours: React.FC = () => {
                 ))}
               </select>
             </label>
-            <div
-              className="sq-parcours-filter-row"
-              role="group"
-              aria-labelledby="parcours-radius-label"
-            >
+            <div className="sq-parcours-sport-field">
               <span
                 id="parcours-radius-label"
                 className="sq-parcours-filter-label"
               >
                 Rayon
               </span>
-              {ROUTE_RADIUS_KM.map((radius) => (
-                <button
-                  key={radius}
-                  type="button"
-                  className={`sq-parcours-filter-btn ${radius === radiusKm ? "is-active" : ""}`}
-                  aria-pressed={radius === radiusKm}
-                  aria-label={`${radius} km autour de moi`}
-                  onClick={() => setParam("rayon", String(radius))}
-                >
-                  {radius} km
-                </button>
-              ))}
+              <div
+                className="sq-parcours-filter-row"
+                role="group"
+                aria-labelledby="parcours-radius-label"
+              >
+                {ROUTE_RADIUS_KM.map((radius) => (
+                  <button
+                    key={radius}
+                    type="button"
+                    className={`sq-parcours-filter-btn ${radius === radiusKm ? "is-active" : ""}`}
+                    aria-pressed={radius === radiusKm}
+                    aria-label={`${radius} km autour de moi`}
+                    onClick={() => setParam("rayon", String(radius))}
+                  >
+                    {radius} km
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -248,6 +263,38 @@ const Parcours: React.FC = () => {
             </div>
           )}
 
+          {/* Le tri ordonne la liste sans la filtrer : il vit au-dessus d'elle, toujours
+              rendu pour que l'arrivée des résultats ne la déplace pas. */}
+          <div className="sq-parcours-toolbar">
+            <p className="sq-parcours-count">
+              {!loading && list.status === "ready" && list.routes.length > 0
+                ? routeCountLabel(list.routes.length)
+                : ""}
+            </p>
+            <label className="sq-parcours-sort">
+              <IonIcon icon={swapVerticalOutline} aria-hidden="true" />
+              <span className="sq-visually-hidden">Trier par</span>
+              <select
+                value={sort}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setParam(
+                    "tri",
+                    isRouteSort(value) && value !== DEFAULT_ROUTE_SORT
+                      ? value
+                      : null,
+                  );
+                }}
+              >
+                {ROUTE_SORTS.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
           <section
             className={`sq-parcours-list ${loading ? "sq-skeleton-region" : "sq-content-in"}`}
             aria-label="Liste des parcours"
@@ -274,19 +321,18 @@ const Parcours: React.FC = () => {
                 >
                   <ActivityTrace
                     coordinates={route.coordinates}
-                    label={`Tracé : ${routeTitle(route)}`}
+                    label={`Tracé : ${routeDisplayTitle(route)}`}
                     className="sq-parcours-trace"
                   />
                   <div className="sq-parcours-info-col">
                     <div className="sq-parcours-item-heading">
                       <h2 className="sq-parcours-item-title">
-                        {routeTitle(route)}
+                        {routeDisplayTitle(route)}
                       </h2>
-                      <span
-                        className={`sq-parcours-difficulty is-${route.difficulty}`}
-                      >
-                        {DIFFICULTY_LABELS[route.difficulty]}
-                      </span>
+                      <DifficultyStars
+                        difficulty={route.difficulty}
+                        label={`Difficulté : ${DIFFICULTY_LABELS[route.difficulty]}`}
+                      />
                     </div>
                     <p className="sq-parcours-item-stats">
                       {sportLabel(route.activityType)} •{" "}
@@ -299,8 +345,14 @@ const Parcours: React.FC = () => {
                         {distanceFromMeLabel(route.distanceFromOriginMeters)}
                       </span>
                       <span className="sq-parcours-people">
-                        <IonIcon icon={peopleOutline} aria-hidden="true" />
-                        {peopleLabel(route.playerCount)}
+                        {route.source === "imported" ? (
+                          "Itinéraire importé"
+                        ) : (
+                          <>
+                            <IonIcon icon={peopleOutline} aria-hidden="true" />
+                            {peopleLabel(route.playerCount)}
+                          </>
+                        )}
                       </span>
                     </p>
                   </div>
@@ -323,7 +375,8 @@ const Parcours: React.FC = () => {
                   </p>
                   <p className="sq-parcours-empty-hint">
                     Un parcours apparaît ici dès que 3 personnes différentes
-                    l’ont fait.
+                    l’ont fait ; les itinéraires balisés d’OpenStreetMap y
+                    figurent déjà.
                   </p>
                   {nextRadius && (
                     <button

@@ -5,12 +5,21 @@ import { isRecordableSport } from "./workoutSport";
 export type RouteDifficulty = "easy" | "medium" | "hard";
 
 /**
+ * Provenance d'un parcours : passages de joueurs (`community`) ou itinéraire balisé
+ * importé d'OpenStreetMap (`imported`), qui n'a encore été fait par personne.
+ */
+export type LibraryRouteSource = "community" | "imported";
+
+/**
  * Parcours de la bibliothèque : publié dès que 3 personnes différentes l'ont fait.
  * Aucun joueur n'y est nommé.
  */
 export interface LibraryRouteDto {
   id: string;
   activityType: SportType;
+  /** Nom de l'itinéraire importé, `null` pour un parcours communautaire. */
+  name: string | null;
+  source: LibraryRouteSource;
   /** Tracé simplifié [longitude, latitude]. */
   coordinates: [number, number][];
   /** Médianes des sorties qui ont suivi le parcours. */
@@ -37,6 +46,30 @@ export function isRouteRadius(value: number): value is RouteRadiusKm {
   return (ROUTE_RADIUS_KM as readonly number[]).includes(value);
 }
 
+/** Ordres de la liste (mêmes valeurs que l'API), appliqués par le serveur avant la limite. */
+export const ROUTE_SORTS = [
+  { id: "nearest", label: "Plus proches" },
+  { id: "shortest", label: "Plus courts" },
+  { id: "longest", label: "Plus longs" },
+  { id: "popular", label: "Plus fréquentés" },
+] as const;
+export type RouteSort = (typeof ROUTE_SORTS)[number]["id"];
+export const DEFAULT_ROUTE_SORT: RouteSort = "nearest";
+
+export function isRouteSort(value: unknown): value is RouteSort {
+  return ROUTE_SORTS.some((option) => option.id === value);
+}
+
+/** Nombre maximal de parcours renvoyés (`ROUTE_LIST_LIMIT` de l'API). */
+export const ROUTE_LIST_LIMIT = 50;
+
+/** « 1 parcours », « 12 parcours » ; à la limite, il peut en exister davantage. */
+export function routeCountLabel(count: number): string {
+  return count >= ROUTE_LIST_LIMIT
+    ? `${ROUTE_LIST_LIMIT} premiers parcours`
+    : `${count} parcours`;
+}
+
 export const DIFFICULTY_LABELS: Record<RouteDifficulty, string> = {
   easy: "Facile",
   medium: "Moyen",
@@ -60,6 +93,8 @@ export function isLibraryRoute(value: unknown): value is LibraryRouteDto {
   return (
     typeof route.id === "string" &&
     isRecordableSport(route.activityType) &&
+    (route.name === null || typeof route.name === "string") &&
+    (route.source === "community" || route.source === "imported") &&
     Array.isArray(route.coordinates) &&
     route.coordinates.length >= 2 &&
     route.coordinates.every(position) &&
@@ -97,6 +132,13 @@ export function routeTitle(
   route: Pick<LibraryRouteDto, "isLoop" | "distanceMeters">,
 ): string {
   return `${route.isLoop ? "Boucle" : "Parcours"} de ${formatKm(route.distanceMeters)}`;
+}
+
+/** Nom de l'itinéraire importé, sinon le libellé calculé depuis la forme et la distance. */
+export function routeDisplayTitle(
+  route: Pick<LibraryRouteDto, "name" | "isLoop" | "distanceMeters">,
+): string {
+  return route.name?.trim() || routeTitle(route);
 }
 
 /** « 1 personne », « 12 personnes ». */

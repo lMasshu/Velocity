@@ -229,9 +229,66 @@ describe('RouteLibraryService', () => {
     expect(await service.listNearby({ ...NEAR, radiusKm: 10 })).toHaveLength(4);
   });
 
+  it('trie avant la limite : proximité, longueur ou fréquentation', async () => {
+    const service = new RouteLibraryService(new InMemoryRouteLibraryRepository());
+    // Itinéraire importé de 2,5 km au départ même, sans passage.
+    await service.addImportedRoute({
+      importRef: 'osm:relation/1',
+      name: 'Importé',
+      activityType: 'run',
+      coordinates: track(SQUARE),
+      distanceMeters: 2500,
+      elevationGainMeters: 10,
+    });
+    // Aller simple de 2 km à 1 km du départ, fait par 3 personnes, et boucle de 4 km à
+    // 2 km du départ, faite par 3 personnes deux fois chacune.
+    const BIG: [number, number][] = [[0, 0], [1000, 0], [1000, 1000], [0, 1000], [0, 0]];
+    for (const player of ['a', 'b', 'c']) {
+      await service.recordActivity(outing(player, track(LINE, [0, 1000])));
+      await service.recordActivity(outing(player, track(BIG, [2000, 0])));
+      await service.recordActivity(outing(player, track(BIG, [2000, 0])));
+    }
+    const order = async (sort?: 'nearest' | 'shortest' | 'longest' | 'popular') =>
+      (await service.listNearby({ ...NEAR, sort })).map((route) =>
+        route.name ?? `${route.isLoop ? 'boucle' : 'aller'} ${route.playerCount}/${route.completionCount}`,
+      );
+    expect(await order()).toEqual(['Importé', 'aller 3/3', 'boucle 3/6']);
+    expect(await order('shortest')).toEqual(['aller 3/3', 'Importé', 'boucle 3/6']);
+    expect(await order('longest')).toEqual(['boucle 3/6', 'Importé', 'aller 3/3']);
+    expect(await order('popular')).toEqual(['boucle 3/6', 'aller 3/3', 'Importé']);
+  });
+
   it('ignore les sorties non éligibles', async () => {
     const service = new RouteLibraryService(new InMemoryRouteLibraryRepository());
     expect(await service.recordActivity(outing('léa', track(SQUARE), 'swim'))).toBe('ineligible');
+  });
+
+  it('publie tout de suite un itinéraire importé, sans passage, et une seule fois', async () => {
+    const service = new RouteLibraryService(new InMemoryRouteLibraryRepository());
+    const imported = {
+      importRef: 'osm:relation/31867',
+      name: 'Centre-ville – Salouël',
+      activityType: 'bike' as const,
+      coordinates: track(SQUARE),
+      distanceMeters: 2000,
+      elevationGainMeters: 35,
+    };
+    expect(await service.addImportedRoute(imported)).toBe('created');
+    expect(await service.addImportedRoute(imported)).toBe('exists');
+
+    const [route] = await service.listNearby({ ...NEAR, sport: 'bike' });
+    expect(route).toMatchObject({
+      name: 'Centre-ville – Salouël',
+      source: 'imported',
+      playerCount: 0,
+      completionCount: 0,
+      distanceMeters: 2000,
+      elevationGainMeters: 35,
+      difficulty: 'easy',
+    });
+    // Le tracé importé est allégé comme celui d'un parcours communautaire.
+    expect(route.coordinates.length).toBeLessThan(10);
+    expect((await service.getRoute(route.id))?.source).toBe('imported');
   });
 
   it('le rattrapage parcourt toutes les pages et passe une sortie en échec', async () => {
@@ -251,6 +308,9 @@ describe('RouteLibraryService', () => {
       },
       async findPublished() {
         return null;
+      },
+      async saveImportedRoute() {
+        return 'created';
       },
       async findUnassignedActivities(_sports, _min, after, limit) {
         const start = after ? pending.findIndex((a) => a.id === after.id) + 1 : 0;

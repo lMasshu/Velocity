@@ -11,6 +11,8 @@ const ID = "8b7f6a2e-0000-4000-8000-000000000001";
 const ROUTE: LibraryRouteDto = {
   id: ID,
   activityType: "bike",
+  name: null,
+  source: "community",
   coordinates: [
     [4.832, 45.7578],
     [4.9, 45.8],
@@ -62,7 +64,9 @@ describe("Fiche d'un parcours", () => {
     expect(
       await screen.findByRole("heading", { name: "Parcours de 32 km" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Moyen")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Difficulté : Moyen" }),
+    ).toHaveTextContent("★★☆");
     expect(
       screen.getByText("Vélo • Fait par 4 personnes • 9 passages"),
     ).toBeInTheDocument();
@@ -78,6 +82,30 @@ describe("Fiche d'un parcours", () => {
     expect(
       await screen.findByText("Rue de la Gare, Meximieux"),
     ).toBeInTheDocument();
+  });
+
+  it("présente un itinéraire importé avec son nom, sans durée ni passages", async () => {
+    const imported: LibraryRouteDto = {
+      ...ROUTE,
+      name: "Centre-ville – Salouël",
+      source: "imported",
+      playerCount: 0,
+      completionCount: 0,
+      medianDurationSeconds: 0,
+    };
+    vi.spyOn(apiClient, "getLibraryRoute").mockResolvedValue(imported);
+    renderDetail(`/parcours/${ID}`);
+
+    expect(
+      await screen.findByRole("heading", { name: "Centre-ville – Salouël" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Vélo • Itinéraire importé d’OpenStreetMap"),
+    ).toBeInTheDocument();
+    const stat = (label: string) =>
+      screen.getByText(label).closest("div")?.querySelector("dd");
+    expect(stat("Durée habituelle")).toHaveTextContent("—");
+    expect(screen.queryByText(/passage/)).not.toBeInTheDocument();
   });
 
   it("lance l'activité sur le parcours : sport, carte et tracé à suivre", async () => {
