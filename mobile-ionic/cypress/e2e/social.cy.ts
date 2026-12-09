@@ -253,6 +253,29 @@ describe("Découverte et conversation entre amis", () => {
     cy.location("pathname").should("eq", "/accueil");
   });
 
+  it("rouvre la liste des amis après une conversation quittée par le retour du navigateur", () => {
+    preparerConversation();
+    visit("/accueil");
+    cy.get('[aria-label="Messages"]:visible').click();
+    cy.get('[aria-label="Conversations"] a').click();
+    cy.contains("Sortie au parc ?").should("be.visible");
+    ouvrirProfilDepuisDiscussion();
+
+    // Flèche du navigateur ou geste du téléphone, sans les boutons de l’appli.
+    cy.go("back");
+    cy.location("pathname").should("eq", `${peerPath}/messages`);
+    cy.go("back");
+    cy.location("pathname").should("eq", "/messages");
+    cy.go("back");
+    cy.location("pathname").should("eq", "/accueil");
+
+    cy.get('ion-tab-button[tab="amis"]').click();
+    cy.location("pathname").should("eq", "/amis");
+    cy.get('ion-searchbar input[aria-label="Rechercher un joueur"]').should(
+      "be.visible",
+    );
+  });
+
   it("revient au profil puis à la recherche d’amis en gardant le pseudo saisi", () => {
     preparerConversation();
     visit("/amis");
