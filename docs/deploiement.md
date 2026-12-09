@@ -458,6 +458,47 @@ elles restent dans le `.env` de VM1, pas dans git.
 > Limite connue : `loginWithPopup` fonctionne dans un navigateur ; dans l'APK Capacitor, la fenêtre
 > popup n'est pas gérée par la WebView. La connexion Google native est un chantier côté devs.
 
+### Identité Android : Google natif et clés d'accès (PR #160, optionnelles)
+
+Le web garde Auth0. Ces réglages ne concernent que l'APK de recette (`io.ionic.starter.recette`).
+Les migrations `032_auth_challenges.sql` et `033_passkeys.sql` sont jouées par la tâche `migrate`
+du déploiement : rien à faire côté base. Le compose transmet les quatre variables à l'API ; vides,
+les deux fonctions sont désactivées et l'API démarre normalement.
+
+**Google natif** — 🟦 `sudo nano /opt/stride-quest/.env` :
+- `GOOGLE_NATIVE_CLIENT_ID` = l'identifiant du **client Web** OAuth donné dans la PR #160 (public,
+  même valeur que `VITE_ANDROID_GOOGLE_CLIENT_ID` dans l'APK) ;
+- `GOOGLE_NATIVE_AUTH0_SUB_CONFIRMED=false` tant que le dev n'a pas vérifié sur le tenant Auth0 que
+  `auth0_sub` vaut `google-oauth2|<sub Google>` (sinon un joueur existant obtiendrait un second compte).
+  L'API n'active la connexion native qu'avec `true` : passer à `true`, puis redéployer.
+
+**Clés d'accès** — le gestionnaire Android télécharge `https://<PASSKEY_RP_ID>/.well-known/assetlinks.json`
+depuis Internet. VM1 n'est joignable que depuis le réseau de l'IUT : **on n'expose pas VM1**, on publie
+ce fichier ailleurs. Le domaine des clés (RP) peut être différent de l'URL de l'API.
+
+1. **Héberger `assetlinks.json` sur un domaine public HTTPS** contrôlé par l'équipe. Solution gratuite :
+   le site GitHub Pages personnel du propriétaire du dépôt (`<compte>.github.io`, en minuscules) :
+   dépôt public `<compte>.github.io` contenant un fichier vide `.nojekyll` (sinon Jekyll ignore les
+   dossiers commençant par un point) et `.well-known/assetlinks.json` (contenu dans la PR #160), puis
+   Settings → Pages → *Deploy from a branch*. Le fichier ne contient que des empreintes publiques.
+2. **Vérifier depuis le PC** (pas besoin du VPN) : `200`, `content-type: application/json`, aucune redirection.
+   ```powershell
+   curl.exe -sSI https://<compte>.github.io/.well-known/assetlinks.json
+   ```
+3. 🟦 `sudo nano /opt/stride-quest/.env` : renseigner **les deux** variables, ou aucune (l'API refuse de
+   démarrer avec une seule, et le déploiement échouerait au contrôle `/health`) :
+   `PASSKEY_RP_ID=<compte>.github.io` et `PASSKEY_ANDROID_ORIGINS=android:apk-key-hash:<…>` (PR #160).
+   Si une autre clé signe l'APK, recalculer l'empreinte dans `assetlinks.json` et l'origine.
+4. Redéployer (Actions → *Deploy recette* → *Run workflow*), puis vérifier que l'API a démarré :
+   ```bash
+   sudo docker logs --tail 20 stride-quest-api-1
+   ```
+
+**APK** — construite par le dev avec `VITE_API_BASE_URL=https://10.1.136.55`,
+`VITE_ANDROID_GOOGLE_CLIENT_ID`, `VITE_ANDROID_PASSKEYS=true` et `VITE_ANDROID_PASSWORD_CREDENTIALS=true`
+(`:app:assembleRecette`, voir `docs/build-android.md`). La variante recette hérite de *debug* : elle fait
+confiance à la CA installée sur le téléphone, qui doit être sur le réseau ou le VPN de l'IUT.
+
 ---
 
 ## Phase 9 — Durcissement final
