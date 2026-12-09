@@ -746,8 +746,3 @@
   font-weight: 700;
   text-transform: none;
 }
-
-/* Rayon intérieur = rayon de la carte (16 px) − padding (16 px) : 0. */
-.sq-profile-barchart-card .sq-barchart-bar-track {
-  border-radius: 0;
-}

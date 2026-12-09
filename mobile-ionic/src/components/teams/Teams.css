@@ -617,16 +617,3 @@ a.sq-team-player .sq-team-player-username {
   align-items: flex-start;
   gap: 8px;
 }
-
-/* Rayons imbriqués : rayon intérieur = rayon du parent (12 px) − padding (10 px). */
-.sq-team-error .sq-team-button {
-  border-radius: 2px;
-}
-
-/* Rayon intérieur = rayon de la carte (16 px) − padding (16 px) : 0. */
-.sq-team-card .friends-section-icon,
-.sq-team-card .sq-team-input,
-.sq-team-card .sq-sport-picker,
-.sq-team-card .sq-button-primary {
-  border-radius: 0;
-}

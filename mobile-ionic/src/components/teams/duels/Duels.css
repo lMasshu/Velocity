@@ -54,8 +54,7 @@
   color: var(--sq-text-secondary);
   background: var(--sq-surface-card-subtle);
   border: 1px solid var(--sq-border);
-  /* Rayon intérieur = rayon du panneau (12 px) − padding de l'en-tête (14 px), borné à 0. */
-  border-radius: 0;
+  border-radius: var(--sq-radius-md, 8px);
 }
 
 .sq-duel-search:focus-within {
@@ -171,8 +170,7 @@
   gap: 6px;
   padding: 10px 12px;
   background: var(--sq-surface-card-subtle);
-  /* Rayon intérieur = rayon extérieur (12 px) − padding (12 px). */
-  border-radius: 0;
+  border-radius: var(--sq-radius-md, 8px);
 }
 
 /* Moment, consigne et bouton : séparés du reste par un filet. */
@@ -547,8 +545,7 @@
   line-height: 1.4;
   color: var(--sq-text-main);
   background: var(--sq-surface-card);
-  /* Rayon intérieur = rayon extérieur (12 px) − padding (14 px), borné à 0. */
-  border-radius: 0;
+  border-radius: var(--sq-radius-md, 8px);
 }
 
 .sq-duel-privacy p {
