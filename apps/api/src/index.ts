@@ -94,7 +94,10 @@ async function storage(): Promise<
   // Duels (#150) : propositions et préparations échues annulées, duels synchronisés clos.
   // Au démarrage (rattrape un arrêt), puis par la minuterie, un passage à la fois.
   const duelRepo = new PgDuelRepository(pool);
-  await settleDueDuels(duelRepo, new Date());
+  // Jamais fatal : un échec du rattrapage ne doit pas empêcher l'API de démarrer.
+  await settleDueDuels(duelRepo, new Date()).catch((error: unknown) =>
+    console.error('Échec du règlement des duels au démarrage', error),
+  );
   let settlingDuels: Promise<void> | undefined;
   const duelTimer = setInterval(() => {
     settlingDuels ??= settleDueDuels(duelRepo, new Date())

@@ -40,6 +40,13 @@ type Db = Pick<ClientBase, 'query'>;
 type Outcome<T> = { commit: T } | { rollback: T };
 
 /**
+ * Plus grande distance qu'une colonne INTEGER peut garder (2 147 483 647 m). Chaque somme de
+ * distances d'un duel est plafonnée à cette valeur avant son cast : deux sorties acceptées
+ * dépassaient sinon l'entier, et l'erreur 22003 faisait échouer la lecture et la clôture du duel.
+ */
+const DISTANCE_MAX_SQL = '2147483647';
+
+/**
  * Sortie qui compte pour un duel (`d` duels, `p` duel_participants, `a` activities) : miroir
  * exact d'`isDuelEligible` (core/services/duelRules.ts). UNE seule constante, pour la lecture
  * d'un duel en cours comme pour la clôture : le score lu et le score figé appliquent les mêmes
@@ -440,8 +447,21 @@ export class PgDuelRepository implements IDuelRepository {
           [due.cancelledIds],
         );
       }
-      if (due.closedIds.length > 0) await this.close(client, due.closedIds, at);
-      return { commit: due };
+      // Chaque clôture dans son point de sauvegarde : un duel qui échoue est journalisé et
+      // reste actif, sans annuler les annulations ni les autres clôtures du lot.
+      const closedIds: string[] = [];
+      for (const duelId of due.closedIds) {
+        await client.query('SAVEPOINT duel_close');
+        try {
+          await this.close(client, [duelId], at);
+          await client.query('RELEASE SAVEPOINT duel_close');
+          closedIds.push(duelId);
+        } catch (error) {
+          await client.query('ROLLBACK TO SAVEPOINT duel_close');
+          console.error(`Échec de la clôture du duel ${duelId}`, error);
+        }
+      }
+      return { commit: { cancelledIds: due.cancelledIds, closedIds } };
     });
   }
 
@@ -455,7 +475,7 @@ export class PgDuelRepository implements IDuelRepository {
     await client.query(
       `UPDATE duel_participants p
           SET distance_meters = (
-                SELECT COALESCE(SUM(a.distance_meters), 0)::integer
+                SELECT LEAST(COALESCE(SUM(a.distance_meters), 0), ${DISTANCE_MAX_SQL})::integer
                   FROM activities a
                  WHERE ${DUEL_ELIGIBLE_ACTIVITY_SQL})
          FROM duels d
@@ -473,8 +493,8 @@ export class PgDuelRepository implements IDuelRepository {
                              WHEN t.challenger < t.challenged THEN 'challenged'
                              ELSE 'draw' END
          FROM (SELECT totals.id,
-                      COALESCE(SUM(p.distance_meters) FILTER (WHERE p.side = 'challenger'), 0)::integer AS challenger,
-                      COALESCE(SUM(p.distance_meters) FILTER (WHERE p.side = 'challenged'), 0)::integer AS challenged
+                      LEAST(COALESCE(SUM(p.distance_meters) FILTER (WHERE p.side = 'challenger'), 0), ${DISTANCE_MAX_SQL})::integer AS challenger,
+                      LEAST(COALESCE(SUM(p.distance_meters) FILTER (WHERE p.side = 'challenged'), 0), ${DISTANCE_MAX_SQL})::integer AS challenged
                  FROM duels totals
                  LEFT JOIN duel_participants p ON p.duel_id = totals.id AND p.confirmed_at IS NOT NULL
                 WHERE totals.id = ANY($1::uuid[])
@@ -560,8 +580,8 @@ export class PgDuelRepository implements IDuelRepository {
         : (
             await db.query<ScoreRow>(
               `SELECT p.duel_id, p.side,
-                      COALESCE(SUM(a.distance_meters), 0)::integer AS distance_meters,
-                      COALESCE(SUM(a.distance_meters) FILTER (WHERE p.player_id = $2), 0)::integer AS viewer_meters
+                      LEAST(COALESCE(SUM(a.distance_meters), 0), ${DISTANCE_MAX_SQL})::integer AS distance_meters,
+                      LEAST(COALESCE(SUM(a.distance_meters) FILTER (WHERE p.player_id = $2), 0), ${DISTANCE_MAX_SQL})::integer AS viewer_meters
                  FROM duels d
                  JOIN duel_participants p ON p.duel_id = d.id AND p.confirmed_at IS NOT NULL
                  LEFT JOIN activities a ON ${DUEL_ELIGIBLE_ACTIVITY_SQL}
