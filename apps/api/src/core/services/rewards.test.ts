@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RARITIES } from './achievements.js';
+import { regions } from './regions.js';
 import type { RewardFacts } from './rewards.js';
 import {
   crossedRewards,
@@ -13,7 +14,13 @@ import {
 } from './rewards.js';
 
 const EVENT_ID = '7d4a2f1e-9b3c-4e8a-a1d2-3c4b5a6f7e80';
-const noFacts: RewardFacts = { level: 1, completedObjectives: 0, completedNational: 0, completedEvents: [] };
+const noFacts: RewardFacts = {
+  level: 1,
+  completedObjectives: 0,
+  completedNational: 0,
+  completedEvents: [],
+  completedRegions: [],
+};
 const marathon = { raidId: EVENT_ID, name: 'Marathon de Paris', imageUrl: `/api/raids/${EVENT_ID}/image?v=1` };
 
 describe('catalogue des récompenses', () => {
@@ -101,5 +108,92 @@ describe('bannières de profil', () => {
     expect(newlyUnlockedRewards(before, after).map(({ id }) => id))
       .toEqual(['frame-objectives-5', 'banner-france', `banner-event-${EVENT_ID}`]);
     expect(newlyUnlockedRewards(after, after)).toEqual([]);
+  });
+});
+
+describe('palettes régionales', () => {
+  it('propose une palette par région, débloquée par un défi régional atteint dans cette région', () => {
+    const palettes = rewards.filter(({ slot }) => slot === 'palette');
+    expect(palettes.map(({ id }) => id)).toEqual(regions.map(({ code }) => `palette-region-${code}`));
+
+    const views = rewardViews({ ...noFacts, completedRegions: ['53'] });
+    expect(views.find(({ id }) => id === 'palette-region-53')).toEqual({
+      id: 'palette-region-53',
+      slot: 'palette',
+      name: 'Palette Bretagne',
+      description: 'Contribuer à un défi collectif « Bretagne » dont l’objectif commun est atteint.',
+      rarity: 'rare',
+      unlocked: true,
+      progress: 1,
+      target: 1,
+    });
+    expect(views.find(({ id }) => id === 'palette-region-93')).toMatchObject({
+      name: 'Palette Provence-Alpes-Côte d’Azur',
+      unlocked: false,
+      progress: 0,
+    });
+  });
+
+  it('ne s’équipe pas sur le compte : la palette reste propre à l’appareil', () => {
+    expect(isKnownRewardId('frame', 'palette-region-53')).toBe(false);
+    expect(isKnownRewardId('banner', 'palette-region-53')).toBe(false);
+  });
+
+  it('repère une région nouvellement atteinte, pas une région déjà comptée', () => {
+    const before = { ...noFacts, completedRegions: ['11', '53'] };
+    expect(newlyUnlockedRewards(before, { ...noFacts, completedRegions: ['11', '53', '84'] }).map(({ id }) => id))
+      .toEqual(['palette-region-84']);
+    expect(newlyUnlockedRewards(before, before)).toEqual([]);
+  });
+});
+
+describe('marqueurs de carte', () => {
+  const regionCodes = regions.map(({ code }) => code);
+
+  it('débloque la Balise, la Comète puis la Boussole d’or selon le nombre de régions atteintes', () => {
+    expect(rewards.filter(({ slot }) => slot === 'marker').map(({ id, rarity }) => ({ id, rarity }))).toEqual([
+      { id: 'marker-regions-2', rarity: 'rare' },
+      { id: 'marker-regions-5', rarity: 'epic' },
+      { id: 'marker-regions-13', rarity: 'legendary' },
+    ]);
+
+    const markers = (completedRegions: string[]) => rewardViews({ ...noFacts, completedRegions })
+      .filter(({ slot }) => slot === 'marker')
+      .map(({ id, unlocked, progress }) => ({ id, unlocked, progress }));
+    expect(markers(regionCodes.slice(0, 4))).toEqual([
+      { id: 'marker-regions-2', unlocked: true, progress: 2 },
+      { id: 'marker-regions-5', unlocked: false, progress: 4 },
+      { id: 'marker-regions-13', unlocked: false, progress: 4 },
+    ]);
+    expect(markers(regionCodes).every(({ unlocked }) => unlocked)).toBe(true);
+  });
+
+  it('décrit la condition, et la Boussole d’or demande chacune des régions', () => {
+    const views = rewardViews(noFacts);
+    expect(views.find(({ id }) => id === 'marker-regions-2')).toEqual({
+      id: 'marker-regions-2',
+      slot: 'marker',
+      name: 'Marqueur Balise',
+      description: 'Contribuer à un défi collectif atteint dans 2 régions différentes.',
+      rarity: 'rare',
+      unlocked: false,
+      progress: 0,
+      target: 2,
+    });
+    expect(views.find(({ id }) => id === 'marker-regions-13')).toMatchObject({
+      name: 'Marqueur Boussole d’or',
+      description: 'Contribuer à un défi collectif atteint dans chacune des 13 régions.',
+    });
+  });
+
+  it('ne s’équipe pas sur le compte : le marqueur reste propre à l’appareil', () => {
+    expect(isKnownRewardId('frame', 'marker-regions-2')).toBe(false);
+    expect(isKnownRewardId('banner', 'marker-regions-2')).toBe(false);
+  });
+
+  it('notifie le marqueur avec la palette de la région qui fait franchir le seuil', () => {
+    const before = { ...noFacts, completedRegions: ['11'] };
+    expect(newlyUnlockedRewards(before, { ...noFacts, completedRegions: ['11', '84'] }).map(({ id }) => id))
+      .toEqual(['palette-region-84', 'marker-regions-2']);
   });
 });

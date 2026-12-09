@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import Settings from "./Settings";
@@ -72,6 +72,78 @@ describe("Settings page", () => {
       "data-palette",
       "violet-bloom",
     );
+  });
+
+  it("propose les seules palettes régionales débloquées et les applique aussitôt", async () => {
+    const palette = (code: string, unlocked: boolean) => ({
+      id: `palette-region-${code}`,
+      slot: "palette" as const,
+      name: "Palette",
+      description: "Condition",
+      rarity: "rare" as const,
+      unlocked,
+      progress: unlocked ? 1 : 0,
+      target: 1,
+    });
+    vi.spyOn(apiClient, "getRewards").mockResolvedValue({
+      rewards: [palette("53", true), palette("11", false)],
+      equipped: { frame: null, banner: null },
+    });
+    renderSettings("apparence");
+
+    const brittany = await screen.findByRole("radio", {
+      name: /Océan breton.*Bretagne/,
+    });
+    expect(screen.queryByRole("radio", { name: /Zinc des toits/ })).toBeNull();
+
+    fireEvent.click(brittany);
+    expect(brittany).toHaveAttribute("aria-checked", "true");
+    expect(localStorage.getItem("stride_color_palette")).toBe("region-53");
+    expect(document.documentElement).toHaveAttribute(
+      "data-palette",
+      "region-53",
+    );
+  });
+
+  it("propose les seuls marqueurs de carte débloqués et garde le choix sur l'appareil", async () => {
+    const marker = (target: number, name: string, unlocked: boolean) => ({
+      id: `marker-regions-${target}`,
+      slot: "marker" as const,
+      name,
+      description: "Condition",
+      rarity: "rare" as const,
+      unlocked,
+      progress: unlocked ? target : 1,
+      target,
+    });
+    vi.spyOn(apiClient, "getRewards").mockResolvedValue({
+      rewards: [
+        marker(2, "Marqueur Balise", true),
+        marker(5, "Marqueur Comète", false),
+        // Ajouté plus tard à l'API : cette version ne sait pas le dessiner.
+        marker(8, "Marqueur Futur", true),
+      ],
+      equipped: { frame: null, banner: null },
+    });
+    const equip = vi.spyOn(apiClient, "equipRewards");
+    renderSettings("apparence");
+
+    const markers = within(
+      await screen.findByRole("radiogroup", { name: "Marqueur de la carte" }),
+    );
+    expect(markers.getByRole("radio", { name: /Par défaut/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(markers.queryByRole("radio", { name: /Comète/ })).toBeNull();
+    expect(markers.queryByRole("radio", { name: /Futur/ })).toBeNull();
+
+    fireEvent.click(markers.getByRole("radio", { name: /Marqueur Balise/ }));
+    expect(
+      markers.getByRole("radio", { name: /Marqueur Balise/ }),
+    ).toHaveAttribute("aria-checked", "true");
+    expect(localStorage.getItem("stride_map_marker")).toBe("balise");
+    expect(equip).not.toHaveBeenCalled();
   });
 
   it("présente le compte connecté et le déconnecte au clic", async () => {

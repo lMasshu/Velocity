@@ -85,6 +85,7 @@ import {
   useWorkoutInProgress,
 } from "./hooks/useWorkoutInProgress";
 import { useThemeMode } from "./hooks/useThemeMode";
+import { useDeviceRewardsCheck } from "./hooks/useDeviceRewardsCheck";
 import { installElasticScroll } from "./services/elasticScroll";
 import type { RaidReceipt } from "./data/liveRaid";
 import { RAID_RECEIPT } from "./services/workoutOutbox";
@@ -460,6 +461,7 @@ function goToHome(): void {
 export const AuthGate: React.FC = () => {
   useThemeMode();
   const { status, player } = useAuth();
+  useDeviceRewardsCheck(player?.id);
 
   useEffect(() => {
     if (status !== "anonymous" || window.location.pathname !== PRIVACY_PATH)

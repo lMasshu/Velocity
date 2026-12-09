@@ -4,7 +4,7 @@ import {
   apiClient,
   type EquippedRewardsDto,
   type RewardCollectionDto,
-  type RewardSlot,
+  type EquippableSlot,
 } from "../services/apiClient";
 import { announceRewardsChanged } from "../services/profileBanners";
 import { useToasts } from "./useToasts";
@@ -100,7 +100,7 @@ export function useRewardCollection() {
   }, [refreshPlayer, showToast]);
 
   const equip = useCallback(
-    (slot: RewardSlot, id: string | null) => {
+    (slot: EquippableSlot, id: string | null) => {
       if (load.state !== "ready" || load.value.equipped[slot] === id) return;
       pendingRef.current = { ...pendingRef.current, [slot]: id };
       setLoad((current) => withEquipped(current, { [slot]: id }));

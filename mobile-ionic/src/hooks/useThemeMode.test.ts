@@ -25,6 +25,21 @@ describe("useThemeMode hook", () => {
     expect(restored.current.resolvedMapTheme).toBe("dark");
   });
 
+  it("mémorise le marqueur de carte et ignore un choix inconnu", () => {
+    localStorage.setItem("stride_map_marker", "licorne");
+    const { result, unmount } = renderHook(() => useThemeMode());
+    expect(result.current.mapMarker).toBe("default");
+
+    act(() => result.current.setMapMarker("comete"));
+    expect(result.current.mapMarker).toBe("comete");
+    expect(localStorage.getItem("stride_map_marker")).toBe("comete");
+    unmount();
+
+    expect(renderHook(() => useThemeMode()).result.current.mapMarker).toBe(
+      "comete",
+    );
+  });
+
   it("uses Lime Frost when no valid palette preference exists", () => {
     localStorage.setItem("stride_color_palette", "unknown-palette");
 
@@ -51,6 +66,32 @@ describe("useThemeMode hook", () => {
     expect(localStorage.getItem("stride_color_palette")).toBe("scarlet-snow");
     expect(document.documentElement.getAttribute("data-palette")).toBe(
       "scarlet-snow",
+    );
+  });
+
+  it("applique une palette régionale par ses variables, puis les retire", () => {
+    localStorage.setItem("stride_color_palette", "region-93");
+    const { result } = renderHook(() => useThemeMode());
+
+    expect(result.current.palette).toBe("region-93");
+    for (const element of [document.documentElement, document.body]) {
+      expect(element.getAttribute("data-palette")).toBe("region-93");
+      expect(element.style.getPropertyValue("--sq-region-primary")).toBe(
+        "#9277d6",
+      );
+    }
+
+    act(() => result.current.setPalette("lime-frost"));
+    expect(
+      document.documentElement.style.getPropertyValue("--sq-region-primary"),
+    ).toBe("");
+    expect(document.body.style.getPropertyValue("--sq-region-fg")).toBe("");
+  });
+
+  it("ignore une palette régionale inconnue", () => {
+    localStorage.setItem("stride_color_palette", "region-99");
+    expect(renderHook(() => useThemeMode()).result.current.palette).toBe(
+      "lime-frost",
     );
   });
 

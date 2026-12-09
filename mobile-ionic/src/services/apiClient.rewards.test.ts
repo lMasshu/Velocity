@@ -41,19 +41,21 @@ describe("ApiClient : récompenses", () => {
     vi.restoreAllMocks();
   });
 
-  it("lit les récompenses, bannières comprises, et écarte les emplacements inconnus", async () => {
+  it("lit les récompenses, bannières et palettes comprises, et écarte les emplacements inconnus", async () => {
     const event = {
       ...LEVEL_5,
       id: EVENT_BANNER,
       slot: "banner",
       imageUrl: "/api/raids/7d4a/image?v=1",
     };
+    const palette = { ...LEVEL_5, id: "palette-region-53", slot: "palette" };
     fetchMock.mockResolvedValueOnce(
       jsonResponse(200, {
         rewards: [
           LEVEL_5,
           event,
-          { ...LEVEL_5, id: "palette-inconnue", slot: "palette" },
+          palette,
+          { ...LEVEL_5, id: "objet-inconnu", slot: "inconnu" },
           { ...LEVEL_5, id: "frame-level-10", progress: -1 },
           { ...LEVEL_5, id: "frame-level-20", rarity: "mythique" },
         ],
@@ -62,7 +64,7 @@ describe("ApiClient : récompenses", () => {
     );
 
     expect(await client.getRewards()).toEqual({
-      rewards: [LEVEL_5, event, { ...LEVEL_5, id: "frame-level-20" }],
+      rewards: [LEVEL_5, event, palette, { ...LEVEL_5, id: "frame-level-20" }],
       equipped: { frame: "frame-level-5", banner: EVENT_BANNER },
     });
     expect(fetchMock.mock.calls[0][0]).toBe(`${API}/api/rewards`);

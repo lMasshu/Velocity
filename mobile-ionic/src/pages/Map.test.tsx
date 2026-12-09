@@ -21,6 +21,7 @@ import type { TrackedPosition } from "../hooks/useGeolocationTracker";
 import * as dailyQuestRoutes from "../services/dailyQuestRoutes";
 import * as workoutOutbox from "../services/workoutOutbox";
 import { isWorkoutInProgress } from "../hooks/useWorkoutInProgress";
+import { saveMapMarker } from "../hooks/useThemeMode";
 import { withAuth } from "../test/authTestUtils";
 import type { LiveRaid } from "../data/liveRaid";
 
@@ -570,6 +571,77 @@ it("oriente le marqueur selon le cap du téléphone, sans écouter hors de la ca
     expect(marker.element).toHaveClass("has-heading");
     expect(marker.rotation).toBeCloseTo(0);
   } finally {
+    Reflect.deleteProperty(window, "ondeviceorientationabsolute");
+  }
+});
+
+it("dessine le marqueur choisi dans Apparence et le redessine pendant la sortie", () => {
+  Object.defineProperty(window, "ondeviceorientationabsolute", {
+    value: null,
+    configurable: true,
+    writable: true,
+  });
+  localStorage.setItem("stride_map_marker", "boussole");
+  mapCalls.markers.length = 0;
+  vi.spyOn(geolocation, "useGeolocationTracker").mockReturnValue({
+    position: {
+      coords: [2, 49],
+      latitude: 49,
+      longitude: 2,
+      altitude: null,
+      speed: null,
+      accuracy: 5,
+      heading: null,
+      timestamp: 100000,
+    },
+    status: "tracking",
+    error: null,
+    resetSpeedHistory: vi.fn(),
+    retry: vi.fn(),
+  });
+
+  try {
+    render(
+      <MemoryRouter
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        initialEntries={["/enregistrer"]}
+      >
+        <MapPage />
+      </MemoryRouter>,
+    );
+    const marker = mapCalls.markers.find(({ element }) =>
+      element.classList.contains("workout-player-marker"),
+    )!;
+    // Boussole d'or : pastille et flèche ambrées.
+    expect(marker.element.innerHTML).toContain("#f59e0b");
+    act(() => {
+      window.dispatchEvent(
+        Object.assign(new Event("deviceorientationabsolute"), {
+          alpha: 90,
+          beta: 0,
+          gamma: 0,
+          absolute: true,
+        }),
+      );
+    });
+    expect(marker.element).toHaveClass("has-heading");
+
+    // Le nouveau dessin remplace le contenu, pas le cap posé sur l'élément.
+    act(() => saveMapMarker("balise"));
+    expect(marker.element).toHaveClass("has-heading");
+    expect(marker.rotation).toBeCloseTo(270);
+    expect(
+      mapCalls.markers.filter(({ element }) =>
+        element.classList.contains("workout-player-marker"),
+      ),
+    ).toHaveLength(1);
+    expect(marker.element.innerHTML).toContain("#1d4ed8");
+    expect(marker.element.querySelector(".workout-marker-dot")).not.toBeNull();
+    expect(
+      marker.element.querySelector(".workout-marker-arrow"),
+    ).not.toBeNull();
+  } finally {
+    localStorage.removeItem("stride_map_marker");
     Reflect.deleteProperty(window, "ondeviceorientationabsolute");
   }
 });

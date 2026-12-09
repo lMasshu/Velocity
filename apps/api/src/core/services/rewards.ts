@@ -1,11 +1,14 @@
 import type { Rarity } from './achievements.js';
+import { regions, type Region } from './regions.js';
 
 /**
  * Récompenses cosmétiques (#168). Rien n'est stocké à leur déblocage : elles se déduisent
  * du niveau et des objectifs communs atteints, ce qui les rend rétroactives et idempotentes.
- * Seul le choix équipé est enregistré, sur le compte.
+ * Le cadre et la bannière équipés sont enregistrés sur le compte ; la palette et le marqueur
+ * de carte, propres à l'appareil, restent dans l'application, qui vérifie seulement qu'ils
+ * sont débloqués.
  */
-export type RewardSlot = 'frame' | 'banner';
+export type RewardSlot = 'frame' | 'banner' | 'palette' | 'marker';
 
 export type RewardCondition =
   | { kind: 'level'; target: number }
@@ -14,7 +17,11 @@ export type RewardCondition =
   /** Objectifs nationaux atteints avec une contribution. */
   | { kind: 'national'; target: number }
   /** Objectif commun d'un événement de l'administration, atteint avec une contribution. */
-  | { kind: 'event'; raidId: string; target: 1 };
+  | { kind: 'event'; raidId: string; target: 1 }
+  /** Objectif commun d'un défi régional de cette région, atteint avec une contribution. */
+  | { kind: 'region'; regionCode: string; target: 1 }
+  /** Nombre de régions dont un défi régional a été atteint avec une contribution. */
+  | { kind: 'regions'; target: number };
 
 export interface RewardDefinition {
   id: string;
@@ -39,6 +46,8 @@ export interface RewardFacts {
   completedObjectives: number;
   completedNational: number;
   completedEvents: readonly CompletedEvent[];
+  /** Codes des régions dont un défi régional atteint a reçu une contribution du joueur. */
+  completedRegions: readonly string[];
 }
 
 export interface EquippedRewards {
@@ -64,6 +73,28 @@ const objectivesFrame = (target: number, name: string, rarity: Rarity): RewardDe
     : `Contribuer à ${target} objectifs communs atteints.`,
   rarity,
   condition: { kind: 'objectives', target },
+});
+
+/** Palette régionale : ne change que les accents de l'application, choisie sur l'appareil. */
+const regionalPalette = ({ code, name }: Region): RewardDefinition => ({
+  id: `palette-region-${code}`,
+  slot: 'palette',
+  name: `Palette ${name}`,
+  description: `Contribuer à un défi collectif « ${name} » dont l’objectif commun est atteint.`,
+  rarity: 'rare',
+  condition: { kind: 'region', regionCode: code, target: 1 },
+});
+
+/** Marqueur de position de la carte d'enregistrement, selon le nombre de régions atteintes. */
+const regionsMarker = (target: number, name: string, rarity: Rarity): RewardDefinition => ({
+  id: `marker-regions-${target}`,
+  slot: 'marker',
+  name,
+  description: target === regions.length
+    ? `Contribuer à un défi collectif atteint dans chacune des ${target} régions.`
+    : `Contribuer à un défi collectif atteint dans ${target} régions différentes.`,
+  rarity,
+  condition: { kind: 'regions', target },
 });
 
 export const FRANCE_BANNER_ID = 'banner-france';
@@ -92,6 +123,10 @@ export const rewards: readonly RewardDefinition[] = [
     rarity: 'rare',
     condition: { kind: 'national', target: 1 },
   },
+  ...regions.map(regionalPalette),
+  regionsMarker(2, 'Marqueur Balise', 'rare'),
+  regionsMarker(5, 'Marqueur Comète', 'epic'),
+  regionsMarker(regions.length, 'Marqueur Boussole d’or', 'legendary'),
 ];
 
 function eventBanner(event: CompletedEvent): RewardDefinition {
@@ -137,6 +172,10 @@ function factFor(condition: RewardCondition, facts: RewardFacts): number {
       return facts.completedNational;
     case 'event':
       return facts.completedEvents.some(({ raidId }) => raidId === condition.raidId) ? 1 : 0;
+    case 'region':
+      return facts.completedRegions.includes(condition.regionCode) ? 1 : 0;
+    case 'regions':
+      return facts.completedRegions.length;
   }
 }
 
