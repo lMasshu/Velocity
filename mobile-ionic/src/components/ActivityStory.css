@@ -1,39 +1,41 @@
 /* ==========================================================================
    La sortie en chiffres. Un seul point focal : la première image (la distance) en
-   grand, sur une teinte de la couleur principale ; les autres en liste plus discrète,
-   chiffre et phrase sur la même ligne de base, chiffres alignés à droite.
+   grand, sur la surface secondaire des cartes ; les autres en liste dessous, chiffre et
+   phrase sur la même ligne de base.
 
-   La teinte reste un fond : le lime n'a pas le contraste d'un texte en mode clair, le
-   texte garde donc --sq-text-main. Espacements : échelle de 8 px (--sq-space-*).
+   Couleurs du système : chiffres en --sq-accent-text (la teinte des chiffres mis en
+   avant dans toute l'appli, lisible dans chaque palette et chaque mode), phrases en
+   --sq-text-main, surface --sq-surface-card-subtle. Espacements : échelle de 8 px.
    ========================================================================== */
 
+/* Deux colonnes partagées par toutes les lignes de la liste : la colonne des chiffres
+   prend la largeur du plus long, et les phrases commencent toutes au même endroit. */
 .sq-activity-story-list {
   display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--sq-space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* --- Les images suivantes : une ligne chacune, séparées d'un filet -------- */
-
 .sq-activity-story-line {
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: subgrid;
   align-items: baseline;
-  gap: var(--sq-space-1-half);
-  padding-block: var(--sq-space-1-half);
+  padding: var(--sq-space-1-half) var(--sq-space-2);
   border-top: 1px solid var(--sq-border);
 }
 
 .sq-activity-story-value {
-  flex: none;
-  min-width: 5.5ch;
-  color: var(--sq-text-main);
+  color: var(--sq-accent-text);
   font-size: 1.5rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   line-height: 1.1;
-  text-align: end;
   white-space: nowrap;
 }
 
@@ -49,6 +51,7 @@
 /* --- La première image, mise en avant ----------------------------------- */
 
 .sq-activity-story-line:first-child {
+  display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--sq-space-1);
@@ -56,16 +59,14 @@
   padding: var(--sq-space-2);
   border-top: 0;
   border-radius: var(--sq-radius-md);
-  background: rgba(var(--sq-primary-rgb), 0.15);
+  background: var(--sq-surface-card-subtle);
 }
 
 .sq-activity-story-line:first-child .sq-activity-story-value {
-  min-width: 0;
   font-size: clamp(2.5rem, 12vw, 3rem);
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1;
-  text-align: start;
 }
 
 .sq-activity-story-line:first-child .sq-activity-story-text {
@@ -74,7 +75,7 @@
   line-height: 1.3;
 }
 
-/* Le filet n'a de sens qu'entre deux lignes discrètes, pas sous la mise en avant. */
+/* Pas de filet juste sous la mise en avant. */
 .sq-activity-story-line:nth-child(2) {
   border-top: 0;
 }

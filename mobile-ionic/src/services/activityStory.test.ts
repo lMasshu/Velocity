@@ -25,14 +25,10 @@ describe("storyCandidates", () => {
     const candidates = storyCandidates(facts({ distanceMeters: 213 }));
 
     expect(texts(candidates.distance)).toEqual([
-      "328 baguettes mises bout à bout.",
-      "18 longueurs de bus mises bout à bout.",
-      "9 longueurs de court de tennis.",
       "4,3 longueurs de bassin olympique, sans se mouiller.",
       "2 terrains de football parcourus.",
     ]);
     expect(texts(candidates.climb)).toEqual([
-      "141 marches d'escalier gravies.",
       "8 étages gravis, sans ascenseur.",
       "4,8 girafes empilées à escalader.",
     ]);
@@ -59,7 +55,7 @@ describe("storyCandidates", () => {
       "2 marathons mis bout à bout.",
     );
     expect(texts(candidates.distance)).not.toContainEqual(
-      expect.stringContaining("baguette"),
+      expect.stringContaining("terrain"),
     );
     expect(texts(candidates.climb)).toContain(
       "2 fois la hauteur de la tour Eiffel en montée.",
@@ -71,10 +67,7 @@ describe("storyCandidates", () => {
     const walk = storyCandidates(
       facts({ distanceMeters: 5000, activeSeconds: 3600 }),
     );
-    expect(texts(walk.speed)).toEqual([
-      "1\u202f389 fois plus vite qu'un escargot.",
-      "17 fois plus vite qu'une tortue.",
-    ]);
+    expect(texts(walk.speed)).toEqual(["17 fois plus vite qu'une tortue."]);
 
     const run = storyCandidates(
       facts({ distanceMeters: 10_000, activeSeconds: 3600 }),
@@ -114,7 +107,7 @@ describe("storyLines", () => {
   it("choisit une image par mesure, toujours la même pour une sortie", () => {
     const lines = storyLines(facts());
 
-    expect(lines.length).toBeLessThanOrEqual(MAX_STORY_LINES);
+    expect(lines).toHaveLength(MAX_STORY_LINES);
     expect(lines[0].id).toBe("distance");
     expect(new Set(lines.map((line) => line.id)).size).toBe(lines.length);
     expect(storyLines(facts())).toEqual(lines);

@@ -22,7 +22,7 @@ export interface StoryLine {
 /**
  * Une image : la mesure divisée par `size` donne le chiffre, suivi de `one` (moins de 2)
  * ou de `many`. Retenue seulement si le chiffre tombe entre `min` et `max`, pour éviter
- * « 0,1 marathon » comme « 40 000 baguettes ».
+ * « 0,1 marathon » comme « 900 terrains de football ».
  */
 interface Comparison {
   size: number;
@@ -34,24 +34,6 @@ interface Comparison {
 
 /** Ordres de grandeur arrondis, assez connus pour parler d'eux-mêmes. */
 const DISTANCE_COMPARISONS: Comparison[] = [
-  {
-    size: 0.65,
-    one: "baguette mise bout à bout.",
-    many: "baguettes mises bout à bout.",
-    max: 2000,
-  },
-  {
-    size: 12,
-    one: "longueur de bus.",
-    many: "longueurs de bus mises bout à bout.",
-    max: 300,
-  },
-  {
-    size: 23.77,
-    one: "longueur de court de tennis.",
-    many: "longueurs de court de tennis.",
-    max: 300,
-  },
   {
     size: 50,
     one: "longueur de bassin olympique.",
@@ -102,12 +84,6 @@ const DISTANCE_COMPARISONS: Comparison[] = [
 ];
 
 const CLIMB_COMPARISONS: Comparison[] = [
-  {
-    size: 0.17,
-    one: "marche d'escalier.",
-    many: "marches d'escalier gravies.",
-    max: 5000,
-  },
   {
     size: 3,
     one: "étage gravi, sans ascenseur.",
@@ -163,11 +139,6 @@ const DURATION_COMPARISONS: Comparison[] = [
 
 /** En km/h, ordres de grandeur. */
 const SPEED_COMPARISONS: Comparison[] = [
-  {
-    size: 0.0036,
-    one: "fois la vitesse d'un escargot.",
-    many: "fois plus vite qu'un escargot.",
-  },
   {
     size: 0.3,
     one: "fois la vitesse d'une tortue.",
@@ -274,13 +245,13 @@ const TOPICS: StoryTopic[] = [
   "speed",
   "moving",
 ];
-/** Assez pour varier, pas au point de noyer les statistiques. */
-export const MAX_STORY_LINES = 4;
+/** Trois chiffres : assez pour raconter, sans noyer les statistiques. */
+export const MAX_STORY_LINES = 3;
 
 /**
  * Une image par mesure, tirée de la sortie (type et heure de départ). Les mesures
- * tournent aussi : avec cinq mesures possibles pour quatre places, celle qui reste de
- * côté change d'une sortie à l'autre ; la distance ouvre toujours.
+ * tournent aussi : trois places pour cinq mesures possibles, la distance ouvre toujours
+ * et les deux autres places changent d'une sortie à l'autre.
  */
 export function storyLines(facts: OutingFacts): StoryLine[] {
   const seed = hash(`${facts.activityType}|${facts.startedAt}`);
@@ -293,10 +264,11 @@ export function storyLines(facts: OutingFacts): StoryLine[] {
   });
   if (picked.length <= MAX_STORY_LINES) return picked;
 
+  // La première mesure ouvre toujours ; les places restantes tournent entre les autres.
   const [first, ...others] = picked;
-  const dropped = 1 + (seed % others.length);
-  return [
-    first,
-    ...picked.slice(1).filter((_, index) => index + 1 !== dropped),
-  ];
+  const start = seed % others.length;
+  const kept = others
+    .map((_, offset) => others[(start + offset) % others.length])
+    .slice(0, MAX_STORY_LINES - 1);
+  return [first, ...others.filter((line) => kept.includes(line))];
 }
