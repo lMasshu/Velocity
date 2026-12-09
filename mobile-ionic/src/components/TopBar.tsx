@@ -92,6 +92,7 @@ const TopBar: React.FC<TopBarProps> = ({
             <PlayerAvatar
               username={player?.username ?? ""}
               avatarUrl={player?.avatarUrl}
+              frame={player?.equippedFrame}
               className="top-bar-avatar"
             />
           </IonButton>

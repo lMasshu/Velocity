@@ -38,3 +38,55 @@ describe("PlayerAvatar", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 });
+
+describe("PlayerAvatar avec un cadre", () => {
+  it("dessine le cadre connu par-dessus la photo, sans la réduire", () => {
+    const { container } = render(
+      <PlayerAvatar username="test" frame="frame-level-100" />,
+    );
+    const root = container.firstElementChild!;
+    expect(root).toHaveAttribute("data-frame", "frame-level-100");
+
+    const svg = container.querySelector("svg.sq-player-avatar-frame");
+    expect(svg).toHaveClass("sq-trophy-legendary");
+    expect(root).toHaveAttribute("aria-hidden", "true");
+    expect(svg!.children.length).toBeGreaterThan(0);
+
+    const face = container.querySelector<HTMLElement>(".sq-player-avatar-face");
+    expect(face).toHaveTextContent("T");
+    // La photo garde la taille de la classe : aucune marge propre au cadre.
+    expect(face!.getAttribute("style")).toBeNull();
+    expect(root.getAttribute("style")).toBeNull();
+    // Le carré commun des cadres (demi-côté 54) sert de viewBox.
+    expect(svg).toHaveAttribute("viewBox", "-4 -4 108 108");
+  });
+
+  it("dore tous les cadres, quelle que soit leur rareté", () => {
+    const { container } = render(
+      <PlayerAvatar username="test" frame="frame-level-5" />,
+    );
+    expect(container.querySelector("svg")).toHaveClass("sq-trophy-legendary");
+  });
+
+  it("ignore un identifiant de cadre inconnu", () => {
+    const { container } = render(
+      <PlayerAvatar username="test" frame="frame-inconnu" />,
+    );
+    expect(container.querySelector("svg")).toBeNull();
+    expect(container.querySelector("[data-frame]")).toBeNull();
+    expect(screen.getByText("T")).toBeInTheDocument();
+  });
+});
+
+describe("PlayerAvatar face à un cadre inattendu", () => {
+  it.each(["constructor", "toString", "__proto__"])(
+    "ignore le nom de propriété héritée %s",
+    (frame) => {
+      const { container } = render(
+        <PlayerAvatar username="test" frame={frame} />,
+      );
+      expect(container.querySelector("svg")).toBeNull();
+      expect(screen.getByText("T")).toBeInTheDocument();
+    },
+  );
+});

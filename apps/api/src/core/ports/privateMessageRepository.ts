@@ -8,7 +8,7 @@ export interface PrivateMessage {
 }
 
 export interface PrivateConversation {
-  peer: Pick<PublicPlayer, 'id' | 'username' | 'avatarUrl'>;
+  peer: Pick<PublicPlayer, 'id' | 'username' | 'avatarUrl' | 'equippedFrame'>;
   lastMessage: PrivateMessage;
   unreadCount: number;
 }

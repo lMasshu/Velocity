@@ -158,11 +158,12 @@ CREATE TABLE IF NOT EXISTS duel_participants (
 CREATE INDEX IF NOT EXISTS duel_participants_player_idx ON duel_participants (player_id);
 
 -- Notifications d'équipe et de duel : sans auteur et avec une dedupe_key, comme les autres
--- événements de jeu (notifications_actor_check ne change pas). Même liste qu'init.sql et
--- 026_game_notifications.sql, rejoués avant cette migration à chaque déploiement : une liste
+-- événements de jeu (notifications_actor_check ne change pas). Même liste qu'init.sql,
+-- 026_game_notifications.sql et 035_recompenses.sql, rejoués avec cette migration à chaque déploiement : une liste
 -- plus courte dans l'un d'eux refuserait les notifications déjà enregistrées.
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_type_check CHECK (type IN (
     'follow', 'raid_started', 'raid_defeated', 'quest_completed', 'achievement',
-    'team_invitation', 'duel_received', 'duel_selected', 'duel_closed'
+    'team_invitation', 'duel_received', 'duel_selected', 'duel_closed',
+    'reward_unlocked'
 ));

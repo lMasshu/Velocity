@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { PgAchievementRepository } from './infrastructure/repositories/postgres/pgAchievementRepo.js';
+import { PgRewardRepository } from './infrastructure/repositories/postgres/pgRewardRepo.js';
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { buildApp, type AppDependencies } from './infrastructure/http/app.js';
@@ -52,7 +53,7 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'achievementRepo' | 'adminRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'routeLibraryRepo' | 'teamRepo' | 'duelRepo' | 'strava'> & {
+  Pick<AppDependencies, 'achievementRepo' | 'rewardRepo' | 'adminRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'routeLibraryRepo' | 'teamRepo' | 'duelRepo' | 'strava'> & {
     pushRepo?: PgPushRepository;
     privacy?: AppDependencies['privacy'];
     privacyErasure?: PgPrivacyErasure;
@@ -141,6 +142,7 @@ async function storage(): Promise<
     moderationRepo: new PgModerationRepository(pool),
     questRepo: new PgDailyQuestRepository(pool),
     achievementRepo: new PgAchievementRepository(pool),
+    rewardRepo: new PgRewardRepository(pool),
     adminRepo: new PgAdminRepository(pool),
     routeLibraryRepo: new PgRouteLibraryRepository(pool),
     teamRepo,

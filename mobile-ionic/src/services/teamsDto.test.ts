@@ -271,6 +271,17 @@ describe("joueur d'une équipe", () => {
     });
   });
 
+  it("recopie le cadre d'avatar équipé et ignore une valeur illisible", () => {
+    expect(toTeamPlayer({ ...LEA, equippedFrame: "frame-level-5" })).toEqual({
+      ...LEA,
+      equippedFrame: "frame-level-5",
+    });
+    expect(toTeamPlayer({ ...LEA, equippedFrame: null })).not.toHaveProperty(
+      "equippedFrame",
+    );
+    expect(toTeamPlayer({ ...LEA, equippedFrame: 5 })).toEqual(LEA);
+  });
+
   it.each<[string, unknown]>([
     ["sans identifiant", without(LEA, "id")],
     ["au pseudo vide", { ...LEA, username: " " }],

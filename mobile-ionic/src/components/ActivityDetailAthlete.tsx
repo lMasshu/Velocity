@@ -20,6 +20,7 @@ export default function ActivityDetailAthlete({
       <PlayerAvatar
         username={player.username}
         avatarUrl={player.avatarUrl}
+        frame={player.equippedFrame}
         className="sq-activity-detail-athlete-avatar"
       />
       <span className="sq-activity-detail-athlete-identity">

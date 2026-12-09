@@ -177,6 +177,7 @@ const PlayerCard: React.FC<PlayerCardProps> = ({
           <PlayerAvatar
             username={player.username}
             avatarUrl={player.avatarUrl}
+            frame={player.equippedFrame}
             className="friends-avatar"
           />
           <span
@@ -467,6 +468,7 @@ const FriendSearch: React.FC = () => {
           <PlayerAvatar
             username={entry.username}
             avatarUrl={entry.avatarUrl}
+            frame={entry.equippedFrame}
             className="friends-avatar guild-podium-avatar"
           />
           <span className="guild-podium-rank-tag">#{entry.rank}</span>
@@ -609,6 +611,7 @@ const FriendSearch: React.FC = () => {
                       <PlayerAvatar
                         username={friend.username}
                         avatarUrl={friend.avatarUrl}
+                        frame={friend.equippedFrame}
                         className="friends-bubble-avatar"
                       />
                       <span className="friends-bubble-name">

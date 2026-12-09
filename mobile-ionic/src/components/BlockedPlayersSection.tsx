@@ -120,6 +120,7 @@ export default function BlockedPlayersSection() {
                   <PlayerAvatar
                     username={player.username}
                     avatarUrl={player.avatarUrl}
+                    frame={player.equippedFrame}
                     className="blocked-player-avatar"
                   />
                   <span className="blocked-player-name">{player.username}</span>

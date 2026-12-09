@@ -145,6 +145,7 @@ export default function DuelSelectionEditor({
                 <PlayerAvatar
                   username={candidate.player.username}
                   avatarUrl={candidate.player.avatarUrl}
+                  frame={candidate.player.equippedFrame}
                   className="sq-team-avatar"
                 />
                 {/* Les espaces entre blocs ne s'affichent pas (flex), mais séparent les

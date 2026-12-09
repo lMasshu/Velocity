@@ -216,6 +216,14 @@ En mode worker, `POST /api/raids/batches/async` accepte le lot GPS authentifié 
 - Les distances et durées utilisent les valeurs enregistrées côté serveur. Les jours et mois de pratique sont comptés en UTC, et les semaines commencent le lundi en UTC ; les séries et la diversité mensuelle retiennent le meilleur résultat historique. Le semi-marathon est un palier propre à 21 100 m : les anciens reçus du 20 km restent valides.
 - **Matinal du bitume** et **Marche digestive** utilisent l’heure de fin en `Europe/Paris` (heure d’été comprise). Le premier exige une course terminée avant 7 h ; le second une marche de 20 à 40 minutes actives terminée entre 18 h inclus et 22 h exclu. Les activités historiques avec une heure de fin comptent.
 
+# Récompenses de progression (#168)
+
+- Le catalogue est dans `apps/api/src/core/services/rewards.ts`. Les cadres d’avatar ont deux sources : le niveau (`frame-level-5`, `10`, `20`, `30`, `50`, `75`, `100`) et les objectifs communs atteints (`frame-objectives-1`, `5`, `15`). Un objectif commun atteint est un défi collectif `completed`, de cycle ou créé par l’administration, auquel le joueur a contribué.
+- Rien n’est enregistré au déblocage : l’état se recalcule à chaque lecture depuis `players.level` et `raid_contributions`. Seul le cadre équipé est stocké (`players.equipped_frame`, migration `035_recompenses.sql`).
+- `GET /api/rewards` (session requise, `Cache-Control: no-store`) renvoie `{ rewards, equipped }`. Chaque récompense expose `id`, `slot` (`frame`), `name`, `description` (sa condition), `rarity`, `unlocked`, `progress` (plafonné à `target`) et `target`. `equipped` vaut `{ frame }` (`null` sans cadre).
+- `PUT /api/rewards/equipped` avec `{ "frame": "frame-level-5" }`, ou `{ "frame": null }` pour retirer le cadre, renvoie `{ equipped }`. Un identifiant inconnu, d’un autre emplacement ou une clé en trop donne `400` (« Récompense invalide. ») ; un cadre verrouillé donne `409` `{ "code": "REWARD_LOCKED", "error": "Récompense verrouillée." }`.
+- Le cadre équipé est public : `equippedFrame` (`string | null`) accompagne le joueur dans `GET /api/players/me`, les listes de joueurs (`PUBLIC_COLUMNS`), le profil public, y compris restreint, l’interlocuteur de la boîte de réception et les membres d’une équipe. Il n’est pas revérifié à la lecture : un cadre reste équipé si son objectif ne compte plus (défi supprimé par l’administration).
+
 # Bibliothèque de parcours
 
 - Chaque sortie GPS enregistrée (`POST /api/activities`) est rattachée au parcours du même sport qu’elle suit : départ et arrivée à moins de 200 m, distance à ±15 % et tracé à moins de 100 m (distance de Hausdorff). Sinon elle crée un parcours non publié. La natation et les sorties de moins de 1 km sont ignorées. Au démarrage, l’API rattache les sorties plus anciennes.
@@ -232,6 +240,7 @@ En mode worker, `POST /api/raids/batches/async` accepte le lot GPS authentifié 
   - `quest_completed` : `{ questId, xp, trophies }`. Il est envoyé quand un défi du jour est validé, par preuve GPS ou par une nage importée. `trophies` liste les trophées (`id`, `name`) dont le défi du jour a atteint l’objectif.
   - `achievement` : `{ trophy: { id, name } }`. Il est envoyé quand une sortie enregistrée ou une première contribution à un défi collectif atteint l’objectif d’un trophée. Le trophée reste à réclamer depuis le profil.
   - `team_invitation` : `{ invitationId, teamName }` ; `duel_received` et `duel_selected` : `{ duelId, teamName }` ; `duel_closed` : `{ duelId }`. Destinataires, moments d’envoi et dédoublonnage : voir « Équipes et duels ».
+  - `reward_unlocked` : `{ reward: { id, name } }`, dédoublonnée par l’identifiant de la récompense. Un cadre de niveau est notifié dans la transaction du gain de points de progression qui fait franchir le niveau (sortie, défi du jour, trophée réclamé ou récompense d’un défi collectif) ; un cadre d’objectifs communs dans la transaction du lot de contribution qui fait franchir le seuil, à chaque contributeur du défi que ce lot fait atteindre, ou au seul auteur d’une contribution arrivée après l’objectif. Un seuil déjà franchi avant la mise en ligne n’est pas notifié.
 - `bossName` garde le nom du défi collectif au moment de l’envoi, mais l’application ne l’affiche plus : elle montre « Un nouveau défi collectif national commence ! », « Un nouveau défi collectif commence dans ta région ! » ou « Objectif collectif atteint ! », suivi des points gagnés. Le nom d’un trophée (`trophy.name`, `trophies[].name`) est figé à l’envoi, mais `GET /api/notifications` le remplace par le nom actuel du catalogue, relu par identifiant (`withCurrentTrophyNames`, ancien palier du 20 km compris) ; un identifiant absent du catalogue garde le nom stocké. Renommer un trophée ne demande donc aucune migration.
 - Un même événement (défi collectif, défi du jour, trophée, invitation d’équipe, duel) ne notifie qu’une fois par joueur, même rejoué. Une notification qui ne peut pas être enregistrée ne fait jamais échouer la sortie ou le défi du jour qui la déclenche.
 - Le suivi d’un auteur banni ou suspendu est masqué, pastille comprise : il n’est ni listé (filtre avant la limite), ni compté dans `unreadCount`, ni modifié par `read-state`, même nommé dans `ids`, et revient dans le même état à la levée de la sanction. Un événement de jeu n’a pas d’auteur : il n’est jamais masqué.
@@ -305,6 +314,7 @@ interface TeamPlayer {
   avatarUrl: string | null; // « /api/players/:id/avatar?v=… », null sans photo
   practicedSport: string | null; // sport du profil (PRACTICED_SPORTS), null s’il n’est pas renseigné
   accountVisibility: 'public' | 'private';
+  equippedFrame: string | null; // cadre d’avatar équipé (#168), null sans cadre
 }
 
 interface TeamSportSchedule {

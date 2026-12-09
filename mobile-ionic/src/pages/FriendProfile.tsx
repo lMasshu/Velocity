@@ -202,6 +202,7 @@ function FriendProfilePage({
                 <PlayerAvatar
                   username={profile.player.username}
                   avatarUrl={profile.player.avatarUrl}
+                  frame={profile.player.equippedFrame}
                   className="friend-chat-header-avatar"
                 />
                 <span>{profile.player.username}</span>

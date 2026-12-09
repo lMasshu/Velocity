@@ -619,6 +619,7 @@ describe('détail d’une sortie d’un ami', () => {
       'accountVisibility',
       'avatarUrl',
       'createdAt',
+      'equippedFrame',
       'experience',
       'id',
       'level',

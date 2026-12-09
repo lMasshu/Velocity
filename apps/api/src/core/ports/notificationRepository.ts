@@ -20,7 +20,9 @@ export type GameNotification =
   // Joueur ajouté à une sélection (`teamName` : équipe adverse).
   | { type: 'duel_selected'; data: { duelId: string; teamName: string } }
   // Duel clos, pour chaque participant : insérée dans la transaction de clôture.
-  | { type: 'duel_closed'; data: { duelId: string } };
+  | { type: 'duel_closed'; data: { duelId: string } }
+  // Récompense cosmétique débloquée (#168), dédoublonnée par son identifiant : nom figé à l'envoi.
+  | { type: 'reward_unlocked'; data: { reward: { id: string; name: string } } };
 
 export type NotificationType = 'follow' | GameNotification['type'];
 

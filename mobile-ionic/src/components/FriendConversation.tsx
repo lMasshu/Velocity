@@ -314,6 +314,7 @@ export default function FriendConversation({
           <PlayerAvatar
             username={peer.username}
             avatarUrl={peer.avatarUrl}
+            frame={peer.equippedFrame}
             className="friend-detail-avatar"
           />
           <p>Écris un premier message à {peer.username}.</p>
@@ -374,6 +375,7 @@ export default function FriendConversation({
                       <PlayerAvatar
                         username={peer.username}
                         avatarUrl={peer.avatarUrl}
+                        frame={peer.equippedFrame}
                         className="friend-chat-avatar"
                       />
                     )}
