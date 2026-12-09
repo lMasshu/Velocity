@@ -46,6 +46,8 @@
 }
 
 .sq-pace-alert-live-zone.zone-unavailable,
+.sq-pace-alert-live-zone.zone-stopped,
+.sq-pace-alert-live-zone.zone-weak,
 .sq-pace-alert-live-zone.zone-off {
   color: var(--sq-text-muted);
 }

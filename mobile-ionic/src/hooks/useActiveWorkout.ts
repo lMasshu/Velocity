@@ -9,12 +9,12 @@ import {
 import type { GeneratedQuest } from "../services/questGenerator";
 import { getLivePace, type LivePaceState } from "../services/livePace";
 import {
-  classifySpeed,
   initialPaceAlertState,
+  paceAlertDisplayState,
   stepPaceAlert,
   type PaceAlertConfig,
+  type PaceAlertDisplayZone,
   type PaceAlertState,
-  type PaceAlertZone,
 } from "../services/paceAlert";
 import { vibratePaceAlert } from "../services/paceAlertHaptics";
 import type { SportType } from "../services/activityStats";
@@ -58,9 +58,6 @@ export interface ActiveWorkoutMetrics {
   simulating: boolean;
   paceAlert: PaceAlertMetric;
 }
-
-/** Zone affichée : « unavailable » quand l'allure ou la vitesse n'est pas fiable. */
-export type PaceAlertDisplayZone = PaceAlertZone | "unavailable";
 
 export interface PaceAlertMetric {
   /** Alerte choisie au départ et pas encore coupée pendant la sortie. */
@@ -134,22 +131,18 @@ export function useActiveWorkout(
   const paceConfigRef = useRef(paceAlert);
   paceConfigRef.current = paceAlert;
   const paceAlertStateRef = useRef<PaceAlertState>(initialPaceAlertState());
-  const [paceAlertZone, setPaceAlertZone] =
-    useState<PaceAlertDisplayZone | null>(null);
   const togglePaceAlert = useCallback((): void => {
     paceAlertStateRef.current = initialPaceAlertState();
-    setPaceAlertZone(null);
     setPaceAlertOn((on) => !on);
   }, []);
   useEffect(() => {
     setPaceAlertOn(paceAlert !== null);
     paceAlertStateRef.current = initialPaceAlertState();
   }, [paceAlert]);
-  // Pause, fin ou nouvelle sortie : la confirmation et la zone repartent de zéro.
+  // Pause, fin ou nouvelle sortie : la confirmation repart de zéro.
   useEffect(() => {
     if (status === "recording") return;
     paceAlertStateRef.current = initialPaceAlertState();
-    setPaceAlertZone(null);
   }, [status]);
 
   const apply = useCallback((action: RecordingAction): void => {
@@ -213,11 +206,6 @@ export function useActiveWorkout(
           nowMs,
         );
         paceAlertStateRef.current = outcome.state;
-        setPaceAlertZone(
-          pace.state === "moving" && position.speed !== null
-            ? classifySpeed(position.speed, config.target)
-            : "unavailable",
-        );
         if (outcome.signal) void vibratePaceAlert(outcome.signal);
       }
     },
@@ -502,7 +490,14 @@ export function useActiveWorkout(
       paceAlert: {
         enabled: paceAlert !== null && paceAlertOn,
         config: paceAlert,
-        zone: paceAlertOn ? paceAlertZone : null,
+        zone:
+          status === "recording" && paceAlertOn && paceAlert
+            ? paceAlertDisplayState(
+                pace.state,
+                pacePosition?.speed ?? null,
+                paceAlert.target,
+              )
+            : null,
       },
     },
     startWorkout,

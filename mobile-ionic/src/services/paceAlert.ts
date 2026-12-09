@@ -205,11 +205,34 @@ export function paceAlertLabel(zone: PaceAlertZone): string {
   return "Dans la cible";
 }
 
+/** État affiché : une zone de cible, ou pourquoi aucune zone n'est donnée. */
+export type PaceAlertDisplayZone =
+  PaceAlertZone | "stopped" | "weak" | "unavailable";
+
+/**
+ * État affiché à partir de la mesure d'allure du moment (même source que l'allure affichée).
+ * « À l'arrêt » et « GPS faible » ne déclenchent jamais de signal.
+ */
+export function paceAlertDisplayState(
+  state: LivePaceState,
+  speedMps: number | null,
+  target: PaceAlertTarget,
+): PaceAlertDisplayZone {
+  if (state === "moving" && speedMps !== null) {
+    return classifySpeed(speedMps, target);
+  }
+  if (state === "stopped") return "stopped";
+  if (state === "weak") return "weak";
+  return "unavailable";
+}
+
 /** Libellé d'état affiché sur l'écran de sortie, y compris quand la mesure n'est pas fiable. */
 export function paceAlertDisplayLabel(
-  zone: PaceAlertZone | "unavailable",
+  zone: PaceAlertDisplayZone,
   speedUnit: boolean,
 ): string {
+  if (zone === "stopped") return "À l'arrêt";
+  if (zone === "weak") return "Signal GPS faible";
   if (zone === "unavailable") {
     return speedUnit ? "Vitesse indisponible" : "Allure indisponible";
   }

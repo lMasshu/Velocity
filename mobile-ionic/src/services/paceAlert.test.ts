@@ -5,6 +5,7 @@ import {
   initialPaceAlertState,
   PACE_ALERT_DOUBLE_GAP_MS,
   paceAlertDisplayLabel,
+  paceAlertDisplayState,
   paceAlertLabel,
   paceAlertPattern,
   parsePaceBound,
@@ -332,6 +333,28 @@ describe("présentation", () => {
       "Vitesse indisponible",
     );
     expect(paceAlertDisplayLabel("fast", false)).toBe("Trop rapide");
+  });
+
+  it("distingue arrêt, GPS faible et allure indisponible", () => {
+    expect(paceAlertDisplayLabel("stopped", false)).toBe("À l'arrêt");
+    expect(paceAlertDisplayLabel("weak", false)).toBe("Signal GPS faible");
+    expect(paceAlertDisplayLabel("unavailable", false)).toBe(
+      "Allure indisponible",
+    );
+  });
+
+  it("calcule l'état affiché depuis la mesure d'allure du moment", () => {
+    expect(paceAlertDisplayState("moving", FAST, runTarget)).toBe("fast");
+    expect(paceAlertDisplayState("moving", IN, runTarget)).toBe("in");
+    expect(paceAlertDisplayState("stopped", 0, runTarget)).toBe("stopped");
+    expect(paceAlertDisplayState("weak", null, runTarget)).toBe("weak");
+    expect(paceAlertDisplayState("unavailable", null, runTarget)).toBe(
+      "unavailable",
+    );
+    // En mouvement sans vitesse connue : pas d'état fiable.
+    expect(paceAlertDisplayState("moving", null, runTarget)).toBe(
+      "unavailable",
+    );
   });
 
   it("trop rapide : deux pulsations à 1 s d'écart ; trop lent : une pulsation longue", () => {
