@@ -439,6 +439,74 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
     expect(await contributions(duelId)).toEqual({ [amy.id]: 0, [ben.id]: 0 });
   });
 
+  it('une somme au-delà d’un entier est plafonnée, à la lecture comme à la clôture', async () => {
+    const [ivy, jon] = [await create('ivy'), await create('jon')];
+    await newTeam(ivy, 'Plafond A');
+    const teamJon = await newTeam(jon, 'Plafond B');
+    const duelId = await activeDuel([ivy], [jon], teamJon);
+    // Deux sorties acceptées dont la somme dépasse 2 147 483 647 m.
+    await addActivity(ivy, { startedAt: later(HOUR_MS), distanceMeters: 1_400_000_000 });
+    await addActivity(ivy, { startedAt: later(2 * HOUR_MS), distanceMeters: 1_400_000_000 });
+
+    const reading = await read(ivy, duelId);
+    expect(reading).not.toBeNull();
+
+    await duels.settle(later(MINUTE_MS, duelSchedule(T0).syncEndsAt), [duelId]);
+    expect(await duelRow(duelId)).toMatchObject({
+      status: 'closed',
+      challenger_distance_meters: 2_147_483_647,
+      challenged_distance_meters: 0,
+      outcome: 'challenger',
+    });
+  });
+
+  it('une clôture en échec n’annule ni les autres clôtures ni les annulations du lot', async () => {
+    const [kim, lou, mia, ned, ola, pia] = [
+      await create('kim'),
+      await create('lou'),
+      await create('mia'),
+      await create('ned'),
+      await create('ola'),
+      await create('pia'),
+    ];
+    await newTeam(kim, 'Échec A');
+    const failing = await activeDuel([kim], [lou], await newTeam(lou, 'Échec B'));
+    await newTeam(mia, 'Échec C');
+    const healthy = await activeDuel([mia], [ned], await newTeam(ned, 'Échec D'));
+    await newTeam(ola, 'Échec E');
+    const expired = await propose(ola, await newTeam(pia, 'Échec F'), 1);
+    if (typeof expired === 'string') throw new Error(`Proposition refusée : ${expired}`);
+
+    // Déclencheur de test limité à ce duel : sa clôture lève une erreur.
+    const fn = `duel_close_failure_${tag.replace(/[^a-z0-9]/g, '')}`;
+    await pool.query(
+      `CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$
+       BEGIN RAISE EXCEPTION 'clôture refusée pour le test'; END $$`,
+    );
+    await pool.query(
+      `CREATE TRIGGER ${fn} BEFORE UPDATE ON duels FOR EACH ROW
+       WHEN (OLD.id = '${failing}' AND NEW.status = 'closed') EXECUTE FUNCTION ${fn}()`,
+    );
+    try {
+      const settled = await settleDueDuels(duels, later(MINUTE_MS, duelSchedule(T0).syncEndsAt));
+      expect(settled.closedIds).toContain(healthy);
+      expect(settled.closedIds).not.toContain(failing);
+      expect(settled.cancelledIds).toContain(expired.duelId);
+    } finally {
+      await pool.query(`DROP TRIGGER ${fn} ON duels`);
+      await pool.query(`DROP FUNCTION ${fn}()`);
+    }
+
+    expect(await duelRow(failing)).toMatchObject({ status: 'active' });
+    expect(await duelRow(healthy)).toMatchObject({ status: 'closed' });
+    expect(await duelRow(expired.duelId)).toMatchObject({ status: 'cancelled' });
+    expect(Object.keys(await closedNotices(failing))).toHaveLength(0);
+
+    // Une fois la cause levée, le passage suivant clôt le duel resté actif.
+    await duels.settle(later(MINUTE_MS, duelSchedule(T0).syncEndsAt), [failing]);
+    expect(await duelRow(failing)).toMatchObject({ status: 'closed' });
+  });
+
   it('reprise : un règlement interrompu avant le COMMIT est repris par une nouvelle instance', async () => {
     const [ana, bea, cid] = [await create('ana'), await create('bea'), await create('cid')];
     await newTeam(ana, 'Équipe Ana');
