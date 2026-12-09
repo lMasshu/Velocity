@@ -84,7 +84,9 @@ jobs:
       - name: Nettoyage des anciennes images et du cache de build
         if: always()
         # Le cache de build n'était jamais vidé : 10,8 Go au 8/12 sur un disque de 30 Go.
-        # On garde la dernière semaine pour que les builds suivants restent rapides.
+        # Plafond en taille et non en âge : avec plusieurs déploiements par jour, tout le cache a
+        # moins d'une semaine et un filtre de 7 jours le laissait remonter à 8,7 Go. Au-delà de 3 Go,
+        # Docker supprime les étapes les plus anciennes ; le dernier build reste réutilisable.
         run: |
           docker image prune -f
-          docker builder prune -f --filter until=168h
+          docker builder prune -f --max-used-space 3gb
