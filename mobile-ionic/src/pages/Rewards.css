@@ -62,8 +62,23 @@
   font-weight: 700;
 }
 
-/* Verrouillé : le cadre reste lisible, mais éteint. */
-.rewards-card.is-locked .rewards-avatar {
+/* Une bannière se lit en largeur : l'aperçu passe au-dessus du texte. */
+.rewards-card--banner {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.rewards-banner {
+  border-radius: var(--sq-radius-md);
+}
+
+.rewards-section + .rewards-section {
+  margin-top: 28px;
+}
+
+/* Verrouillé : la récompense reste lisible, mais éteinte. */
+.rewards-card.is-locked .rewards-avatar,
+.rewards-card.is-locked .rewards-banner {
   filter: grayscale(1);
   opacity: 0.45;
 }

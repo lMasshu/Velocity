@@ -99,6 +99,28 @@ describe("profil détaillé d’un joueur", () => {
     expect(screen.queryByText(/\bXP\b/)).toBeNull();
   });
 
+  it("affiche la bannière équipée avec le profil complet, jamais sur un en-tête restreint", () => {
+    const banner = {
+      id: "banner-france",
+      name: "Bannière France",
+      imageUrl: null,
+    };
+    const { container, unmount } = renderProfile({ ...profile, banner });
+    expect(
+      container.querySelector(".friend-profile-hero.has-banner .is-france"),
+    ).not.toBeNull();
+    unmount();
+
+    const restricted = renderProfile({
+      player: { ...profile.player, accountVisibility: "private" },
+      following: false,
+      followsMe: false,
+      restricted: true,
+      banner,
+    });
+    expect(restricted.container.querySelector(".sq-profile-banner")).toBeNull();
+  });
+
   it("affiche le sport pratiqué du joueur, s’il l’a renseigné", () => {
     const { unmount } = renderProfile({
       ...profile,

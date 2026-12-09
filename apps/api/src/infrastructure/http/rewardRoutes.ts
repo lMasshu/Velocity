@@ -1,11 +1,15 @@
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
 import { z } from 'zod';
 import type { RewardRepository } from '../../core/ports/rewardRepository.js';
-import { findReward, isRewardUnlocked, rewardViews } from '../../core/services/rewards.js';
+import { findReward, isKnownRewardId, isRewardUnlocked, rewardViews } from '../../core/services/rewards.js';
 
+const rewardId = z.string().max(80).nullable();
+
+/** Un ou plusieurs emplacements à la fois ; `null` retire la récompense équipée. */
 const equipSchema = z.strictObject({
-  frame: z.string().max(80).nullable(),
-});
+  frame: rewardId.optional(),
+  banner: rewardId.optional(),
+}).refine((body) => body.frame !== undefined || body.banner !== undefined);
 
 /** Récompenses cosmétiques (#168) : catalogue avec l'état du joueur, et choix équipés. */
 export function registerRewardRoutes(
@@ -23,18 +27,28 @@ export function registerRewardRoutes(
 
   app.put('/api/rewards/equipped', { preHandler: authenticate }, async (req, reply) => {
     const parsed = equipSchema.safeParse(req.body);
-    const reward = parsed.success && parsed.data.frame !== null ? findReward(parsed.data.frame) : undefined;
-    if (!parsed.success || (parsed.data.frame !== null && reward?.slot !== 'frame')) {
+    if (!parsed.success) return reply.code(400).send({ error: 'Récompense invalide.' });
+    const choices = (['frame', 'banner'] as const).flatMap((slot) => {
+      const id = parsed.data[slot];
+      return id === undefined ? [] : [{ slot, id }];
+    });
+    if (choices.some(({ slot, id }) => id !== null && !isKnownRewardId(slot, id))) {
       return reply.code(400).send({ error: 'Récompense invalide.' });
     }
     if (!rewardRepo) return reply.code(503).send({ error: 'Récompenses indisponibles.' });
+
     const playerId = req.user.sub;
     const state = await rewardRepo.readState(playerId);
     if (!state) return reply.code(401).send({ error: 'Authentification requise' });
-    if (reward && !isRewardUnlocked(reward, state.facts)) {
-      return reply.code(409).send({ code: 'REWARD_LOCKED', error: 'Récompense verrouillée.' });
-    }
-    await rewardRepo.equip(playerId, 'frame', parsed.data.frame);
-    return { equipped: { ...state.equipped, frame: parsed.data.frame } };
+    const locked = choices.some(({ id }) => {
+      if (id === null) return false;
+      const reward = findReward(id, state.facts);
+      return !reward || !isRewardUnlocked(reward, state.facts);
+    });
+    if (locked) return reply.code(409).send({ code: 'REWARD_LOCKED', error: 'Récompense verrouillée.' });
+
+    const changes = Object.fromEntries(choices.map(({ slot, id }) => [slot, id]));
+    await rewardRepo.equip(playerId, changes);
+    return { equipped: { ...state.equipped, ...changes } };
   });
 }

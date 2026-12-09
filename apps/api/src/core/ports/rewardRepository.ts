@@ -1,4 +1,4 @@
-import type { EquippedRewards, RewardFacts, RewardSlot } from '../services/rewards.js';
+import type { EquippedRewards, RewardFacts } from '../services/rewards.js';
 
 export interface RewardState {
   facts: RewardFacts;
@@ -8,6 +8,9 @@ export interface RewardState {
 export interface RewardRepository {
   /** Faits de déblocage et choix équipés du joueur ; `null` si le joueur n'existe pas. */
   readState(playerId: string): Promise<RewardState | null>;
-  /** Enregistre la récompense équipée d'un emplacement (`null` : aucune). Le déblocage est vérifié avant. */
-  equip(playerId: string, slot: RewardSlot, rewardId: string | null): Promise<void>;
+  /**
+   * Enregistre en une fois les récompenses équipées des emplacements donnés (`null` : aucune).
+   * Le déblocage est vérifié avant.
+   */
+  equip(playerId: string, changes: Partial<EquippedRewards>): Promise<void>;
 }

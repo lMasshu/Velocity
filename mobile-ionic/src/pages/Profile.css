@@ -39,6 +39,27 @@
   gap: 16px;
 }
 
+/* Bannière équipée (#168) : collée en haut de la carte, l'avatar la chevauche d'un tiers. */
+.sq-profile-hero.has-banner .sq-profile-avatar-container {
+  align-self: flex-start;
+  margin-top: -52px;
+}
+
+.sq-profile-hero.has-banner .sq-profile-avatar-ring {
+  background: var(--sq-surface-card);
+}
+
+/* Le crayon se pose sur l'image de la bannière, claire ou sombre : une pastille de 36 px
+   le garde lisible sans réduire la zone tactile de 44 px. */
+.sq-profile-hero.has-banner .sq-profile-edit-button {
+  background: radial-gradient(
+    circle,
+    rgb(0 0 0 / 55%) 17.5px,
+    transparent 18px
+  );
+  color: #ffffff;
+}
+
 .sq-profile-hero:has(.sq-profile-edit-button) .sq-profile-identity {
   padding-inline-end: 1.75rem;
 }
