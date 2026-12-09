@@ -150,6 +150,26 @@ it('liste les palettes régionales sans les enregistrer sur le compte', async ()
   }
 });
 
+it('liste les marqueurs de carte sans les enregistrer sur le compte', async () => {
+  const facts = new Map<string, Partial<RewardFacts>>();
+  const app = await buildTestApp({ rewardRepo: memoryRewards(facts) });
+  try {
+    const alice = await registerPlayer(app);
+    facts.set(alice.playerId, { completedRegions: ['53', '84'] });
+
+    const { rewards } = (await app.inject({ url: '/api/rewards', headers: alice.headers })).json();
+    expect(rewards).toContainEqual(expect.objectContaining({ id: 'marker-regions-2', slot: 'marker', unlocked: true }));
+    expect(rewards).toContainEqual(expect.objectContaining({ id: 'marker-regions-5', unlocked: false, progress: 2 }));
+    // Le marqueur se choisit sur l'appareil : l'API ne l'enregistre pas.
+    const response = await app.inject({
+      method: 'PUT', url: '/api/rewards/equipped', headers: alice.headers, payload: { marker: 'marker-regions-2' },
+    });
+    expect(response.statusCode).toBe(400);
+  } finally {
+    await app.close();
+  }
+});
+
 it('signale des récompenses indisponibles sans dépôt', async () => {
   const app = await buildTestApp();
   try {

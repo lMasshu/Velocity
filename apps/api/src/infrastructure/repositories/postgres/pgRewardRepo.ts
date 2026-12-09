@@ -161,8 +161,8 @@ function objectiveFacts(
 }
 
 /**
- * Notifie les récompenses d'objectifs communs (cadres, bannières, palettes) débloquées par un
- * lot de défi collectif, dans sa transaction. `completedRaidIds` : défis atteints auxquels le lot contribue ;
+ * Notifie les récompenses d'objectifs communs (cadres, bannières, palettes, marqueurs) débloquées
+ * par un lot de défi collectif, dans sa transaction. `completedRaidIds` : défis atteints auxquels le lot contribue ;
  * `newlyCompletedRaidIds` : ceux que ce lot a fait atteindre. Avant le lot, un joueur ne comptait
  * ni ces derniers, ni les lignes du lot. Rien n'est notifié en dessous d'un seuil déjà franchi
  * avant la mise en ligne : pas de rattrapage.

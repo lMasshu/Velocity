@@ -78,8 +78,16 @@
   border-radius: var(--sq-radius-md);
 }
 
-/* Une palette verrouillée garde ses couleurs : en gris, l'aperçu ne dirait plus rien. */
-.rewards-card.is-locked .rewards-palette {
+/* Marqueur de carte, à la largeur des autres aperçus. */
+.rewards-marker {
+  width: 72px;
+  gap: 8px;
+}
+
+/* Une palette ou un marqueur verrouillé garde ses couleurs : en gris, l'aperçu ne dirait
+   plus rien. */
+.rewards-card.is-locked .rewards-palette,
+.rewards-card.is-locked .rewards-marker {
   opacity: 0.45;
 }
 

@@ -13,6 +13,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../auth/authContext";
 import PlayerAvatar from "../components/PlayerAvatar";
 import ProfileBanner from "../components/ProfileBanner";
+import MapMarkerPreview from "../components/MapMarkerPreview";
 import { useThemeMode } from "../hooks/useThemeMode";
 import {
   apiClient,
@@ -23,6 +24,11 @@ import {
   type TrophyRarity,
 } from "../services/apiClient";
 import { formatMetricNumber } from "../services/formatMetricNumber";
+import {
+  findMapMarker,
+  isKnownMarkerReward,
+  markerForReward,
+} from "../services/mapMarkers";
 import { REWARDS_CHANGED_EVENT } from "../services/profileBanners";
 import {
   findRegionalPalette,
@@ -50,6 +56,7 @@ const SECTION_TITLES: Record<RewardSlot, string> = {
   frame: "Cadres d’avatar",
   banner: "Bannières de profil",
   palette: "Palettes régionales",
+  marker: "Marqueurs de carte",
 };
 
 /** Couleur de la palette, puis les surfaces de Lime Frost qu'elle garde. */
@@ -78,7 +85,7 @@ function PaletteSwatches({ reward }: { reward: RewardDto }) {
  */
 export default function Rewards() {
   const { player } = useAuth();
-  const { palette } = useThemeMode();
+  const { palette, mapMarker } = useThemeMode();
   const [load, setLoad] = useState<Load>({ state: "loading" });
 
   useEffect(() => {
@@ -122,6 +129,14 @@ export default function Rewards() {
       );
     }
     if (reward.slot === "palette") return <PaletteSwatches reward={reward} />;
+    if (reward.slot === "marker") {
+      return (
+        <MapMarkerPreview
+          marker={markerForReward(reward.id)}
+          className="rewards-marker"
+        />
+      );
+    }
     return (
       <PlayerAvatar
         username={player?.username ?? "?"}
@@ -132,11 +147,15 @@ export default function Rewards() {
     );
   };
 
-  // La palette se choisit sur l'appareil : « Équipé » suit celle en place, pas le compte.
-  const equippedId = (slot: RewardSlot, equipped: EquippedRewardsDto) =>
-    slot === "palette"
-      ? (findRegionalPalette(palette)?.rewardId ?? null)
-      : equipped[slot];
+  // La palette et le marqueur se choisissent sur l'appareil : « Équipé » suit ceux en
+  // place, pas le compte.
+  const equippedId = (slot: RewardSlot, equipped: EquippedRewardsDto) => {
+    if (slot === "palette") {
+      return findRegionalPalette(palette)?.rewardId ?? null;
+    }
+    if (slot === "marker") return findMapMarker(mapMarker)?.rewardId ?? null;
+    return equipped[slot];
+  };
 
   return (
     <>
@@ -175,7 +194,10 @@ export default function Rewards() {
                 key={slot}
                 slot={slot}
                 rewards={load.value.rewards.filter(
-                  (reward) => reward.slot === slot,
+                  (reward) =>
+                    reward.slot === slot &&
+                    // Un marqueur inconnu de cette version n'aurait pas d'aperçu fidèle.
+                    (slot !== "marker" || isKnownMarkerReward(reward.id)),
                 )}
                 equippedId={equippedId(slot, load.value.equipped)}
                 preview={preview}

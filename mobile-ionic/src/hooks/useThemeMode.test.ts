@@ -25,6 +25,21 @@ describe("useThemeMode hook", () => {
     expect(restored.current.resolvedMapTheme).toBe("dark");
   });
 
+  it("mémorise le marqueur de carte et ignore un choix inconnu", () => {
+    localStorage.setItem("stride_map_marker", "licorne");
+    const { result, unmount } = renderHook(() => useThemeMode());
+    expect(result.current.mapMarker).toBe("default");
+
+    act(() => result.current.setMapMarker("comete"));
+    expect(result.current.mapMarker).toBe("comete");
+    expect(localStorage.getItem("stride_map_marker")).toBe("comete");
+    unmount();
+
+    expect(renderHook(() => useThemeMode()).result.current.mapMarker).toBe(
+      "comete",
+    );
+  });
+
   it("uses Lime Frost when no valid palette preference exists", () => {
     localStorage.setItem("stride_color_palette", "unknown-palette");
 

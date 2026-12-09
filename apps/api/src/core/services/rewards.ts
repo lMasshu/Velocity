@@ -4,10 +4,11 @@ import { regions, type Region } from './regions.js';
 /**
  * Récompenses cosmétiques (#168). Rien n'est stocké à leur déblocage : elles se déduisent
  * du niveau et des objectifs communs atteints, ce qui les rend rétroactives et idempotentes.
- * Le cadre et la bannière équipés sont enregistrés sur le compte ; la palette, propre à
- * l'appareil, reste dans l'application, qui vérifie seulement qu'elle est débloquée.
+ * Le cadre et la bannière équipés sont enregistrés sur le compte ; la palette et le marqueur
+ * de carte, propres à l'appareil, restent dans l'application, qui vérifie seulement qu'ils
+ * sont débloqués.
  */
-export type RewardSlot = 'frame' | 'banner' | 'palette';
+export type RewardSlot = 'frame' | 'banner' | 'palette' | 'marker';
 
 export type RewardCondition =
   | { kind: 'level'; target: number }
@@ -18,7 +19,9 @@ export type RewardCondition =
   /** Objectif commun d'un événement de l'administration, atteint avec une contribution. */
   | { kind: 'event'; raidId: string; target: 1 }
   /** Objectif commun d'un défi régional de cette région, atteint avec une contribution. */
-  | { kind: 'region'; regionCode: string; target: 1 };
+  | { kind: 'region'; regionCode: string; target: 1 }
+  /** Nombre de régions dont un défi régional a été atteint avec une contribution. */
+  | { kind: 'regions'; target: number };
 
 export interface RewardDefinition {
   id: string;
@@ -82,6 +85,18 @@ const regionalPalette = ({ code, name }: Region): RewardDefinition => ({
   condition: { kind: 'region', regionCode: code, target: 1 },
 });
 
+/** Marqueur de position de la carte d'enregistrement, selon le nombre de régions atteintes. */
+const regionsMarker = (target: number, name: string, rarity: Rarity): RewardDefinition => ({
+  id: `marker-regions-${target}`,
+  slot: 'marker',
+  name,
+  description: target === regions.length
+    ? `Contribuer à un défi collectif atteint dans chacune des ${target} régions.`
+    : `Contribuer à un défi collectif atteint dans ${target} régions différentes.`,
+  rarity,
+  condition: { kind: 'regions', target },
+});
+
 export const FRANCE_BANNER_ID = 'banner-france';
 const EVENT_BANNER_PREFIX = 'banner-event-';
 
@@ -109,6 +124,9 @@ export const rewards: readonly RewardDefinition[] = [
     condition: { kind: 'national', target: 1 },
   },
   ...regions.map(regionalPalette),
+  regionsMarker(2, 'Marqueur Balise', 'rare'),
+  regionsMarker(5, 'Marqueur Comète', 'epic'),
+  regionsMarker(regions.length, 'Marqueur Boussole d’or', 'legendary'),
 ];
 
 function eventBanner(event: CompletedEvent): RewardDefinition {
@@ -156,6 +174,8 @@ function factFor(condition: RewardCondition, facts: RewardFacts): number {
       return facts.completedEvents.some(({ raidId }) => raidId === condition.raidId) ? 1 : 0;
     case 'region':
       return facts.completedRegions.includes(condition.regionCode) ? 1 : 0;
+    case 'regions':
+      return facts.completedRegions.length;
   }
 }
 

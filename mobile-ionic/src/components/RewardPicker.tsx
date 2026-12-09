@@ -3,9 +3,21 @@ import { checkmarkCircle } from "ionicons/icons";
 import { useId, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { RewardCollectionLoad } from "../hooks/useRewardCollection";
-import type { EquippableSlot, RewardDto } from "../services/apiClient";
+import type { RewardDto, RewardSlot } from "../services/apiClient";
 import { REWARDS_PATH } from "../services/rewardPaths";
 import "./RewardPicker.css";
+
+function selectedRewardId(
+  slot: RewardSlot,
+  load: RewardCollectionLoad,
+  selectedId: string | null | undefined,
+): string | null {
+  if (selectedId !== undefined) return selectedId;
+  if (load.state !== "ready") return null;
+  return slot === "frame" || slot === "banner"
+    ? load.value.equipped[slot]
+    : null;
+}
 
 export interface RewardPickerTexts {
   title: string;
@@ -19,7 +31,8 @@ export interface RewardPickerTexts {
 /**
  * Choix d'une récompense équipée (#168), dans Paramètres › Apparence : seules les récompenses
  * débloquées de l'emplacement sont proposées, plus « Aucun ». La vitrine des récompenses
- * montre aussi les verrouillées.
+ * montre aussi les verrouillées. Le cadre et la bannière équipés viennent du compte ; un
+ * choix gardé sur l'appareil (marqueur de carte) est fourni par `selectedId`.
  */
 export default function RewardPicker({
   slot,
@@ -28,13 +41,15 @@ export default function RewardPicker({
   onChoose,
   texts,
   renderPreview,
+  selectedId,
 }: {
-  slot: EquippableSlot;
+  slot: RewardSlot;
   load: RewardCollectionLoad;
   saving: boolean;
   onChoose: (id: string | null) => void;
   texts: RewardPickerTexts;
   renderPreview: (reward: RewardDto | null) => ReactNode;
+  selectedId?: string | null;
 }) {
   const headingId = useId();
   const unlocked =
@@ -43,7 +58,7 @@ export default function RewardPicker({
           (reward) => reward.slot === slot && reward.unlocked,
         )
       : [];
-  const equipped = load.state === "ready" ? load.value.equipped[slot] : null;
+  const equipped = selectedRewardId(slot, load, selectedId);
   const options = [
     {
       id: null,
