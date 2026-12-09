@@ -58,7 +58,12 @@ jobs:
           persist-credentials: false
 
       - name: Build des images
-        run: $COMPOSE build --pull
+        # Un service à la fois : en parallèle, les builds Vite (front) et TypeScript (API)
+        # cumulaient leur pic mémoire sur VM1 (3,8 Go) pendant que les services tournent.
+        run: |
+          for service in $($COMPOSE config --services); do
+            $COMPOSE build --pull "$service"
+          done
 
       - name: Migrations PostgreSQL (VM2 via WireGuard)
         run: $COMPOSE run --rm migrate
@@ -76,6 +81,10 @@ jobs:
           $COMPOSE logs --tail 50 api nginx
           exit 1
 
-      - name: Nettoyage des anciennes images
+      - name: Nettoyage des anciennes images et du cache de build
         if: always()
-        run: docker image prune -f
+        # Le cache de build n'était jamais vidé : 10,8 Go au 8/12 sur un disque de 30 Go.
+        # On garde la dernière semaine pour que les builds suivants restent rapides.
+        run: |
+          docker image prune -f
+          docker builder prune -f --filter until=168h
