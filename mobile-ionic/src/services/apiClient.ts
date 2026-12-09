@@ -577,8 +577,10 @@ function isNonNegativeNumber(value: unknown): value is number {
 }
 
 /** Emplacements de récompense que cette version de l'application sait afficher. */
-export const REWARD_SLOTS = ["frame", "banner"] as const;
+export const REWARD_SLOTS = ["frame", "banner", "palette"] as const;
 export type RewardSlot = (typeof REWARD_SLOTS)[number];
+/** Emplacements enregistrés sur le compte ; la palette reste propre à l'appareil. */
+export type EquippableSlot = keyof EquippedRewardsDto;
 
 function isRewardSlot(value: unknown): value is RewardSlot {
   return REWARD_SLOTS.some((slot) => slot === value);
@@ -609,7 +611,7 @@ export interface RewardCollectionDto {
   equipped: EquippedRewardsDto;
 }
 
-function optionalId(value: object, key: RewardSlot): string | null {
+function optionalId(value: object, key: EquippableSlot): string | null {
   const id: unknown = key in value ? Reflect.get(value, key) : null;
   return typeof id === "string" ? id : null;
 }

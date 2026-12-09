@@ -13,8 +13,10 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../auth/authContext";
 import PlayerAvatar from "../components/PlayerAvatar";
 import ProfileBanner from "../components/ProfileBanner";
+import { useThemeMode } from "../hooks/useThemeMode";
 import {
   apiClient,
+  type EquippedRewardsDto,
   type RewardCollectionDto,
   type RewardDto,
   type RewardSlot,
@@ -22,6 +24,11 @@ import {
 } from "../services/apiClient";
 import { formatMetricNumber } from "../services/formatMetricNumber";
 import { REWARDS_CHANGED_EVENT } from "../services/profileBanners";
+import {
+  findRegionalPalette,
+  LIME_FROST_SURFACES,
+  REGIONAL_PALETTES,
+} from "../services/regionalPalettes";
 import { APPEARANCE_PATH } from "../services/rewardPaths";
 import "./Settings.css";
 import "./Rewards.css";
@@ -42,7 +49,27 @@ const RARITY_LABELS: Record<TrophyRarity, string> = {
 const SECTION_TITLES: Record<RewardSlot, string> = {
   frame: "Cadres d’avatar",
   banner: "Bannières de profil",
+  palette: "Palettes régionales",
 };
+
+/** Couleur de la palette, puis les surfaces de Lime Frost qu'elle garde. */
+function PaletteSwatches({ reward }: { reward: RewardDto }) {
+  const regional = REGIONAL_PALETTES.find(
+    ({ rewardId }) => rewardId === reward.id,
+  );
+  // Une palette que cette version ne connaît pas encore garde un aperçu neutre.
+  const colors = [regional?.primary ?? "#94a3b8", ...LIME_FROST_SURFACES];
+  return (
+    <span
+      className="settings-palette-preview rewards-palette"
+      aria-hidden="true"
+    >
+      {colors.map((color) => (
+        <span key={color} style={{ backgroundColor: color }} />
+      ))}
+    </span>
+  );
+}
 
 /**
  * Vitrine des récompenses (#168) : débloquées ou verrouillées avec leur condition, sans
@@ -51,6 +78,7 @@ const SECTION_TITLES: Record<RewardSlot, string> = {
  */
 export default function Rewards() {
   const { player } = useAuth();
+  const { palette } = useThemeMode();
   const [load, setLoad] = useState<Load>({ state: "loading" });
 
   useEffect(() => {
@@ -84,13 +112,17 @@ export default function Rewards() {
     };
   }, []);
 
-  const preview = (reward: RewardDto): ReactNode =>
-    reward.slot === "banner" ? (
-      <ProfileBanner
-        banner={{ id: reward.id, imageUrl: reward.imageUrl ?? null }}
-        className="rewards-banner"
-      />
-    ) : (
+  const preview = (reward: RewardDto): ReactNode => {
+    if (reward.slot === "banner") {
+      return (
+        <ProfileBanner
+          banner={{ id: reward.id, imageUrl: reward.imageUrl ?? null }}
+          className="rewards-banner"
+        />
+      );
+    }
+    if (reward.slot === "palette") return <PaletteSwatches reward={reward} />;
+    return (
       <PlayerAvatar
         username={player?.username ?? "?"}
         avatarUrl={player?.avatarUrl}
@@ -98,6 +130,13 @@ export default function Rewards() {
         className="rewards-avatar"
       />
     );
+  };
+
+  // La palette se choisit sur l'appareil : « Équipé » suit celle en place, pas le compte.
+  const equippedId = (slot: RewardSlot, equipped: EquippedRewardsDto) =>
+    slot === "palette"
+      ? (findRegionalPalette(palette)?.rewardId ?? null)
+      : equipped[slot];
 
   return (
     <>
@@ -138,7 +177,7 @@ export default function Rewards() {
                 rewards={load.value.rewards.filter(
                   (reward) => reward.slot === slot,
                 )}
-                equippedId={load.value.equipped[slot]}
+                equippedId={equippedId(slot, load.value.equipped)}
                 preview={preview}
               />
             ))}

@@ -72,6 +72,17 @@
   border-radius: var(--sq-radius-md);
 }
 
+/* Pastilles d'une palette régionale, à la place de l'avatar. */
+.rewards-palette {
+  width: 72px;
+  border-radius: var(--sq-radius-md);
+}
+
+/* Une palette verrouillée garde ses couleurs : en gris, l'aperçu ne dirait plus rien. */
+.rewards-card.is-locked .rewards-palette {
+  opacity: 0.45;
+}
+
 .rewards-section + .rewards-section {
   margin-top: 28px;
 }

@@ -3,7 +3,7 @@ import { checkmarkCircle } from "ionicons/icons";
 import { useId, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { RewardCollectionLoad } from "../hooks/useRewardCollection";
-import type { RewardDto, RewardSlot } from "../services/apiClient";
+import type { EquippableSlot, RewardDto } from "../services/apiClient";
 import { REWARDS_PATH } from "../services/rewardPaths";
 import "./RewardPicker.css";
 
@@ -29,7 +29,7 @@ export default function RewardPicker({
   texts,
   renderPreview,
 }: {
-  slot: RewardSlot;
+  slot: EquippableSlot;
   load: RewardCollectionLoad;
   saving: boolean;
   onChoose: (id: string | null) => void;
