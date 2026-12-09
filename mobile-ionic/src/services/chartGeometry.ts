@@ -9,7 +9,7 @@ export interface ChartPoint {
   meters: number;
   altitudeMeters: number | null;
   speedMetersPerSecond: number | null;
-  /** Segment d'origine : la courbe est coupée d'une portion à la suivante. */
+  /** Segment d'origine (les seaux ne chevauchent pas deux portions). */
   portion: number;
 }
 
@@ -266,30 +266,33 @@ export function yForValue(
   return PLOT_INSET + fromTop * (PLOT_SIZE - 2 * PLOT_INSET);
 }
 
-/** Morceaux continus de la courbe : coupés entre portions et sur les valeurs absentes. */
+/**
+ * Courbe d'un seul tenant : un graphique n'a jamais de trou. Les valeurs absentes ont
+ * déjà été remplacées (arrêt à 0) ou sont sautées : la ligne relie leurs voisines.
+ */
 export function plotRuns(
   points: ChartPoint[],
   values: (number | null)[],
   scale: PlotScale,
 ): PlotPoint[][] {
-  const runs: PlotPoint[][] = [];
-  let current: PlotPoint[] = [];
-  let currentPortion: number | null = null;
-
+  const run: PlotPoint[] = [];
   points.forEach((point, index) => {
     const value = values[index] ?? null;
-    if (value === null || point.portion !== currentPortion) {
-      if (current.length > 0) runs.push(current);
-      current = [];
-    }
-    if (value === null) return;
-
-    currentPortion = point.portion;
-    current.push([round2(scale.x(point.meters)), round2(scale.y(value))]);
+    if (value === null || !Number.isFinite(point.meters)) return;
+    run.push([round2(scale.x(point.meters)), round2(scale.y(value))]);
   });
-  if (current.length > 0) runs.push(current);
+  return run.length > 0 ? [run] : [];
+}
 
-  return runs;
+/**
+ * Valeur tracée à l'arrêt (vitesse sous 0,5 m/s ou seau sans temps) : 0 km/h, ou le bas
+ * de l'axe de l'allure (le plus lent). L'altitude manquante n'est pas remplacée : 0 m
+ * serait faux, la courbe relie les altitudes connues.
+ */
+function stoppedValue(spec: ChartSpec, domain: ChartDomain): number | null {
+  if (spec.kind === "speed") return 0;
+  if (spec.kind === "pace") return domain.max;
+  return null;
 }
 
 /** Morceaux d'au moins deux points : un point isolé ne trace rien. */
@@ -381,16 +384,21 @@ function buildChart(
   spec: ChartSpec,
   totalMeters: number,
 ): ChartModel | null {
-  const values = points.map((point) =>
+  const measured = points.map((point) =>
     Number.isFinite(point.meters) ? spec.valueOf(point) : null,
   );
   const domain = valueDomain(
-    values.filter((value): value is number => value !== null),
+    measured.filter((value): value is number => value !== null),
     spec.domain,
   );
   if (!domain) return null;
 
-  const runs = plotRuns(points, values, {
+  const stopped = stoppedValue(spec, domain);
+  const plotted = measured.map((value) => value ?? stopped);
+  // La vitesse à l'arrêt se lit « 0,0 km/h » ; une allure à l'arrêt n'a pas de valeur.
+  const values = spec.kind === "speed" ? plotted : measured;
+
+  const runs = plotRuns(points, plotted, {
     x: (meters) => xForMeters(meters, totalMeters),
     y: (value) => yForValue(value, domain, spec.inverted),
   });

@@ -407,23 +407,23 @@ describe("mesures secondaires", () => {
     );
 
     expect(labels(measures)).toEqual([
-      "Dénivelé positif",
-      "Dénivelé négatif",
+      "Allure maximale",
       "Temps écoulé",
       "Temps en pause",
+      "Dénivelé positif",
+      "Dénivelé négatif",
       "Altitude minimale",
       "Altitude maximale",
-      "Allure maximale",
       "Points de progression",
     ]);
     expect(measures.map(measureText)).toEqual([
-      "3 m",
-      "18 m",
+      "4'10\"/km",
       "8 min 52 s",
       "2 min 04 s",
+      "3 m",
+      "18 m",
       "30 m",
       "46 m",
-      "4'10\"/km",
       `+14${NBSP}pts`,
     ]);
     // « pts » est une unité, affichée en plus petit comme « km » : le libellé la dit en entier.
@@ -468,7 +468,7 @@ describe("mesures secondaires", () => {
     expect(labels(measures)).not.toContain("Altitude maximale");
   });
 
-  it("tait le D+ nul d'une montre qui ne mesure pas l'altitude", () => {
+  it("tait un dénivelé nul, mesuré ou non", () => {
     const watch = {
       ...runFacts,
       fromWatch: true,
@@ -490,10 +490,24 @@ describe("mesures secondaires", () => {
     ).toBe("40 m");
     expect(
       labels(secondaryMeasures(watch, analysisWith({ elevation }))),
-    ).toContain("Dénivelé positif");
+    ).not.toContain("Dénivelé positif");
     expect(labels(secondaryMeasures(watch, analysisWith()))).not.toContain(
       "Temps en pause",
     );
+  });
+
+  it("n'affiche pas de doublon : temps écoulé sans pause, altitude d'une sortie plate", () => {
+    const flat = { lossMeters: 0, minMeters: 180, maxMeters: 180.2 };
+    const measures = secondaryMeasures(
+      { ...runFacts, elapsedSeconds: runFacts.activeSeconds },
+      analysisWith({ elevation: flat }),
+    );
+
+    expect(labels(measures)).not.toContain("Temps écoulé");
+    expect(labels(measures)).not.toContain("Temps en pause");
+    expect(labels(measures)).not.toContain("Dénivelé négatif");
+    expect(textOf(measures, "Altitude")).toBe("180 m");
+    expect(labels(measures)).not.toContain("Altitude minimale");
   });
 
   it("ne descend jamais sous zéro pour la pause et garde les altitudes négatives", () => {

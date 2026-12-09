@@ -118,24 +118,34 @@ export default function ActivityDetailReport({
       {athlete}
       <OutingHeading facts={facts} />
       {notices}
-      {trace && <TraceFigure trace={trace} cursor={cursor} />}
-      <ActivityDetailStats facts={facts} analysis={analysis} />
+      {/* Avec des graphiques, la carte reste en haut de l'écran jusqu'à la fin de leur
+          section : le point pointé sur les courbes s'y voit sans remonter. */}
+      <div
+        className={
+          trace?.kind === "map" && showsCharts
+            ? "sq-activity-detail-explore sq-activity-detail-explore--pinned"
+            : "sq-activity-detail-explore"
+        }
+      >
+        {trace && <TraceFigure trace={trace} cursor={cursor} />}
+        <ActivityDetailStats facts={facts} analysis={analysis} />
 
-      {showsCharts && (
-        <section
-          className="sq-card sq-detail-section"
-          aria-labelledby={chartsTitleId}
-        >
-          <h2 id={chartsTitleId}>Profil de la sortie</h2>
-          <ActivityCharts
-            points={analysis.chart}
-            activityType={activityType}
-            cursorMeters={cursorMeters}
-            onCursorChange={setCursorMeters}
-            totalMeters={totalMeters}
-          />
-        </section>
-      )}
+        {showsCharts && (
+          <section
+            className="sq-card sq-detail-section"
+            aria-labelledby={chartsTitleId}
+          >
+            <h2 id={chartsTitleId}>Profil de la sortie</h2>
+            <ActivityCharts
+              points={analysis.chart}
+              activityType={activityType}
+              cursorMeters={cursorMeters}
+              onCursorChange={setCursorMeters}
+              totalMeters={totalMeters}
+            />
+          </section>
+        )}
+      </div>
 
       <ActivitySplits splits={analysis.splits} activityType={activityType} />
       <ActivityBestEfforts
