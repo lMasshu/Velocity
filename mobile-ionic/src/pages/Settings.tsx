@@ -93,7 +93,7 @@ const sections = [
   {
     id: "apparence",
     title: "Apparence",
-    description: "Mode sombre, carte, couleurs et cadre",
+    description: "Mode sombre, carte, couleurs, cadre et bannière",
     icon: sunnyOutline,
   },
   {

@@ -15,16 +15,25 @@ interface EventRow {
 }
 
 /**
+ * Défis nationaux antérieurs aux cycles, sans code de cycle : mêmes identifiants que
+ * `pgRaidCycles` et `CollectiveChallengeHistory`. Ils comptent comme nationaux, jamais comme
+ * des événements de l'administration (sinon « Bannière France métropolitaine »).
+ */
+const LEGACY_NATIONAL_SQL = `r.id IN ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'bbbbbbbc-bbbb-4bbb-8bbb-bbbbbbbbbbbb')`;
+const NATIONAL_SQL = `(r.cycle_code = 'national' OR ${LEGACY_NATIONAL_SQL})`;
+const EVENT_SQL = `(r.cycle_code IS NULL AND NOT ${LEGACY_NATIONAL_SQL})`;
+
+/**
  * Objectifs communs atteints : défis collectifs `completed` auxquels le joueur a contribué
  * (toute ligne de `raid_contributions` a des dégâts confirmés). Le national a le code de cycle
  * `national`, un événement de l'administration n'a pas de code de cycle.
  */
 const COMPLETED_OBJECTIVES_SQL = `
   SELECT count(*)::int AS completed,
-         count(*) FILTER (WHERE r.cycle_code = 'national')::int AS national,
+         count(*) FILTER (WHERE ${NATIONAL_SQL})::int AS national,
          COALESCE(jsonb_agg(jsonb_build_object(
            'raidId', r.id, 'name', r.name, 'imageUpdatedAt', r.boss_image_updated_at
-         ) ORDER BY r.finished_at DESC NULLS LAST, r.id) FILTER (WHERE r.cycle_code IS NULL), '[]') AS events
+         ) ORDER BY r.finished_at DESC NULLS LAST, r.id) FILTER (WHERE ${EVENT_SQL}), '[]') AS events
     FROM raids r
    WHERE r.status = 'completed'
      AND r.id IN (SELECT c.raid_id FROM raid_contributions c WHERE c.player_id = p.id)`;
@@ -149,6 +158,9 @@ export async function notifyObjectiveRewards(
   // tout un défi national déjà atteint à chaque lot tardif, sous le verrou des défis collectifs.
   const before = `c.raid_id <> ALL($1::uuid[])
     AND NOT (c.player_id = $2 AND c.recording_id = $3 AND c.sequence = $4)`;
+  // Seule la bannière d'un événement auquel ce lot contribue peut se débloquer : les autres
+  // événements sont identiques avant et après, inutile de les agréger pour tout le national.
+  const batchEvent = `${EVENT_SQL} AND c.raid_id = ANY($5::uuid[])`;
   const event = `jsonb_build_object('raidId', r.id, 'name', r.name, 'imageUpdatedAt', NULL)`;
   const { rows } = await db.query<ObjectiveFactsRow>(
     `WITH contributors AS (
@@ -159,15 +171,15 @@ export async function notifyObjectiveRewards(
      SELECT c.player_id,
             count(DISTINCT c.raid_id)::int AS after_completed,
             count(DISTINCT c.raid_id) FILTER (WHERE ${before})::int AS before_completed,
-            count(DISTINCT c.raid_id) FILTER (WHERE r.cycle_code = 'national')::int AS after_national,
-            count(DISTINCT c.raid_id) FILTER (WHERE r.cycle_code = 'national' AND ${before})::int AS before_national,
-            COALESCE(jsonb_agg(DISTINCT ${event}) FILTER (WHERE r.cycle_code IS NULL), '[]') AS after_events,
-            COALESCE(jsonb_agg(DISTINCT ${event}) FILTER (WHERE r.cycle_code IS NULL AND ${before}), '[]') AS before_events
+            count(DISTINCT c.raid_id) FILTER (WHERE ${NATIONAL_SQL})::int AS after_national,
+            count(DISTINCT c.raid_id) FILTER (WHERE ${NATIONAL_SQL} AND ${before})::int AS before_national,
+            COALESCE(jsonb_agg(DISTINCT ${event}) FILTER (WHERE ${batchEvent}), '[]') AS after_events,
+            COALESCE(jsonb_agg(DISTINCT ${event}) FILTER (WHERE ${batchEvent} AND ${before}), '[]') AS before_events
        FROM raid_contributions c
        JOIN raids r ON r.id = c.raid_id AND r.status = 'completed'
       WHERE c.player_id IN (SELECT player_id FROM contributors)
       GROUP BY c.player_id`,
-    [newlyCompletedRaidIds, batch.playerId, batch.recordingId, batch.sequence],
+    [newlyCompletedRaidIds, batch.playerId, batch.recordingId, batch.sequence, completedRaidIds],
   );
   await insertRewardNotifications(db, rows.flatMap((row) =>
     newlyUnlockedRewards(

@@ -126,6 +126,21 @@ describe.skipIf(!url)('récompenses PostGIS', () => {
       expect(await rewardKeys(alice.id)).toEqual([parisBanner, 'banner-france', 'frame-level-5']);
       expect((await rewards.readState(alice.id))?.facts.completedNational).toBe(1);
 
+      // Un ancien défi national, antérieur aux cycles, n'a pas de code de cycle : il compte
+      // comme national, jamais comme un événement. Placé à Genève, hors du territoire national.
+      const { rows: [gina] } = await pool.query<{ id: string }>(`
+        INSERT INTO players (username, email, password_hash) VALUES ('gina', 'gina@test.example', 'hash')
+        RETURNING id`);
+      await pool.query(`
+        INSERT INTO raids (id, name, max_health, current_health, location, radius_meters, opens_at, expires_at)
+        VALUES ('bbbbbbbc-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'France', 1, 1,
+          ST_SetSRID(ST_MakePoint(6.1432, 46.2044), 4326), 1000, $1, $2)
+      `, [new Date(+now - 60_000), new Date(+now + 3_600_000)]);
+      await raids.confirm(gina.id, batchAt(46.2044, 6.1432)(+now + 6_000), new Date(+now + 6_000));
+      expect((await rewards.readState(gina.id))?.facts)
+        .toEqual({ level: 1, completedObjectives: 1, completedNational: 1, completedEvents: [] });
+      expect(await rewardKeys(gina.id)).toEqual(['banner-france', 'frame-objectives-1']);
+
       // Niveau 5 franchi par un gain d'XP : notifié une fois, pas au gain suivant.
       const players = new PgPlayerRepository(pool);
       await pool.query('UPDATE players SET experience = 3950, level = 4 WHERE id = $1', [carol.id]);

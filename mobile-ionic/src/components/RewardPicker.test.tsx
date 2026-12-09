@@ -211,6 +211,84 @@ describe("RewardPicker", () => {
     expect(mocks.refreshPlayer).not.toHaveBeenCalled();
   });
 
+  it("envoie après la réponse les choix faits pendant un envoi : le dernier geste l'emporte", async () => {
+    mocks.getRewards.mockResolvedValue(collection(null));
+    let answerFirst = () => {};
+    mocks.equipRewards
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answerFirst = () =>
+              resolve({ frame: "frame-level-5", banner: null });
+          }),
+      )
+      .mockResolvedValue({ frame: null, banner: "banner-france" });
+    renderAppearance();
+
+    fireEvent.click(
+      await screen.findByRole("radio", { name: /Cadre niveau 5/ }),
+    );
+    fireEvent.click(screen.getByRole("radio", { name: /Bannière France/ }));
+    fireEvent.click(
+      picker("Cadre d’avatar").getByRole("radio", { name: /Aucun/ }),
+    );
+
+    // Un seul envoi à la fois, mais chaque geste s'affiche aussitôt.
+    expect(mocks.equipRewards).toHaveBeenCalledTimes(1);
+    expect(
+      picker("Cadre d’avatar").getByRole("radio", { name: /Aucun/ }),
+    ).toHaveAttribute("aria-checked", "true");
+    expect(
+      screen.getByRole("radio", { name: /Bannière France/ }),
+    ).toHaveAttribute("aria-checked", "true");
+
+    answerFirst();
+    await waitFor(() => expect(mocks.equipRewards).toHaveBeenCalledTimes(2));
+    expect(mocks.equipRewards).toHaveBeenLastCalledWith({
+      frame: null,
+      banner: "banner-france",
+    });
+    await waitFor(() => expect(mocks.refreshPlayer).toHaveBeenCalledTimes(2));
+    expect(
+      picker("Cadre d’avatar").getByRole("radio", { name: /Aucun/ }),
+    ).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("garde le choix fait pendant un envoi refusé et l'envoie ensuite", async () => {
+    mocks.getRewards.mockResolvedValue(collection("frame-level-5"));
+    let refuseFirst = () => {};
+    mocks.equipRewards
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            refuseFirst = () => reject(new Error("Récompense verrouillée."));
+          }),
+      )
+      .mockResolvedValue({ frame: "frame-level-5", banner: "banner-france" });
+    renderAppearance();
+
+    await screen.findAllByRole("radio");
+    fireEvent.click(
+      picker("Cadre d’avatar").getByRole("radio", { name: /Aucun/ }),
+    );
+    fireEvent.click(screen.getByRole("radio", { name: /Bannière France/ }));
+    refuseFirst();
+
+    await waitFor(() => expect(mocks.equipRewards).toHaveBeenCalledTimes(2));
+    expect(mocks.equipRewards).toHaveBeenLastCalledWith({
+      banner: "banner-france",
+    });
+    expect(mocks.showToast).toHaveBeenCalledWith({
+      message: "Impossible de changer de cadre.",
+    });
+    expect(
+      screen.getByRole("radio", { name: /Cadre niveau 5/ }),
+    ).toHaveAttribute("aria-checked", "true");
+    expect(
+      screen.getByRole("radio", { name: /Bannière France/ }),
+    ).toHaveAttribute("aria-checked", "true");
+  });
+
   it("n'appelle pas l'API quand la récompense choisie est déjà équipée", async () => {
     mocks.getRewards.mockResolvedValue(collection("frame-level-5"));
     renderAppearance();

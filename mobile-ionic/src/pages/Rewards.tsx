@@ -21,6 +21,7 @@ import {
   type TrophyRarity,
 } from "../services/apiClient";
 import { formatMetricNumber } from "../services/formatMetricNumber";
+import { REWARDS_CHANGED_EVENT } from "../services/profileBanners";
 import { APPEARANCE_PATH } from "../services/rewardPaths";
 import "./Settings.css";
 import "./Rewards.css";
@@ -53,14 +54,34 @@ export default function Rewards() {
   const [load, setLoad] = useState<Load>({ state: "loading" });
 
   useEffect(() => {
-    const controller = new AbortController();
-    apiClient
-      .getRewards(controller.signal)
-      .then((value) => setLoad({ state: "ready", value }))
-      .catch(() => {
-        if (!controller.signal.aborted) setLoad({ state: "error" });
-      });
-    return () => controller.abort();
+    let controller = new AbortController();
+    // Une liste déjà affichée reste en place si une relecture échoue.
+    const read = () => {
+      const { signal } = controller;
+      apiClient
+        .getRewards(signal)
+        .then((value) => setLoad({ state: "ready", value }))
+        .catch(() => {
+          if (signal.aborted) return;
+          setLoad((current) =>
+            current.state === "ready" ? current : { state: "error" },
+          );
+        });
+    };
+    // Ionic garde la vitrine montée pendant un détour par Apparence : elle se relit après
+    // un changement de récompense équipée, sans repasser par l'état de chargement.
+    const reread = () => {
+      controller.abort();
+      controller = new AbortController();
+      read();
+    };
+
+    read();
+    window.addEventListener(REWARDS_CHANGED_EVENT, reread);
+    return () => {
+      window.removeEventListener(REWARDS_CHANGED_EVENT, reread);
+      controller.abort();
+    };
   }, []);
 
   const preview = (reward: RewardDto): ReactNode =>
