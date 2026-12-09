@@ -1,0 +1,43 @@
+.avatar-frame-settings {
+  margin-top: 28px;
+}
+
+.avatar-frame-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* En grille de trois (Settings.css), la carte n'a plus que deux colonnes, texte et coche :
+   l'aperçu prend toute la première ligne, comme le nuancier d'une palette. */
+@media (min-width: 620px) {
+  .avatar-frame-preview {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
+.avatar-frame-preview-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--sq-surface-card-subtle);
+  color: var(--sq-text-main);
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.avatar-frame-state,
+.avatar-frame-hint {
+  margin: 12px 0 0;
+  color: var(--sq-text-muted);
+  font-size: 0.9rem;
+}
+
+.avatar-frame-hint a {
+  color: var(--sq-accent-text);
+  font-weight: 600;
+}

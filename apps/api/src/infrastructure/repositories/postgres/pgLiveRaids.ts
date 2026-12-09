@@ -4,6 +4,7 @@ import type { LiveRaidRepository, LiveRaidSummary, RaidBatch, RaidBatchReceipt, 
 import { scoreRaidPortion } from '../../../core/services/raidDamage.js';
 import { combineRaidScopes, selectRaidPortions, type RaidZoneInterval } from '../../../core/services/raidTarget.js';
 import { PgRaidCycles, raidGraceMs } from './pgRaidCycles.js';
+import { notifyLevelRewards, notifyObjectiveRewards } from './pgRewardRepo.js';
 import { findRaidZoneIntervals } from './pgRaidSegments.js';
 import { raidRegionGeometries } from './raidRegionGeometries.js';
 import { achievements } from '../../../core/services/achievements.js';
@@ -128,6 +129,7 @@ export class PgLiveRaids implements LiveRaidRepository {
         'SELECT (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::float8 AS now');
        const arrival = receivedAt.getTime();
       const totals = new Map<string, number>();
+      const newlyCompleted: string[] = [];
       const sport = sports[batch.sport];
       let targets: RaidZoneInterval[] = [];
       for (const point of batch.samples) {
@@ -205,7 +207,11 @@ export class PgLiveRaids implements LiveRaidRepository {
         } else {
           await client.query('UPDATE raids SET state_version=state_version+1 WHERE id=$1', [raidId]);
         }
-        if (appliedDamage === Number(raid.current_health)) raid.status = 'completed';
+        if (appliedDamage === Number(raid.current_health)) {
+          raid.status = 'completed';
+          // Un défi déjà atteint a aussi 0 = 0 : seul un reste réellement épuisé par ce lot compte.
+          if (appliedDamage > 0) newlyCompleted.push(raidId);
+        }
         receipt.contributions.push({ raidId, confirmedDamage, appliedDamage, raidAlreadyEnded });
       }
       const target = targets
@@ -242,7 +248,7 @@ export class PgLiveRaids implements LiveRaidRepository {
          return raid.reward_xp && raid.status === 'completed';
        }).map(({ raidId }) => raidId);
        if (won.length) {
-         await client.query(`
+         const { rows: levelGains } = await client.query<{ playerId: string; experience: number; xp: number }>(`
            WITH credited AS (
              INSERT INTO raid_reward_receipts (raid_id, player_id, xp)
              SELECT DISTINCT c.raid_id, c.player_id, r.reward_xp
@@ -262,8 +268,16 @@ export class PgLiveRaids implements LiveRaidRepository {
            UPDATE players p SET experience = p.experience + t.xp,
              level = ((p.experience + t.xp) / 1000) + 1
            FROM totals t WHERE p.id = t.player_id
+           RETURNING p.id AS "playerId", p.experience, t.xp
          `, [won]);
+         await notifyLevelRewards(client, levelGains);
        }
+       // Objectifs communs atteints, événements de l'administration compris (sans `reward_xp`).
+       const completedRaids = receipt.contributions
+         .filter(({ raidId }) => raids.get(raidId)!.status === 'completed')
+         .map(({ raidId }) => raidId);
+       await notifyObjectiveRewards(client, { playerId, recordingId: batch.recordingId, sequence: batch.sequence },
+         completedRaids, newlyCompleted);
       if (receipt.contributions.length > 0) {
         await client.query("SELECT pg_notify('raid_changed', '')");
       }

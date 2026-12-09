@@ -411,3 +411,32 @@ describe("textes des notifications d'équipes et de duels", () => {
     },
   );
 });
+
+describe("texte d'une récompense débloquée", () => {
+  /** Texte affiché pour une notification de l'API, `null` si elle est écartée. */
+  const message = (notification: Record<string, unknown>) =>
+    toAppNotification({
+      id: "n",
+      createdAt: "2026-12-09T10:00:00.000Z",
+      read: false,
+      ...notification,
+    } as unknown as NotificationDto)?.message ?? null;
+
+  it("nomme le cadre et renvoie vers l'apparence", () => {
+    expect(
+      message({
+        type: "reward_unlocked",
+        data: { reward: { id: "frame-level-5", name: "Cadre niveau 5" } },
+      }),
+    ).toBe(
+      "Récompense débloquée : « Cadre niveau 5 » ! Équipe-la dans les paramètres d’apparence.",
+    );
+  });
+
+  it("écarte une notification sans nom de récompense", () => {
+    expect(message({ type: "reward_unlocked" })).toBeNull();
+    expect(
+      message({ type: "reward_unlocked", data: { reward: { id: "x" } } }),
+    ).toBeNull();
+  });
+});

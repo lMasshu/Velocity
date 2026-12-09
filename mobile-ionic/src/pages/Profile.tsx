@@ -1,5 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { TEAMS_TAB_PATH } from "../services/teamsDto";
+import { REWARDS_PATH } from "../services/rewardPaths";
+import { avatarFrame } from "../services/avatarFrames";
 import React, {
   lazy,
   Suspense,
@@ -405,6 +407,8 @@ const Profile: React.FC = () => {
   }));
 
   const displayName = accountPlayer?.username ?? "";
+  // Un cadre équipé remplace l'anneau vert, à la même place.
+  const framed = avatarFrame(accountPlayer?.equippedFrame) !== null;
   const practicedSport = practicedSportLabel(accountPlayer?.practicedSport);
 
   return (
@@ -421,10 +425,13 @@ const Profile: React.FC = () => {
             >
               <div className="sq-profile-avatar-row">
                 <div className="sq-profile-avatar-container">
-                  <div className="sq-profile-avatar-ring">
+                  <div
+                    className={`sq-profile-avatar-ring${framed ? " is-framed" : ""}`}
+                  >
                     <PlayerAvatar
                       username={displayName}
                       avatarUrl={accountPlayer?.avatarUrl}
+                      frame={accountPlayer?.equippedFrame}
                       className="sq-profile-avatar"
                     />
                   </div>
@@ -486,6 +493,15 @@ const Profile: React.FC = () => {
                       <span>
                         {friendsCount} ami{friendsCount > 1 ? "s" : ""}
                       </span>
+                    </IonButton>
+                    <IonButton
+                      routerLink={REWARDS_PATH}
+                      fill="clear"
+                      size="small"
+                      className="sq-profile-friends-chip"
+                    >
+                      <IonIcon slot="start" icon={ribbonOutline} />
+                      <span>Récompenses</span>
                     </IonButton>
                   </div>
                 </div>

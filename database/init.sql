@@ -5,6 +5,8 @@ CREATE EXTENSION IF NOT EXISTS citext;
 -- 1. Table des joueurs (= comptes utilisateurs)
 CREATE TABLE IF NOT EXISTS players (
     featured_achievement_ids TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(featured_achievement_ids) <= 3),
+    -- Cadre d'avatar équipé (#168), identifiant du catalogue des récompenses ; NULL : aucun
+    equipped_frame TEXT CHECK (char_length(equipped_frame) <= 80),
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     username VARCHAR(40) NOT NULL UNIQUE,
     -- Identifiant de connexion, unique sans tenir compte de la casse
@@ -485,13 +487,14 @@ ALTER TABLE notifications ADD COLUMN IF NOT EXISTS payload JSONB NOT NULL DEFAUL
 -- Identifiant de l'événement (raid, quête, trophée) : un événement rejoué ne notifie qu'une fois.
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS dedupe_key TEXT;
 
--- Même liste dans 026_game_notifications.sql et 030_equipes_duels.sql : init.sql puis toutes les
+-- Même liste dans 026_game_notifications.sql, 030_equipes_duels.sql et 035_recompenses.sql : init.sql puis toutes les
 -- migrations sont rejoués à chaque déploiement, et une liste plus courte dans l'un d'eux
 -- refuserait les notifications déjà enregistrées.
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_type_check CHECK (type IN (
     'follow', 'raid_started', 'raid_defeated', 'quest_completed', 'achievement',
-    'team_invitation', 'duel_received', 'duel_selected', 'duel_closed'
+    'team_invitation', 'duel_received', 'duel_selected', 'duel_closed',
+    'reward_unlocked'
 ));
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_actor_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_actor_check CHECK (

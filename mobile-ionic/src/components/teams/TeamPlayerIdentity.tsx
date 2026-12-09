@@ -38,6 +38,7 @@ export default function TeamPlayerIdentity({
       <PlayerAvatar
         username={player.username}
         avatarUrl={player.avatarUrl}
+        frame={player.equippedFrame}
         className="sq-team-avatar"
       />
       <span className="sq-team-player-text">

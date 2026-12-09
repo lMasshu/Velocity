@@ -97,11 +97,11 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
   /** Conversations ouvertes avec un pair visible : `listFollowing` écarte les comptes restreints. */
   private async activeThreads(playerId: string) {
     const peers = await this.social.listFollowing(playerId);
-    return peers.flatMap(({ id, username, avatarUrl }) => {
+    return peers.flatMap(({ id, username, avatarUrl, equippedFrame }) => {
       if (!this.allowed(playerId, id)) return [];
       const messages = this.conversations.get(conversationKey(playerId, id)) ?? [];
       const latest = messages.at(-1);
-      return latest ? [{ peer: { id, username, avatarUrl }, latest, messages }] : [];
+      return latest ? [{ peer: { id, username, avatarUrl, equippedFrame }, latest, messages }] : [];
     });
   }
 

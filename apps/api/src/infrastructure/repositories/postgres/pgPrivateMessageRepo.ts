@@ -38,10 +38,11 @@ export class PgPrivateMessageRepository implements IPrivateMessageRepository {
       peer_id: string;
       username: string;
       avatar_updated_at: Date | null;
+      equipped_frame: string | null;
       unread_count: number;
       position: string;
     }>(
-      `SELECT peer.id AS peer_id, peer.username, peer.avatar_updated_at,
+      `SELECT peer.id AS peer_id, peer.username, peer.avatar_updated_at, peer.equipped_frame,
               latest.id, latest.sender_id, LEFT(latest.body, 160) AS body, latest.created_at,
               latest.position::text AS position,
               (SELECT COUNT(*)::int FROM private_messages
@@ -70,6 +71,7 @@ export class PgPrivateMessageRepository implements IPrivateMessageRepository {
           id: row.peer_id,
           username: row.username,
           avatarUrl: avatarPath(row.peer_id, row.avatar_updated_at),
+          equippedFrame: row.equipped_frame,
         },
         lastMessage: toMessage(row),
         unreadCount: row.unread_count,

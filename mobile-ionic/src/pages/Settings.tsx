@@ -28,6 +28,7 @@ import { ColorPalette, useThemeMode } from "../hooks/useThemeMode";
 import { useWatchLink } from "../hooks/useWatchLink";
 import { isAndroidPush } from "../services/androidPush";
 import "./Settings.css";
+import AvatarFrameSettings from "../components/AvatarFrameSettings";
 
 // Sections chargées à l'ouverture des Paramètres : elles sortent du bundle principal
 // (budget de 500 000 octets, cf. vite.config.ts) ; la page Ionic reste montée.
@@ -87,7 +88,7 @@ const sections = [
   {
     id: "apparence",
     title: "Apparence",
-    description: "Mode sombre, carte et couleurs",
+    description: "Mode sombre, carte, couleurs et cadre",
     icon: sunnyOutline,
   },
   {
@@ -272,73 +273,78 @@ function AppearanceSettings() {
   } = useThemeMode();
 
   return (
-    <section aria-labelledby="palette-heading">
-      <div className="settings-section-heading">
-        <h2 id="palette-heading">Thème de l’interface</h2>
-      </div>
+    <>
+      <section aria-labelledby="palette-heading">
+        <div className="settings-section-heading">
+          <h2 id="palette-heading">Thème de l’interface</h2>
+        </div>
 
-      <div className="settings-appearance-row">
-        <label className="settings-map-theme">
-          <span>Thème de la carte</span>
-          <select
-            value={mapTheme}
-            onChange={({ currentTarget: { value } }) =>
-              setMapTheme(value === "light" || value === "dark" ? value : "app")
+        <div className="settings-appearance-row">
+          <label className="settings-map-theme">
+            <span>Thème de la carte</span>
+            <select
+              value={mapTheme}
+              onChange={({ currentTarget: { value } }) =>
+                setMapTheme(
+                  value === "light" || value === "dark" ? value : "app",
+                )
+              }
+            >
+              <option value="app">Suivre l’application</option>
+              <option value="light">Clair</option>
+              <option value="dark">Sombre</option>
+            </select>
+          </label>
+
+          <IonToggle
+            className="settings-theme-toggle"
+            justify="space-between"
+            checked={resolvedTheme === "dark"}
+            onIonChange={(event) =>
+              setTheme(event.detail.checked ? "dark" : "light")
             }
           >
-            <option value="app">Suivre l’application</option>
-            <option value="light">Clair</option>
-            <option value="dark">Sombre</option>
-          </select>
-        </label>
+            Mode sombre
+          </IonToggle>
+        </div>
 
-        <IonToggle
-          className="settings-theme-toggle"
-          justify="space-between"
-          checked={resolvedTheme === "dark"}
-          onIonChange={(event) =>
-            setTheme(event.detail.checked ? "dark" : "light")
-          }
+        <div
+          className="settings-palette-grid"
+          role="radiogroup"
+          aria-label="Palette de couleurs"
         >
-          Mode sombre
-        </IonToggle>
-      </div>
+          {PALETTES.map((option) => {
+            const isSelected = palette === option.id;
 
-      <div
-        className="settings-palette-grid"
-        role="radiogroup"
-        aria-label="Palette de couleurs"
-      >
-        {PALETTES.map((option) => {
-          const isSelected = palette === option.id;
-
-          return (
-            <button
-              key={option.id}
-              type="button"
-              role="radio"
-              aria-checked={isSelected}
-              className={`settings-palette-card ${isSelected ? "is-selected" : ""}`}
-              onClick={() => setPalette(option.id)}
-            >
-              <span className="settings-palette-preview" aria-hidden="true">
-                {option.colors.map((color) => (
-                  <span key={color} style={{ backgroundColor: color }} />
-                ))}
-              </span>
-              <span className="settings-palette-copy">
-                <strong>{option.name}</strong>
-                <small>{option.description}</small>
-              </span>
-              <IonIcon
-                className="settings-palette-check"
-                icon={checkmarkCircle}
-                aria-hidden="true"
-              />
-            </button>
-          );
-        })}
-      </div>
-    </section>
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                className={`settings-palette-card ${isSelected ? "is-selected" : ""}`}
+                onClick={() => setPalette(option.id)}
+              >
+                <span className="settings-palette-preview" aria-hidden="true">
+                  {option.colors.map((color) => (
+                    <span key={color} style={{ backgroundColor: color }} />
+                  ))}
+                </span>
+                <span className="settings-palette-copy">
+                  <strong>{option.name}</strong>
+                  <small>{option.description}</small>
+                </span>
+                <IonIcon
+                  className="settings-palette-check"
+                  icon={checkmarkCircle}
+                  aria-hidden="true"
+                />
+              </button>
+            );
+          })}
+        </div>
+      </section>
+      <AvatarFrameSettings />
+    </>
   );
 }
