@@ -421,6 +421,9 @@ a.sq-team-player .sq-team-player-username {
 }
 
 .sq-team-avatar {
+  /* Place de l'anneau, que reprend un cadre équipé (PlayerAvatar.css). */
+  --sq-framed-ring-gap: 3px;
+
   display: flex;
   flex-shrink: 0;
   align-items: center;

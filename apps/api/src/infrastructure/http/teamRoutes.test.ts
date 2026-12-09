@@ -27,6 +27,7 @@ const PLAYER_KEYS = [
   'accountVisibility',
   'avatarUrl',
   'createdAt',
+  'equippedFrame',
   'experience',
   'id',
   'level',

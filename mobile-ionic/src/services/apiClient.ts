@@ -229,6 +229,8 @@ export interface PlayerProfileDto {
   practicedSport?: PracticedSport | null;
   /** Compte public ou privé (public pour un compte créé avant ce réglage). */
   accountVisibility?: AccountVisibility;
+  /** Cadre d'avatar équipé (#168) ; `null` ou absent : aucun. */
+  equippedFrame?: string | null;
 }
 
 /** Privé : hors amis, les autres joueurs ne voient que l'en-tête du profil. */
@@ -335,6 +337,11 @@ export type GameNotificationDto = NotificationBaseDto &
         data: { duelId: string; teamName: string };
       }
     | { type: "duel_closed"; data: { duelId: string } }
+    | {
+        /** Récompense cosmétique débloquée (#168) ; nom figé à l'envoi. */
+        type: "reward_unlocked";
+        data: { reward: { id: string; name: string } };
+      }
   );
 
 /**
@@ -360,6 +367,8 @@ export interface PublicPlayerDto {
   /** Sport pratiqué, visible de tous ; `null` (ou absent) s'il n'est pas renseigné. */
   practicedSport?: PracticedSport | null;
   accountVisibility?: AccountVisibility;
+  /** Cadre d'avatar équipé (#168), dessiné par `PlayerAvatar` ; `null` ou absent : aucun. */
+  equippedFrame?: string | null;
 }
 
 /** Joueur trouvé par la recherche : on sait si on le suit déjà. */
@@ -442,7 +451,7 @@ export interface PrivateMessagePageDto {
 
 export type MessagePeerDto = Pick<
   PublicPlayerDto,
-  "id" | "username" | "avatarUrl"
+  "id" | "username" | "avatarUrl" | "equippedFrame"
 >;
 
 export interface MessageThreadDto {
@@ -466,7 +475,10 @@ function isMessagePeer(value: unknown): value is MessagePeerDto {
     typeof value.username === "string" &&
     (!("avatarUrl" in value) ||
       value.avatarUrl === null ||
-      typeof value.avatarUrl === "string")
+      typeof value.avatarUrl === "string") &&
+    (!("equippedFrame" in value) ||
+      value.equippedFrame === null ||
+      typeof value.equippedFrame === "string")
   );
 }
 
@@ -532,6 +544,63 @@ function isNonNegativeCount(value: unknown): value is number {
 
 function isNonNegativeNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+/** Récompense cosmétique (#168) avec l'état du joueur ; seuls les cadres existent pour l'instant. */
+export interface RewardDto {
+  id: string;
+  slot: "frame";
+  name: string;
+  description: string;
+  rarity: TrophyRarity;
+  unlocked: boolean;
+  progress: number;
+  target: number;
+}
+
+export interface EquippedRewardsDto {
+  frame: string | null;
+}
+
+export interface RewardCollectionDto {
+  rewards: RewardDto[];
+  equipped: EquippedRewardsDto;
+}
+
+function isEquippedRewards(value: unknown): value is EquippedRewardsDto {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "frame" in value &&
+    (value.frame === null || typeof value.frame === "string")
+  );
+}
+
+/** Récompense complète ; un emplacement inconnu (API plus récente) est écarté. */
+function toReward(value: unknown): RewardDto | null {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("id" in value && typeof value.id === "string") ||
+    !("slot" in value && value.slot === "frame") ||
+    !("name" in value && typeof value.name === "string") ||
+    !("description" in value && typeof value.description === "string") ||
+    !("unlocked" in value && typeof value.unlocked === "boolean") ||
+    !("progress" in value && isNonNegativeNumber(value.progress)) ||
+    !("target" in value && isNonNegativeNumber(value.target))
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    slot: value.slot,
+    name: value.name,
+    description: value.description,
+    rarity: toTrophyRarity("rarity" in value ? value.rarity : undefined),
+    unlocked: value.unlocked,
+    progress: value.progress,
+    target: value.target,
+  };
 }
 
 function isFriendActivitySummary(
@@ -1359,6 +1428,47 @@ export class ApiClient {
         method: "POST",
       },
     );
+  }
+
+  /** Catalogue des récompenses avec l'état du joueur et ses choix équipés. */
+  async getRewards(signal?: AbortSignal): Promise<RewardCollectionDto> {
+    const response = await this.authorizedFetch("/api/rewards", { signal });
+    const data: unknown = await response.json();
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("rewards" in data) ||
+      !Array.isArray(data.rewards) ||
+      !("equipped" in data) ||
+      !isEquippedRewards(data.equipped)
+    ) {
+      throw new Error("Réponse des récompenses invalide.");
+    }
+    return {
+      rewards: data.rewards
+        .map(toReward)
+        .filter((reward): reward is RewardDto => reward !== null),
+      equipped: data.equipped,
+    };
+  }
+
+  /** Équipe un cadre débloqué, ou aucun (`null`). Le serveur refuse un cadre verrouillé (409). */
+  async equipFrame(frame: string | null): Promise<EquippedRewardsDto> {
+    const response = await this.authorizedFetch("/api/rewards/equipped", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ frame }),
+    });
+    const data: unknown = await response.json();
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("equipped" in data) ||
+      !isEquippedRewards(data.equipped)
+    ) {
+      throw new Error("Réponse des récompenses invalide.");
+    }
+    return data.equipped;
   }
 
   async getDailyQuestOffers(

@@ -47,6 +47,9 @@
 }
 
 .friend-suggestion-avatar-wrap {
+  /* Place de l'anneau, que reprend un cadre équipé (PlayerAvatar.css). */
+  --sq-framed-ring-gap: 4px;
+
   position: relative;
   display: inline-flex;
   padding-bottom: 6px;

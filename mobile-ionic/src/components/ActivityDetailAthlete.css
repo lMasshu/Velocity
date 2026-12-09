@@ -32,6 +32,9 @@
 
 /* Comme les avatars de la page Amis : disque, anneau d'accent, initiale dorée. */
 .sq-activity-detail-athlete-avatar {
+  /* Place de l'anneau, que reprend un cadre équipé (PlayerAvatar.css). */
+  --sq-framed-ring-gap: 4px;
+
   display: flex;
   flex-shrink: 0;
   align-items: center;

@@ -175,6 +175,9 @@
 }
 
 .sq-profile-avatar-container {
+  /* Place de l'anneau autour de la photo, que reprend un cadre équipé (PlayerAvatar.css). */
+  --sq-framed-ring-gap: 4px;
+
   position: relative;
   display: inline-flex;
   flex-shrink: 0;
@@ -189,6 +192,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* Le cadre équipé (PlayerAvatar) prend la place de l'anneau. */
+.sq-profile-avatar-ring.is-framed {
+  border-color: transparent;
 }
 
 .sq-profile-avatar {

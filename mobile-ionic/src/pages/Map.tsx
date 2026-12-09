@@ -49,6 +49,10 @@ import { levelProgress } from "../services/playerLevel";
 import { setWorkoutInProgress } from "../hooks/useWorkoutInProgress";
 import type { GuideRoute, WorkoutLaunchState } from "./SportSelection";
 import {
+  paceAlertDisplayLabel,
+  type PaceAlertConfig,
+} from "../services/paceAlert";
+import {
   GeneratedQuest,
   generateRandomQuest,
 } from "../services/questGenerator";
@@ -207,8 +211,16 @@ const MapPage: React.FC = () => {
     ? (activeQuest.attempt?.sport ?? "run")
     : sport;
 
+  // Alerte d'allure choisie au lancement (null = pas d'alerte pour cette sortie).
+  const [paceAlert, setPaceAlert] = useState<PaceAlertConfig | null>(null);
+
   // État de course & Télémétrie unifiée (avec quête ou libre)
-  const workout = useActiveWorkout(activeQuest, pageActive, recordedSport);
+  const workout = useActiveWorkout(
+    activeQuest,
+    pageActive,
+    recordedSport,
+    paceAlert,
+  );
   const latestWorkoutRef = useRef(workout);
   latestWorkoutRef.current = workout;
   const workoutSegmentsRef = useRef(workout.metrics.trackSegments);
@@ -496,6 +508,8 @@ const MapPage: React.FC = () => {
       if (isRecordableSport(state.sport)) changeSport(state.sport);
       if (state.view === "stats") setWorkoutSegment("stats");
       if (state.view === "map") setWorkoutSegment("map");
+      // Une sortie lancée sans alerte repart sans cible (comportement inchangé).
+      setPaceAlert(state.paceAlert ?? null);
       const guide = state.guideRoute;
       if (guide && guide.coordinates.length >= 2) {
         currentCoordsRef.current = guide.coordinates;
@@ -1188,6 +1202,46 @@ const MapPage: React.FC = () => {
                   </span>
                 </div>
               </div>
+
+              {workout.metrics.paceAlert.config && (
+                <div
+                  className="sq-card sq-pace-alert-live"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <div className="sq-pace-alert-live-head">
+                    <span className="sq-workout-stat-lbl">
+                      Alerte {speedDisplay ? "vitesse" : "allure"} ·{" "}
+                      {workout.metrics.paceAlert.config.label}
+                    </span>
+                    <button
+                      type="button"
+                      className="sq-pace-alert-live-toggle"
+                      onClick={workout.togglePaceAlert}
+                    >
+                      {workout.metrics.paceAlert.enabled
+                        ? "Couper"
+                        : "Réactiver"}
+                    </button>
+                  </div>
+                  <strong
+                    className={`sq-pace-alert-live-zone zone-${workout.metrics.paceAlert.zone ?? "off"}`}
+                  >
+                    {!workout.metrics.paceAlert.enabled
+                      ? "Alerte coupée"
+                      : workout.metrics.paceAlert.zone === null
+                        ? "En attente du GPS"
+                        : paceAlertDisplayLabel(
+                            workout.metrics.paceAlert.zone,
+                            speedDisplay,
+                          )}
+                  </strong>
+                  <p className="sq-pace-alert-live-help">
+                    Trop vite : 2 pulsations à 1 s d'écart, toutes les 3 s. Trop
+                    lent : 1 pulsation longue, toutes les 3 s.
+                  </p>
+                </div>
+              )}
 
               <div className="sq-workout-realtime-pace">
                 <span className="sq-workout-pace-label">

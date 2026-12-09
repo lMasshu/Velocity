@@ -151,6 +151,7 @@ export function teamPlayerResponse(player: PublicPlayer) {
     avatarUrl: player.avatarUrl ?? null,
     practicedSport: player.practicedSport ?? null,
     accountVisibility: player.accountVisibility ?? 'public',
+    equippedFrame: player.equippedFrame ?? null,
   };
 }
 

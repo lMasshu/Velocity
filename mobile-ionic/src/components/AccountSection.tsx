@@ -129,6 +129,7 @@ const AccountSection: React.FC<AccountSectionProps> = ({
           <PlayerAvatar
             username={player?.username ?? "?"}
             avatarUrl={player?.avatarUrl}
+            frame={player?.equippedFrame}
             className="account-avatar"
           />
           <div className="account-names">

@@ -22,6 +22,7 @@ import {
   nextLevelText,
   XP_PER_LEVEL,
 } from "../services/playerLevel";
+import { avatarFrame } from "../services/avatarFrames";
 import { practicedSportDisplay } from "../services/practicedSports";
 import { formatProgressPoints } from "../services/progressPoints";
 import AbbreviatedText from "./AbbreviatedText";
@@ -75,6 +76,8 @@ export default function FriendProfileDetails({
   const progress = levelProgress(player.experience);
   const mutual = following && followsMe;
   const sport = practicedSportDisplay(player.practicedSport);
+  // Un cadre équipé remplace l'anneau vert, à la même place.
+  const framed = avatarFrame(player.equippedFrame) !== null;
   const relation = relationBadge(following, followsMe);
   const isPrivate = player.accountVisibility === "private";
 
@@ -83,10 +86,13 @@ export default function FriendProfileDetails({
       <section className="sq-card friend-profile-hero" aria-labelledby={nameId}>
         <header className="friend-profile-identity">
           <div className="friend-profile-avatar">
-            <div className="friend-profile-avatar-ring">
+            <div
+              className={`friend-profile-avatar-ring${framed ? " is-framed" : ""}`}
+            >
               <PlayerAvatar
                 username={player.username}
                 avatarUrl={player.avatarUrl}
+                frame={player.equippedFrame}
                 className="friend-detail-avatar"
               />
             </div>

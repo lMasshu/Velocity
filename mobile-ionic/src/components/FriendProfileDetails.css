@@ -36,6 +36,9 @@
 }
 
 .friend-profile-avatar {
+  /* Place de l'anneau autour de la photo, que reprend un cadre équipé (PlayerAvatar.css). */
+  --sq-framed-ring-gap: 4px;
+
   position: relative;
   flex: none;
 }
@@ -47,6 +50,11 @@
   padding: 2px;
   border: 2px solid var(--sq-green-athletic);
   border-radius: 50%;
+}
+
+/* Le cadre équipé (PlayerAvatar) prend la place de l'anneau. */
+.friend-profile-avatar-ring.is-framed {
+  border-color: transparent;
 }
 
 /* Doublement qualifié : FriendProfile.css fixe une taille de 64 px à l'avatar. */

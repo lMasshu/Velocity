@@ -7,6 +7,31 @@ import { apiClient, type ActivitySummaryDto } from "../services/apiClient";
 import type { PracticedSport } from "../services/practicedSports";
 import { fakeAuth, TEST_PLAYER, withAuth } from "../test/authTestUtils";
 
+// ion-toggle n'expose pas de case à cocher à jsdom : on le remplace par une case native.
+vi.mock("@ionic/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@ionic/react")>()),
+  IonToggle: ({
+    children,
+    checked,
+    onIonChange,
+  }: {
+    children: string;
+    checked: boolean;
+    onIonChange: (event: { detail: { checked: boolean } }) => void;
+  }) => (
+    <label>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) =>
+          onIonChange({ detail: { checked: event.target.checked } })
+        }
+      />
+      {children}
+    </label>
+  ),
+}));
+
 const navigate = vi.fn();
 vi.mock("react-router-dom", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-router-dom")>()),
@@ -173,5 +198,62 @@ describe("Choix du sport avant une sortie", () => {
       state: { autoStart: true, sport: "bike", view: "stats" },
     });
     expect(localStorage.getItem(LAST_SPORT_KEY)).toBe("bike");
+  });
+});
+
+describe("Alerte d'allure", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("saisit l'allure en minutes et secondes, sans « : » à taper", () => {
+    navigate.mockClear();
+    renderPage();
+    fireEvent.click(screen.getByRole("radio", { name: "Course" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Activer/ }));
+
+    fireEvent.change(screen.getByLabelText("Plus rapide (min/km) : minutes"), {
+      target: { value: "5" },
+    });
+    fireEvent.change(screen.getByLabelText("Plus rapide (min/km) : secondes"), {
+      target: { value: "0" },
+    });
+    fireEvent.change(screen.getByLabelText("Plus lent (min/km) : minutes"), {
+      target: { value: "6" },
+    });
+    fireEvent.change(screen.getByLabelText("Plus lent (min/km) : secondes"), {
+      target: { value: "00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lancer l'activité" }));
+
+    expect(navigate).toHaveBeenCalledWith(
+      "/enregistrer",
+      expect.objectContaining({
+        state: expect.objectContaining({
+          paceAlert: expect.objectContaining({
+            unit: "pace",
+            label: "5:00 – 6:00 min/km",
+          }),
+        }),
+      }),
+    );
+  });
+
+  it("refuse une allure dont les secondes sont supérieures à 59", () => {
+    navigate.mockClear();
+    renderPage();
+    fireEvent.click(screen.getByRole("radio", { name: "Course" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Activer/ }));
+    fireEvent.change(screen.getByLabelText("Plus rapide (min/km) : minutes"), {
+      target: { value: "5" },
+    });
+    fireEvent.change(screen.getByLabelText("Plus rapide (min/km) : secondes"), {
+      target: { value: "75" },
+    });
+    fireEvent.change(screen.getByLabelText("Plus lent (min/km) : minutes"), {
+      target: { value: "6" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lancer l'activité" }));
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("mm:ss");
   });
 });

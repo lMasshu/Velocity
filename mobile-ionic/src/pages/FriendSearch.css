@@ -96,6 +96,9 @@
 /* Avatars dans l'esprit de la carte profil : disque sombre, anneau d'accent, initiale dorée.
    --sq-gold-rpg-text reste lisible en clair comme en sombre. */
 .friends-bubble-avatar {
+  /* Place de l'anneau, que reprend un cadre équipé (PlayerAvatar.css). */
+  --sq-framed-ring-gap: 4px;
+
   width: 52px;
   height: 52px;
   border-radius: 50%;
@@ -240,6 +243,9 @@
 }
 
 .guild-podium-avatar-container {
+  /* Place de l'anneau, que reprend un cadre équipé (PlayerAvatar.css). */
+  --sq-framed-ring-gap: 2px;
+
   position: relative;
   margin-bottom: 6px;
 }
@@ -354,6 +360,9 @@
 }
 
 .friends-avatar-wrap {
+  /* Place de l'anneau, que reprend un cadre équipé (PlayerAvatar.css). */
+  --sq-framed-ring-gap: 4px;
+
   position: relative;
   flex-shrink: 0;
 }

@@ -162,6 +162,7 @@ export default function Messages() {
                         <PlayerAvatar
                           username={peer.username}
                           avatarUrl={peer.avatarUrl}
+                          frame={peer.equippedFrame}
                           className="message-thread-avatar"
                         />
                         <span className="message-thread-copy">
