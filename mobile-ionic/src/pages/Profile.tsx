@@ -1,4 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { TEAMS_TAB_PATH } from "../services/teamsDto";
+import { REWARDS_PATH } from "../services/rewardPaths";
+import { avatarFrame } from "../services/avatarFrames";
 import React, {
   lazy,
   Suspense,
@@ -46,6 +49,8 @@ import ErrorBoundary from "../components/ErrorBoundary";
 import { historyOutline } from "../components/customIcons";
 import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
 import PlayerAvatar from "../components/PlayerAvatar";
+import ProfileBanner from "../components/ProfileBanner";
+import { useOwnBanner } from "../hooks/useOwnBanner";
 import ActivityTrace from "../components/ActivityTrace";
 import {
   levelPointsText,
@@ -61,7 +66,6 @@ import {
   usesSpeed,
 } from "../services/activityStats";
 import { panelId, tabId } from "../components/profileTabIds";
-import { DEMO_USER_PROFILE, UserActivity } from "../data/demo";
 import {
   ActivityDto,
   ActivitySummaryDto,
@@ -90,6 +94,23 @@ const PROFILE_TABS: ProfileTab<ProfileTabId>[] = [
 ];
 
 const TABS_PREFIX = "profile";
+
+/** Sortie affichée dans l'historique du profil. */
+interface UserActivity {
+  id: string;
+  title: string;
+  type: "run" | "walk" | "cycle" | "quest";
+  date: string;
+  distanceKm: number;
+  durationMinutes: number;
+  elevationMeters: number;
+  xpEarned: number;
+  badgeUnlocked?: string;
+  /** Provenance de la sortie : « Téléphone », « Montre connectée » ou le nom de la montre. */
+  source?: string;
+  /** La sortie vient d'une montre (pour l'icône). */
+  fromWatch?: boolean;
+}
 
 function getActivityIcon(type: UserActivity["type"]): string {
   switch (type) {
@@ -359,18 +380,15 @@ const Profile: React.FC = () => {
   // le gain en toutes lettres lui est associé en description, par un identifiant unique.
   const activityPointsIdPrefix = useId();
 
-  // Pour l'instant, niveau, XP, statistiques et historique restent les valeurs de
-  // démo tant qu'aucune vraie sortie n'existe ; seule l'identité vient du compte connecté.
+  // Tant que le compte n'est pas chargé, aucun nom, niveau ni XP n'est affiché :
+  // pas de valeur inventée à la place d'un joueur réel.
   const accountPlayer = apiPlayer ?? player;
   const realActivities = mergeActivities(localActivities, apiActivities ?? []);
   const hasRealActivities = realActivities.length > 0;
-  // Niveau et XP viennent toujours du compte connecté (un nouveau compte est niveau 1, 0 XP).
-  const progress = levelProgress(
-    accountPlayer?.experience ?? DEMO_USER_PROFILE.experience,
-  );
-  const profile = {
-    level: progress.level,
-  };
+  // Niveau et XP viennent du compte connecté (un nouveau compte est niveau 1, 0 XP).
+  const progress = accountPlayer
+    ? levelProgress(accountPlayer.experience)
+    : null;
 
   const activitiesToDisplay = newestFirst(realActivities).map((activity) => ({
     ...formatApiActivityToUserActivity(activity),
@@ -390,7 +408,10 @@ const Profile: React.FC = () => {
         : `${activityPointsIdPrefix}-${activity.id}`,
   }));
 
-  const displayName = accountPlayer?.username ?? DEMO_USER_PROFILE.username;
+  const displayName = accountPlayer?.username ?? "";
+  // Un cadre équipé remplace l'anneau vert, à la même place.
+  const framed = avatarFrame(accountPlayer?.equippedFrame) !== null;
+  const banner = useOwnBanner(accountPlayer?.id);
   const practicedSport = practicedSportLabel(accountPlayer?.practicedSport);
 
   return (
@@ -402,21 +423,27 @@ const Profile: React.FC = () => {
           <main className="sq-profile-container">
             {/* En-tête du profil */}
             <header
-              className="sq-card sq-profile-hero"
+              className={`sq-card sq-profile-hero${banner ? " has-banner" : ""}`}
               aria-label="Fiche de profil"
             >
+              {banner && <ProfileBanner banner={banner} className="is-hero" />}
               <div className="sq-profile-avatar-row">
                 <div className="sq-profile-avatar-container">
-                  <div className="sq-profile-avatar-ring">
+                  <div
+                    className={`sq-profile-avatar-ring${framed ? " is-framed" : ""}`}
+                  >
                     <PlayerAvatar
-                      username={displayName || "A"}
+                      username={displayName}
                       avatarUrl={accountPlayer?.avatarUrl}
+                      frame={accountPlayer?.equippedFrame}
                       className="sq-profile-avatar"
                     />
                   </div>
-                  <span className="sq-profile-avatar-level-chip">
-                    Niv. {profile.level}
-                  </span>
+                  {progress && (
+                    <span className="sq-profile-avatar-level-chip">
+                      Niv. {progress.level}
+                    </span>
+                  )}
                 </div>
 
                 <div className="sq-profile-identity">
@@ -438,7 +465,19 @@ const Profile: React.FC = () => {
                     )}
                   </div>
 
-                  <h1 className="sq-profile-username">{displayName}</h1>
+                  <h1 className="sq-profile-username">
+                    {displayName ||
+                      (isLoading
+                        ? "Chargement du profil…"
+                        : "Profil indisponible")}
+                  </h1>
+
+                  {accountPlayer?.teamName && (
+                    <Link to={TEAMS_TAB_PATH} className="sq-profile-team-label">
+                      <IonIcon icon={peopleOutline} aria-hidden="true" />
+                      <span>Équipe : {accountPlayer.teamName}</span>
+                    </Link>
+                  )}
 
                   {accountPlayer?.email && (
                     <div className="sq-profile-email-chip">
@@ -459,38 +498,49 @@ const Profile: React.FC = () => {
                         {friendsCount} ami{friendsCount > 1 ? "s" : ""}
                       </span>
                     </IonButton>
+                    <IonButton
+                      routerLink={REWARDS_PATH}
+                      fill="clear"
+                      size="small"
+                      className="sq-profile-friends-chip"
+                    >
+                      <IonIcon slot="start" icon={ribbonOutline} />
+                      <span>Récompenses</span>
+                    </IonButton>
                   </div>
                 </div>
               </div>
 
-              {/* Jauge des points de progression */}
-              <div className="sq-profile-xp-section">
-                <div className="sq-profile-xp-header">
-                  <span className="sq-profile-xp-label">
-                    Points de progression
-                  </span>
-                  <span className="sq-profile-xp-val sq-tabular">
-                    <AbbreviatedText {...levelPointsText(progress)} />
-                  </span>
+              {/* Jauge des points de progression, affichée une fois le compte chargé */}
+              {progress && (
+                <div className="sq-profile-xp-section">
+                  <div className="sq-profile-xp-header">
+                    <span className="sq-profile-xp-label">
+                      Points de progression
+                    </span>
+                    <span className="sq-profile-xp-val sq-tabular">
+                      <AbbreviatedText {...levelPointsText(progress)} />
+                    </span>
+                  </div>
+                  <div className="sq-progress">
+                    <div
+                      className="sq-progress-bar sq-progress-green"
+                      style={{ width: `${progress.percent}%` }}
+                      role="progressbar"
+                      aria-label="Progression vers le niveau suivant"
+                      aria-valuenow={progress.xpInLevel}
+                      aria-valuemin={0}
+                      aria-valuemax={XP_PER_LEVEL}
+                    />
+                  </div>
+                  <div className="sq-profile-xp-sub">
+                    <span>{progress.percent}% complété</span>
+                    <span>
+                      <AbbreviatedText {...nextLevelText(progress)} />
+                    </span>
+                  </div>
                 </div>
-                <div className="sq-progress">
-                  <div
-                    className="sq-progress-bar sq-progress-gold"
-                    style={{ width: `${progress.percent}%` }}
-                    role="progressbar"
-                    aria-label="Progression vers le niveau suivant"
-                    aria-valuenow={progress.xpInLevel}
-                    aria-valuemin={0}
-                    aria-valuemax={XP_PER_LEVEL}
-                  />
-                </div>
-                <div className="sq-profile-xp-sub">
-                  <span>{progress.percent}% complété</span>
-                  <span>
-                    <AbbreviatedText {...nextLevelText(progress)} />
-                  </span>
-                </div>
-              </div>
+              )}
               <FeaturedAchievements trophies={trophies} />
               {playerId && (
                 <button

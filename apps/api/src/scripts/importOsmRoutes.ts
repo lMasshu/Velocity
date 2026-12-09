@@ -246,7 +246,7 @@ async function main(): Promise<void> {
       (options.dryRun ? ' GPX écrits dans ' + options.outDir : ''),
   );
   for (const [sport, count] of [...bySport].sort()) console.log(`  ${sport} : ${count}`);
-  if (created > 0) console.log('Migration requise sur une base existante : 030_route_library_imports.sql');
+  if (created > 0) console.log('Migration requise sur une base existante : 037_route_library_imports.sql');
 }
 
 main().catch((error) => {

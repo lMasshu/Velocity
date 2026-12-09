@@ -10,3 +10,50 @@
   object-fit: cover;
   border-radius: inherit;
 }
+
+/* Avatar avec un cadre (#168) : le cadre prend la place de l'anneau de la classe et recouvre
+   le bord de la photo, qui garde sa taille ; la ligne ne bouge pas. Fond, bordure et anneau de
+   la classe s'effacent : les classes d'avatar les posent avec des sélecteurs plus précis,
+   d'où !important. `--sq-framed-ring-gap` (posée avec la classe) : place de cet anneau autour
+   de la photo, 0 sans anneau. */
+.sq-player-avatar[data-frame] {
+  position: relative;
+  overflow: visible;
+  background: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.sq-player-avatar-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--sq-surface-card-subtle);
+}
+
+/* Doré des trophées légendaires (design-system.css) pour tous les cadres : foncé en clair,
+   vif en sombre. */
+.sq-player-avatar-frame {
+  position: absolute;
+  top: calc(-1 * var(--sq-framed-ring-gap, 0px));
+  left: calc(-1 * var(--sq-framed-ring-gap, 0px));
+  width: calc(100% + 2 * var(--sq-framed-ring-gap, 0px));
+  height: calc(100% + 2 * var(--sq-framed-ring-gap, 0px));
+  overflow: visible;
+  pointer-events: none;
+  color: var(--sq-trophy-title-light, var(--sq-text-main));
+}
+
+[data-theme="dark"] .sq-player-avatar-frame {
+  color: var(--sq-trophy-title, var(--sq-text-main));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sq-player-avatar-frame {
+    color: var(--sq-trophy-title, var(--sq-text-main));
+  }
+}

@@ -20,6 +20,7 @@ import {
   apiClient,
   type FriendProfileDto,
 } from "../services/apiClient";
+import { TEAMS_TAB_PATH, teamSectionFromSearch } from "../services/teamsDto";
 import "./FriendProfile.css";
 
 const FriendConversation = lazy(
@@ -75,6 +76,14 @@ function FriendProfilePage({
   const discussionDepuisProfil = origine === "profil";
   const profilDepuisDiscussion =
     origine === "discussion" || origine === "discussion-profil";
+  // Profil d'un coéquipier ouvert depuis l'onglet Équipes (membres, classement, sélection).
+  const profilDepuisEquipe = !conversation && origine === "equipe";
+  const sectionEquipe = teamSectionFromSearch(search);
+  const retourEquipe =
+    sectionEquipe === "classement"
+      ? TEAMS_TAB_PATH
+      : `${TEAMS_TAB_PATH}&section=${sectionEquipe}`;
+  const listeDuJoueur = profilDepuisEquipe ? retourEquipe : "/amis";
   const cheminDiscussion = `${profilePath}/messages`;
   const cheminPourDiscuter =
     origine === "discussion"
@@ -104,6 +113,12 @@ function FriendProfilePage({
       to: cheminPourDiscuter,
       label: "Discussion",
       accessibleLabel: "Retour à la conversation",
+    };
+  } else if (profilDepuisEquipe) {
+    retour = {
+      to: retourEquipe,
+      label: "Équipes",
+      accessibleLabel: "Retour aux équipes",
     };
   }
 
@@ -172,7 +187,8 @@ function FriendProfilePage({
   return (
     <IonPage>
       <IonHeader className={conversation ? "messages-header" : undefined}>
-        <IonToolbar>
+        {/* Nom du joueur centré entre le retour et le menu, comme dans `TopBar`. */}
+        <IonToolbar className="top-bar-navigation">
           <IonButtons slot="start">
             <FriendsBackButton {...retour} />
           </IonButtons>
@@ -186,6 +202,7 @@ function FriendProfilePage({
                 <PlayerAvatar
                   username={profile.player.username}
                   avatarUrl={profile.player.avatarUrl}
+                  frame={profile.player.equippedFrame}
                   className="friend-chat-header-avatar"
                 />
                 <span>{profile.player.username}</span>
@@ -198,11 +215,11 @@ function FriendProfilePage({
           </IonTitle>
           {profile && !conversation && (
             <IonButtons slot="end">
-              {/* Signaler ou bloquer ce joueur. */}
+              {/* Signaler ou bloquer ce joueur : son profil se ferme sur la liste d'origine. */}
               <PlayerSafetyMenu
                 playerId={profile.player.id}
                 username={profile.player.username}
-                onBlocked={() => router.push("/amis", "back", "replace")}
+                onBlocked={() => router.push(listeDuJoueur, "back", "replace")}
               />
             </IonButtons>
           )}

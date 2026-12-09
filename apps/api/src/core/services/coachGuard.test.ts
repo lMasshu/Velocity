@@ -31,7 +31,7 @@ describe('checkCoachGoal : objectif libre', () => {
     'Je suis enceinte et je veux courir un semi',
   ])('renvoie vers un professionnel : « %s »', (text) => {
     expect(check(text)).toContain('médecin');
-    expect(check(text)).toMatch(/^Le Coach IA ne donne pas d'avis médical/);
+    expect(check(text)).toMatch(/^Le Coach ne donne pas d'avis médical/);
   });
 
   it('donne les numéros d’urgence', () => {

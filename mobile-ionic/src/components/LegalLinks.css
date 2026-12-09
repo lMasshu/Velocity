@@ -1,0 +1,68 @@
+/* Liens légaux : liste tactile dans les paramètres, ligne discrète sur l'écran de connexion. */
+
+.legal-links {
+  display: grid;
+  margin: 0;
+}
+
+.legal-links a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--sq-border-subtle);
+  color: var(--sq-text-main);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.legal-links a:last-child {
+  border-bottom: 0;
+}
+
+.legal-links a::after {
+  content: "›";
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--sq-text-muted);
+  font-size: 1.25rem;
+}
+
+.legal-links a:focus-visible {
+  outline: 2px solid var(--sq-text-main);
+  outline-offset: -2px;
+  border-radius: var(--sq-radius-sm);
+}
+
+/* Mention d'acceptation : petite, centrée, en retrait sous le formulaire. */
+.legal-consent {
+  max-width: 34ch;
+  margin: -8px auto 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--sq-text-muted);
+  text-wrap: balance;
+}
+
+.legal-consent a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(
+    in srgb,
+    var(--sq-text-main) 30%,
+    transparent
+  );
+  text-underline-offset: 0.2em;
+}
+
+.legal-consent a:hover,
+.legal-consent a:active {
+  color: var(--sq-text-main);
+}
+
+.legal-consent a:focus-visible {
+  outline: 2px solid var(--sq-text-main);
+  outline-offset: 2px;
+  border-radius: var(--sq-radius-sm);
+}

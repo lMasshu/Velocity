@@ -76,11 +76,28 @@ function trophyNames(trophies: unknown): string[] {
 }
 
 /**
+ * Nom de l'équipe figé dans une notification d'équipe ou de duel ; `null` s'il manque ou
+ * s'il est illisible : le message reste alors générique, sans écarter la notification.
+ */
+function teamNameOf(data: unknown): string | null {
+  if (typeof data !== "object" || data === null || !("teamName" in data)) {
+    return null;
+  }
+  const { teamName } = data;
+  if (typeof teamName !== "string") return null;
+
+  const name = teamName.trim();
+  return name === "" ? null : name;
+}
+
+/**
  * Texte de la notification ; `null` si elle est incomplète ou d'un type inconnu.
  * Les défis collectifs ont des textes génériques : le nom figé dans les anciennes
  * notifications (`bossName`) n'est plus affiché. Le message d'un défi du jour
  * s'affiche sous l'étiquette « Défi du jour » de sa carte : il ne la répète pas
- * (« Réussi : +50 points de progression. »).
+ * (« Réussi : +50 points de progression. »). Les équipes et les duels ne citent
+ * qu'un nom d'équipe, jamais un joueur ni une distance : l'onglet Équipes, ouvert au
+ * clic, fait foi.
  */
 function notificationMessage(dto: NotificationDto): string | null {
   switch (dto.type) {
@@ -111,6 +128,29 @@ function notificationMessage(dto: NotificationDto): string | null {
     case "achievement":
       if (!dto.data?.trophy?.name) return null;
       return `Trophée débloqué : ${quoted([dto.data.trophy.name])} ! Récupère ses points de progression dans ton profil.`;
+    case "team_invitation": {
+      const team = teamNameOf(dto.data);
+      return team
+        ? `L’équipe ${quoted([team])} t’invite à la rejoindre.`
+        : "Une équipe t’invite à la rejoindre.";
+    }
+    case "duel_received": {
+      const team = teamNameOf(dto.data);
+      return team
+        ? `L’équipe ${quoted([team])} propose un duel à ton équipe.`
+        : "Une équipe propose un duel à ton équipe.";
+    }
+    case "duel_selected": {
+      const team = teamNameOf(dto.data);
+      return team
+        ? `Tu fais partie de la sélection du duel contre l’équipe ${quoted([team])}. Confirme ta participation.`
+        : "Tu fais partie de la sélection d’un duel. Confirme ta participation.";
+    }
+    case "duel_closed":
+      return "Un duel auquel tu as participé est terminé. Découvre le résultat.";
+    case "reward_unlocked":
+      if (!dto.data?.reward?.name) return null;
+      return `Récompense débloquée : ${quoted([dto.data.reward.name])} ! Équipe-la dans les paramètres d’apparence.`;
     default:
       return null;
   }

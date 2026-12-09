@@ -1,0 +1,331 @@
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { apiClient } from "../../services/apiClient";
+import type { MyTeamDto } from "../../services/teamsDto";
+import TeamDuels from "./TeamDuels";
+import {
+  activeDuel,
+  cancelledDuel,
+  closedDuel,
+  DAY_MS,
+  fromNow,
+  listed,
+  MINUTE_MS,
+  preparingDuel,
+  proposedDuel,
+  RIVAL_TEAM,
+  syncingDuel,
+} from "./duels/duelTestData";
+import { captainTeam, memberTeam, ROUTER_FUTURE } from "./teamTestData";
+
+vi.mock("@ionic/react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@ionic/react")>();
+  const { ionOverlayMocks } = await import("./teamTestData");
+  return { ...actual, ...ionOverlayMocks };
+});
+
+function renderDuels(team: MyTeamDto, active = true) {
+  const onTeamChanged = vi.fn();
+  const tree = (isActive: boolean) => (
+    <MemoryRouter future={ROUTER_FUTURE}>
+      <TeamDuels
+        team={team}
+        myRole={team.myRole}
+        active={isActive}
+        onTeamChanged={onTeamChanged}
+      />
+    </MemoryRouter>
+  );
+  const view = render(tree(active));
+  const setActive = (next: boolean) => view.rerender(tree(next));
+  return { onTeamChanged, setActive };
+}
+
+function duelsSection() {
+  return screen.getByRole("region", { name: "Duels" });
+}
+
+function card(list: HTMLElement, opponent: string) {
+  const found = within(list)
+    .getAllByRole("listitem")
+    .find((item) => item.textContent?.includes(`Contre ${opponent}`));
+  if (!found) throw new Error(`Carte du duel contre ${opponent} absente`);
+  return found;
+}
+
+describe("duels de l'équipe", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("ne lit les duels que lorsque l'onglet est affiché", async () => {
+    const getDuels = vi.spyOn(apiClient, "getDuels").mockResolvedValue([]);
+    const { setActive } = renderDuels(memberTeam(), false);
+
+    expect(duelsSection()).toHaveTextContent(
+      "Les Foulées face à une autre équipe, sur la distance cumulée",
+    );
+    expect(getDuels).not.toHaveBeenCalled();
+
+    setActive(true);
+
+    expect(
+      await screen.findByText("Aucun duel pour le moment."),
+    ).toBeInTheDocument();
+    expect(getDuels).toHaveBeenCalledOnce();
+  });
+
+  it("laisse le capitaine seul proposer un duel", async () => {
+    vi.spyOn(apiClient, "getDuels").mockResolvedValue([]);
+    renderDuels(memberTeam());
+
+    expect(
+      await screen.findByText(
+        "Ton capitaine peut défier une autre équipe : la distance cumulée des participants désignera l’équipe gagnante.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Proposer un duel" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("liste les duels en cours et à venir, puis les terminés", async () => {
+    vi.spyOn(apiClient, "getDuels").mockResolvedValue([
+      listed(
+        proposedDuel({ id: "duel-proposed", myTeam: { side: "challenged" } }),
+      ),
+      listed(
+        activeDuel({
+          id: "duel-active",
+          opponent: { id: "team-3", name: "Les Gazelles" },
+        }),
+      ),
+      listed(
+        closedDuel({
+          id: "duel-closed",
+          winnerTeamId: null,
+          myTeam: {
+            id: "team-old",
+            name: "Les Anciens",
+            distanceMeters: 15_000,
+          },
+          opponent: {
+            id: "team-4",
+            name: "Les Lièvres",
+            distanceMeters: 15_000,
+          },
+        }),
+      ),
+      listed(
+        cancelledDuel({
+          id: "duel-cancelled",
+          opponent: { id: "team-5", name: "Les Tortues" },
+        }),
+      ),
+    ]);
+    renderDuels(captainTeam());
+
+    const open = await screen.findByRole("list", {
+      name: "En cours et à venir",
+    });
+    const finished = screen.getByRole("list", { name: "Terminés" });
+    expect(
+      screen
+        .getAllByRole("heading", { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(["En cours et à venir", "Terminés"]);
+    expect(within(open).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(finished).getAllByRole("listitem")).toHaveLength(2);
+
+    const proposed = card(open, "Club des Rapides");
+    expect(proposed).toHaveTextContent("Proposé");
+    expect(proposed).toHaveTextContent("Course · 2 contre 2");
+    expect(proposed).toHaveTextContent(
+      /Réponse attendue avant le .+ à \d\d:\d\d/,
+    );
+    expect(proposed).toHaveTextContent("À toi de répondre.");
+
+    const active = card(open, "Les Gazelles");
+    expect(
+      within(active).getByRole("link", {
+        name: "Profil de l’équipe Les Gazelles",
+      }),
+    ).toHaveAttribute("href", "/equipes/team-3");
+    expect(active).toHaveTextContent("En cours");
+    expect(active).toHaveTextContent("Les Foulées 23,8 km");
+    expect(active).toHaveTextContent("Les Gazelles 19,1 km");
+    expect(active).toHaveTextContent(/Fin de la compétition dans \d/);
+    expect(active).toHaveTextContent("Ta contribution individuelle : 12,0 km");
+
+    const closed = card(finished, "Les Lièvres");
+    expect(closed).toHaveTextContent("Terminé");
+    expect(closed).toHaveTextContent("Égalité");
+    expect(closed).toHaveTextContent("Avec ton ancienne équipe Les Anciens");
+
+    expect(card(finished, "Les Tortues")).toHaveTextContent(/Annulé le /);
+    expect(
+      screen.getByRole("button", { name: "Voir le duel contre Les Gazelles" }),
+    ).toBeInTheDocument();
+  });
+
+  it("ouvre le détail à la place de la liste, puis y revient", async () => {
+    vi.spyOn(apiClient, "getDuels").mockResolvedValue([listed(activeDuel())]);
+    const getDuel = vi
+      .spyOn(apiClient, "getDuel")
+      .mockResolvedValue(activeDuel());
+    renderDuels(captainTeam());
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Voir le duel contre Club des Rapides",
+      }),
+    );
+
+    expect(
+      screen.getByRole("region", { name: "Duel contre Club des Rapides" }),
+    ).toHaveFocus();
+    expect(
+      screen.queryByRole("list", { name: "En cours et à venir" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Proposer un duel" }),
+    ).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("region", { name: "Score provisoire" }),
+    ).toBeInTheDocument();
+    expect(getDuel).toHaveBeenCalledWith("duel-1", expect.any(AbortSignal));
+
+    fireEvent.click(screen.getByRole("button", { name: "Retour aux duels" }));
+
+    expect(
+      screen.getByRole("button", {
+        name: "Voir le duel contre Club des Rapides",
+      }),
+    ).toHaveFocus();
+  });
+
+  it("relit la liste après une action dans le détail", async () => {
+    const proposed = proposedDuel({ myTeam: { side: "challenged" } });
+    const accepted = preparingDuel({ myTeam: { side: "challenged" } });
+    const getDuels = vi
+      .spyOn(apiClient, "getDuels")
+      .mockResolvedValueOnce([listed(proposed)])
+      .mockResolvedValue([listed(accepted)]);
+    vi.spyOn(apiClient, "getDuel").mockResolvedValue(proposed);
+    vi.spyOn(apiClient, "answerDuel").mockResolvedValue(accepted);
+    renderDuels(captainTeam());
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Voir le duel contre Club des Rapides",
+      }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Accepter le duel" }),
+    );
+    expect(await screen.findByText(/^Duel accepté :/)).toBeInTheDocument();
+    await waitFor(() => expect(getDuels).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(screen.getByRole("button", { name: "Retour aux duels" }));
+
+    const updated = card(
+      screen.getByRole("list", { name: "En cours et à venir" }),
+      "Club des Rapides",
+    );
+    expect(updated).toHaveTextContent("En préparation");
+    expect(updated).toHaveTextContent(
+      "Sélection à compléter : 0 joueur sur 2.",
+    );
+  });
+
+  it("propose un duel, l'annonce et relit la liste", async () => {
+    const proposed = proposedDuel();
+    const getDuels = vi
+      .spyOn(apiClient, "getDuels")
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([listed(proposed)]);
+    vi.spyOn(apiClient, "searchTeams").mockResolvedValue({
+      teams: [RIVAL_TEAM],
+      hasMore: false,
+    });
+    const propose = vi
+      .spyOn(apiClient, "proposeDuel")
+      .mockResolvedValue(proposed);
+    renderDuels(captainTeam());
+
+    expect(
+      await screen.findByText(
+        "Défie une autre équipe avec « Proposer un duel » : la distance cumulée de vos participants désignera l’équipe gagnante.",
+      ),
+    ).toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Proposer un duel" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(
+      document.getElementById(toggle.getAttribute("aria-controls") ?? ""),
+    ).toBeInstanceOf(HTMLFormElement);
+
+    fireEvent.change(
+      screen.getByRole("searchbox", { name: "Rechercher l’équipe adverse" }),
+      { target: { value: "Rapides" } },
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Choisir l’équipe Club des Rapides",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Proposer le duel" }));
+
+    expect(
+      await screen.findByText(
+        /^Duel proposé à l’équipe Club des Rapides\. Son capitaine a jusqu’au .+ pour répondre\.$/,
+      ),
+    ).toBeInTheDocument();
+    expect(propose).toHaveBeenCalledOnce();
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      await screen.findByRole("list", { name: "En cours et à venir" }),
+    ).toHaveTextContent("Contre Club des Rapides");
+    expect(getDuels).toHaveBeenCalledTimes(2);
+  });
+
+  it("propose de réessayer quand les duels ne se chargent pas", async () => {
+    vi.spyOn(apiClient, "getDuels")
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce([]);
+    renderDuels(memberTeam());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Impossible de charger les duels.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+
+    expect(duelsSection()).toHaveFocus();
+    expect(
+      await screen.findByText("Aucun duel pour le moment."),
+    ).toBeInTheDocument();
+  });
+
+  it("relit les duels quand une échéance passe", async () => {
+    const getDuels = vi
+      .spyOn(apiClient, "getDuels")
+      .mockResolvedValueOnce([
+        listed(activeDuel({ startsAt: fromNow(-7 * DAY_MS - MINUTE_MS) })),
+      ])
+      .mockResolvedValue([listed(syncingDuel())]);
+    renderDuels(memberTeam());
+
+    expect(
+      await screen.findByText("Synchronisation en cours"),
+    ).toBeInTheDocument();
+    expect(getDuels).toHaveBeenCalledTimes(2);
+  });
+});

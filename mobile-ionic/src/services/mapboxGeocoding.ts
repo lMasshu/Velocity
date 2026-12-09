@@ -11,52 +11,6 @@ export interface PoiResult {
   category?: string;
 }
 
-// Points d'intérêt prédéfinis pour exploration rapide ou fallback
-const POPULAR_PARIS_POIS: PoiResult[] = [
-  {
-    id: "poi-louvre",
-    name: "Musée du Louvre",
-    placeName: "Rue de Rivoli, 75001 Paris",
-    coordinates: [2.3376, 48.8606],
-    category: "🏛️ Musée",
-  },
-  {
-    id: "poi-eiffel",
-    name: "Tour Eiffel",
-    placeName: "Champ de Mars, 5 Av. Anatole France, 75007 Paris",
-    coordinates: [2.2945, 48.8584],
-    category: "🗼 Monument",
-  },
-  {
-    id: "poi-notredame",
-    name: "Cathédrale Notre-Dame",
-    placeName: "6 Parvis Notre-Dame - Pl. Jean-Paul II, 75004 Paris",
-    coordinates: [2.3499, 48.853],
-    category: "⛪ Monument",
-  },
-  {
-    id: "poi-arc",
-    name: "Arc de Triomphe",
-    placeName: "Pl. Charles de Gaulle, 75008 Paris",
-    coordinates: [2.295, 48.8738],
-    category: "🏛️ Monument",
-  },
-  {
-    id: "poi-montmartre",
-    name: "Sacré-Cœur de Montmartre",
-    placeName: "35 Rue du Chevalier de la Barre, 75018 Paris",
-    coordinates: [2.3431, 48.8867],
-    category: "⛪ Basilique",
-  },
-  {
-    id: "poi-luxembourg",
-    name: "Jardin du Luxembourg",
-    placeName: "75006 Paris",
-    coordinates: [2.3372, 48.8462],
-    category: "🌲 Parc",
-  },
-];
-
 interface MapboxFeature {
   id: string;
   text?: string;
@@ -190,13 +144,8 @@ export async function searchPointsOfInterest(
     console.warn("Erreur fallback OSM Nominatim :", err);
   }
 
-  // 3. Fallback local sur les POIs populaires
-  const lower = cleanQuery.toLowerCase();
-  return POPULAR_PARIS_POIS.filter(
-    (poi) =>
-      poi.name.toLowerCase().includes(lower) ||
-      poi.placeName.toLowerCase().includes(lower),
-  );
+  // Aucun moteur n'a répondu : pas de lieu inventé, la recherche reste vide.
+  return [];
 }
 
 /**

@@ -3,6 +3,7 @@ import { InMemoryPlayerRepository } from '../../infrastructure/repositories/inMe
 import {
   AuthService,
   EmailAlreadyUsedError,
+  GoogleIdentityConflictError,
   InvalidCredentialsError,
   UnverifiedGoogleEmailError,
   usernameBase,
@@ -84,7 +85,7 @@ describe('AuthService', () => {
     expect(again.id).toBe(created.id);
   });
 
-  it('Google : rattache le compte e-mail existant, mais pas si l’e-mail n’est pas vérifié', async () => {
+  it('Google : une collision ne donne pas accès au compte e-mail existant', async () => {
     const { auth } = setup();
     const existing = await auth.register({
       email: 'lea@gmail.com',
@@ -96,9 +97,12 @@ describe('AuthService', () => {
       auth.loginWithGoogle({ ...google, emailVerified: false }),
     ).rejects.toBeInstanceOf(UnverifiedGoogleEmailError);
 
-    const linked = await auth.loginWithGoogle(google);
+    await expect(auth.loginWithGoogle(google)).rejects.toBeInstanceOf(EmailAlreadyUsedError);
+    const linked = await auth.linkGoogle(existing, google);
     expect(linked).toMatchObject({ id: existing.id, auth0Sub: google.sub });
     expect(linked.passwordHash).toMatch(/^scrypt\$/);
+    await expect(auth.linkGoogle(existing, { ...google, sub: 'google-oauth2|43' }))
+      .rejects.toBeInstanceOf(GoogleIdentityConflictError);
   });
 
   it('Google : invente un pseudo libre si le nom est déjà pris', async () => {
@@ -108,6 +112,27 @@ describe('AuthService', () => {
     const player = await auth.loginWithGoogle(google);
 
     expect(player.username).toMatch(/^Lea_Trail_\d{4}$/);
+  });
+
+  it('Google Android : retrouve le joueur Auth0 et ne rattache jamais un compte par e-mail', async () => {
+    const { auth, players } = setup();
+    const created = await auth.loginWithGoogle(google);
+    await expect(auth.loginWithNativeGoogle(google)).resolves.toMatchObject({
+      player: { id: created.id }, created: false,
+    });
+    await expect(auth.loginWithNativeGoogle({ ...google, sub: 'google-oauth2|43' }))
+      .rejects.toBeInstanceOf(EmailAlreadyUsedError);
+    expect(await players.findByAuth0Sub('google-oauth2|43')).toBeNull();
+  });
+
+  it('Google Android : deux premières connexions simultanées retrouvent un seul joueur', async () => {
+    const { auth } = setup();
+    const [first, second] = await Promise.all([
+      auth.loginWithNativeGoogle(google),
+      auth.loginWithNativeGoogle(google),
+    ]);
+    expect(first.player.id).toBe(second.player.id);
+    expect([first.created, second.created].sort()).toEqual([false, true]);
   });
 });
 

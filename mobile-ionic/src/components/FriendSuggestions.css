@@ -47,6 +47,9 @@
 }
 
 .friend-suggestion-avatar-wrap {
+  /* Place de l'anneau, que reprend un cadre équipé (PlayerAvatar.css). */
+  --sq-framed-ring-gap: 4px;
+
   position: relative;
   display: inline-flex;
   padding-bottom: 6px;
@@ -75,13 +78,13 @@
   bottom: -2px;
   transform: translateX(-50%);
   padding: 2px 7px;
-  border: 1px solid var(--sq-gold-rpg-shade);
+  border: 1px solid var(--sq-border-highlight);
   border-radius: 999px;
-  /* Fond doré léger posé sur la carte, comme le badge « Niveau » du profil. */
+  /* Fond vert léger posé sur la carte, comme le badge « Niveau » du profil ami. */
   background:
-    linear-gradient(var(--sq-gold-rpg-bg), var(--sq-gold-rpg-bg)),
+    linear-gradient(var(--sq-green-athletic-bg), var(--sq-green-athletic-bg)),
     var(--sq-surface-card);
-  color: var(--sq-gold-rpg-text);
+  color: var(--sq-accent-text);
   box-shadow: 0 0 0 2px var(--sq-surface-card);
   font-size: 0.64rem;
   font-weight: 700;

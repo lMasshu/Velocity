@@ -9,7 +9,13 @@ import {
   locateOutline,
   buildOutline,
 } from "ionicons/icons";
-import { useEffect, useRef, useState, useCallback } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useCallback,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import AbbreviatedText from "../components/AbbreviatedText";
 import RollingNumber from "../components/RollingNumber";
@@ -43,10 +49,15 @@ import { levelProgress } from "../services/playerLevel";
 import { setWorkoutInProgress } from "../hooks/useWorkoutInProgress";
 import type { GuideRoute, WorkoutLaunchState } from "./SportSelection";
 import {
+  paceAlertDisplayLabel,
+  type PaceAlertConfig,
+} from "../services/paceAlert";
+import {
   GeneratedQuest,
   generateRandomQuest,
 } from "../services/questGenerator";
 import { useActiveWorkout } from "../hooks/useActiveWorkout";
+import { useDeviceHeading } from "../hooks/useDeviceHeading";
 import { useThemeMode } from "../hooks/useThemeMode";
 import { apiClient, type DailyQuestFix } from "../services/apiClient";
 import { AuthContext } from "../auth/authContext";
@@ -67,6 +78,14 @@ import { createActivityPayload } from "../services/activityPayload";
 import { createWorkoutTrackFeature } from "../services/workoutTrack";
 import { addRouteArrowLayer } from "../services/mapRouteArrows";
 import "./Map.css";
+
+// Flèche orientée par le cap du téléphone, pastille neutre sans cap fiable.
+// Avec rotationAlignment "map", la rotation part du nord de la carte : la
+// flèche garde sa direction géographique quand la carte pivote.
+function showMarkerHeading(marker: mapboxgl.Marker, heading: number | null) {
+  marker.getElement().classList.toggle("has-heading", heading !== null);
+  marker.setRotation(heading ?? 0);
+}
 
 function formatDuration(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -192,8 +211,16 @@ const MapPage: React.FC = () => {
     ? (activeQuest.attempt?.sport ?? "run")
     : sport;
 
+  // Alerte d'allure choisie au lancement (null = pas d'alerte pour cette sortie).
+  const [paceAlert, setPaceAlert] = useState<PaceAlertConfig | null>(null);
+
   // État de course & Télémétrie unifiée (avec quête ou libre)
-  const workout = useActiveWorkout(activeQuest, pageActive, recordedSport);
+  const workout = useActiveWorkout(
+    activeQuest,
+    pageActive,
+    recordedSport,
+    paceAlert,
+  );
   const latestWorkoutRef = useRef(workout);
   latestWorkoutRef.current = workout;
   const workoutSegmentsRef = useRef(workout.metrics.trackSegments);
@@ -207,7 +234,7 @@ const MapPage: React.FC = () => {
   const playerId = accountPlayer?.id;
   const [raidTarget, setRaidTarget] = useState<string | null>(null);
   const [raidPending, setRaidPending] = useState(false);
-  const liveRaids = useRaidFeed(playerId, false, pageActive)?.active;
+  const liveRaids = useRaidFeed(playerId, false, pageActive).feed?.active;
   const [offline, setOffline] = useState(() => navigator.onLine === false);
   const [raidEstimate, setRaidEstimate] = useState(0);
   const [raidWriteTick, setRaidWriteTick] = useState(0);
@@ -481,6 +508,8 @@ const MapPage: React.FC = () => {
       if (isRecordableSport(state.sport)) changeSport(state.sport);
       if (state.view === "stats") setWorkoutSegment("stats");
       if (state.view === "map") setWorkoutSegment("map");
+      // Une sortie lancée sans alerte repart sans cible (comportement inchangé).
+      setPaceAlert(state.paceAlert ?? null);
       const guide = state.guideRoute;
       if (guide && guide.coordinates.length >= 2) {
         currentCoordsRef.current = guide.coordinates;
@@ -790,6 +819,21 @@ const MapPage: React.FC = () => {
     renderWorkoutTrackOnMap(workout.metrics.trackSegments);
   }, [workout.metrics.trackSegments, renderWorkoutTrackOnMap]);
 
+  // Cap du téléphone, écouté seulement quand la carte et le marqueur sont visibles.
+  // Il est appliqué directement au marqueur, sans rendu React à chaque relevé.
+  const headingRef = useRef<number | null>(null);
+  const showHeading = useCallback((heading: number | null) => {
+    headingRef.current = heading;
+    const marker = workoutPlayerMarkerRef.current;
+    if (marker) showMarkerHeading(marker, heading);
+  }, []);
+  useDeviceHeading(
+    pageActive &&
+      workoutSegment === "map" &&
+      workout.metrics.currentPosition !== null,
+    showHeading,
+  );
+
   // Pastille du joueur animée en direct sur la carte
   useEffect(() => {
     const map = mapInstance.current;
@@ -808,18 +852,20 @@ const MapPage: React.FC = () => {
       const el = document.createElement("div");
       el.className = "workout-player-marker";
       el.innerHTML =
-        '<div class="workout-marker-pulse"></div><div class="workout-marker-dot"></div>';
-      workoutPlayerMarkerRef.current = new mapboxgl.Marker({
+        '<div class="workout-marker-pulse"></div><div class="workout-marker-dot"></div>' +
+        '<svg class="workout-marker-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 21 12 16.5 4 21Z"/></svg>';
+      const marker = new mapboxgl.Marker({
         element: el,
         rotationAlignment: "map",
       })
         .setLngLat(currentPos.coords)
         .addTo(map);
+      workoutPlayerMarkerRef.current = marker;
+      if (headingRef.current !== null) {
+        showMarkerHeading(marker, headingRef.current);
+      }
     } else {
       workoutPlayerMarkerRef.current.setLngLat(currentPos.coords);
-      if (typeof currentPos.heading === "number") {
-        workoutPlayerMarkerRef.current.setRotation(currentPos.heading);
-      }
     }
   }, [workout.metrics.currentPosition]);
 
@@ -1001,36 +1047,37 @@ const MapPage: React.FC = () => {
     workout.resetWorkout();
   };
 
+  // Le statut du défi collectif ajoute une ou plusieurs lignes sous les onglets :
+  // l'écran Statistiques et les bannières de la carte partent du bas réel de la rangée.
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    const header = headerRef.current;
+    if (!shell || !header) return;
+    const placeBelowHeader = () =>
+      shell.style.setProperty(
+        "--map-header-bottom",
+        `${header.offsetTop + header.offsetHeight}px`,
+      );
+    placeBelowHeader();
+    const observer = new ResizeObserver(placeBelowHeader);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <>
       <IonContent fullscreen className="map-page-content">
-        <div className="map-shell">
+        <div ref={shellRef} className="map-shell">
           {workout.metrics.recordingError && (
             <div role="alert">{workout.metrics.recordingError}</div>
           )}
           {/* Conteneur Plein Écran de la Carte Mapbox */}
           <div ref={mapContainer} className="map-mapbox-container" />
 
-          {/* Barre Supérieure Épurée : Sélecteur Statistiques / Carte */}
-          <div className="map-unified-header">
-            {status === "recording" &&
-              liveRaids
-                ?.filter((raid) => raid.id === raidTarget)
-                .map((raid) => (
-                  <div key={raid.id} role="status">
-                    {collectiveChallengeStatus(raid)}
-                  </div>
-                ))}
-            {status === "recording" && raidSport && offline && (
-              <div role="status">
-                {liveRaids?.length
-                  ? estimatedContributionStatus(raidEstimate)
-                  : "Vérification à la reconnexion"}
-              </div>
-            )}
-            {status === "recording" && !offline && raidPending && (
-              <div role="status">Contribution en attente de validation</div>
-            )}
+          {/* Barre Supérieure Épurée : Sélecteur Statistiques / Carte, puis statut du défi collectif */}
+          <div ref={headerRef} className="map-unified-header">
             <div className="map-workout-segment-bar" role="tablist">
               <button
                 type="button"
@@ -1047,6 +1094,30 @@ const MapPage: React.FC = () => {
                 Carte GPS
               </button>
             </div>
+            {status === "recording" &&
+              liveRaids
+                ?.filter((raid) => raid.id === raidTarget)
+                .map((raid) => (
+                  <div
+                    key={raid.id}
+                    role="status"
+                    className="map-workout-challenge-status"
+                  >
+                    {collectiveChallengeStatus(raid)}
+                  </div>
+                ))}
+            {status === "recording" && raidSport && offline && (
+              <div role="status" className="map-workout-challenge-status">
+                {liveRaids?.length
+                  ? estimatedContributionStatus(raidEstimate)
+                  : "Vérification à la reconnexion"}
+              </div>
+            )}
+            {status === "recording" && !offline && raidPending && (
+              <div role="status" className="map-workout-challenge-status">
+                Contribution en attente de validation
+              </div>
+            )}
           </div>
 
           {/* Parcours de la bibliothèque suivi pendant la sortie */}
@@ -1131,6 +1202,46 @@ const MapPage: React.FC = () => {
                   </span>
                 </div>
               </div>
+
+              {workout.metrics.paceAlert.config && (
+                <div
+                  className="sq-card sq-pace-alert-live"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <div className="sq-pace-alert-live-head">
+                    <span className="sq-workout-stat-lbl">
+                      Alerte {speedDisplay ? "vitesse" : "allure"} ·{" "}
+                      {workout.metrics.paceAlert.config.label}
+                    </span>
+                    <button
+                      type="button"
+                      className="sq-pace-alert-live-toggle"
+                      onClick={workout.togglePaceAlert}
+                    >
+                      {workout.metrics.paceAlert.enabled
+                        ? "Couper"
+                        : "Réactiver"}
+                    </button>
+                  </div>
+                  <strong
+                    className={`sq-pace-alert-live-zone zone-${workout.metrics.paceAlert.zone ?? "off"}`}
+                  >
+                    {!workout.metrics.paceAlert.enabled
+                      ? "Alerte coupée"
+                      : workout.metrics.paceAlert.zone === null
+                        ? "En attente du GPS"
+                        : paceAlertDisplayLabel(
+                            workout.metrics.paceAlert.zone,
+                            speedDisplay,
+                          )}
+                  </strong>
+                  <p className="sq-pace-alert-live-help">
+                    Trop vite : 2 pulsations à 1 s d'écart, toutes les 3 s. Trop
+                    lent : 1 pulsation longue, toutes les 3 s.
+                  </p>
+                </div>
+              )}
 
               <div className="sq-workout-realtime-pace">
                 <span className="sq-workout-pace-label">

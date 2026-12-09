@@ -32,7 +32,7 @@ const ROUTE_COLUMNS = `id, activity_type, name, import_ref, ST_AsGeoJSON(track) 
   completion_count`;
 
 /** Verrou de transaction partagé par tous les rattachements (voir assignActivity). */
-const ASSIGN_LOCK = "hashtext('library_routes.assign')";
+export const LIBRARY_ROUTE_ASSIGN_LOCK = "hashtext('library_routes.assign')";
 
 function parseLine(geoJson: string | null): CoordinatePair[] {
   if (!geoJson) return [];
@@ -72,7 +72,7 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      await client.query(`SELECT pg_advisory_xact_lock(${ASSIGN_LOCK})`);
+      await client.query(`SELECT pg_advisory_xact_lock(${LIBRARY_ROUTE_ASSIGN_LOCK})`);
       const outcome = await this.assignLocked(client, activity, endpointToleranceMeters, choose, newRoute);
       await client.query('COMMIT');
       return outcome;

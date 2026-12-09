@@ -250,6 +250,15 @@ describe("Profile Page", () => {
     ).toBeInTheDocument();
   });
 
+  it("affiche l’équipe sur mon profil avec un lien vers l’onglet Équipes", async () => {
+    getPlayer.mockResolvedValue({ ...TEST_PLAYER, teamName: "VelocityDev" });
+    renderProfile(fakeAuth({ player: TEST_PLAYER }));
+
+    expect(
+      await screen.findByRole("link", { name: "Équipe : VelocityDev" }),
+    ).toHaveAttribute("href", "/amis?onglet=equipes");
+  });
+
   it("les sorties font monter le niveau : 7 000 points de progression donnent le niveau 8", async () => {
     const account = { ...TEST_PLAYER, level: 8, experience: 7000 };
     getPlayer.mockResolvedValue(account);

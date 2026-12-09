@@ -1,7 +1,9 @@
 import type { ActivityRecording } from './activityRecording.js';
 /**
  * Sports d'une sortie. Même liste que la contrainte `activities_activity_type_check`
- * (init.sql, migrations 009, 015 et 016, à garder identiques).
+ * (init.sql, migrations 009, 015 et 016) et que les sports des équipes et des duels
+ * (`team_weekly_sports.activity_type` et `duels.sport` : init.sql et migration 030),
+ * à garder identiques.
  */
 export const ACTIVITY_TYPES = [
   'walk',

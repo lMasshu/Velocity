@@ -22,12 +22,14 @@ import {
   nextLevelText,
   XP_PER_LEVEL,
 } from "../services/playerLevel";
+import { avatarFrame } from "../services/avatarFrames";
 import { practicedSportDisplay } from "../services/practicedSports";
 import { formatProgressPoints } from "../services/progressPoints";
 import AbbreviatedText from "./AbbreviatedText";
 import FeaturedAchievements from "./FeaturedAchievements";
 import FriendTrophies from "./FriendTrophies";
 import PlayerAvatar from "./PlayerAvatar";
+import ProfileBanner from "./ProfileBanner";
 import "./FriendProfileDetails.css";
 
 const NBSP = "\u00a0";
@@ -75,18 +77,29 @@ export default function FriendProfileDetails({
   const progress = levelProgress(player.experience);
   const mutual = following && followsMe;
   const sport = practicedSportDisplay(player.practicedSport);
+  // Un cadre équipé remplace l'anneau vert, à la même place.
+  const framed = avatarFrame(player.equippedFrame) !== null;
   const relation = relationBadge(following, followsMe);
   const isPrivate = player.accountVisibility === "private";
+  // La bannière accompagne le profil complet : jamais sur l'en-tête d'un compte privé.
+  const banner = restricted ? undefined : profile.banner;
 
   return (
     <main className="friend-detail-profile">
-      <section className="sq-card friend-profile-hero" aria-labelledby={nameId}>
+      <section
+        className={`sq-card friend-profile-hero${banner ? " has-banner" : ""}`}
+        aria-labelledby={nameId}
+      >
+        {banner && <ProfileBanner banner={banner} className="is-hero" />}
         <header className="friend-profile-identity">
           <div className="friend-profile-avatar">
-            <div className="friend-profile-avatar-ring">
+            <div
+              className={`friend-profile-avatar-ring${framed ? " is-framed" : ""}`}
+            >
               <PlayerAvatar
                 username={player.username}
                 avatarUrl={player.avatarUrl}
+                frame={player.equippedFrame}
                 className="friend-detail-avatar"
               />
             </div>
@@ -109,6 +122,13 @@ export default function FriendProfileDetails({
             )}
 
             <h1 id={nameId}>{player.username}</h1>
+
+            {!restricted && profile.teamName && (
+              <p className="sq-profile-team-label">
+                <IonIcon icon={peopleOutline} aria-hidden="true" />
+                <span>Équipe : {profile.teamName}</span>
+              </p>
+            )}
 
             <p className="friend-profile-since">
               <IonIcon icon={calendarOutline} aria-hidden="true" />
@@ -193,7 +213,7 @@ export default function FriendProfileDetails({
           </div>
           <div className="sq-progress friend-profile-xp-track">
             <div
-              className="sq-progress-bar sq-progress-gold"
+              className="sq-progress-bar sq-progress-green"
               style={{ width: `${progress.percent}%` }}
               role="progressbar"
               aria-label={`Progression vers le niveau ${progress.level + 1}`}

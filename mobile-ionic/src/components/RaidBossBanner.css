@@ -1,201 +1,180 @@
-/* Couleur de la portée, tirée des jetons du thème : la couleur principale de la
-   palette pour un défi régional (par défaut), l'or pour le national et le cyan
-   pour un événement. Le rouge --sq-danger-raid reste réservé aux erreurs.
-   --raid-accent-fill remplit la barre : le lime et l'or vifs se confondaient
-   avec la piste claire (--sq-surface-muted), ces teintes gardent au moins 3:1
-   de contraste avec elle dans chaque palette et chaque mode. */
+/* La portée ne colore que la barre et son pourcentage : la couleur principale
+   de la palette pour un défi régional (par défaut), l'or pour le national et
+   le cyan pour un événement. Le rouge --sq-danger-raid reste réservé aux
+   erreurs. Ces teintes gardent au moins 3:1 de contraste avec la piste claire
+   (--sq-surface-muted) dans chaque palette et chaque mode. */
 .sq-raid-boss-card {
-  --raid-accent: var(--sq-green-athletic);
-  --raid-accent-bg: var(--sq-green-athletic-bg);
   --raid-accent-text: var(--sq-accent-text);
-  --raid-accent-icon: var(--sq-accent-text);
   --raid-accent-fill: var(--sq-accent-text);
 
-  background: var(--sq-surface-card);
-  border: 1px solid var(--sq-border);
-  border-left: 3px solid var(--raid-accent);
-  box-shadow: var(--sq-shadow-sm);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
+  box-shadow: var(--sq-shadow-sm);
 }
 
-.sq-raid-boss-card--national {
-  --raid-accent: var(--sq-gold-rpg);
-  --raid-accent-bg: var(--sq-gold-rpg-bg);
-  --raid-accent-text: var(--sq-gold-rpg-text);
-  --raid-accent-icon: var(--sq-gold-rpg-text);
-  --raid-accent-fill: var(--sq-gold-rpg-text);
-}
-
-/* Aucun jeton cyan n'est lisible en petit texte sur fond clair : le badge d'un
-   événement garde la couleur du texte, le cyan va au pictogramme et à la barre. */
+/* Aucun jeton cyan n'est lisible en petit texte sur fond clair : le
+   pourcentage d'un événement garde la couleur du texte, le cyan va à la barre. */
 .sq-raid-boss-card--event {
-  --raid-accent: var(--sq-accent-cyan);
-  --raid-accent-bg: var(--sq-accent-cyan-bg);
   --raid-accent-text: var(--sq-text-main);
-  --raid-accent-icon: var(--sq-accent-cyan);
   --raid-accent-fill: var(--sq-accent-cyan);
 }
 
-/* Image téléversée par l'administration : surface sombre et fondu. */
-.sq-card.sq-raid-boss-card--illustrated {
-  --raid-art-height: clamp(230px, 66vw, 350px);
-  --raid-surface: #151d17;
-  --raid-text-muted: #bdc9bc;
-  --raid-accent-text: #f5f7ef;
-
-  background: var(--raid-surface);
-  border: 1px solid #485646;
-  color: #f5f7ef;
-  isolation: isolate;
-  overflow: hidden;
-  position: relative;
+/* Bannière collée aux bords de la carte (padding de .sq-card : 16px) ; le
+   coin arrondi vient de l'overflow de la carte. Le ratio réserve la place
+   avant le chargement. */
+.sq-raid-boss-artwork {
+  display: block;
+  inline-size: calc(100% + 32px);
+  max-inline-size: none;
+  block-size: auto;
+  aspect-ratio: 10 / 3;
+  margin: -16px -16px 0;
+  object-fit: cover;
+  background: var(--sq-surface-muted);
+  /* Fondu vers le bas : l'illustration se dissout dans la carte, au-dessus des infos. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent);
+  mask-image: linear-gradient(to bottom, #000 80%, transparent);
 }
 
-.sq-raid-boss-card--illustrated::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: var(--raid-art-height);
-  z-index: -1;
+/* Sans image téléversée, la carte garde une trame de points très discrète sur
+   la couleur de carte, sans dégradé coloré. */
+.sq-raid-boss-card:has(.sq-raid-boss-territory) {
   background:
-    linear-gradient(
-      180deg,
-      rgb(21 29 23 / 40%),
-      transparent 28%,
-      rgb(21 29 23 / 8%) 56%,
-      var(--raid-surface) 100%
-    ),
-    var(--raid-artwork) center 48% / cover no-repeat;
+    radial-gradient(
+        color-mix(in srgb, var(--sq-text-main) 7%, transparent) 1px,
+        transparent 1px
+      )
+      0 0 / 14px 14px,
+    var(--sq-surface-card);
 }
 
-.sq-raid-boss-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+/* La silhouette laisse voir le fond : pas de plage pleine derrière elle. */
+.sq-raid-boss-territory {
+  background: transparent;
 }
 
-.sq-raid-boss-card--illustrated .sq-raid-boss-header {
-  align-items: flex-start;
-  min-height: calc(var(--raid-art-height) - 24px);
+/* Silhouette du territoire : la région dans la teinte de la portée, ses
+   voisines en neutre pâle, séparées par un liseré de la couleur du fond. */
+.sq-raid-boss-territory path {
+  stroke: var(--sq-surface-card);
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
 
-.sq-raid-boss-emblem {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  inline-size: 40px;
-  block-size: 40px;
-  border-radius: var(--sq-radius-full);
-  background: var(--raid-accent-bg);
-  color: var(--raid-accent-icon);
-  font-size: 1.25rem;
+/* Les voisines gardent un ton assez marqué pour se détacher du fond sombre,
+   sans rivaliser avec la région en couleur. */
+.sq-raid-boss-territory-other {
+  fill: color-mix(in srgb, var(--sq-text-main) 16%, var(--sq-surface-card));
 }
 
-.sq-raid-boss-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.sq-raid-boss-scope {
-  background-color: var(--raid-accent-bg);
-  color: var(--raid-accent-text);
-  border: 1px solid color-mix(in srgb, var(--raid-accent) 45%, transparent);
-}
-
-/* L'échéance est une phrase (« Objectif collectif atteint · Nouveau défi dans
-   2 j 3 h ») : en majuscules, elle prenait trois lignes sur un écran de 320 px. */
-.sq-raid-boss-card .sq-raid-boss-deadline {
-  text-transform: none;
-}
-
-.sq-raid-boss-card--illustrated .sq-badge {
-  background: #19241c;
-  border-color: #687567;
-  color: #f5f7ef;
+.sq-raid-boss-territory-main {
+  fill: var(--raid-accent-fill);
 }
 
 .sq-raid-boss-identity {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+/* État et échéance sur une même ligne quand la largeur le permet. */
+.sq-raid-boss-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.sq-raid-boss-meta .sq-raid-boss-detail {
+  margin: 0;
 }
 
 .sq-raid-boss-title {
   margin: 0;
   font-size: 1.25rem;
   font-weight: 800;
+  line-height: 1.2;
   color: var(--sq-text-main);
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
-.sq-raid-boss-card--illustrated .sq-raid-boss-title {
-  font-size: clamp(1.35rem, 5vw, 1.8rem);
-  color: inherit;
+/* Badge d'état neutre : l'icône et le texte portent l'état, pas la couleur. */
+.sq-raid-boss-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-full);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--sq-text-main);
 }
 
-.sq-raid-boss-goal {
+.sq-raid-boss-state ion-icon {
+  flex: none;
+  font-size: 1em;
+}
+
+.sq-raid-boss-state--active ion-icon {
+  font-size: 0.5em;
+}
+
+.sq-raid-boss-detail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: 0.875rem;
   color: var(--sq-text-muted);
 }
 
-.sq-raid-boss-card--illustrated .sq-raid-boss-identity > p {
-  margin: 0;
-  color: var(--raid-text-muted);
-}
-
-.sq-raid-boss-location {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.85rem;
-  color: var(--raid-text-muted, var(--sq-text-muted));
+.sq-raid-boss-detail ion-icon,
+.sq-raid-boss-location ion-icon {
+  flex: none;
 }
 
 .sq-raid-boss-hp-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
+  gap: 8px;
 }
 
-.sq-raid-boss-hp-info {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.8rem;
-}
-
-.sq-raid-hp-label {
-  color: var(--raid-text-muted, var(--sq-text-muted));
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.sq-raid-hp-percent {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: var(--raid-accent-text);
-}
-
-/* La barre se remplit avec la progression, dans la teinte de remplissage de la
-   portée (contraste d'au moins 3:1 avec la piste). */
+/* La barre se remplit avec la progression, dans la teinte de la portée. */
 .sq-raid-boss-card .sq-progress-raid {
   background-color: var(--raid-accent-fill);
 }
 
 .sq-raid-boss-hp-details {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  font-size: 0.75rem;
-  color: var(--raid-text-muted, var(--sq-text-muted));
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--sq-text-muted);
+}
+
+.sq-raid-hp-percent {
+  flex: none;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--raid-accent-text);
+}
+
+.sq-raid-boss-location {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--sq-surface-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--sq-text-main);
 }

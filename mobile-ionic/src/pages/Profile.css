@@ -39,18 +39,25 @@
   gap: 16px;
 }
 
-.sq-profile-edit-button {
-  position: absolute;
-  inset-block-start: 0.5rem;
-  inset-inline-end: 0.5rem;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  background: transparent;
-  color: var(--ion-text-color);
-  font-size: 1.15rem;
-  cursor: pointer;
+/* Bannière équipée (#168) : collée en haut de la carte, l'avatar la chevauche d'un tiers. */
+.sq-profile-hero.has-banner .sq-profile-avatar-container {
+  align-self: flex-start;
+  margin-top: -52px;
+}
+
+.sq-profile-hero.has-banner .sq-profile-avatar-ring {
+  background: var(--sq-surface-card);
+}
+
+/* Le crayon se pose sur l'image de la bannière, claire ou sombre : une pastille de 36 px
+   le garde lisible sans réduire la zone tactile de 44 px. */
+.sq-profile-hero.has-banner .sq-profile-edit-button {
+  background: radial-gradient(
+    circle,
+    rgb(0 0 0 / 55%) 17.5px,
+    transparent 18px
+  );
+  color: #ffffff;
 }
 
 .sq-profile-hero:has(.sq-profile-edit-button) .sq-profile-identity {
@@ -189,6 +196,9 @@
 }
 
 .sq-profile-avatar-container {
+  /* Place de l'anneau autour de la photo, que reprend un cadre équipé (PlayerAvatar.css). */
+  --sq-framed-ring-gap: 4px;
+
   position: relative;
   display: inline-flex;
   flex-shrink: 0;
@@ -205,6 +215,11 @@
   justify-content: center;
 }
 
+/* Le cadre équipé (PlayerAvatar) prend la place de l'anneau. */
+.sq-profile-avatar-ring.is-framed {
+  border-color: transparent;
+}
+
 .sq-profile-avatar {
   width: 100%;
   height: 100%;
@@ -216,7 +231,7 @@
   justify-content: center;
   font-size: 2rem;
   font-weight: 700;
-  color: var(--sq-gold-rpg-tint, #f59e0b);
+  color: var(--sq-accent-text);
   letter-spacing: -0.02em;
 }
 
@@ -224,9 +239,11 @@
   position: absolute;
   bottom: -4px;
   right: -4px;
-  background: var(--sq-surface-muted, #1e293b);
-  border: 1px solid var(--sq-gold-rpg, #d97706);
-  color: var(--sq-gold-rpg-tint, #f59e0b);
+  background:
+    linear-gradient(var(--sq-green-athletic-bg), var(--sq-green-athletic-bg)),
+    var(--sq-surface-card);
+  border: 1px solid var(--sq-border-highlight);
+  color: var(--sq-accent-text);
   font-size: 0.7rem;
   font-weight: 700;
   padding: 2px 6px;
@@ -311,7 +328,7 @@
 
 .sq-profile-xp-val {
   font-weight: 700;
-  color: var(--sq-gold-rpg-tint, #f59e0b);
+  color: var(--sq-accent-text);
 }
 
 .sq-profile-xp-sub {

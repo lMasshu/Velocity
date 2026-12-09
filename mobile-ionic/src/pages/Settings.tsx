@@ -9,7 +9,6 @@ import {
   IonToolbar,
 } from "@ionic/react";
 import {
-  bulbOutline,
   checkmarkCircle,
   chevronForward,
   linkOutline,
@@ -20,6 +19,8 @@ import {
 } from "ionicons/icons";
 import { lazy, Suspense } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
+import { coachOutline } from "../components/customIcons";
+import LegalLinks from "../components/LegalLinks";
 import StravaSettingsSection from "../components/StravaSettingsSection";
 import PushSettingsSection from "../components/PushSettingsSection";
 import { useAuth } from "../auth/authContext";
@@ -27,6 +28,12 @@ import { ColorPalette, useThemeMode } from "../hooks/useThemeMode";
 import { useWatchLink } from "../hooks/useWatchLink";
 import { isAndroidPush } from "../services/androidPush";
 import "./Settings.css";
+import PlayerAvatar from "../components/PlayerAvatar";
+import ProfileBanner from "../components/ProfileBanner";
+import RewardPicker, {
+  type RewardPickerTexts,
+} from "../components/RewardPicker";
+import { useRewardCollection } from "../hooks/useRewardCollection";
 
 // Sections chargées à l'ouverture des Paramètres : elles sortent du bundle principal
 // (budget de 500 000 octets, cf. vite.config.ts) ; la page Ionic reste montée.
@@ -60,7 +67,7 @@ const PALETTES: PaletteOption[] = [
     id: "lime-frost",
     name: "Lime Frost",
     description: "Énergique, frais et sportif",
-    colors: ["#aff33e", "#0f172a", "#fbfcf8"],
+    colors: ["#aff33e", "#0f172a", "#e9eee4"],
   },
   {
     id: "violet-bloom",
@@ -86,13 +93,13 @@ const sections = [
   {
     id: "apparence",
     title: "Apparence",
-    description: "Mode sombre, carte et couleurs",
+    description: "Mode sombre, carte, couleurs, cadre et bannière",
     icon: sunnyOutline,
   },
   {
     id: "confidentialite",
     title: "Confidentialité",
-    description: "Visibilité et comptes bloqués",
+    description: "Visibilité, comptes bloqués et informations légales",
     icon: shieldCheckmarkOutline,
   },
   {
@@ -109,9 +116,9 @@ const sections = [
   },
   {
     id: "coach",
-    title: "Coach IA",
+    title: "Coach",
     description: "Activation et objectifs sportifs",
-    icon: bulbOutline,
+    icon: coachOutline,
   },
 ];
 
@@ -184,16 +191,34 @@ export default function Settings() {
 }
 
 function SettingsSection({ section }: { section: string }) {
-  const { player, logout, refreshPlayer } = useAuth();
+  const { player, logout, refreshPlayer, passkeysAvailable, linkGoogle } =
+    useAuth();
 
   switch (section) {
     case "compte":
-      return <AccountSection player={player} onLogout={logout} />;
+      return (
+        <AccountSection
+          player={player}
+          onLogout={logout}
+          passkeysAvailable={passkeysAvailable}
+          onLinkGoogle={linkGoogle}
+        />
+      );
     case "confidentialite":
       return (
         <div className="settings-section-stack" key={player?.id}>
           <AccountVisibilitySection player={player} onChanged={refreshPlayer} />
           <BlockedPlayersSection />
+          <section
+            aria-labelledby="privacy-settings-heading"
+            className="privacy-settings"
+          >
+            <h2 id="privacy-settings-heading">Mes données personnelles</h2>
+            <Link to="/mes-donnees" className="privacy-settings-action">
+              Gérer mes demandes sur mes données
+            </Link>
+            <LegalLinks />
+          </section>
         </div>
       );
     case "notifications":
@@ -253,71 +278,139 @@ function AppearanceSettings() {
   } = useThemeMode();
 
   return (
-    <section aria-labelledby="palette-heading">
-      <div className="settings-section-heading">
-        <h2 id="palette-heading">Thème de l’interface</h2>
-      </div>
+    <>
+      <section aria-labelledby="palette-heading">
+        <div className="settings-section-heading">
+          <h2 id="palette-heading">Thème de l’interface</h2>
+        </div>
 
-      <IonToggle
-        className="settings-theme-toggle"
-        justify="space-between"
-        checked={resolvedTheme === "dark"}
-        onIonChange={(event) =>
-          setTheme(event.detail.checked ? "dark" : "light")
-        }
-      >
-        Mode sombre
-      </IonToggle>
-
-      <label className="settings-map-theme">
-        <span>Thème de la carte</span>
-        <select
-          value={mapTheme}
-          onChange={({ currentTarget: { value } }) =>
-            setMapTheme(value === "light" || value === "dark" ? value : "app")
-          }
-        >
-          <option value="app">Suivre l’application</option>
-          <option value="light">Clair</option>
-          <option value="dark">Sombre</option>
-        </select>
-      </label>
-
-      <div
-        className="settings-palette-grid"
-        role="radiogroup"
-        aria-label="Palette de couleurs"
-      >
-        {PALETTES.map((option) => {
-          const isSelected = palette === option.id;
-
-          return (
-            <button
-              key={option.id}
-              type="button"
-              role="radio"
-              aria-checked={isSelected}
-              className={`settings-palette-card ${isSelected ? "is-selected" : ""}`}
-              onClick={() => setPalette(option.id)}
+        <div className="settings-appearance-row">
+          <label className="settings-map-theme">
+            <span>Thème de la carte</span>
+            <select
+              value={mapTheme}
+              onChange={({ currentTarget: { value } }) =>
+                setMapTheme(
+                  value === "light" || value === "dark" ? value : "app",
+                )
+              }
             >
-              <span className="settings-palette-preview" aria-hidden="true">
-                {option.colors.map((color) => (
-                  <span key={color} style={{ backgroundColor: color }} />
-                ))}
-              </span>
-              <span className="settings-palette-copy">
-                <strong>{option.name}</strong>
-                <small>{option.description}</small>
-              </span>
-              <IonIcon
-                className="settings-palette-check"
-                icon={checkmarkCircle}
-                aria-hidden="true"
-              />
-            </button>
-          );
-        })}
-      </div>
-    </section>
+              <option value="app">Suivre l’application</option>
+              <option value="light">Clair</option>
+              <option value="dark">Sombre</option>
+            </select>
+          </label>
+
+          <IonToggle
+            className="settings-theme-toggle"
+            justify="space-between"
+            checked={resolvedTheme === "dark"}
+            onIonChange={(event) =>
+              setTheme(event.detail.checked ? "dark" : "light")
+            }
+          >
+            Mode sombre
+          </IonToggle>
+        </div>
+
+        <div
+          className="settings-palette-grid"
+          role="radiogroup"
+          aria-label="Palette de couleurs"
+        >
+          {PALETTES.map((option) => {
+            const isSelected = palette === option.id;
+
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                className={`settings-palette-card ${isSelected ? "is-selected" : ""}`}
+                onClick={() => setPalette(option.id)}
+              >
+                <span className="settings-palette-preview" aria-hidden="true">
+                  {option.colors.map((color) => (
+                    <span key={color} style={{ backgroundColor: color }} />
+                  ))}
+                </span>
+                <span className="settings-palette-copy">
+                  <strong>{option.name}</strong>
+                  <small>{option.description}</small>
+                </span>
+                <IonIcon
+                  className="settings-palette-check"
+                  icon={checkmarkCircle}
+                  aria-hidden="true"
+                />
+              </button>
+            );
+          })}
+        </div>
+      </section>
+      <AppearanceRewards />
+    </>
+  );
+}
+
+const FRAME_TEXTS: RewardPickerTexts = {
+  title: "Cadre d’avatar",
+  noneName: "Aucun",
+  noneDescription: "Avatar sans cadre",
+  loading: "Chargement des cadres…",
+  error: "Les cadres sont indisponibles pour le moment.",
+  empty: "Aucun cadre débloqué pour l’instant.",
+};
+
+const BANNER_TEXTS: RewardPickerTexts = {
+  title: "Bannière de profil",
+  noneName: "Aucune",
+  noneDescription: "Profil sans bannière",
+  loading: "Chargement des bannières…",
+  error: "Les bannières sont indisponibles pour le moment.",
+  empty: "Aucune bannière débloquée pour l’instant.",
+};
+
+/** Récompenses équipables (#168) : un seul chargement du catalogue pour tous les choix. */
+function AppearanceRewards() {
+  const { player } = useAuth();
+  const { load, saving, equip } = useRewardCollection();
+
+  return (
+    <>
+      <RewardPicker
+        slot="frame"
+        load={load}
+        saving={saving}
+        onChoose={(id) => void equip("frame", id)}
+        texts={FRAME_TEXTS}
+        renderPreview={(reward) => (
+          <PlayerAvatar
+            username={player?.username ?? "?"}
+            avatarUrl={player?.avatarUrl}
+            frame={reward?.id}
+            className="reward-picker-avatar"
+          />
+        )}
+      />
+      <RewardPicker
+        slot="banner"
+        load={load}
+        saving={saving}
+        onChoose={(id) => void equip("banner", id)}
+        texts={BANNER_TEXTS}
+        renderPreview={(reward) =>
+          reward ? (
+            <ProfileBanner
+              banner={{ id: reward.id, imageUrl: reward.imageUrl ?? null }}
+              className="reward-picker-banner"
+            />
+          ) : (
+            <span className="reward-picker-banner-none" aria-hidden="true" />
+          )
+        }
+      />
+    </>
   );
 }

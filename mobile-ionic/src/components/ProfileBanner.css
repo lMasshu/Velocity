@@ -1,0 +1,31 @@
+/* Bannière de profil (#168) : un bandeau décoratif, recadré sans déformation. */
+.sq-profile-banner {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 390 / 120;
+  background: #0c1d4a;
+}
+
+/* Visuel neutre d'un événement : le cyan des événements (RaidBossBanner.css), assombri
+   pour garder le blanc lisible au-dessus. */
+.sq-profile-banner.is-event {
+  background: linear-gradient(120deg, #0c4a6e, #0284c7);
+}
+
+.sq-profile-banner svg,
+.sq-profile-banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* En tête d'une carte de profil : collée aux bords et aux coins du haut, l'avatar la
+   chevauche (Profile.css, FriendProfileDetails.css). */
+.sq-profile-banner.is-hero {
+  margin: var(--sq-banner-bleed-top, -20px) var(--sq-banner-bleed-inline, -20px)
+    0;
+  aspect-ratio: auto;
+  height: clamp(84px, 24vw, 120px);
+  border-radius: var(--sq-radius-lg, 16px) var(--sq-radius-lg, 16px) 0 0;
+}

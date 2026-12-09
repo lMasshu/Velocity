@@ -31,6 +31,10 @@ services:
       - "443:443"
     volumes:
       - /opt/stride-quest/certs:/etc/nginx/certs:ro
+    # Plafonds mémoire (swap compris) sur chaque service : un conteneur qui s'emballe
+    # est arrêté seul au lieu de faire geler VM1 (incident du 5/12, voir le service rabbitmq).
+    mem_limit: 256m
+    memswap_limit: 256m
     security_opt: ["no-new-privileges:true"]
     depends_on:
       api:
@@ -63,12 +67,24 @@ services:
       AMQP_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672
       RAID_WORKER_ENABLED: ${RAID_WORKER_ENABLED:-false}
       FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
+      PRIVACY_PILOT: ${PRIVACY_PILOT:-false}
+      PRIVACY_PILOT_EMAILS: ${PRIVACY_PILOT_EMAILS:-}
+      PRIVACY_PILOT_RETENTION_DAYS: ${PRIVACY_PILOT_RETENTION_DAYS:-}
+      PRIVACY_CONTACT_EMAIL: ${PRIVACY_CONTACT_EMAIL:-}
+      PRIVACY_WEB_ORIGIN: ${PRIVACY_WEB_ORIGIN:-}
+      PRIVACY_MAIL_FROM: ${PRIVACY_MAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      PRIVACY_ERASURE_JOURNAL_URL: ${PRIVACY_ERASURE_JOURNAL_URL:-}
       GOOGLE_APPLICATION_CREDENTIALS: /run/stride-quest/firebase/service-account.json
     volumes:
       # Répertoire hôte dédié, monté uniquement dans l’API ; peut rester vide si FCM est désactivé.
       - /opt/stride-quest/firebase:/run/stride-quest/firebase:ro
+    mem_limit: 512m
+    memswap_limit: 512m
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      # Le contrôle s'arrête seul après 4 s : Docker ne tue pas un contrôle expiré, et un fetch
+      # sans délai resterait bloqué si l'API ne répond plus, comme les contrôles RabbitMQ du 5/12.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -89,11 +105,19 @@ services:
       - "127.0.0.1:15672:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+    # Plafond mémoire, swap compris : une saturation reste dans le conteneur au lieu de geler VM1.
+    # Le 5/12, des contrôles de santé empilés (~190 machines Erlang) ont rempli RAM et swap ;
+    # VM1 a gelé et perdu son bail DHCP. RabbitMQ 4 règle son seuil mémoire sur cette limite.
+    mem_limit: 768m
+    memswap_limit: 768m
     healthcheck:
+      # Chaque contrôle démarre une machine Erlang (~50 Mo) et Docker ne l'arrête pas à l'expiration :
+      # un intervalle de 10 s égal au délai laissait les contrôles lents s'empiler.
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 10s
-      retries: 10
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
     networks: [backend]
 
   # Services pas encore écrits par les devs : activés avec COMPOSE_PROFILES=realtime dans le .env
@@ -165,6 +189,8 @@ services:
     ports:
       # Accessible uniquement en local via tunnel SSH (comme RabbitMQ sur 15672).
       - "127.0.0.1:8080:8080"
+    mem_limit: 256m
+    memswap_limit: 256m
     environment:
       API_INTERNAL_URL: http://api:3000
       ADMIN_SESSION_NAME: sq_admin_sid

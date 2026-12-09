@@ -11,11 +11,15 @@ import {
 import { apiClient, type PlayerProfileDto } from "../services/apiClient";
 import { AvatarImageError, prepareAvatar } from "../services/avatarImage";
 import PlayerAvatar from "./PlayerAvatar";
+import AccountPasskeys from "./AccountPasskeys";
+import { authErrorMessage } from "../auth/authContext";
 import "./AccountSection.css";
 
 export interface AccountSectionProps {
   player: PlayerProfileDto | null;
   onLogout?: () => void;
+  passkeysAvailable?: boolean;
+  onLinkGoogle?: (password: string) => Promise<void>;
   /** Recharge le compte après un changement de photo (pour l'afficher partout). */
   onAvatarChanged?: () => Promise<void> | void;
 }
@@ -30,12 +34,39 @@ type AvatarStatus =
 const AccountSection: React.FC<AccountSectionProps> = ({
   player,
   onLogout,
+  passkeysAvailable,
+  onLinkGoogle,
   onAvatarChanged,
 }) => {
   const fileInput = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<AvatarStatus>({ state: "idle" });
   const busy = status.state === "saving";
   const hasPhoto = Boolean(player?.avatarUrl);
+  const [confirmGoogle, setConfirmGoogle] = useState(false);
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
+  const [googleLinkError, setGoogleLinkError] = useState<string>();
+  const linking = useRef(false);
+
+  const submitGoogleLink = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!onLinkGoogle || linking.current) return;
+    const form = event.currentTarget;
+    const password = new FormData(form).get("password");
+    if (typeof password !== "string" || !password) return;
+
+    linking.current = true;
+    setLinkingGoogle(true);
+    setGoogleLinkError(undefined);
+    form.reset();
+    try {
+      await onLinkGoogle(password);
+    } catch (error) {
+      setGoogleLinkError(authErrorMessage(error));
+    } finally {
+      linking.current = false;
+      setLinkingGoogle(false);
+    }
+  };
 
   const run = async (
     working: string,
@@ -98,6 +129,7 @@ const AccountSection: React.FC<AccountSectionProps> = ({
           <PlayerAvatar
             username={player?.username ?? "?"}
             avatarUrl={player?.avatarUrl}
+            frame={player?.equippedFrame}
             className="account-avatar"
           />
           <div className="account-names">
@@ -175,6 +207,61 @@ const AccountSection: React.FC<AccountSectionProps> = ({
               </li>
             )}
           </ul>
+        )}
+
+        {player?.hasPassword &&
+          !player.googleLinked &&
+          onLinkGoogle &&
+          (confirmGoogle ? (
+            <form className="account-link-form" onSubmit={submitGoogleLink}>
+              <label>
+                Confirmer le mot de passe
+                <input
+                  type="password"
+                  name="password"
+                  autoComplete="new-password"
+                  required
+                  readOnly={linkingGoogle}
+                />
+              </label>
+              {googleLinkError && (
+                <p role="alert" className="account-link-error">
+                  {googleLinkError}
+                </p>
+              )}
+              <div className="account-link-actions">
+                <button
+                  type="submit"
+                  className="account-photo-button"
+                  disabled={linkingGoogle}
+                >
+                  {linkingGoogle ? "Association en cours…" : "Associer Google"}
+                </button>
+                <button
+                  type="button"
+                  className="account-photo-button is-secondary"
+                  disabled={linkingGoogle}
+                  onClick={() => {
+                    setConfirmGoogle(false);
+                    setGoogleLinkError(undefined);
+                  }}
+                >
+                  Annuler
+                </button>
+              </div>
+            </form>
+          ) : (
+            <button
+              type="button"
+              className="account-photo-button"
+              onClick={() => setConfirmGoogle(true)}
+            >
+              Associer un compte Google
+            </button>
+          ))}
+
+        {player && onLogout && passkeysAvailable && (
+          <AccountPasskeys key={player.id} />
         )}
 
         {onLogout && (

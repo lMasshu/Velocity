@@ -19,6 +19,7 @@ import {
   sparklesOutline,
   warningOutline,
 } from "ionicons/icons";
+import { coachOutline } from "./customIcons";
 import { useNavigate } from "react-router-dom";
 import { apiClient, CoachWeeklyReportDto } from "../services/apiClient";
 import { formatMetricNumber } from "../services/formatMetricNumber";
@@ -85,9 +86,7 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
       setReport(data.report);
     } catch (err: unknown) {
       setReportError(
-        err instanceof Error
-          ? err.message
-          : "Impossible de joindre le Coach IA.",
+        err instanceof Error ? err.message : "Impossible de joindre le Coach.",
       );
     } finally {
       setIsReportLoading(false);
@@ -108,11 +107,13 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
       <IonHeader className="top-bar">
         <IonToolbar>
           <div className="guild-master-title-row">
-            <span className="guild-master-avatar" aria-hidden="true">
-              ⏱️
-            </span>
+            <IonIcon
+              icon={coachOutline}
+              className="guild-master-avatar"
+              aria-hidden="true"
+            />
             <div>
-              <IonTitle>Coach IA</IonTitle>
+              <IonTitle>Coach</IonTitle>
               <span className="guild-master-subtitle">Bilan hebdomadaire</span>
             </div>
           </div>
@@ -131,10 +132,10 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
               <div className="coach-disabled-icon" aria-hidden="true">
                 <IonIcon icon={sparklesOutline} />
               </div>
-              <h3>Le Coach IA est désactivé</h3>
+              <h3>Le Coach est désactivé</h3>
               <p>
-                Pour que le Coach IA analyse vos kilomètres, prépare vos bilans
-                et suive vos objectifs, activez-le dans vos paramètres.
+                Pour que le Coach analyse vos kilomètres, prépare vos bilans et
+                suive vos objectifs, activez-le dans vos paramètres.
               </p>
               <IonButton
                 expand="block"
@@ -148,7 +149,7 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
           ) : isReportLoading ? (
             <div className="coach-loading-pane">
               <IonSpinner name="crescent" />
-              <p>Le Coach IA analyse vos sorties…</p>
+              <p>Le Coach analyse vos sorties…</p>
             </div>
           ) : reportError ? (
             <div className="coach-error-card">
@@ -255,9 +256,7 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
               {/* Message du coach */}
               <article className="coach-parchment-card">
                 <div className="coach-parchment-header">
-                  <span className="coach-parchment-tag">
-                    Message du Coach IA
-                  </span>
+                  <span className="coach-parchment-tag">Message du Coach</span>
                 </div>
                 <div className="coach-parchment-body">
                   {report.reportText.split("\n\n").map((para, i) => (

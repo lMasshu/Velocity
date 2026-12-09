@@ -6,7 +6,8 @@
 - Réussir un défi du jour.
 - Contribuer à un défi collectif.
 - Discuter avec ses amis.
-- Découvrir des personnes via les suggestions existantes, sans ajouter de groupes ni de sorties organisées.
+- Découvrir des personnes via les suggestions existantes, sans sorties organisées.
+- Former une équipe, se mesurer au classement hebdomadaire et affronter une autre équipe en duel ([#150](https://github.com/lMasshu/strave-like-rpg/issues/150)). La discussion d’équipe, les saisons et les récompenses viendront dans une itération ultérieure.
 
 ## Règle obligatoire de clôture
 
@@ -85,6 +86,11 @@ Sous Chrome, `ux-navigation.cy.ts` vérifie le centrage du titre d’accueil à 
     - **Preuves** : recette Cypress sous Chrome contre l'API réelle et PostgreSQL **6/6** (nouveau parcours : accueil → Randonnée → statistiques, retour par l'onglet pendant la sortie, sortie enregistrée en `hike`, retour arrière sans relance) ; `npm run check` vert : **529 tests mobile**, lint sans avertissement, builds, **291 tests API**.
     - **Non vérifié** : le parcours sur téléphone.
     - **Fait par : @à_confirmer** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
+  - **Cap du téléphone sur la carte (07/12/2026, demandé par Mathieu SUEUR)** :
+    - Sur la vue Carte, une flèche centrée sur la position indique le cap du haut de l’écran et suit la rotation du téléphone sans attendre de nouveau point GPS. Pastille neutre sans cap absolu fiable : pas de capteur, orientation relative (iOS, navigateur de bureau), pose inexploitable, vue Carte quittée ou appli masquée. Le sens du déplacement GPS ne tourne plus le marqueur. Pastille et flèche, blanches cernées de sombre, se détachent du tracé lime.
+    - **Preuves** : tests du calcul (quart de tour, téléphone redressé, paysage, passage par le nord), du hook (bruit à l’arrêt, perte et retour du cap, arrêt hors de la vue Carte et en arrière-plan) et de la page Carte. Captures sous Chrome en clair et en sombre avec une orientation simulée : un quart de tour du cap tourne la flèche d’un quart de tour, la flèche garde sa direction géographique quand la carte pivote, et la pastille reste affichée sans orientation. `npm run check` vert : **1 362 tests mobile**, lint sans erreur (un avertissement préexistant dans `TrophyMedal.tsx`), builds, **594 tests API** (PostGIS ignoré).
+    - **Non vérifié** : orientation à l’arrêt et en mouvement sur un téléphone Android réel.
+    - **Fait par : @à_confirmer** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
 
 ### 3. Réussir un défi du jour
 
@@ -118,6 +124,10 @@ Sous Chrome, `ux-navigation.cy.ts` vérifie le centrage du titre d’accueil à 
 - [ ] **À vérifier sur Android — Recetter le défi collectif en cours et le bilan personnel.**
   - **Existant** : la carte montre les limites des zones et la cible de l’enregistrement ; Défis affiche les défis collectifs en cours et récents.
   - **Validation attendue** : les deux comptes voient le même défi collectif et la même progression après actualisation ; après sa course, le contributeur voit sa contribution confirmée. Vérifier aussi l'état sans défi collectif en cours.
+  - **Correctif — statut du défi sur l’en-tête des statistiques (09/12/2026)** : pendant une sortie, le statut du défi collectif s’affichait à côté des onglets Statistiques et Carte, sur plusieurs lignes, et recouvrait le nom du sport et les badges « GPS Optimal » et « En cours ». Il passe désormais sur une ligne pleine largeur sous les onglets. L’écran Statistiques et les bannières de la carte partent du bas réel de cette rangée.
+    - **Preuves** : mesures sous Chrome à 320, 360, 390 et 412 px, en clair et en sombre, avec « Provence-Alpes-Côte d’Azur ». Le statut tient sur deux lignes, de 53 à 100 px, et l’écran Statistiques commence à 104 px. Sur la carte, la bannière du parcours suivi commence à 114 px. Nouveau scénario Cypress dans `ux-navigation.cy.ts` (11/11) : il échoue avec l’ancienne mise en page. `npm run check` vert.
+    - **Non vérifié** : affichage sur un téléphone Android réel.
+    - **Fait par : @à_confirmer** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
 
 ### 5. Découvrir des personnes et discuter avec ses amis
 
@@ -131,6 +141,14 @@ Sous Chrome, `ux-navigation.cy.ts` vérifie le centrage du titre d’accueil à 
   - **Retour depuis la messagerie**. Depuis l’accueil, ouvrir Messages et appuyer sur la flèche. Vérifier le retour direct à Accueil. Répéter depuis la notification de message. Depuis le profil personnel, ouvrir Messages puis une discussion. Les flèches doivent ramener à **Messages → Accueil**. Répéter depuis Amis et vérifier le retour **Messages → Amis**. Depuis la recherche d’amis, passer par un profil et utiliser **Profil → Amis** pour retrouver la recherche. Depuis une discussion, ouvrir le profil par le nom du joueur, recharger la page, puis vérifier que **Discussion** ramène à la même conversation.
   - **Tests automatisés**. `friendMessagesRoutes.test.ts` couvre les droits, les deux sens d’échange, la validation et le retrait du suivi. `pgRepositories.integration.test.ts` couvre la persistance et les réessais concurrents sur PostGIS. `social.cy.ts` couvre la navigation et la relance dans le navigateur.
   - **Vérification locale du retour contextuel**. Sous Chrome à 320 px, les deux scénarios de `social.cy.ts` confirment le retour à Accueil depuis le profil personnel et à Amis depuis la page Amis. Le premier mesure aussi l’avatar à 32 × 32 px et vérifie le retour après rechargement du profil public pendant la discussion.
+  - **Correctif — onglet Amis après une conversation (09/12/2026)** : une conversation ouverte depuis Messages (accueil ou profil personnel) ou depuis une notification devenait la page de l’onglet Amis. Après un retour, par la flèche du navigateur, le geste du téléphone ou les boutons de l’application, toucher Amis rouvrait la conversation, ou le profil ouvert depuis elle. L’onglet rouvre désormais la liste des amis ; une discussion lancée depuis un profil de l’onglet Amis y reste.
+    - **Preuves** : nouveau scénario Cypress dans `social.cy.ts` (Accueil → Messages → conversation → profil → trois retours du navigateur → Amis) : il échoue sans le correctif, l’onglet ouvrant `/amis/<id>/messages`. Tests Vitest de `estPageDeMessagerie`. `social.cy.ts` et `ux-navigation.cy.ts` réussis sous Chrome, `npm run check` vert.
+    - **Non vérifié** : geste de retour sur un téléphone Android réel.
+    - **Fait par : @à_confirmer** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
+  - **Correctif — nom centré dans la conversation et le profil (09/12/2026)** : le nom du joueur en haut d’une conversation et le titre « Profil du joueur » suivaient le bouton retour, à gauche. Ils sont centrés dans la barre, comme le titre des onglets. Quand la place manque, avec un bouton retour large sur un écran étroit, ils se collent au bouton plutôt que de couper le nom ; « Profil du joueur » n’est plus coupé après « Discussion ». La largeur à partir de laquelle le centrage est exact dépend des polices du système.
+    - **Preuves** : mesures sous Chrome (Windows) à 320, 360 et 390 px. Centre exact à 360 et 390 px dans la conversation et sur le profil ; à 320 px, décalage de 20 px dans la conversation et de 16 px sur le profil ouvert depuis elle, sans chevauchement. Avec les polices de la CI Linux, la conversation est encore décalée de 7 px à 360 px. Un pseudo de 40 caractères est coupé par des points de suspension sans déborder. Le scénario Cypress de `social.cy.ts` calcule la position attendue à partir des largeurs réelles, de 320 à 1 280 px : il échoue avec l’ancienne mise en page.
+    - **Non vérifié** : affichage sur un téléphone Android réel.
+    - **Fait par : @à_confirmer** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
 
 **Preuves locales**. Les builds, le lint, Prettier, les 520 tests frontend, les 310 tests API avec PostGIS et les 22 scénarios Cypress sous Chrome passent. Les scénarios sociaux vérifient les erreurs, le réessai, le profil détaillé, la notification à l’ouverture, les auteurs et le positionnement des bulles. Les nouveaux scénarios vérifient les retours à 320 et 1280 px, la cible tactile de 44 px, la conservation de la recherche et la reprise de la discussion après rechargement. Vitest vérifie l’activation du bouton Retour avec la touche Entrée. Un scénario Chrome précédent sur PostGIS avec deux comptes confirme la notification et son bouton, l’inversion des côtés selon la session, la persistance de la lecture après relance et les statistiques sportives du profil. Les contrôles sur l’API jetable valident l’envoi, le compteur après lecture et le refus pour un troisième compte. Le schéma vierge et le rejeu des migrations 012 et 013 sur le schéma des raids sont validés.
 
@@ -148,11 +166,23 @@ Recette sur l’instance IUT à valider après publication de la version. Travai
 
 **Fait par : @lMasshu** · **IA / modèles : GPT-6.2 Sol, puis DeepSeek V4.1 Flash Free (OpenCode)**. Voir le [guide Android](build-android.md#notifications-push-android-fcm).
 
-### 6. Valider la version candidate
+### 6. Former une équipe et affronter une autre équipe
+
+Livré sur `feature/equipes-duels` ([#150](https://github.com/lMasshu/strave-like-rpg/issues/150)), dans **Amis → Équipes** (`/amis?onglet=equipes`) : création d’équipe, invitations, rôle de capitaine, classement hebdomadaire et duels. Règles et routes : [« Équipes et duels »](api-reference.md#équipes-et-duels). Schéma : section 11 de `database/init.sql`, et `030_equipes_duels.sql` sur une base existante.
+
+- [x] **Tests ciblés en mémoire (06/12/2026).** Sur la copie de travail non commitée, avant synchronisation avec `develop`. API : 121 tests réussis dans 10 fichiers (`npm run api:test -- team Team duel Duel distanceRanking profileVisibility socialService`, 16 tests PostGIS ignorés sans `TEST_DATABASE_URL`). Les tests HTTP couvrent le `404` d’un duel inconnu renvoyé à un tiers et le `403` réservé à un membre, les blocages entre équipes à la proposition et à l’acceptation, une seule équipe par joueur malgré des acceptations simultanées, le départ à effectifs confirmés égaux, la liste figée après le départ, les filtres du score, une sortie envoyée deux fois comptée une seule fois, l’égalité lue de la même façon par les deux équipes, le classement sans distance privée, l’absence de données GPS dans les réponses et le `429` non mis en cache. Mobile : 409 tests réussis dans 26 fichiers (composants d’équipe et de duel, `FriendSearch`, validateurs, `apiClient`, messages et écran des notifications, `FriendProfile`).
+- [x] **Intégrations PostGIS (06/12/2026).** `pgTeamRepo` et `pgDuelRepo` : 16 tests réussis sur une base `postgis/postgis:16-3.4` jetable, initialisée par `init.sql` puis toutes les migrations dans l’ordre (`030_equipes_duels.sql` rejouée sans erreur sur le schéma neuf). Ils couvrent les acceptations simultanées (une seule appartenance, une seule entrée pour la dernière place), deux derniers départs simultanés (une seule fermeture), la succession du capitaine, le classement sans compte sanctionné, joueur bloqué ni distance privée, le sport programmé au lundi suivant 00:00 UTC, les filtres appliqués avant la limite, un seul duel ouvert par paire d’équipes, deux dernières confirmations simultanées (un seul départ), deux règlements simultanés (une seule clôture), la reprise d’un règlement interrompu avant le COMMIT, la lecture réservée aux membres actuels et aux participants figés, et les notifications d’équipe et de duel, sans auteur, une fois par événement.
+- [ ] **Vérification complète.** Formatage, `npm run check -- --recette` avec `equipes.cy.ts` (API simulée) et job CI `recette-equipes.cy.ts` (API réelle), après synchronisation avec `develop` : pas encore exécutés.
+- [ ] **Recette navigateur à deux équipes.** Un profil de navigateur par compte. A et B créent chacun une équipe ; C refuse une première invitation d’A puis accepte la suivante, D rejoint l’équipe de B. Vérifier le classement hebdomadaire des deux équipes, dont « Distance privée », sans rang, pour un membre au compte privé vu par un coéquipier qui n’est pas son ami réciproque. A transmet le rôle de capitaine à C, qui le lui rend. A propose un duel à deux contre deux et B l’accepte : le duel reste en préparation tant qu’un participant sélectionné n’a pas confirmé, puis démarre avec deux listes figées (un participant qui quitte son équipe continue de compter). Un compte E hors des deux équipes reçoit `404` « Duel introuvable. » sur `GET /api/duels/:id`.
+- [ ] **Recette Android à deux comptes.** Sur téléphone, A et B capitaines de deux équipes. Les notifications d’invitation et de duel ouvrent **Amis → Équipes**. Dans un duel à un contre un, l’écran de confirmation annonce 7 jours de compétition puis 24 h de synchronisation, avec les dates en heure locale, et prévient que l’équipe adverse verra exactement la distance du joueur. Une sortie enregistrée hors ligne pendant la compétition ne change pas le score avant son envoi, puis augmente le total et la contribution individuelle une seule fois, même après relance de l’application. Après la fin de la synchronisation, 8 jours après le départ, les deux comptes voient le même résultat, ou « Égalité ».
+
+**Fait par : @AlexisPonceyValdemar** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
+
+### 7. Valider la version candidate
 
 - [ ] **À faire — Exécuter la CI et la recette complète sur le même commit.**
-  - **Dépendances** : environnement de recette disponible et parcours 2 à 5 prêts.
-  - **Validation attendue** : chaîne CI pré-push de `AGENTS.md` sans erreur ni avertissement, intégration PostgreSQL exécutée avec une base de test, puis passage des cinq parcours sur le build candidat. Consigner le commit, la version du build, le téléphone utilisé et les résultats de chaque parcours. Corriger et retester tout échec bloquant avant diffusion.
+  - **Dépendances** : environnement de recette disponible et parcours 2 à 6 prêts.
+  - **Validation attendue** : chaîne CI pré-push de `AGENTS.md` sans erreur ni avertissement, intégration PostgreSQL exécutée avec une base de test, puis passage des six parcours sur le build candidat. Consigner le commit, la version du build, le téléphone utilisé et les résultats de chaque parcours. Corriger et retester tout échec bloquant avant diffusion.
 
 ## Modèle de tâche
 

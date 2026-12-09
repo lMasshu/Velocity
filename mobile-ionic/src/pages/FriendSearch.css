@@ -96,6 +96,9 @@
 /* Avatars dans l'esprit de la carte profil : disque sombre, anneau d'accent, initiale dorée.
    --sq-gold-rpg-text reste lisible en clair comme en sombre. */
 .friends-bubble-avatar {
+  /* Place de l'anneau, que reprend un cadre équipé (PlayerAvatar.css). */
+  --sq-framed-ring-gap: 4px;
+
   width: 52px;
   height: 52px;
   border-radius: 50%;
@@ -240,6 +243,9 @@
 }
 
 .guild-podium-avatar-container {
+  /* Place de l'anneau, que reprend un cadre équipé (PlayerAvatar.css). */
+  --sq-framed-ring-gap: 2px;
+
   position: relative;
   margin-bottom: 6px;
 }
@@ -354,6 +360,9 @@
 }
 
 .friends-avatar-wrap {
+  /* Place de l'anneau, que reprend un cadre équipé (PlayerAvatar.css). */
+  --sq-framed-ring-gap: 4px;
+
   position: relative;
   flex-shrink: 0;
 }
@@ -380,12 +389,12 @@
   right: -5px;
   min-width: 18px;
   padding: 1px 5px;
-  /* Fond doré léger posé sur la carte, comme le badge « Niveau » du profil. */
+  /* Fond vert léger posé sur la carte, comme le badge « Niveau » du profil ami. */
   background:
-    linear-gradient(var(--sq-gold-rpg-bg), var(--sq-gold-rpg-bg)),
+    linear-gradient(var(--sq-green-athletic-bg), var(--sq-green-athletic-bg)),
     var(--sq-surface-card);
-  color: var(--sq-gold-rpg-text);
-  border: 1px solid var(--sq-gold-rpg-shade);
+  color: var(--sq-accent-text);
+  border: 1px solid var(--sq-border-highlight);
   border-radius: 999px;
   box-shadow: 0 0 0 2px var(--sq-surface-card);
   font-size: 0.62rem;

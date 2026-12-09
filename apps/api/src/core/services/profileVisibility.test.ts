@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { canSeeAchievements, visibleProfileDetails } from './profileVisibility.js';
+import {
+  canSeeAchievements,
+  canSeeActivities,
+  canSeeTeamDistance,
+  visibleProfileDetails,
+} from './profileVisibility.js';
 import type { SocialProfileDetails } from '../ports/socialRepository.js';
 
 const details = (following: boolean, followsMe: boolean): SocialProfileDetails => ({
@@ -55,5 +60,44 @@ describe('visibilité des trophées et exploits', () => {
     expect(canSeeAchievements(privateAccount, { following: true, followsMe: true })).toBe(true);
     expect(canSeeAchievements(privateAccount, { following: true, followsMe: false })).toBe(false);
     expect(canSeeAchievements(privateAccount, { following: false, followsMe: true })).toBe(false);
+  });
+});
+
+describe('distance d’un coéquipier au classement hebdomadaire', () => {
+  const RELATIONS = [
+    { following: false, followsMe: false },
+    { following: true, followsMe: false },
+    { following: false, followsMe: true },
+    { following: true, followsMe: true },
+  ] as const;
+
+  it('le lecteur voit toujours sa propre distance, même avec un compte privé', () => {
+    const me = { id: 'moi', accountVisibility: 'private' } as const;
+    for (const relation of RELATIONS) {
+      expect(canSeeTeamDistance(me, 'moi', relation)).toBe(true);
+    }
+  });
+
+  it('un compte public montre sa distance à tous ses coéquipiers, même sans suivi', () => {
+    for (const relation of RELATIONS) {
+      expect(canSeeTeamDistance({ id: 'lea', accountVisibility: 'public' }, 'moi', relation)).toBe(true);
+      // Compte créé avant la visibilité : public.
+      expect(canSeeTeamDistance({ id: 'lea' }, 'moi', relation)).toBe(true);
+    }
+  });
+
+  it('un compte privé ne la montre qu’à ses amis réciproques', () => {
+    const prive = { id: 'lea', accountVisibility: 'private' } as const;
+    expect(canSeeTeamDistance(prive, 'moi', { following: true, followsMe: true })).toBe(true);
+    expect(canSeeTeamDistance(prive, 'moi', { following: true, followsMe: false })).toBe(false);
+    expect(canSeeTeamDistance(prive, 'moi', { following: false, followsMe: true })).toBe(false);
+    expect(canSeeTeamDistance(prive, 'moi', { following: false, followsMe: false })).toBe(false);
+  });
+
+  it('suit canSeeActivities pour un compte privé', () => {
+    const prive = { id: 'lea', accountVisibility: 'private' } as const;
+    for (const relation of RELATIONS) {
+      expect(canSeeTeamDistance(prive, 'moi', relation)).toBe(canSeeActivities(prive, relation));
+    }
   });
 });

@@ -8,6 +8,15 @@ import {
 } from "../services/gpsSimulation";
 import type { GeneratedQuest } from "../services/questGenerator";
 import { getLivePace, type LivePaceState } from "../services/livePace";
+import {
+  initialPaceAlertState,
+  paceAlertDisplayState,
+  stepPaceAlert,
+  type PaceAlertConfig,
+  type PaceAlertDisplayZone,
+  type PaceAlertState,
+} from "../services/paceAlert";
+import { vibratePaceAlert } from "../services/paceAlertHaptics";
 import type { SportType } from "../services/activityStats";
 import {
   createRecordingState,
@@ -47,6 +56,14 @@ export interface ActiveWorkoutMetrics {
   gpsError: string | null;
   gpsQuality: GpsSignalQuality;
   simulating: boolean;
+  paceAlert: PaceAlertMetric;
+}
+
+export interface PaceAlertMetric {
+  /** Alerte choisie au départ et pas encore coupée pendant la sortie. */
+  enabled: boolean;
+  config: PaceAlertConfig | null;
+  zone: PaceAlertDisplayZone | null;
 }
 
 export interface ActiveWorkoutController {
@@ -63,6 +80,8 @@ export interface ActiveWorkoutController {
   toggleSimulation: () => void;
   /** Relance la demande de position GPS (ex. après avoir accordé la permission). */
   retryGps: () => void;
+  /** Coupe ou rallume l'alerte d'allure pendant la sortie. */
+  togglePaceAlert: () => void;
 }
 
 /** Précision annoncée par la simulation : celle d'un bon fix en extérieur. */
@@ -89,6 +108,8 @@ export function useActiveWorkout(
   pageActive = true,
   /** Sport enregistré : il fixe le seuil de saut GPS du tracé. */
   sport: SportType = "run",
+  /** Alerte d'allure choisie au départ ; null = pas d'alerte. */
+  paceAlert: PaceAlertConfig | null = null,
 ): ActiveWorkoutController {
   const [session, setSession] = useState(createRecordingState);
   const sessionRef = useRef(session);
@@ -102,6 +123,27 @@ export function useActiveWorkout(
   // Créé au premier point simulé, puis remis à null pour repartir d'un nouveau tracé.
   const simulationRef = useRef<SimulationProgress | null>(null);
   const status = session.status;
+
+  // Alerte d'allure : une cible donnée au départ l'active ; elle se coupe depuis les statistiques.
+  const [paceAlertOn, setPaceAlertOn] = useState(false);
+  const paceAlertOnRef = useRef(false);
+  paceAlertOnRef.current = paceAlertOn;
+  const paceConfigRef = useRef(paceAlert);
+  paceConfigRef.current = paceAlert;
+  const paceAlertStateRef = useRef<PaceAlertState>(initialPaceAlertState());
+  const togglePaceAlert = useCallback((): void => {
+    paceAlertStateRef.current = initialPaceAlertState();
+    setPaceAlertOn((on) => !on);
+  }, []);
+  useEffect(() => {
+    setPaceAlertOn(paceAlert !== null);
+    paceAlertStateRef.current = initialPaceAlertState();
+  }, [paceAlert]);
+  // Pause, fin ou nouvelle sortie : la confirmation repart de zéro.
+  useEffect(() => {
+    if (status === "recording") return;
+    paceAlertStateRef.current = initialPaceAlertState();
+  }, [status]);
 
   const apply = useCallback((action: RecordingAction): void => {
     try {
@@ -143,6 +185,29 @@ export function useActiveWorkout(
           source: "gps",
         },
       });
+      // Alerte d'allure : seules les vraies mesures récentes comptent ; les points
+      // rejoués après un retour d'écran sont trop anciens pour être évalués.
+      const config = paceConfigRef.current;
+      if (
+        config &&
+        paceAlertOnRef.current &&
+        sessionRef.current.status === "recording"
+      ) {
+        const nowMs = Date.now();
+        const pace = getLivePace(position, nowMs, "recording");
+        const outcome = stepPaceAlert(
+          paceAlertStateRef.current,
+          {
+            state: pace.state,
+            speedMps: position.speed,
+            timestampMs: position.timestamp,
+          },
+          config.target,
+          nowMs,
+        );
+        paceAlertStateRef.current = outcome.state;
+        if (outcome.signal) void vibratePaceAlert(outcome.signal);
+      }
     },
     [apply, maxTrackSpeed],
   );
@@ -422,6 +487,18 @@ export function useActiveWorkout(
             ? "optimal"
             : "weak",
       simulating,
+      paceAlert: {
+        enabled: paceAlert !== null && paceAlertOn,
+        config: paceAlert,
+        zone:
+          status === "recording" && paceAlertOn && paceAlert
+            ? paceAlertDisplayState(
+                pace.state,
+                pacePosition?.speed ?? null,
+                paceAlert.target,
+              )
+            : null,
+      },
     },
     startWorkout,
     pauseWorkout,
@@ -430,5 +507,6 @@ export function useActiveWorkout(
     resetWorkout,
     toggleSimulation,
     retryGps: tracker.retry,
+    togglePaceAlert,
   };
 }

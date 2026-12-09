@@ -18,6 +18,8 @@ import { withAuth } from "../test/authTestUtils";
 
 afterEach(() => vi.restoreAllMocks());
 beforeEach(() => {
+  // Le flux des défis collectifs se met en cache : chaque test part d'un état vide.
+  localStorage.clear();
   vi.spyOn(apiClient, "getDailyQuestOffers").mockImplementation(
     async (sport) =>
       sport === "swim"
@@ -105,7 +107,7 @@ describe("Page Défis (défis du jour et défis collectifs)", () => {
     expect(
       await screen.findByRole("heading", { name: "France" }),
     ).toBeVisible();
-    expect(screen.getByText("Résultat en attente")).toBeVisible();
+    expect(screen.queryByText("Résultat en attente")).not.toBeInTheDocument();
     expect(
       screen.getByRole("option", { name: "Bretagne" }),
     ).toBeInTheDocument();
@@ -190,12 +192,11 @@ describe("Page Défis (défis du jour et défis collectifs)", () => {
     );
 
     expect(
-      await screen.findByText(
-        "Objectif collectif atteint · Nouveau défi dans 2 h 5 min",
-      ),
+      await screen.findByText("Nouveau défi dans 2 h 5 min"),
     ).toBeVisible();
     expect(screen.getByText("Ta contribution : 1 point")).toBeVisible();
-    const history = screen.getByRole("list");
+    fireEvent.click(screen.getByRole("button", { name: "Historique" }));
+    const history = await screen.findByRole("list");
     expect(
       within(history).getByText("Objectif collectif atteint"),
     ).toBeVisible();
@@ -253,7 +254,14 @@ describe("Page Défis (défis du jour et défis collectifs)", () => {
       </MemoryRouter>,
     );
 
-    const history = await screen.findByRole("list");
+    fireEvent.click(screen.getByRole("button", { name: "Historique" }));
+    // Attend la liste de l'historique, pas une autre liste de la page.
+    const history = (await screen.findByText("France métropolitaine")).closest(
+      "ul",
+    );
+    if (!(history instanceof HTMLElement)) {
+      throw new Error("Liste de l’historique introuvable");
+    }
     const entry = (name: string) => {
       const item = within(history).getByText(name).closest("li");
       if (!(item instanceof HTMLElement)) {
@@ -264,6 +272,37 @@ describe("Page Défis (défis du jour et défis collectifs)", () => {
     expect(entry("France métropolitaine").getByText("National")).toBeVisible();
     expect(entry("France").getByText("National")).toBeVisible();
     expect(entry("Semaine du vélo").getByText("Événement")).toBeVisible();
+  });
+
+  it("distingue l’échec du flux actif et une réponse vide après réessai", async () => {
+    vi.spyOn(apiClient, "watchRaids").mockResolvedValue();
+    vi.spyOn(apiClient, "listRaids")
+      .mockRejectedValueOnce(new Error("Réseau inaccessible"))
+      .mockResolvedValue([]);
+
+    render(
+      <MemoryRouter initialEntries={["/defis"]}>
+        {withAuth(<Defis />)}
+      </MemoryRouter>,
+    );
+
+    const section = screen.getByRole("region", { name: "Défis collectifs" });
+    expect(
+      await within(section).findByText(
+        "Défis collectifs indisponibles pour le moment.",
+      ),
+    ).toBeVisible();
+    fireEvent.click(within(section).getByRole("button", { name: "Réessayer" }));
+    expect(
+      await within(section).findByText("Aucun défi collectif disponible."),
+    ).toBeVisible();
+    // Sans aucun défi, le bloc régional n'affiche pas de liste vide.
+    expect(
+      within(section).queryByLabelText("Région du défi collectif"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(section).getByRole("button", { name: "Historique" }),
+    ).toBeEnabled();
   });
 
   it("adapte le défi au vélo et réserve la natation à une montre liée", async () => {
@@ -372,22 +411,31 @@ describe("Page Défis (défis du jour et défis collectifs)", () => {
         .getAttribute("aria-valuetext")
         ?.replace(/\s/g, " "),
     ).toBe("65 points sur 100 (65 %)");
+    fireEvent.click(
+      within(
+        screen.getByRole("region", { name: "Défis collectifs" }),
+      ).getByRole("button", { name: "Historique" }),
+    );
     expect(
-      screen.getByText("Aucun défi collectif terminé."),
+      await screen.findByText("Aucun défi collectif terminé."),
     ).toBeInTheDocument();
   });
 
-  it("affiche les entrées des défis du jour sans données de défi collectif", () => {
+  it("affiche les entrées des défis du jour sans données de défi collectif", async () => {
+    vi.spyOn(apiClient, "watchRaids").mockResolvedValue();
+    vi.spyOn(apiClient, "listRaids").mockRejectedValue(
+      new Error("Réseau inaccessible"),
+    );
     render(
       <MemoryRouter
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
         initialEntries={["/defis"]}
       >
-        <Defis />
+        {withAuth(<Defis />)}
       </MemoryRouter>,
     );
     expect(
-      screen.getByText("Défis collectifs indisponibles pour le moment."),
+      await screen.findByText("Défis collectifs indisponibles pour le moment."),
     ).toBeInTheDocument();
 
     expect(

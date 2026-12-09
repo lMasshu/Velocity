@@ -15,6 +15,30 @@ import {
 import type { PracticedSport } from "./practicedSports";
 import type { SportType } from "./activityStats";
 import type { ReportReason } from "./reportReasons";
+import type { PrivacyKind, PrivacyRequest } from "./privacyRequests";
+import {
+  toDuel,
+  toDuelDetail,
+  toMyTeam,
+  toReceivedTeamInvitation,
+  toSentTeamInvitation,
+  toTeamLeaderboard,
+  toTeamProfile,
+  toTeamSportSchedule,
+  toTeamSummary,
+  toValidList,
+  type DuelDetailDto,
+  type DuelDto,
+  type DuelProposalDto,
+  type MyTeamDto,
+  type NewTeamDto,
+  type ReceivedTeamInvitationDto,
+  type SentTeamInvitationDto,
+  type TeamLeaderboardDto,
+  type TeamProfileDto,
+  type TeamSportScheduleDto,
+  type TeamSummaryDto,
+} from "./teamsDto";
 import { isSportType } from "./workoutSport";
 import type {
   LiveRaid,
@@ -87,6 +111,10 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly code?: string,
+    readonly teamProfileCooldown?: {
+      field: "name" | "avatar";
+      availableAt: string;
+    },
   ) {
     super(message);
     this.name = "ApiError";
@@ -183,6 +211,7 @@ export interface CoachWeeklyReportDto {
  * Profil du joueur connecté (renvoyé uniquement à son propriétaire).
  */
 export interface PlayerProfileDto {
+  teamName?: string;
   id: string;
   username: string;
   email: string;
@@ -200,6 +229,8 @@ export interface PlayerProfileDto {
   practicedSport?: PracticedSport | null;
   /** Compte public ou privé (public pour un compte créé avant ce réglage). */
   accountVisibility?: AccountVisibility;
+  /** Cadre d'avatar équipé (#168) ; `null` ou absent : aucun. */
+  equippedFrame?: string | null;
 }
 
 /** Privé : hors amis, les autres joueurs ne voient que l'en-tête du profil. */
@@ -290,9 +321,33 @@ export type GameNotificationDto = NotificationBaseDto &
         data: { questId: string; xp: number; trophies: NotifiedTrophyDto[] };
       }
     | { type: "achievement"; data: { trophy: NotifiedTrophyDto } }
+    | {
+        /** Invitation dans une équipe ; `teamName` : équipe qui invite. */
+        type: "team_invitation";
+        data: { invitationId: string; teamName: string };
+      }
+    | {
+        /** Duel proposé à mon équipe ; `teamName` : équipe qui défie. */
+        type: "duel_received";
+        data: { duelId: string; teamName: string };
+      }
+    | {
+        /** Sélection pour un duel ; `teamName` : équipe adverse. */
+        type: "duel_selected";
+        data: { duelId: string; teamName: string };
+      }
+    | { type: "duel_closed"; data: { duelId: string } }
+    | {
+        /** Récompense cosmétique débloquée (#168) ; nom figé à l'envoi. */
+        type: "reward_unlocked";
+        data: { reward: { id: string; name: string } };
+      }
   );
 
-/** Notification reçue : un suivi ou un événement de jeu (raid, quête, trophée). */
+/**
+ * Notification reçue : un suivi ou un événement de jeu (défi collectif, défi du jour,
+ * trophée, équipe, duel).
+ */
 export type NotificationDto = FollowNotificationDto | GameNotificationDto;
 
 export interface NotificationInboxDto {
@@ -312,6 +367,8 @@ export interface PublicPlayerDto {
   /** Sport pratiqué, visible de tous ; `null` (ou absent) s'il n'est pas renseigné. */
   practicedSport?: PracticedSport | null;
   accountVisibility?: AccountVisibility;
+  /** Cadre d'avatar équipé (#168), dessiné par `PlayerAvatar` ; `null` ou absent : aucun. */
+  equippedFrame?: string | null;
 }
 
 /** Joueur trouvé par la recherche : on sait si on le suit déjà. */
@@ -319,8 +376,39 @@ export interface SearchedPlayerDto extends PublicPlayerDto {
   following: boolean;
 }
 
+/** Bannière équipée d'un joueur (#168), seulement avec son profil complet. */
+export interface ProfileBannerDto {
+  id: string;
+  name: string;
+  /** Image d'un événement de l'administration ; `null` : bannière dessinée ou visuel neutre. */
+  imageUrl: string | null;
+}
+
+function withBanner(value: unknown): { banner?: ProfileBannerDto } {
+  const banner = toProfileBanner(value);
+  return banner ? { banner } : {};
+}
+
+function toProfileBanner(value: unknown): ProfileBannerDto | null {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("id" in value && typeof value.id === "string") ||
+    !("name" in value && typeof value.name === "string")
+  ) {
+    return null;
+  }
+  const imageUrl =
+    "imageUrl" in value && typeof value.imageUrl === "string"
+      ? value.imageUrl
+      : null;
+  return { id: value.id, name: value.name, imageUrl };
+}
+
 export interface FriendProfileDto {
+  teamName?: string;
   featuredAchievements?: FeaturedAchievement[];
+  banner?: ProfileBannerDto;
   player: PublicPlayerDto;
   following: boolean;
   followsMe: boolean;
@@ -393,7 +481,7 @@ export interface PrivateMessagePageDto {
 
 export type MessagePeerDto = Pick<
   PublicPlayerDto,
-  "id" | "username" | "avatarUrl"
+  "id" | "username" | "avatarUrl" | "equippedFrame"
 >;
 
 export interface MessageThreadDto {
@@ -417,7 +505,10 @@ function isMessagePeer(value: unknown): value is MessagePeerDto {
     typeof value.username === "string" &&
     (!("avatarUrl" in value) ||
       value.avatarUrl === null ||
-      typeof value.avatarUrl === "string")
+      typeof value.avatarUrl === "string") &&
+    (!("equippedFrame" in value) ||
+      value.equippedFrame === null ||
+      typeof value.equippedFrame === "string")
   );
 }
 
@@ -483,6 +574,84 @@ function isNonNegativeCount(value: unknown): value is number {
 
 function isNonNegativeNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+/** Emplacements de récompense que cette version de l'application sait afficher. */
+export const REWARD_SLOTS = ["frame", "banner"] as const;
+export type RewardSlot = (typeof REWARD_SLOTS)[number];
+
+function isRewardSlot(value: unknown): value is RewardSlot {
+  return REWARD_SLOTS.some((slot) => slot === value);
+}
+
+/** Récompense cosmétique (#168) avec l'état du joueur. */
+export interface RewardDto {
+  id: string;
+  slot: RewardSlot;
+  name: string;
+  description: string;
+  rarity: TrophyRarity;
+  unlocked: boolean;
+  progress: number;
+  target: number;
+  /** Image téléversée de l'événement, pour une bannière d'événement. */
+  imageUrl?: string | null;
+}
+
+/** Récompenses équipées enregistrées sur le compte. */
+export interface EquippedRewardsDto {
+  frame: string | null;
+  banner: string | null;
+}
+
+export interface RewardCollectionDto {
+  rewards: RewardDto[];
+  equipped: EquippedRewardsDto;
+}
+
+function optionalId(value: object, key: RewardSlot): string | null {
+  const id: unknown = key in value ? Reflect.get(value, key) : null;
+  return typeof id === "string" ? id : null;
+}
+
+/** Choix équipés ; un emplacement absent (API antérieure) vaut « aucun ». */
+function toEquippedRewards(value: unknown): EquippedRewardsDto | null {
+  if (typeof value !== "object" || value === null) return null;
+  return {
+    frame: optionalId(value, "frame"),
+    banner: optionalId(value, "banner"),
+  };
+}
+
+/** Récompense complète ; un emplacement inconnu (API plus récente) est écarté. */
+function toReward(value: unknown): RewardDto | null {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("id" in value && typeof value.id === "string") ||
+    !("slot" in value && isRewardSlot(value.slot)) ||
+    !("name" in value && typeof value.name === "string") ||
+    !("description" in value && typeof value.description === "string") ||
+    !("unlocked" in value && typeof value.unlocked === "boolean") ||
+    !("progress" in value && isNonNegativeNumber(value.progress)) ||
+    !("target" in value && isNonNegativeNumber(value.target))
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    slot: value.slot,
+    name: value.name,
+    description: value.description,
+    rarity: toTrophyRarity("rarity" in value ? value.rarity : undefined),
+    unlocked: value.unlocked,
+    progress: value.progress,
+    target: value.target,
+    ...("imageUrl" in value &&
+    (typeof value.imageUrl === "string" || value.imageUrl === null)
+      ? { imageUrl: value.imageUrl }
+      : {}),
+  };
 }
 
 function isFriendActivitySummary(
@@ -774,6 +943,52 @@ function isFriendActivityDetail(
   );
 }
 
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Champ `key` d'une réponse JSON objet ; `undefined` pour toute autre réponse. */
+function responseField(body: unknown, key: string): unknown {
+  return isJsonObject(body) ? body[key] : undefined;
+}
+
+/** Valeur validée, sinon une erreur `message` : une réponse illisible n'est jamais transmise. */
+function requireValid<T>(value: T | null, message: string): T {
+  if (value === null) throw new Error(message);
+  return value;
+}
+
+const INVALID_TEAM_RESPONSE = "Réponse d’équipe invalide.";
+const INVALID_TEAM_INVITATIONS = "Invitations d’équipe invalides.";
+const INVALID_DUEL_RESPONSE = "Réponse de duel invalide.";
+
+/** `{ team }` d'une création ou d'une acceptation : mon équipe, forcément présente. */
+async function readTeamResponse(response: Response): Promise<MyTeamDto> {
+  const data: unknown = await response.json();
+  return requireValid(
+    toMyTeam(responseField(data, "team")),
+    INVALID_TEAM_RESPONSE,
+  );
+}
+
+/** `{ duel }` du détail ou d'une écriture ; avec `duelId`, il doit s'agir de ce duel. */
+async function readDuelResponse(
+  response: Response,
+  duelId?: string,
+): Promise<DuelDetailDto> {
+  const data: unknown = await response.json();
+  const duel = toDuelDetail(responseField(data, "duel"));
+  if (!duel || (duelId !== undefined && !isSameId(duel.id, duelId))) {
+    throw new Error(INVALID_DUEL_RESPONSE);
+  }
+  return duel;
+}
+
+/** Adresse d'un duel, ou d'une de ses sous-ressources (`/answer`, `/selection`…). */
+function duelPath(duelId: string, suffix = ""): string {
+  return `/api/duels/${encodeURIComponent(duelId)}${suffix}`;
+}
+
 /** Ligne du classement de la guilde (moi + les joueurs que je suis). */
 export interface LeaderboardEntryDto extends PublicPlayerDto {
   distanceMeters: number;
@@ -849,6 +1064,19 @@ export interface StravaExportStatus {
   activityId?: string;
 }
 
+/** Délais des demandes RGPD : un réseau mobile bloqué ne doit pas laisser la page en chargement. */
+const PRIVACY_READ_TIMEOUT_MS = 10_000;
+const PRIVACY_WRITE_TIMEOUT_MS = 15_000;
+const PRIVACY_EXPORT_TIMEOUT_MS = 30_000;
+
+function withDeadline(
+  signal: AbortSignal | undefined,
+  ms: number,
+): AbortSignal {
+  const deadline = AbortSignal.timeout(ms);
+  return signal ? AbortSignal.any([signal, deadline]) : deadline;
+}
+
 export class ApiClient {
   private readonly baseUrl: string;
   private authToken?: string;
@@ -866,6 +1094,69 @@ export class ApiClient {
   /** Adresse complète d'un chemin renvoyé par l'API (ex. photo de profil). */
   resolveUrl(path: string): string {
     return `${this.baseUrl}${path}`;
+  }
+
+  async getPrivacyConfiguration(signal?: AbortSignal): Promise<{
+    enabled: boolean;
+    contact: string | null;
+    pilot: boolean;
+    webOrigin: string | null;
+  }> {
+    const response = await fetch(
+      this.resolveUrl("/api/privacy/configuration"),
+      { signal: withDeadline(signal, PRIVACY_READ_TIMEOUT_MS) },
+    );
+    if (!response.ok) throw new Error("Impossible de charger ce service.");
+    return response.json();
+  }
+
+  async getPrivacyRequests(signal?: AbortSignal): Promise<PrivacyRequest[]> {
+    const response = await this.authorizedFetch("/api/privacy/requests", {
+      signal: withDeadline(signal, PRIVACY_READ_TIMEOUT_MS),
+    });
+    return response.json();
+  }
+
+  async submitPrivacyRequest(
+    kind: PrivacyKind,
+    detail: string,
+  ): Promise<{ status: "created" | "confirmation_pending" }> {
+    const response = await this.authorizedFetch("/api/privacy/requests", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, detail }),
+      signal: AbortSignal.timeout(PRIVACY_WRITE_TIMEOUT_MS),
+    });
+    return response.json();
+  }
+
+  async confirmPrivacyErasure(token: string): Promise<void> {
+    await this.authorizedFetch("/api/privacy/requests/confirmation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+      signal: AbortSignal.timeout(PRIVACY_WRITE_TIMEOUT_MS),
+    });
+  }
+
+  async addPrivacySupplement(id: string, message: string): Promise<void> {
+    await this.authorizedFetch(
+      `/api/privacy/requests/${encodeURIComponent(id)}/supplement`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message }),
+        signal: AbortSignal.timeout(PRIVACY_WRITE_TIMEOUT_MS),
+      },
+    );
+  }
+
+  async downloadPrivacyExport(id: string): Promise<Blob> {
+    const response = await this.authorizedFetch(
+      `/api/privacy/requests/${encodeURIComponent(id)}/export`,
+      { signal: AbortSignal.timeout(PRIVACY_EXPORT_TIMEOUT_MS) },
+    );
+    return response.blob();
   }
 
   /** Remplace ma photo de profil (data URL JPEG/PNG/WebP) ; renvoie son nouveau chemin. */
@@ -1051,6 +1342,88 @@ export class ApiClient {
     return this.authRequest("/api/auth/google", { idToken });
   }
 
+  nativeGoogleOptions(): Promise<{ attemptId: string; nonce: string }> {
+    return this.authRequest("/api/auth/google/native/options", {});
+  }
+
+  async nativeGoogleLinkOptions(): Promise<{
+    attemptId: string;
+    nonce: string;
+  }> {
+    const response = await this.authorizedFetch(
+      "/api/auth/google/link/options",
+      { method: "POST" },
+    );
+    return response.json();
+  }
+
+  async linkGoogle(
+    password: string,
+    idToken: string,
+    attemptId?: string,
+  ): Promise<PlayerProfileDto> {
+    const response = await this.authorizedFetch("/api/auth/google/link", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password, idToken, attemptId }),
+    });
+    return response.json();
+  }
+
+  loginWithNativeGoogle(
+    attemptId: string,
+    idToken: string,
+  ): Promise<AuthSession & { created: boolean }> {
+    return this.authRequest("/api/auth/google/native", { attemptId, idToken });
+  }
+
+  passkeyLoginOptions(): Promise<{ attemptId: string; publicKey: unknown }> {
+    return this.authRequest("/api/auth/passkeys/login/options", {});
+  }
+
+  loginWithPasskey(
+    attemptId: string,
+    credential: unknown,
+  ): Promise<AuthSession> {
+    return this.authRequest("/api/auth/passkeys/login/verify", {
+      attemptId,
+      credential,
+    });
+  }
+
+  async listPasskeys(): Promise<{ id: string; createdAt: string }[]> {
+    const response = await this.authorizedFetch("/api/players/me/passkeys", {
+      method: "GET",
+    });
+    return response.json();
+  }
+
+  async passkeyRegistrationOptions(): Promise<{
+    attemptId: string;
+    publicKey: unknown;
+  }> {
+    const response = await this.authorizedFetch(
+      "/api/players/me/passkeys/options",
+      { method: "POST" },
+    );
+    return response.json();
+  }
+
+  async registerPasskey(attemptId: string, credential: unknown): Promise<void> {
+    await this.authorizedFetch("/api/players/me/passkeys/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ attemptId, credential }),
+    });
+  }
+
+  async removePasskey(id: string): Promise<void> {
+    await this.authorizedFetch(
+      `/api/players/me/passkeys/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    );
+  }
+
   /**
    * Récupère le profil du joueur connecté.
    */
@@ -1106,6 +1479,52 @@ export class ApiClient {
         method: "POST",
       },
     );
+  }
+
+  /** Catalogue des récompenses avec l'état du joueur et ses choix équipés. */
+  async getRewards(signal?: AbortSignal): Promise<RewardCollectionDto> {
+    const response = await this.authorizedFetch("/api/rewards", { signal });
+    const data: unknown = await response.json();
+    const equipped =
+      typeof data === "object" && data !== null && "equipped" in data
+        ? toEquippedRewards(data.equipped)
+        : null;
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("rewards" in data) ||
+      !Array.isArray(data.rewards) ||
+      !equipped
+    ) {
+      throw new Error("Réponse des récompenses invalide.");
+    }
+    return {
+      rewards: data.rewards
+        .map(toReward)
+        .filter((reward): reward is RewardDto => reward !== null),
+      equipped,
+    };
+  }
+
+  /**
+   * Équipe des récompenses débloquées, ou aucune (`null`) pour un emplacement. Le serveur
+   * refuse une récompense verrouillée (409) sans rien enregistrer.
+   */
+  async equipRewards(
+    changes: Partial<EquippedRewardsDto>,
+  ): Promise<EquippedRewardsDto> {
+    const response = await this.authorizedFetch("/api/rewards/equipped", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(changes),
+    });
+    const data: unknown = await response.json();
+    const equipped =
+      typeof data === "object" && data !== null && "equipped" in data
+        ? toEquippedRewards(data.equipped)
+        : null;
+    if (!equipped) throw new Error("Réponse des récompenses invalide.");
+    return equipped;
   }
 
   async getDailyQuestOffers(
@@ -1428,6 +1847,9 @@ export class ApiClient {
       followerCount: data.followerCount,
       followingCount: data.followingCount,
       activitySummary: data.activitySummary,
+      ...("teamName" in data && typeof data.teamName === "string"
+        ? { teamName: data.teamName }
+        : {}),
       ...("featuredAchievements" in data &&
       Array.isArray(data.featuredAchievements)
         ? {
@@ -1436,6 +1858,7 @@ export class ApiClient {
             ),
           }
         : {}),
+      ...withBanner("banner" in data ? data.banner : undefined),
     };
   }
 
@@ -1834,7 +2257,343 @@ export class ApiClient {
     return res.json();
   }
 
-  private async authRequest(path: string, body: unknown): Promise<AuthSession> {
+  /*
+   * Équipes et duels (#150), d'après le contrat de docs/api-reference.md. Un refus est une
+   * `ApiError` (statut, code, message en français) : `teamErrorMessage` (teamErrors.ts) le
+   * rend affichable, `429` compris. Les requêtes sans corps n'envoient pas de Content-Type.
+   */
+
+  /** Mon équipe, ou `null` si je n'en ai pas. */
+  async getMyTeam(signal?: AbortSignal): Promise<MyTeamDto | null> {
+    const response = await this.authorizedFetch("/api/teams/me", {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await response.json();
+    const team = responseField(data, "team");
+    return team === null
+      ? null
+      : requireValid(toMyTeam(team), INVALID_TEAM_RESPONSE);
+  }
+
+  /** Profil public d'une équipe, sans données individuelles de ses membres. */
+  async getTeamProfile(
+    teamId: string,
+    signal?: AbortSignal,
+  ): Promise<TeamProfileDto> {
+    const response = await this.authorizedFetch(
+      `/api/teams/${encodeURIComponent(teamId)}`,
+      { method: "GET", signal },
+    );
+    const data: unknown = await response.json();
+    return requireValid(
+      toTeamProfile(responseField(data, "team")),
+      "Profil d’équipe invalide.",
+    );
+  }
+
+  /** Télécharge les octets d'une photo d'équipe avec le jeton Bearer. */
+  async fetchTeamAvatar(
+    teamId: string,
+    avatarUrl: string,
+    signal?: AbortSignal,
+  ): Promise<Blob> {
+    const prefix = `/api/teams/${encodeURIComponent(teamId)}/avatar?v=`;
+    const version = avatarUrl.startsWith(prefix)
+      ? avatarUrl.slice(prefix.length)
+      : "";
+    if (!/^\d+$/.test(version)) {
+      throw new Error("URL de photo d’équipe invalide.");
+    }
+    const response = await this.authorizedFetch(`${prefix}${version}`, {
+      method: "GET",
+      signal,
+    });
+    return response.blob();
+  }
+
+  /** Capitaine : modifie le nom de mon équipe ; l'API renvoie ses dates d'éligibilité. */
+  async renameMyTeam(name: string): Promise<MyTeamDto> {
+    const response = await this.authorizedFetch("/api/teams/me/name", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    return readTeamResponse(response);
+  }
+
+  /** Capitaine : remplace la photo de mon équipe à partir d'une data URL préparée. */
+  async uploadTeamAvatar(dataUrl: string): Promise<MyTeamDto> {
+    const response = await this.authorizedFetch("/api/teams/me/avatar", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: dataUrl }),
+    });
+    return readTeamResponse(response);
+  }
+
+  /** Capitaine : retire la photo d'équipe (retour à l'avatar à initiales). */
+  async deleteTeamAvatar(): Promise<MyTeamDto> {
+    const response = await this.authorizedFetch("/api/teams/me/avatar", {
+      method: "DELETE",
+    });
+    return readTeamResponse(response);
+  }
+
+  /** Crée une équipe dont je deviens capitaine ; son sport compte dès cette semaine. */
+  async createTeam(team: NewTeamDto): Promise<MyTeamDto> {
+    const response = await this.authorizedFetch("/api/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: team.name, sport: team.sport }),
+    });
+    return readTeamResponse(response);
+  }
+
+  /** Classement hebdomadaire de mon équipe : semaine UTC, sport de la semaine. */
+  async getTeamLeaderboard(signal?: AbortSignal): Promise<TeamLeaderboardDto> {
+    const response = await this.authorizedFetch("/api/teams/me/leaderboard", {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await response.json();
+    return requireValid(
+      toTeamLeaderboard(data),
+      "Classement hebdomadaire invalide.",
+    );
+  }
+
+  /** Capitaine : programme le sport de l'équipe à partir du lundi suivant (UTC). */
+  async scheduleTeamSport(sport: SportType): Promise<TeamSportScheduleDto> {
+    const response = await this.authorizedFetch("/api/teams/me/sport", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sport }),
+    });
+    const data: unknown = await response.json();
+    return requireValid(
+      toTeamSportSchedule(responseField(data, "sport")),
+      "Sport de l’équipe invalide.",
+    );
+  }
+
+  /** Capitaine : invitations en attente de mon équipe, la plus récente en premier. */
+  async getSentTeamInvitations(
+    signal?: AbortSignal,
+  ): Promise<SentTeamInvitationDto[]> {
+    const response = await this.authorizedFetch("/api/teams/me/invitations", {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await response.json();
+    return requireValid(
+      toValidList(responseField(data, "invitations"), toSentTeamInvitation),
+      INVALID_TEAM_INVITATIONS,
+    );
+  }
+
+  /** Capitaine : invite un joueur dans mon équipe. */
+  async inviteToTeam(playerId: string): Promise<SentTeamInvitationDto> {
+    const response = await this.authorizedFetch("/api/teams/me/invitations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ playerId }),
+    });
+    const data: unknown = await response.json();
+    return requireValid(
+      toSentTeamInvitation(responseField(data, "invitation")),
+      "Invitation d’équipe invalide.",
+    );
+  }
+
+  /** Capitaine : annule une invitation en attente de mon équipe. */
+  async cancelTeamInvitation(invitationId: string): Promise<void> {
+    await this.authorizedFetch(
+      `/api/teams/me/invitations/${encodeURIComponent(invitationId)}`,
+      { method: "DELETE" },
+    );
+  }
+
+  /** Invitations reçues en attente : elles font foi, que la notification soit arrivée ou non. */
+  async getReceivedTeamInvitations(
+    signal?: AbortSignal,
+  ): Promise<ReceivedTeamInvitationDto[]> {
+    const response = await this.authorizedFetch("/api/teams/invitations", {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await response.json();
+    return requireValid(
+      toValidList(responseField(data, "invitations"), toReceivedTeamInvitation),
+      INVALID_TEAM_INVITATIONS,
+    );
+  }
+
+  /** Rejoint l'équipe qui m'invite ; mes autres invitations en attente sont annulées. */
+  async acceptTeamInvitation(invitationId: string): Promise<MyTeamDto> {
+    const response = await this.authorizedFetch(
+      `/api/teams/invitations/${encodeURIComponent(invitationId)}/accept`,
+      { method: "POST" },
+    );
+    return readTeamResponse(response);
+  }
+
+  /** Refuse une invitation reçue. */
+  async declineTeamInvitation(invitationId: string): Promise<void> {
+    await this.authorizedFetch(
+      `/api/teams/invitations/${encodeURIComponent(invitationId)}/decline`,
+      { method: "POST" },
+    );
+  }
+
+  /** Capitaine : transmet mon rôle à un membre, et je deviens membre. */
+  async transferTeamCaptaincy(playerId: string): Promise<void> {
+    await this.authorizedFetch("/api/teams/me/captain", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ playerId }),
+    });
+  }
+
+  /** Capitaine : retire un membre, qui perd sa sélection dans les duels pas encore commencés. */
+  async removeTeamMember(playerId: string): Promise<void> {
+    await this.authorizedFetch(
+      `/api/teams/me/members/${encodeURIComponent(playerId)}`,
+      { method: "DELETE" },
+    );
+  }
+
+  /**
+   * Quitte mon équipe. Le rôle d'un capitaine passe au membre le plus ancien ; au départ du
+   * dernier membre, l'équipe est fermée.
+   */
+  async leaveTeam(): Promise<void> {
+    await this.authorizedFetch("/api/teams/me/membership", {
+      method: "DELETE",
+    });
+  }
+
+  /** Équipes adverses dont le nom contient `search` (2 à 40 caractères), 10 au plus. */
+  async searchTeams(
+    search: string,
+    signal?: AbortSignal,
+    sort: "name" | "members" = "name",
+    page = 1,
+  ): Promise<{ teams: TeamSummaryDto[]; hasMore: boolean }> {
+    const query = new URLSearchParams();
+    if (search.trim()) query.set("search", search.trim());
+    if (sort !== "name") query.set("sort", sort);
+    if (page !== 1) query.set("page", String(page));
+    const suffix = query.size ? `?${query}` : "";
+    const response = await this.authorizedFetch(`/api/teams${suffix}`, {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await response.json();
+    return {
+      teams: requireValid(
+        toValidList(responseField(data, "teams"), toTeamSummary),
+        "Recherche d’équipes invalide.",
+      ),
+      hasMore: responseField(data, "hasMore") === true,
+    };
+  }
+
+  /** Duels de mon équipe et ceux où je participe : les ouverts, puis les terminés. */
+  async getDuels(signal?: AbortSignal): Promise<DuelDto[]> {
+    const response = await this.authorizedFetch("/api/duels", {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await response.json();
+    return requireValid(
+      toValidList(responseField(data, "duels"), toDuel),
+      "Liste des duels invalide.",
+    );
+  }
+
+  /** Capitaine : propose un duel à une autre équipe, dont le capitaine a 48 h pour répondre. */
+  async proposeDuel(proposal: DuelProposalDto): Promise<DuelDetailDto> {
+    const response = await this.authorizedFetch("/api/duels", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        opponentTeamId: proposal.opponentTeamId,
+        sport: proposal.sport,
+        participantCount: proposal.participantCount,
+      }),
+    });
+    return readDuelResponse(response);
+  }
+
+  /** Détail d'un duel, avec ma sélection ; un duel échu est d'abord réglé par l'API. */
+  async getDuel(duelId: string, signal?: AbortSignal): Promise<DuelDetailDto> {
+    const response = await this.authorizedFetch(duelPath(duelId), {
+      method: "GET",
+      signal,
+    });
+    return readDuelResponse(response, duelId);
+  }
+
+  /** Capitaine défié : accepte (préparation) ou refuse le duel proposé. */
+  async answerDuel(duelId: string, accept: boolean): Promise<DuelDetailDto> {
+    const response = await this.authorizedFetch(duelPath(duelId, "/answer"), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accept }),
+    });
+    return readDuelResponse(response, duelId);
+  }
+
+  /**
+   * Capitaine : remplace la sélection complète de mon côté (le mien compris s'il participe).
+   * Un joueur retiré perd sa confirmation ; une sélection ne démarre jamais le duel.
+   */
+  async selectDuelParticipants(
+    duelId: string,
+    playerIds: string[],
+  ): Promise<DuelDetailDto> {
+    const response = await this.authorizedFetch(
+      duelPath(duelId, "/selection"),
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ playerIds }),
+      },
+    );
+    return readDuelResponse(response, duelId);
+  }
+
+  /** Confirme ma propre participation ; la dernière confirmation attendue démarre le duel. */
+  async confirmDuelParticipation(duelId: string): Promise<DuelDetailDto> {
+    const response = await this.authorizedFetch(
+      duelPath(duelId, "/confirmation"),
+      { method: "PUT" },
+    );
+    return readDuelResponse(response, duelId);
+  }
+
+  /** Retire ma confirmation avant le départ ; sans effet si je n'avais pas confirmé. */
+  async withdrawDuelConfirmation(duelId: string): Promise<DuelDetailDto> {
+    const response = await this.authorizedFetch(
+      duelPath(duelId, "/confirmation"),
+      { method: "DELETE" },
+    );
+    return readDuelResponse(response, duelId);
+  }
+
+  /** Capitaine de l'une des deux équipes : annule le duel avant son départ. */
+  async cancelDuel(duelId: string): Promise<DuelDetailDto> {
+    const response = await this.authorizedFetch(duelPath(duelId), {
+      method: "DELETE",
+    });
+    return readDuelResponse(response, duelId);
+  }
+
+  private async authRequest<T = AuthSession>(
+    path: string,
+    body: unknown,
+  ): Promise<T> {
     const res = await fetch(`${this.baseUrl}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1865,6 +2624,8 @@ export class ApiClient {
       error?: string;
       activityId?: string;
       code?: string;
+      field?: unknown;
+      availableAt?: unknown;
     } | null;
     if (res.status === 409 && typeof body?.activityId === "string") {
       return new ActivityAlreadyImportedError(body.activityId);
@@ -1874,6 +2635,13 @@ export class ApiClient {
         `Erreur du serveur (${res.status})`,
       res.status,
       typeof body?.code === "string" ? body.code : undefined,
+      res.status === 409 &&
+        body?.code === "TEAM_PROFILE_COOLDOWN" &&
+        (body.field === "name" || body.field === "avatar") &&
+        typeof body.availableAt === "string" &&
+        Number.isFinite(Date.parse(body.availableAt))
+        ? { field: body.field, availableAt: body.availableAt }
+        : undefined,
     );
   }
 }

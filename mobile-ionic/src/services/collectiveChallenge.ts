@@ -112,6 +112,19 @@ export function collectiveChallengeScopeLabel(
   return SCOPE_LABELS[collectiveChallengeScope(raid)];
 }
 
+const STATE_LABELS: Record<LiveRaid["status"], string> = {
+  active: "En cours",
+  completed: "Objectif collectif atteint",
+  settling: "Résultat en attente",
+  expired: "Objectif non atteint",
+};
+
+export function collectiveChallengeStateLabel(
+  status: LiveRaid["status"],
+): string {
+  return STATE_LABELS[status];
+}
+
 /**
  * « Défi collectif · Bretagne », pour les contextes où le nom seul ne dit pas de
  * quoi il s'agit. Sans nom, le titre se limite à « Défi collectif ».

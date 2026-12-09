@@ -39,3 +39,20 @@ export function canSeeAchievements(
  * Les requêtes SQL du fil et du classement l'appliquent avant leur limite.
  */
 export const canSeeActivities = canSeeAchievements;
+
+/**
+ * Distance d'un coéquipier au classement hebdomadaire de l'équipe : la sienne, celle d'un
+ * compte public (un coéquipier n'a pas besoin de le suivre) et, pour un compte privé, celle
+ * que `canSeeActivities` autorise, c'est-à-dire ses seuls amis réciproques. Un membre dont la
+ * distance est cachée figure sans rang : un rang placé entre deux distances connues
+ * l'encadrerait. Les blocages et les sanctions sont écartés avant, par le dépôt.
+ */
+export function canSeeTeamDistance(
+  member: Pick<Player, 'id' | 'accountVisibility'>,
+  viewerId: string,
+  relation: Pick<SocialProfileDetails, 'following' | 'followsMe'>,
+): boolean {
+  if (member.id === viewerId) return true;
+  if (member.accountVisibility !== 'private') return true;
+  return canSeeActivities(member, relation);
+}

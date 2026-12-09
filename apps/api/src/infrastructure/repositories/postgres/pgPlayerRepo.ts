@@ -11,6 +11,7 @@ import {
   PlayerConflictError,
 } from '../../../core/ports/playerRepository.js';
 import { isUuid, uniqueViolation } from './pgErrors.js';
+import { notifyLevelRewards } from './pgRewardRepo.js';
 
 interface PlayerRow {
   id: string;
@@ -31,10 +32,11 @@ interface PlayerRow {
   account_status: 'active' | 'suspended' | 'banned';
   suspended_until: Date | null;
   moderation_note: string | null;
+  equipped_frame: string | null;
 }
 
 const COLUMNS =
-  `id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal_text, to_char(coach_race_date, 'YYYY-MM-DD') AS coach_race_date, created_at, avatar_updated_at, practiced_sport, account_visibility, account_status, suspended_until, moderation_note`;
+  `id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal_text, to_char(coach_race_date, 'YYYY-MM-DD') AS coach_race_date, created_at, avatar_updated_at, practiced_sport, account_visibility, account_status, suspended_until, moderation_note, equipped_frame`;
 
 function toPlayer(row: PlayerRow): Player {
   return {
@@ -54,6 +56,7 @@ function toPlayer(row: PlayerRow): Player {
     accountStatus: row.account_status,
     suspendedUntil: row.suspended_until,
     moderationNote: row.moderation_note,
+    equippedFrame: row.equipped_frame,
   };
 }
 
@@ -110,24 +113,38 @@ export class PgPlayerRepository implements IPlayerRepository {
   }
 
   async linkAuth0Sub(id: string, auth0Sub: string): Promise<Player> {
-    return this.required(
-      `UPDATE players SET auth0_sub = $2 WHERE id = $1 RETURNING ${COLUMNS}`,
-      [id, auth0Sub],
-      id,
-    );
+    try {
+      const player = await this.one(
+        `UPDATE players SET auth0_sub = $2 WHERE id = $1
+         AND (auth0_sub IS NULL OR auth0_sub = $2)
+         AND COALESCE(account_status, 'active') <> 'banned'
+         AND (account_status IS DISTINCT FROM 'suspended' OR suspended_until <= now())
+         RETURNING ${COLUMNS}`,
+        [id, auth0Sub],
+      );
+      if (!player) throw new PlayerConflictError('auth0Sub');
+      return player;
+    } catch (error) {
+      if (uniqueViolation(error) !== null) throw new PlayerConflictError('auth0Sub');
+      throw error;
+    }
   }
 
   async addExperience(id: string, xpDelta: number): Promise<Player> {
+    const xp = Math.trunc(xpDelta);
     // Une seule requête : aucune perte d'XP si plusieurs activités arrivent en même temps.
-    return this.required(
+    const player = await this.required(
       `UPDATE players
           SET experience = experience + $2,
               level = ((experience + $2) / 1000) + 1
         WHERE id = $1
         RETURNING ${COLUMNS}`,
-      [id, Math.trunc(xpDelta)],
+      [id, xp],
       id,
     );
+    // Dans la transaction de l'appelant quand il en a une (activité, défi du jour, trophée).
+    await notifyLevelRewards(this.pool, [{ playerId: id, experience: player.experience, xp }]);
+    return player;
   }
 
   async updatePracticedSport(id: string, sport: PracticedSport | null): Promise<Player> {

@@ -315,3 +315,128 @@ describe("textes des notifications de défis et de trophées", () => {
     expect(message({ type: "quest_completed" })).toBeNull();
   });
 });
+
+describe("textes des notifications d'équipes et de duels", () => {
+  /** Texte affiché pour une notification de l'API, `null` si elle est écartée. */
+  const message = (notification: Record<string, unknown>) =>
+    toAppNotification({
+      id: "n",
+      createdAt: "2026-12-04T20:15:32.512Z",
+      read: false,
+      ...notification,
+    } as unknown as NotificationDto)?.message ?? null;
+
+  it("convertit l'exemple du contrat en événement sans auteur", () => {
+    const invitation: NotificationDto = {
+      id: "c1d2e3f4-a5b6-4c7d-8e9f-a0b1c2d3e4f5",
+      type: "team_invitation",
+      createdAt: "2026-12-04T20:15:32.512Z",
+      read: false,
+      data: {
+        invitationId: "3e5f7a9b-1c2d-4e3f-9a5b-6c7d8e9f0a1b",
+        teamName: "Club des Rapides",
+      },
+    };
+
+    expect(toAppNotification(invitation)).toEqual({
+      id: "c1d2e3f4-a5b6-4c7d-8e9f-a0b1c2d3e4f5",
+      type: "team_invitation",
+      message: "L’équipe « Club des Rapides » t’invite à la rejoindre.",
+      createdAt: "2026-12-04T20:15:32.512Z",
+      read: false,
+    });
+  });
+
+  it("annonce un duel proposé à mon équipe en nommant l'équipe qui défie", () => {
+    expect(
+      message({
+        type: "duel_received",
+        data: { duelId: "d", teamName: "Club des Rapides" },
+      }),
+    ).toBe("L’équipe « Club des Rapides » propose un duel à ton équipe.");
+  });
+
+  it("demande de confirmer une sélection en nommant l'équipe adverse", () => {
+    expect(
+      message({
+        type: "duel_selected",
+        data: { duelId: "d", teamName: "Les Foulées" },
+      }),
+    ).toBe(
+      "Tu fais partie de la sélection du duel contre l’équipe « Les Foulées ». Confirme ta participation.",
+    );
+  });
+
+  it("annonce la fin d'un duel sans en dévoiler le résultat", () => {
+    const closed =
+      "Un duel auquel tu as participé est terminé. Découvre le résultat.";
+    expect(message({ type: "duel_closed", data: { duelId: "d" } })).toBe(
+      closed,
+    );
+    expect(message({ type: "duel_closed" })).toBe(closed);
+  });
+
+  it("retire les espaces autour du nom de l'équipe", () => {
+    expect(
+      message({
+        type: "team_invitation",
+        data: { invitationId: "i", teamName: "  Club des Rapides " },
+      }),
+    ).toBe("L’équipe « Club des Rapides » t’invite à la rejoindre.");
+  });
+
+  it.each([
+    ["team_invitation", "Une équipe t’invite à la rejoindre."],
+    ["duel_received", "Une équipe propose un duel à ton équipe."],
+    [
+      "duel_selected",
+      "Tu fais partie de la sélection d’un duel. Confirme ta participation.",
+    ],
+  ])(
+    "garde %s sans nom d'équipe lisible, avec un texte générique",
+    (type, generic) => {
+      const unreadable: unknown[] = [
+        undefined,
+        null,
+        "Club des Rapides",
+        {},
+        { teamName: 42 },
+        { teamName: null },
+        { teamName: "   " },
+      ];
+
+      for (const data of unreadable) {
+        expect(message({ type, data })).toBe(generic);
+      }
+    },
+  );
+});
+
+describe("texte d'une récompense débloquée", () => {
+  /** Texte affiché pour une notification de l'API, `null` si elle est écartée. */
+  const message = (notification: Record<string, unknown>) =>
+    toAppNotification({
+      id: "n",
+      createdAt: "2026-12-09T10:00:00.000Z",
+      read: false,
+      ...notification,
+    } as unknown as NotificationDto)?.message ?? null;
+
+  it("nomme le cadre et renvoie vers l'apparence", () => {
+    expect(
+      message({
+        type: "reward_unlocked",
+        data: { reward: { id: "frame-level-5", name: "Cadre niveau 5" } },
+      }),
+    ).toBe(
+      "Récompense débloquée : « Cadre niveau 5 » ! Équipe-la dans les paramètres d’apparence.",
+    );
+  });
+
+  it("écarte une notification sans nom de récompense", () => {
+    expect(message({ type: "reward_unlocked" })).toBeNull();
+    expect(
+      message({ type: "reward_unlocked", data: { reward: { id: "x" } } }),
+    ).toBeNull();
+  });
+});

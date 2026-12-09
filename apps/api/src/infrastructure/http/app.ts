@@ -1,6 +1,12 @@
 import fastify, { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { AuthChallenges, type AuthChallengeRepository } from '../../core/services/authChallenges.js';
+import type { NativeGoogleVerifier } from '../auth/googleNativeIdentityVerifier.js';
+import type { PgPasskeyRepository } from '../repositories/postgres/pgPasskeyRepo.js';
+import { registerPasskeyRoutes } from './passkeyRoutes.js';
 import { achievementProgress, achievements, achievementViews, readFeaturedAchievements, selectFeaturedAchievements } from '../../core/services/achievements.js';
 import type { AchievementRepository } from '../../core/ports/achievementRepository.js';
+import type { RewardRepository } from '../../core/ports/rewardRepository.js';
+import { registerRewardRoutes } from './rewardRoutes.js';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
@@ -18,6 +24,7 @@ import {
 } from '../../core/services/activityService.js';
 import {
   AuthService,
+  GoogleIdentityConflictError,
   EmailAlreadyUsedError,
   type IGoogleIdentityVerifier,
   InvalidCredentialsError,
@@ -45,7 +52,16 @@ import { registerPushRoutes } from './pushRoutes.js';
 import type { PgPushRepository } from '../repositories/postgres/pgPushRepo.js';
 import { createInboxCursor } from './inboxCursor.js';
 import { registerAdminRoutes } from './adminRoutes.js';
+import { registerPrivacyRoutes, type PrivacyOptions } from './privacyRoutes.js';
 import { registerRouteLibraryRoutes } from './routeLibraryRoutes.js';
+import { registerTeamRoutes } from './teamRoutes.js';
+import { TeamService } from '../../core/services/teamService.js';
+import type { ITeamRepository } from '../../core/ports/teamRepository.js';
+import { InMemoryTeamRepository } from '../repositories/inMemory/inMemoryTeamRepo.js';
+import { registerDuelRoutes } from './duelRoutes.js';
+import { DuelService } from '../../core/services/duelService.js';
+import type { IDuelRepository } from '../../core/ports/duelRepository.js';
+import { InMemoryDuelRepository } from '../repositories/inMemory/inMemoryDuelRepo.js';
 import { RouteLibraryService } from '../../core/services/routeLibrary.js';
 import type { RouteActivity, RouteLibraryRepository } from '../../core/ports/routeLibraryRepository.js';
 import { InMemoryRouteLibraryRepository } from '../repositories/inMemory/inMemoryRouteLibraryRepo.js';
@@ -99,14 +115,17 @@ import type { PlayerSuggestion } from '../../core/services/playerSuggestions.js'
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
-    payload: { sub: string };
-    user: { sub: string };
+    payload: { sub: string; authenticatedAt?: number | null };
+    user: { sub: string; authenticatedAt?: number | null };
   }
 }
 
 export interface AppDependencies {
+  privacy?: PrivacyOptions;
   pushRepo?: PgPushRepository;
   achievementRepo?: AchievementRepository;
+  /** Récompenses cosmétiques (#168) ; absent : routes en 503. */
+  rewardRepo?: RewardRepository;
   strava?: StravaConnection;
   stravaExports?: StravaExports;
   raidQueue?: Pick<import('../repositories/postgres/pgRaidQueue.js').PgRaidQueue, 'accept' | 'get'>;
@@ -134,10 +153,22 @@ export interface AppDependencies {
   adminRepo?: AdminRepository;
   /** Bibliothèque de parcours ; obligatoire avec des activités autres qu'en mémoire. */
   routeLibraryRepo?: RouteLibraryRepository;
+  /** Équipes (#150) ; obligatoire avec des joueurs, sorties ou suivis autres qu'en mémoire. */
+  teamRepo?: ITeamRepository;
+  /** Duels (#150) ; obligatoire avec des équipes, joueurs ou sorties autres qu'en mémoire. */
+  duelRepo?: IDuelRepository;
+  /**
+   * Horloge des équipes et des duels (semaine UTC, heure des écritures, échéances et statut
+   * présenté des duels) ; `new Date()` par défaut. Pour les tests.
+   */
+  teamClock?: () => Date;
   /** Journalisation best-effort des refus AntiCheatService (défaut : adminRepo si fourni). */
   rejectionLogger?: IActivityRejectionLogger;
   /** Vérificateur Auth0 pour « Continuer avec Google » ; absent = connexion Google désactivée. */
   googleVerifier?: IGoogleIdentityVerifier | null;
+  nativeGoogleVerifier?: NativeGoogleVerifier;
+  authChallengeRepo?: AuthChallengeRepository;
+  passkeys?: { repository: PgPasskeyRepository; rpID: string; origins: string[] };
   /** Tentatives d'authentification autorisées par minute et par adresse IP. */
   authRateLimitPerMinute?: number;
   /** Origines CORS autorisées ; absent = toutes (développement local). */
@@ -387,6 +418,17 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     moderationRepo,
   );
   const moderationService = new ModerationService(moderationRepo, playerRepo, notificationRepo);
+  const teamRepo = defaultTeamRepo(deps, playerRepo, activityRepo, socialRepo, moderationRepo);
+  const teamService = new TeamService(
+    teamRepo,
+    playerRepo,
+    socialRepo,
+    moderationRepo,
+    notificationRepo,
+    { now: deps.teamClock },
+  );
+  const duelRepo = defaultDuelRepo(deps, teamRepo, playerRepo, activityRepo, moderationRepo, notificationRepo);
+  const duelService = new DuelService(duelRepo, moderationRepo, notificationRepo, { now: deps.teamClock });
   const notificationService = new NotificationService(notificationRepo, deps.achievementRepo);
   const avatarService = new AvatarService(defaultAvatarRepo(deps, playerRepo));
   const routeLibrary = new RouteLibraryService(defaultRouteLibraryRepo(deps, activityRepo));
@@ -422,11 +464,12 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     }
   };
 
-  const sessionFor = (player: Player) => ({
-    token: app.jwt.sign({ sub: player.id }),
+  const sessionFor = (player: Player, authenticatedAt: number | null = Math.floor(Date.now() / 1000)) => ({
+    token: app.jwt.sign({ sub: player.id, authenticatedAt }),
     player: toPlayerProfile(player),
   });
   if (deps.pushRepo) registerPushRoutes(app, authenticate, deps.pushRepo);
+  registerPrivacyRoutes(app, authenticate, playerRepo, deps.privacy);
 
   const raidBatchSchema = z.object({
     recordingId: z.string().uuid(),
@@ -619,8 +662,14 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       if (restriction) {
         return reply.status(403).send(restriction);
       }
-      return sessionFor(player);
+      return sessionFor(player, identity.authenticatedAt ?? null);
     } catch (err) {
+      if (err instanceof EmailAlreadyUsedError) {
+        return reply.status(409).send({
+          code: 'GOOGLE_LINK_REQUIRED',
+          error: 'Connectez-vous avec votre méthode habituelle, puis associez Google dans les paramètres du compte.',
+        });
+      }
       if (err instanceof UnverifiedGoogleEmailError) {
         return reply.status(403).send({ error: err.message });
       }
@@ -628,14 +677,123 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     }
   });
 
+  const nativeGoogleVerifier = deps.nativeGoogleVerifier;
+  const challenges = deps.authChallengeRepo && new AuthChallenges(deps.authChallengeRepo);
+  if (nativeGoogleVerifier && challenges) {
+    app.post('/api/auth/google/native/options', { config: authRateLimit }, async (_req, reply) => {
+      const { id, nonce } = await challenges.issue('google-login', null);
+      return reply.header('Cache-Control', 'no-store').send({ attemptId: id, nonce });
+    });
+
+    app.post('/api/auth/google/native', { config: authRateLimit }, async (req, reply) => {
+      const parsed = googleSchema.extend({ attemptId: z.uuid() }).safeParse(req.body);
+      if (!parsed.success) return reply.status(400).send({ error: 'Preuve Google manquante.' });
+
+      const { attemptId, idToken } = parsed.data;
+      const challenge = await challenges.read(attemptId, 'google-login', null);
+      const invalid = () => reply.status(401).send({ error: 'Preuve Google invalide ou expirée.' });
+      if (!challenge) return invalid();
+      let identity;
+      try {
+        identity = await nativeGoogleVerifier.verify(idToken, challenge.nonce);
+      } catch {
+        return invalid();
+      }
+      if (!(await challenges.consume(attemptId, 'google-login', null))) return invalid();
+
+      try {
+        const { player, created } = await authService.loginWithNativeGoogle(identity);
+        const restriction = activeAccountRestriction(player);
+        return restriction ? reply.status(403).send(restriction) : { ...sessionFor(player), created };
+      } catch (error) {
+        if (error instanceof EmailAlreadyUsedError) {
+          return reply.status(409).send({
+            code: 'GOOGLE_LINK_REQUIRED',
+            error: 'Connectez-vous avec votre méthode habituelle, puis associez Google dans les paramètres du compte.',
+          });
+        }
+        if (error instanceof UnverifiedGoogleEmailError) {
+          return reply.status(403).send({ error: error.message });
+        }
+        throw error;
+      }
+    });
+
+    app.post('/api/auth/google/link/options', { config: authRateLimit, preHandler: authenticate }, async (req, reply) => {
+      if (!(await playerRepo.findById(req.user.sub))) {
+        return reply.status(401).send({ error: 'Authentification requise.' });
+      }
+      const { id, nonce } = await challenges.issue('google-link', req.user.sub);
+      return reply.header('Cache-Control', 'no-store').send({ attemptId: id, nonce });
+    });
+  }
+
+  app.post('/api/auth/google/link', { config: authRateLimit, preHandler: authenticate }, async (req, reply) => {
+    const parsed = googleSchema.extend({
+      attemptId: z.uuid().optional(),
+      password: loginSchema.shape.password,
+    }).safeParse(req.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Confirmation Google manquante.' });
+
+    const { attemptId, idToken, password } = parsed.data;
+    const player = await playerRepo.findById(req.user.sub);
+    if (!player) return reply.status(401).send({ error: 'Authentification requise.' });
+    const invalid = () => reply.status(403).send({ error: 'Impossible de confirmer cette association Google.' });
+    let identity;
+    try {
+      const confirmed = await authService.login(player.email, password);
+      if (confirmed.id !== player.id || activeAccountRestriction(confirmed)) return invalid();
+      if (attemptId) {
+        const attempt = await challenges?.read(attemptId, 'google-link', player.id);
+        if (!attempt || !nativeGoogleVerifier || !challenges) return invalid();
+        identity = await nativeGoogleVerifier.verify(idToken, attempt.nonce);
+        if (!(await challenges.consume(attemptId, 'google-link', player.id))) return invalid();
+      } else {
+        if (!googleVerifier) return invalid();
+        identity = await googleVerifier.verify(idToken, true);
+      }
+    } catch {
+      return invalid();
+    }
+
+    try {
+      return toPlayerProfile(await authService.linkGoogle(player, identity));
+    } catch (error) {
+      if (error instanceof GoogleIdentityConflictError || error instanceof UnverifiedGoogleEmailError) {
+        return reply.status(409).send({ error: error.message });
+      }
+      throw error;
+    }
+  });
+
+  if (deps.passkeys && deps.authChallengeRepo) {
+    registerPasskeyRoutes(app, {
+      rpID: deps.passkeys.rpID,
+      origins: deps.passkeys.origins,
+      challenges: new AuthChallenges(deps.authChallengeRepo),
+      passkeys: deps.passkeys.repository,
+      players: playerRepo,
+      authenticate,
+      sessionFor,
+      googleLoginAvailable: Boolean(googleVerifier || nativeGoogleVerifier),
+      rateLimit: deps.authRateLimitPerMinute ?? 10,
+    });
+  }
+
   // 3. Player routes
   app.get('/api/players/me', { preHandler: authenticate }, async (req, reply) => {
-    const player = await playerRepo.findById(req.user.sub);
+    const [player, membership] = await Promise.all([
+      playerRepo.findById(req.user.sub),
+      teamRepo.findMembership(req.user.sub),
+    ]);
     if (!player) {
       // Compte supprimé alors que la session était encore valide.
       return reply.status(401).send({ error: 'Authentification requise' });
     }
-    return toPlayerProfile(player);
+    return {
+      ...toPlayerProfile(player),
+      ...(membership ? { teamName: membership.team.name } : {}),
+    };
   });
 
   app.put('/api/players/me/visibility', { preHandler: authenticate }, async (req, reply) => {
@@ -702,6 +860,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     await repo.saveFeaturedIds(playerId, achievementIds);
     return { achievementIds, featuredAchievements };
   });
+
+  registerRewardRoutes(app, authenticate, deps.rewardRepo);
 
   app.post<{ Params: { id: string } }>('/api/players/me/achievements/:id/claim', {
     preHandler: authenticate,
@@ -868,7 +1028,9 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     moderationRepo,
     activityRepo,
     createInboxCursor(deps.jwtSecret),
+    teamService,
     deps.achievementRepo,
+    deps.rewardRepo,
   );
 
   // Blocages : le joueur bloqué et celui qui bloque deviennent introuvables l'un pour l'autre.
@@ -937,6 +1099,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   registerStravaRoutes(app, authenticate, deps.strava);
   registerAdminRoutes(app, authenticate, deps.adminRepo, playerRepo, refreshRaids);
   registerRouteLibraryRoutes(app, authenticate, routeLibrary);
+  registerTeamRoutes(app, authenticate, teamService);
+  registerDuelRoutes(app, authenticate, duelService);
 
   // 3 ter. Notifications du joueur connecté (la plus récente en premier)
   app.get('/api/notifications', { preHandler: authenticate }, async (req, reply) => {
@@ -1272,6 +1436,44 @@ function defaultRouteLibraryRepo(
   if (deps.routeLibraryRepo) return deps.routeLibraryRepo;
   if (activityRepo instanceof InMemoryActivityRepository) return new InMemoryRouteLibraryRepository();
   throw new Error('routeLibraryRepo requis quand les activités ne sont pas en mémoire');
+}
+
+function defaultTeamRepo(
+  deps: AppDependencies,
+  playerRepo: IPlayerRepository,
+  activityRepo: IActivityRepository,
+  socialRepo: ISocialRepository,
+  moderationRepo: IModerationRepository,
+): ITeamRepository {
+  if (deps.teamRepo) return deps.teamRepo;
+  if (
+    playerRepo instanceof InMemoryPlayerRepository &&
+    activityRepo instanceof InMemoryActivityRepository &&
+    socialRepo instanceof InMemorySocialRepository
+  ) {
+    return new InMemoryTeamRepository(playerRepo, activityRepo, socialRepo, moderationRepo);
+  }
+  throw new Error('teamRepo requis quand les joueurs, les sorties ou les suivis ne sont pas en mémoire');
+}
+
+/** Duels en mémoire : ils partagent la file d'écriture et les appartenances des équipes en mémoire. */
+function defaultDuelRepo(
+  deps: AppDependencies,
+  teamRepo: ITeamRepository,
+  playerRepo: IPlayerRepository,
+  activityRepo: IActivityRepository,
+  moderationRepo: IModerationRepository,
+  notificationRepo: INotificationRepository,
+): IDuelRepository {
+  if (deps.duelRepo) return deps.duelRepo;
+  if (
+    teamRepo instanceof InMemoryTeamRepository &&
+    playerRepo instanceof InMemoryPlayerRepository &&
+    activityRepo instanceof InMemoryActivityRepository
+  ) {
+    return new InMemoryDuelRepository(teamRepo, playerRepo, activityRepo, moderationRepo, notificationRepo);
+  }
+  throw new Error('duelRepo requis quand les équipes, les joueurs ou les sorties ne sont pas en mémoire');
 }
 
 function defaultSocialRepo(

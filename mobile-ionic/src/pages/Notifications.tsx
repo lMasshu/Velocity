@@ -10,15 +10,20 @@ import {
   IonToolbar,
 } from "@ionic/react";
 import {
+  checkmarkCircleOutline,
   checkmarkDoneOutline,
   flagOutline,
   flameOutline,
   notificationsOutline,
+  peopleCircleOutline,
   personAddOutline,
+  podiumOutline,
+  ribbonOutline,
   shieldCheckmarkOutline,
   trophyOutline,
 } from "ionicons/icons";
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import "./Notifications.css";
 import {
   AppNotification,
@@ -26,8 +31,11 @@ import {
   useNotificationReadState,
 } from "../data/notificationReadState";
 import { formatRelativeTime } from "../services/relativeTime";
+import { TEAM_DUELS_PATH, TEAMS_TAB_PATH } from "../services/teamsDto";
+import { REWARDS_PATH } from "../services/rewardPaths";
 import { useToasts } from "../hooks/useToasts";
 import ScrollRail from "../components/ScrollRail";
+import { duelOutline } from "../components/customIcons";
 
 type NotificationCategory = "all" | "raids" | "defis" | "succes" | "amis";
 
@@ -52,9 +60,17 @@ const ICONS: Record<NotificationType, string> = {
   raid_defeated: shieldCheckmarkOutline,
   quest_completed: flagOutline,
   achievement: trophyOutline,
+  team_invitation: peopleCircleOutline,
+  duel_received: duelOutline,
+  duel_selected: checkmarkCircleOutline,
+  duel_closed: podiumOutline,
+  reward_unlocked: ribbonOutline,
 };
 
-/** Catégorie (onglet de filtre) de chaque type de notification. */
+/**
+ * Catégorie (onglet de filtre) de chaque type de notification. Les équipes et les duels
+ * rejoignent la catégorie sociale « Amis », sans onglet de plus.
+ */
 const CATEGORY_OF: Record<
   NotificationType,
   Exclude<NotificationCategory, "all">
@@ -64,14 +80,42 @@ const CATEGORY_OF: Record<
   raid_defeated: "raids",
   quest_completed: "defis",
   achievement: "succes",
+  team_invitation: "amis",
+  duel_received: "amis",
+  duel_selected: "amis",
+  duel_closed: "amis",
+  reward_unlocked: "succes",
 };
 
 /** Étiquette affichée sur la carte, au singulier. */
-const CATEGORY_LABELS: Record<Exclude<NotificationCategory, "all">, string> = {
-  raids: "Défi collectif",
-  defis: "Défi du jour",
-  succes: "Succès",
-  amis: "Ami",
+const TAG_OF: Record<NotificationType, string> = {
+  follow: "Ami",
+  raid_started: "Défi collectif",
+  raid_defeated: "Défi collectif",
+  quest_completed: "Défi du jour",
+  achievement: "Succès",
+  team_invitation: "Équipe",
+  duel_received: "Duel",
+  duel_selected: "Duel",
+  duel_closed: "Duel",
+  reward_unlocked: "Récompense",
+};
+
+/**
+ * Page ouverte par un clic sur la carte, qui la marque aussi comme lue ; `null` : le clic
+ * ne fait que la marquer. Les équipes et les duels se consultent dans l'onglet Équipes.
+ */
+const DESTINATION_OF: Record<NotificationType, string | null> = {
+  follow: null,
+  raid_started: null,
+  raid_defeated: null,
+  quest_completed: null,
+  achievement: null,
+  team_invitation: TEAMS_TAB_PATH,
+  duel_received: TEAM_DUELS_PATH,
+  duel_selected: TEAM_DUELS_PATH,
+  duel_closed: TEAM_DUELS_PATH,
+  reward_unlocked: REWARDS_PATH,
 };
 
 const Notifications: React.FC = () => {
@@ -84,6 +128,7 @@ const Notifications: React.FC = () => {
     followBack,
   } = useNotificationReadState();
   const { showToast } = useToasts();
+  const navigate = useNavigate();
   const [activeCategory, setActiveCategory] =
     useState<NotificationCategory>("all");
   /** Auteurs en cours de suivi en retour : bouton désactivé le temps de la requête. */
@@ -111,6 +156,13 @@ const Notifications: React.FC = () => {
         return next;
       });
     }
+  };
+
+  /** Clic ou Entrée sur une carte : la lire, puis ouvrir sa page s'il en a une. */
+  const openNotification = (notification: AppNotification) => {
+    markAsRead(notification.id);
+    const destination = DESTINATION_OF[notification.type];
+    if (destination) navigate(destination);
   };
 
   const markAllAsRead = () => {
@@ -211,7 +263,7 @@ const Notifications: React.FC = () => {
               </div>
               <p className="notif-empty">
                 {activeCategory === "all"
-                  ? "Aucune notification pour le moment. Les défis collectifs, défis du jour réussis, trophées et nouveaux abonnés s’afficheront ici."
+                  ? "Aucune notification pour le moment. Les défis collectifs, défis du jour réussis, trophées, nouveaux abonnés, invitations d’équipe et duels s’afficheront ici."
                   : `Aucune notification dans la catégorie « ${
                       CATEGORY_TABS.find((t) => t.id === activeCategory)?.label
                     } ».`}
@@ -225,13 +277,13 @@ const Notifications: React.FC = () => {
                   className={`notif-card ${
                     notification.read ? "is-read" : "is-unread notif-unread"
                   }`}
-                  role="button"
+                  role={DESTINATION_OF[notification.type] ? "link" : "button"}
                   tabIndex={0}
-                  onClick={() => markAsRead(notification.id)}
+                  onClick={() => openNotification(notification)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      markAsRead(notification.id);
+                      openNotification(notification);
                     }
                   }}
                 >
@@ -244,7 +296,7 @@ const Notifications: React.FC = () => {
                   <div className="notif-body">
                     <div className="notif-meta">
                       <span className="notif-tag">
-                        {CATEGORY_LABELS[CATEGORY_OF[notification.type]]}
+                        {TAG_OF[notification.type]}
                       </span>
                       <time
                         className="notif-time"

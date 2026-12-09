@@ -73,6 +73,7 @@ const FriendActivityCard: React.FC<FriendActivityCardProps> = ({
           <PlayerAvatar
             username={player.username}
             avatarUrl={player.avatarUrl}
+            frame={player.equippedFrame}
             className="friend-activity-card-avatar"
           />
           <div className="friend-activity-card-identity">

@@ -44,6 +44,9 @@
 
 /* Comme les avatars de la page Amis : disque sombre, anneau d'accent, initiale dorée. */
 .friend-activity-card-avatar {
+  /* Place de l'anneau, que reprend un cadre équipé (PlayerAvatar.css). */
+  --sq-framed-ring-gap: 4px;
+
   display: flex;
   flex-shrink: 0;
   align-items: center;

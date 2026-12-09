@@ -10,9 +10,14 @@ ALTER TABLE notifications ADD COLUMN IF NOT EXISTS payload JSONB NOT NULL DEFAUL
 -- Identifiant de l'événement (raid, quête, trophée) : un événement rejoué ne notifie qu'une fois.
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS dedupe_key TEXT;
 
+-- Même liste qu'init.sql, 030_equipes_duels.sql et 035_recompenses.sql : init.sql puis toutes les migrations sont
+-- rejoués à chaque déploiement, et une liste plus courte ici refuserait les notifications
+-- d'équipe et de duel déjà enregistrées.
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_type_check CHECK (type IN (
-    'follow', 'raid_started', 'raid_defeated', 'quest_completed', 'achievement'
+    'follow', 'raid_started', 'raid_defeated', 'quest_completed', 'achievement',
+    'team_invitation', 'duel_received', 'duel_selected', 'duel_closed',
+    'reward_unlocked'
 ));
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_actor_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_actor_check CHECK (

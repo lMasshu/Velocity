@@ -12,6 +12,27 @@ const auth0 = vi.hoisted(() => ({
 }));
 vi.mock("@auth0/auth0-react", () => ({ useAuth0: () => auth0 }));
 
+const credentials = vi.hoisted(() => ({
+  getCredential: vi.fn(),
+  supportsPasskeys: vi.fn(),
+  createPassword: vi.fn(),
+  clearCredentialState: vi.fn(),
+}));
+const platform = vi.hoisted(() => vi.fn(() => "web"));
+vi.mock("@capacitor/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@capacitor/core")>();
+  return {
+    ...actual,
+    Capacitor: {
+      ...actual.Capacitor,
+      getPlatform: platform,
+      isPluginAvailable: (name: string) => name === "StrideCredentials",
+    },
+    registerPlugin: (name: string) =>
+      name === "StrideCredentials" ? credentials : actual.registerPlugin(name),
+  };
+});
+
 const TOKEN_KEY = "stride_session_token";
 const SESSION = { token: "jwt-session", player: TEST_PLAYER };
 
@@ -42,6 +63,8 @@ describe("AuthProvider", () => {
   beforeEach(() => {
     localStorage.clear();
     Object.values(auth0).forEach((fn) => fn.mockReset());
+    Object.values(credentials).forEach((fn) => fn.mockReset());
+    platform.mockReturnValue("web");
   });
 
   afterEach(() => {
@@ -54,6 +77,153 @@ describe("AuthProvider", () => {
 
     expect(await screen.findByText("statut : anonymous")).toBeInTheDocument();
     expect(client.getCurrentPlayer).not.toHaveBeenCalled();
+  });
+
+  it("ouvre la session du mot de passe choisi sur Android sans le réenregistrer", async () => {
+    platform.mockReturnValue("android");
+    vi.stubEnv("VITE_ANDROID_PASSWORD_CREDENTIALS", "true");
+    credentials.getCredential.mockResolvedValue({
+      type: "password",
+      id: "lucas@stridequest.dev",
+      password: "mot-de-passe",
+    });
+    const client = makeClient();
+    renderProvider(client);
+    await screen.findByText("statut : anonymous");
+
+    await act(async () => {
+      await current.loginWithStoredPassword?.();
+    });
+
+    expect(client.login).toHaveBeenCalledWith(
+      "lucas@stridequest.dev",
+      "mot-de-passe",
+    );
+    expect(current.status).toBe("authenticated");
+    expect(credentials.createPassword).not.toHaveBeenCalled();
+  });
+
+  it("garde la session ouverte si le gestionnaire refuse la sauvegarde", async () => {
+    platform.mockReturnValue("android");
+    vi.stubEnv("VITE_ANDROID_PASSWORD_CREDENTIALS", "true");
+    credentials.createPassword.mockRejectedValue(new Error("Indisponible"));
+    renderProvider(makeClient());
+    await screen.findByText("statut : anonymous");
+
+    await act(() => current.login("lucas@stridequest.dev", "mot-de-passe"));
+
+    expect(credentials.createPassword).toHaveBeenCalledWith({
+      id: TEST_PLAYER.email,
+      password: "mot-de-passe",
+    });
+    expect(current.status).toBe("authenticated");
+  });
+
+  it("réunit les trois méthodes et ouvre la session de la clé sélectionnée", async () => {
+    platform.mockReturnValue("android");
+    vi.stubEnv("VITE_ANDROID_GOOGLE_CLIENT_ID", "client-web");
+    vi.stubEnv("VITE_ANDROID_PASSWORD_CREDENTIALS", "true");
+    vi.stubEnv("VITE_ANDROID_PASSKEYS", "true");
+    credentials.supportsPasskeys.mockResolvedValue({ supported: true });
+    credentials.getCredential.mockResolvedValue({
+      type: "passkey",
+      response: JSON.stringify({ id: "clé-test" }),
+    });
+    const client = makeClient();
+    vi.spyOn(client, "nativeGoogleOptions").mockResolvedValue({
+      attemptId: "google-attempt",
+      nonce: "google-nonce",
+    });
+    vi.spyOn(client, "passkeyLoginOptions").mockResolvedValue({
+      attemptId: "key-attempt",
+      publicKey: { challenge: "key-challenge" },
+    });
+    const login = vi
+      .spyOn(client, "loginWithPasskey")
+      .mockResolvedValue(SESSION);
+    renderProvider(client);
+    await waitFor(() => expect(current.passkeysAvailable).toBe(true));
+
+    await act(async () => {
+      await current.loginWithStoredPassword?.();
+    });
+
+    expect(credentials.getCredential).toHaveBeenCalledOnce();
+    expect(credentials.getCredential).toHaveBeenCalledWith({
+      password: true,
+      googleClientId: "client-web",
+      googleNonce: "google-nonce",
+      passkey: JSON.stringify({ challenge: "key-challenge" }),
+    });
+    expect(login).toHaveBeenCalledWith("key-attempt", { id: "clé-test" });
+    expect(current.status).toBe("authenticated");
+  });
+
+  it("propose une clé seulement après la création d’un compte Google natif", async () => {
+    platform.mockReturnValue("android");
+    vi.stubEnv("VITE_ANDROID_GOOGLE_CLIENT_ID", "client-web");
+    vi.stubEnv("VITE_ANDROID_PASSKEYS", "true");
+    credentials.supportsPasskeys.mockResolvedValue({ supported: true });
+    credentials.getCredential.mockResolvedValue({
+      type: "google",
+      idToken: "preuve-google",
+    });
+    const client = makeClient();
+    vi.spyOn(client, "nativeGoogleOptions").mockResolvedValue({
+      attemptId: "google-attempt",
+      nonce: "google-nonce",
+    });
+    const login = vi
+      .spyOn(client, "loginWithNativeGoogle")
+      .mockResolvedValue({ ...SESSION, created: true });
+    renderProvider(client);
+    await waitFor(() => expect(current.passkeysAvailable).toBe(true));
+
+    await act(() => current.loginWithGoogle());
+
+    expect(login).toHaveBeenCalledWith("google-attempt", "preuve-google");
+    expect(current.passkeyOffer).toBe(true);
+    expect(auth0.loginWithPopup).not.toHaveBeenCalled();
+  });
+
+  it("ne transmet pas au gestionnaire un mot de passe refusé à l'inscription", async () => {
+    platform.mockReturnValue("android");
+    vi.stubEnv("VITE_ANDROID_PASSWORD_CREDENTIALS", "true");
+    const client = makeClient();
+    vi.mocked(client.register).mockRejectedValue(
+      new ApiError("Compte utilisé", 409),
+    );
+    renderProvider(client);
+    await screen.findByText("statut : anonymous");
+
+    await expect(
+      current.register({
+        email: "lea@example.com",
+        password: "mot-de-passe",
+        username: "Lea",
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    expect(credentials.createPassword).not.toHaveBeenCalled();
+    expect(current.status).toBe("anonymous");
+  });
+
+  it("ferme la session même si le gestionnaire ne peut pas réinitialiser son état", async () => {
+    platform.mockReturnValue("android");
+    vi.stubEnv("VITE_ANDROID_PASSWORD_CREDENTIALS", "true");
+    credentials.createPassword.mockResolvedValue(undefined);
+    credentials.clearCredentialState.mockRejectedValue(
+      new Error("Indisponible"),
+    );
+    renderProvider(makeClient());
+    await screen.findByText("statut : anonymous");
+    await act(() => current.login("lucas@stridequest.dev", "mot-de-passe"));
+
+    await act(async () => current.logout());
+
+    expect(credentials.clearCredentialState).toHaveBeenCalledOnce();
+    expect(current.status).toBe("anonymous");
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
   });
 
   it("ouvre la session à la connexion, la mémorise puis la ferme à la déconnexion", async () => {

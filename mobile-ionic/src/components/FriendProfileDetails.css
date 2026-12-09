@@ -36,8 +36,26 @@
 }
 
 .friend-profile-avatar {
+  /* Place de l'anneau autour de la photo, que reprend un cadre équipé (PlayerAvatar.css). */
+  --sq-framed-ring-gap: 4px;
+
   position: relative;
   flex: none;
+}
+
+/* Bannière équipée (#168) : collée en haut de la carte, l'avatar la chevauche d'un tiers. */
+.friend-profile-hero.has-banner {
+  --sq-banner-bleed-top: calc(-1 * clamp(16px, 4.5vw, 22px));
+  --sq-banner-bleed-inline: calc(-1 * clamp(16px, 4.5vw, 22px));
+}
+
+.friend-profile-hero.has-banner .friend-profile-avatar {
+  align-self: flex-start;
+  margin-top: -50px;
+}
+
+.friend-profile-hero.has-banner .friend-profile-avatar-ring {
+  background: var(--sq-surface-card);
 }
 
 .friend-profile-avatar-ring {
@@ -49,13 +67,18 @@
   border-radius: 50%;
 }
 
+/* Le cadre équipé (PlayerAvatar) prend la place de l'anneau. */
+.friend-profile-avatar-ring.is-framed {
+  border-color: transparent;
+}
+
 /* Doublement qualifié : FriendProfile.css fixe une taille de 64 px à l'avatar. */
 .friend-profile-avatar-ring .friend-detail-avatar {
   width: 100%;
   height: 100%;
   border: 2px solid var(--sq-surface-card);
   background: var(--sq-surface-card-subtle);
-  color: var(--sq-gold-rpg-text);
+  color: var(--sq-accent-text);
   font-size: 1.9rem;
   letter-spacing: -0.02em;
 }
@@ -65,12 +88,12 @@
   right: -6px;
   bottom: -4px;
   padding: 2px 7px;
-  border: 1px solid var(--sq-gold-rpg-shade);
+  border: 1px solid var(--sq-border-highlight);
   border-radius: var(--sq-radius-full);
   background:
-    linear-gradient(var(--sq-gold-rpg-bg), var(--sq-gold-rpg-bg)),
+    linear-gradient(var(--sq-green-athletic-bg), var(--sq-green-athletic-bg)),
     var(--sq-surface-card);
-  color: var(--sq-gold-rpg-text);
+  color: var(--sq-accent-text);
   box-shadow: var(--sq-shadow-sm);
   font-size: 0.68rem;
   font-weight: 800;
@@ -258,7 +281,7 @@
 }
 
 .friend-profile-xp-value {
-  color: var(--sq-gold-rpg-text);
+  color: var(--sq-accent-text);
   font-size: 0.85rem;
   font-weight: 750;
   font-variant-numeric: tabular-nums;

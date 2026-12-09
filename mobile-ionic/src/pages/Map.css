@@ -1,3 +1,64 @@
+/* Alerte d'allure pendant la sortie : carte alignée sur les statistiques. */
+.sq-pace-alert-live {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 16px;
+}
+
+.sq-pace-alert-live-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sq-pace-alert-live-toggle {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-full);
+  background: var(--sq-surface-card-subtle);
+  color: var(--sq-text-main);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.sq-pace-alert-live-zone {
+  font-size: 1.4rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--sq-text-main);
+}
+
+.sq-pace-alert-live-zone.zone-in {
+  color: var(--sq-green-athletic);
+}
+
+.sq-pace-alert-live-zone.zone-fast,
+.sq-pace-alert-live-zone.zone-slow {
+  color: var(--ion-color-warning, #ffc409);
+}
+
+.sq-pace-alert-live-zone.zone-unavailable,
+.sq-pace-alert-live-zone.zone-stopped,
+.sq-pace-alert-live-zone.zone-weak,
+.sq-pace-alert-live-zone.zone-off {
+  color: var(--sq-text-muted);
+}
+
+.sq-pace-alert-live-help {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--sq-text-muted);
+}
+
 /* =======================================================
    CARTE MOBILE - DESIGN ÉPURÉ, MODERNE ET AUTHENTIQUE
    Inspiré des applications sportives & outdoor (Strava / AllTrails)
@@ -622,7 +683,10 @@
 /* Bannière POI sélectionné */
 .map-selected-poi-banner {
   position: absolute;
-  top: calc(18px + 48px + env(safe-area-inset-top, 6px));
+  top: max(
+    66px + env(safe-area-inset-top, 6px),
+    var(--map-header-bottom, 0px) + 14px
+  );
   left: 16px;
   right: 16px;
   z-index: 38;
@@ -732,6 +796,9 @@
    SÉLECTEUR DE SEGMENT & ÉCRAN STATISTIQUES (MAQUETTE P2 & P3)
 ======================================================= */
 
+/* Onglets puis, pendant une sortie qui vise un défi collectif, son statut sur
+   une ligne pleine largeur. --map-header-bottom (Map.tsx) donne le bas réel de
+   cette rangée à l'écran Statistiques et aux bannières de la carte. */
 .map-unified-header {
   position: absolute;
   top: 12px;
@@ -739,9 +806,9 @@
   right: 16px;
   z-index: 40;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
+  gap: 6px;
   max-width: 520px;
   margin-left: auto;
   margin-right: auto;
@@ -788,6 +855,20 @@
   background: var(--sq-green-athletic);
   color: var(--sq-primary-fg, #000000);
   font-weight: 700;
+}
+
+.map-workout-challenge-status {
+  align-self: stretch;
+  padding: 6px 12px;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+  box-shadow: var(--sq-shadow-sm);
+  color: var(--sq-text-main);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
 }
 
 /* =======================================================
@@ -858,7 +939,10 @@
 /* Écran Statistiques Plein Écran (Maquette Page 2) */
 .sq-workout-stats-screen {
   position: absolute;
-  top: calc(56px + env(safe-area-inset-top, 6px));
+  top: max(
+    56px + env(safe-area-inset-top, 6px),
+    var(--map-header-bottom, 0px) + 4px
+  );
   left: 0;
   right: 0;
   bottom: var(--sq-tab-bar-height, 60px);
@@ -1022,14 +1106,41 @@
   animation: workoutPulse 2s infinite ease-out;
 }
 
+/* Pastille et flèche blanches cernées de sombre : elles se détachent du tracé
+   lime sur fond clair comme sombre. La flèche remplace la pastille quand le cap
+   du téléphone est fiable. */
 .workout-marker-dot {
   position: relative;
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--sq-green-athletic, #aff33e);
-  border: 3px solid #000000;
-  box-shadow: 0 0 10px rgba(175, 243, 62, 0.9);
+  background: #ffffff;
+  border: 3px solid #020617;
+  box-shadow: 0 1px 3px rgba(2, 6, 23, 0.6);
+}
+
+.workout-marker-arrow {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  display: none;
+  overflow: visible;
+  filter: drop-shadow(0 1px 2px rgba(2, 6, 23, 0.6));
+}
+
+.workout-marker-arrow path {
+  fill: #ffffff;
+  stroke: #020617;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.workout-player-marker.has-heading .workout-marker-arrow {
+  display: block;
+}
+
+.workout-player-marker.has-heading .workout-marker-dot {
+  display: none;
 }
 
 /* Badge Qualité Signal GPS */

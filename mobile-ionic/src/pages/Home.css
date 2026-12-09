@@ -57,8 +57,8 @@
   border-radius: var(--sq-radius-full, 999px);
   white-space: nowrap;
   background: var(--sq-surface-card);
-  border: 2px solid var(--sq-border);
-  color: var(--sq-text-main);
+  border: 2px solid var(--sq-border-highlight);
+  color: var(--sq-accent-text);
   font-family: var(--sq-font-mono, monospace);
   font-size: 1rem;
   font-weight: 800;
@@ -271,7 +271,7 @@
   font-family: var(--sq-font-mono, monospace);
   font-size: 0.8rem;
   font-weight: 700;
-  color: var(--sq-gold-rpg-text);
+  color: var(--sq-accent-text);
   background: var(--sq-surface-card-subtle);
   border: 1px solid var(--sq-border);
   padding: 2px 8px;
@@ -368,7 +368,7 @@
 }
 
 .sq-home-boss-percent--national {
-  color: var(--sq-gold-rpg-text);
+  color: var(--sq-accent-text);
 }
 
 /* Le cyan n'atteint pas le contraste AA en texte sur fond clair. */

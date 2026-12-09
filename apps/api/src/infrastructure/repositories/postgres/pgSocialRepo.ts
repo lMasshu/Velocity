@@ -26,11 +26,12 @@ export interface PublicPlayerRow {
   avatar_updated_at: Date | null;
   practiced_sport: PracticedSport | null;
   account_visibility: AccountVisibility;
+  equipped_frame: string | null;
 }
 
 /** Champs publics d'un joueur, communs à toutes les listes (le sport pratiqué est visible de tous). */
 export const PUBLIC_COLUMNS =
-  'p.id, p.username, p.level, p.experience, p.created_at, p.avatar_updated_at, p.practiced_sport, p.account_visibility';
+  'p.id, p.username, p.level, p.experience, p.created_at, p.avatar_updated_at, p.practiced_sport, p.account_visibility, p.equipped_frame';
 
 export function toPublicPlayer(row: PublicPlayerRow): PublicPlayer {
   return {
@@ -42,6 +43,7 @@ export function toPublicPlayer(row: PublicPlayerRow): PublicPlayer {
     avatarUrl: avatarPath(row.id, row.avatar_updated_at),
     practicedSport: row.practiced_sport,
     accountVisibility: row.account_visibility,
+    equippedFrame: row.equipped_frame,
   };
 }
 
