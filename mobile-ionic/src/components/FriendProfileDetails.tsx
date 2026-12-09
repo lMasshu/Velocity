@@ -1,15 +1,18 @@
-import { IonButton, IonIcon } from "@ionic/react";
+import { IonIcon } from "@ionic/react";
 import {
   calendarOutline,
   chatbubblesOutline,
   flagOutline,
   lockClosedOutline,
+  medalOutline,
   navigateOutline,
   peopleOutline,
   personAddOutline,
+  personRemoveOutline,
   timeOutline,
 } from "ionicons/icons";
 import { useId } from "react";
+import { Link } from "react-router-dom";
 import type {
   FriendActivitySummaryDto,
   FriendProfileDto,
@@ -30,6 +33,7 @@ import FeaturedAchievements from "./FeaturedAchievements";
 import FriendTrophies from "./FriendTrophies";
 import PlayerAvatar from "./PlayerAvatar";
 import ProfileBanner from "./ProfileBanner";
+import "./ProfileHero.css";
 import "./FriendProfileDetails.css";
 
 const NBSP = "\u00a0";
@@ -84,134 +88,157 @@ export default function FriendProfileDetails({
   // La bannière accompagne le profil complet : jamais sur l'en-tête d'un compte privé.
   const banner = restricted ? undefined : profile.banner;
 
+  const chatLabel = onResumeConversation
+    ? "Reprendre la discussion"
+    : "Discuter";
+
+  // Même en-tête que « Profil » (Profile.tsx, ProfileHero.css) : avatar, nom,
+  // compteurs, actions, infos du compte, puis la jauge et les trophées mis en avant.
   return (
     <main className="friend-detail-profile">
       <section
-        className={`sq-card friend-profile-hero${banner ? " has-banner" : ""}`}
+        className={`sq-card sq-profile-hero friend-profile-hero${banner ? " has-banner" : ""}`}
         aria-labelledby={nameId}
       >
         {banner && <ProfileBanner banner={banner} className="is-hero" />}
-        <header className="friend-profile-identity">
-          <div className="friend-profile-avatar">
+        <div className="sq-profile-avatar-row">
+          <div className="sq-profile-avatar-container">
             <div
-              className={`friend-profile-avatar-ring${framed ? " is-framed" : ""}`}
+              className={`sq-profile-avatar-ring${framed ? " is-framed" : ""}`}
             >
               <PlayerAvatar
                 username={player.username}
                 avatarUrl={player.avatarUrl}
                 frame={player.equippedFrame}
-                className="friend-detail-avatar"
+                className="sq-profile-avatar"
               />
             </div>
-            {/* Repère visuel : le niveau est annoncé par le titre de la progression. */}
-            <span className="friend-profile-level-chip" aria-hidden="true">
+            {/* Repère visuel : le niveau est annoncé par le compteur « Niveau ». */}
+            <span className="sq-profile-avatar-level-chip" aria-hidden="true">
               Niv.{NBSP}
               {player.level}
             </span>
           </div>
 
-          <div className="friend-profile-heading">
-            {sport && (
-              <div className="friend-profile-tags">
-                <span className="sq-badge friend-profile-badge friend-profile-badge-sport">
-                  <IonIcon icon={sport.icon} aria-hidden="true" />
-                  <span className="sq-visually-hidden">Sport pratiqué : </span>
-                  <span>{sport.label}</span>
-                </span>
-              </div>
-            )}
+          <div className="sq-profile-identity">
+            <h1 id={nameId} className="sq-profile-username">
+              {player.username}
+            </h1>
 
-            <h1 id={nameId}>{player.username}</h1>
+            <ul className="sq-profile-counters">
+              {/* Compte privé hors amis : ni abonnés ni abonnements. */}
+              {!restricted && (
+                <>
+                  <li className="sq-profile-counter">
+                    <strong className="sq-tabular">
+                      {formatMetricNumber(followerCount)}
+                    </strong>
+                    <span>Abonnés</span>
+                  </li>
+                  <li className="sq-profile-counter">
+                    <strong className="sq-tabular">
+                      {formatMetricNumber(followingCount)}
+                    </strong>
+                    <span>Abonnements</span>
+                  </li>
+                </>
+              )}
+              <li className="sq-profile-counter">
+                <strong className="sq-tabular">{player.level}</strong>
+                <span>Niveau</span>
+              </li>
+            </ul>
 
-            {!restricted && profile.teamName && (
-              <p className="sq-profile-team-label">
-                <IonIcon icon={peopleOutline} aria-hidden="true" />
-                <span>Équipe : {profile.teamName}</span>
+            <div className={`sq-profile-actions${mutual ? "" : " is-single"}`}>
+              {mutual &&
+                (onResumeConversation ? (
+                  <button
+                    type="button"
+                    className="sq-profile-action is-primary"
+                    onClick={onResumeConversation}
+                  >
+                    <IonIcon icon={chatbubblesOutline} aria-hidden="true" />
+                    <span>{chatLabel}</span>
+                  </button>
+                ) : (
+                  <Link
+                    to={conversationPath}
+                    className="sq-profile-action is-primary"
+                  >
+                    <IonIcon icon={chatbubblesOutline} aria-hidden="true" />
+                    <span>{chatLabel}</span>
+                  </Link>
+                ))}
+              <button
+                type="button"
+                className={`sq-profile-action${following ? "" : " is-primary"}`}
+                disabled={pending}
+                onClick={onFollow}
+              >
+                <IonIcon
+                  icon={following ? personRemoveOutline : personAddOutline}
+                  aria-hidden="true"
+                />
+                <span>{following ? "Ne plus suivre" : "Suivre"}</span>
+              </button>
+            </div>
+            {!mutual && (
+              <p className="sq-profile-hint">
+                Suivez-vous mutuellement pour pouvoir discuter.
               </p>
             )}
 
-            <p className="friend-profile-since">
-              <IonIcon icon={calendarOutline} aria-hidden="true" />
-              <span>
-                Membre depuis{" "}
-                {membershipDate.format(new Date(player.createdAt))}
+            {/* Infos du compte, comme une bio : une ligne chacune, groupées. */}
+            <div className="sq-profile-meta">
+              {!restricted && profile.teamName && (
+                <span className="sq-profile-meta-row">
+                  <IonIcon icon={peopleOutline} aria-hidden="true" />
+                  <span>Équipe : {profile.teamName}</span>
+                </span>
+              )}
+              {sport && (
+                <span className="sq-profile-meta-row">
+                  <IonIcon icon={medalOutline} aria-hidden="true" />
+                  <span>Sport pratiqué : {sport.label}</span>
+                </span>
+              )}
+              <span className="sq-profile-meta-row">
+                <IonIcon icon={calendarOutline} aria-hidden="true" />
+                <span>
+                  Membre depuis{" "}
+                  {membershipDate.format(new Date(player.createdAt))}
+                </span>
               </span>
-            </p>
-
-            {(relation || isPrivate) && (
-              <div className="friend-profile-relations">
-                {relation && (
-                  <span className="friend-profile-pill">
-                    <IonIcon icon={relation.icon} aria-hidden="true" />
-                    {relation.label}
-                  </span>
-                )}
-                {isPrivate && (
-                  <span className="friend-profile-pill">
-                    <IonIcon icon={lockClosedOutline} aria-hidden="true" />
-                    Compte privé
-                  </span>
-                )}
-              </div>
-            )}
+              {relation && (
+                <span className="sq-profile-meta-row">
+                  <IonIcon icon={relation.icon} aria-hidden="true" />
+                  <span>{relation.label}</span>
+                </span>
+              )}
+              {isPrivate && (
+                <span className="sq-profile-meta-row">
+                  <IonIcon icon={lockClosedOutline} aria-hidden="true" />
+                  <span>Compte privé</span>
+                </span>
+              )}
+            </div>
           </div>
-        </header>
-
-        {/* Compte privé hors amis : ni abonnés ni abonnements. */}
-        {!restricted && (
-          <dl className="friend-profile-network">
-            <div>
-              <dt>Abonnés</dt>
-              <dd>{formatMetricNumber(followerCount)}</dd>
-            </div>
-            <div>
-              <dt>Abonnements</dt>
-              <dd>{formatMetricNumber(followingCount)}</dd>
-            </div>
-          </dl>
-        )}
-
-        <div className="friend-detail-actions">
-          {mutual && (
-            <IonButton
-              className="friend-profile-action"
-              routerLink={onResumeConversation ? undefined : conversationPath}
-              routerDirection="forward"
-              onClick={onResumeConversation}
-            >
-              <IonIcon slot="start" icon={chatbubblesOutline} />
-              {onResumeConversation ? "Reprendre la discussion" : "Discuter"}
-            </IonButton>
-          )}
-          <IonButton
-            className={`friend-profile-action${following ? " is-following" : ""}`}
-            fill={following ? "outline" : "solid"}
-            disabled={pending}
-            onClick={onFollow}
-          >
-            {!following && <IonIcon slot="start" icon={personAddOutline} />}
-            {following ? "Ne plus suivre" : "Suivre"}
-          </IonButton>
         </div>
-        {!mutual && (
-          <p className="friend-profile-hint">
-            Suivez-vous mutuellement pour pouvoir discuter.
-          </p>
-        )}
-        <FeaturedAchievements trophies={profile.featuredAchievements} />
 
         <div
-          className="friend-profile-xp"
+          className="sq-profile-xp-section"
           role="group"
           aria-labelledby={progressTitle}
         >
-          <div className="friend-profile-xp-header">
-            <h2 id={progressTitle}>Niveau {player.level}</h2>
-            <span className="friend-profile-xp-value">
+          <div className="sq-profile-xp-header">
+            <h2 id={progressTitle} className="sq-profile-xp-label">
+              Points de progression
+            </h2>
+            <span className="sq-profile-xp-val sq-tabular">
               <AbbreviatedText {...levelPointsText(progress)} />
             </span>
           </div>
-          <div className="sq-progress friend-profile-xp-track">
+          <div className="sq-progress">
             <div
               className="sq-progress-bar sq-progress-green"
               style={{ width: `${progress.percent}%` }}
@@ -222,7 +249,7 @@ export default function FriendProfileDetails({
               aria-valuemax={XP_PER_LEVEL}
             />
           </div>
-          <div className="friend-profile-xp-sub">
+          <div className="sq-profile-xp-sub">
             <span>
               <AbbreviatedText
                 short={`${formatProgressPoints(player.experience, { form: "short" })} au total`}
@@ -234,6 +261,7 @@ export default function FriendProfileDetails({
             </span>
           </div>
         </div>
+        <FeaturedAchievements trophies={profile.featuredAchievements} />
       </section>
 
       {restricted ? (

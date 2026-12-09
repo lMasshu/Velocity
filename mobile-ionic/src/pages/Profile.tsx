@@ -79,6 +79,7 @@ import {
   sportLabel,
 } from "../services/friendActivityFormat";
 import { practicedSportLabel } from "../services/practicedSports";
+import "../components/ProfileHero.css";
 import "./Profile.css";
 
 const ProfileEditor = lazy(() => import("../components/ProfileEditor"));

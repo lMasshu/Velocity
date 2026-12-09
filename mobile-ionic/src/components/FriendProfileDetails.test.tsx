@@ -23,9 +23,11 @@ const profile: FriendProfileDto = {
   },
 };
 
-/** Badge du sport pratiqué : le préfixe « Sport pratiqué : » n'est lu que par les lecteurs d'écran. */
+/** Ligne « Sport pratiqué » des infos du compte, comme sur « Profil ». */
 function sportBadge(label: string): HTMLElement | null {
-  return screen.getByText(label).closest(".friend-profile-badge-sport");
+  return screen
+    .getByText(`Sport pratiqué : ${label}`)
+    .closest(".sq-profile-meta-row");
 }
 
 function renderProfile(value: FriendProfileDto) {
@@ -80,8 +82,9 @@ describe("profil détaillé d’un joueur", () => {
     expect(screen.getByRole("heading", { name: "Léa" })).toBeInTheDocument();
     expect(sportBadge("Trail")).toHaveTextContent("Sport pratiqué : Trail");
     expect(
-      screen.getByRole("heading", { name: "Niveau 4" }),
+      screen.getByRole("heading", { name: "Points de progression" }),
     ).toBeInTheDocument();
+    expect(screen.getByText("Niveau").previousSibling).toHaveTextContent("4");
     expect(screen.getAllByText("Compte privé").length).toBeGreaterThan(0);
     expect(screen.queryByText("Abonnés")).not.toBeInTheDocument();
     expect(screen.queryByText("Équipe : Ennemis")).not.toBeInTheDocument();
@@ -216,14 +219,19 @@ describe("profil détaillé d’un joueur", () => {
       "Discuter",
       "Ne plus suivre",
     ]);
-    expect(screen.getByText("Ne plus suivre")).toHaveAttribute(
-      "fill",
-      "outline",
+    // Mêmes boutons que « Profil » : l'action principale en vert, l'autre neutre.
+    expect(screen.getByRole("link", { name: "Discuter" })).toHaveClass(
+      "is-primary",
     );
+    expect(
+      screen.getByRole("button", { name: "Ne plus suivre" }),
+    ).not.toHaveClass("is-primary");
     page.unmount();
 
     renderProfile({ ...profile, following: false });
-    expect(screen.getByText("Suivre")).toHaveAttribute("fill", "solid");
+    expect(screen.getByRole("button", { name: "Suivre" })).toHaveClass(
+      "is-primary",
+    );
     expect(
       screen.getByText("Suivez-vous mutuellement pour pouvoir discuter."),
     ).toBeVisible();
