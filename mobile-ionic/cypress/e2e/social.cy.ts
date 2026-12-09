@@ -569,8 +569,13 @@ describe("Découverte et conversation entre amis", () => {
       cy.location("pathname").should("eq", peerPath);
       cy.contains("h1", peer.username).should("be.visible");
       cy.contains("Membre depuis novembre 2026").should("be.visible");
-      cy.contains("dt", "Abonnés").parent().should("contain.text", "4");
-      cy.contains("h2", "Niveau 3").should("be.visible");
+      cy.contains(".sq-profile-counter span", "Abonnés")
+        .parent()
+        .should("contain.text", "4");
+      cy.contains("h2", "Points de progression").should("be.visible");
+      cy.contains(".sq-profile-counter span", "Niveau")
+        .parent()
+        .should("contain.text", "3");
       cy.contains("7,4 km").should("be.visible");
       cy.contains(".friend-trophy", "Chèvre des montagnes")
         .scrollIntoView()
