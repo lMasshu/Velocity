@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Parcours from "./Parcours";
@@ -99,7 +105,9 @@ describe("Bibliothèque de parcours", () => {
       },
       expect.any(AbortSignal),
     );
-    expect(card).toHaveTextContent("Moyen");
+    expect(
+      within(card).getByRole("img", { name: "Difficulté : Moyen" }),
+    ).toHaveTextContent("★★☆");
     expect(card).toHaveTextContent("Course à pied • 5,2 km • 40 m D+");
     expect(card).toHaveTextContent("Départ à 1,2 km");
     expect(card).toHaveTextContent("12 personnes");
@@ -168,12 +176,7 @@ describe("Bibliothèque de parcours", () => {
     expect(sorting).toHaveValue("longest");
     expect(
       [...sorting.querySelectorAll("option")].map((o) => o.textContent),
-    ).toEqual([
-      "Départ le plus proche",
-      "Plus courts d’abord",
-      "Plus longs d’abord",
-      "Plus fréquentés",
-    ]);
+    ).toEqual(["Plus proches", "Plus courts", "Plus longs", "Plus fréquentés"]);
     await waitFor(() =>
       expect(list).toHaveBeenLastCalledWith(
         expect.objectContaining({ sort: "longest" }),

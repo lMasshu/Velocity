@@ -6,6 +6,8 @@ const OTHER_ID = "8b7f6a2e-0000-4000-8000-000000000002";
 const route = (id: string, distanceMeters: number, activityType = "run") => ({
   id,
   activityType,
+  name: null,
+  source: "community",
   coordinates: [
     [4.832, 45.7578],
     [4.838, 45.7578],

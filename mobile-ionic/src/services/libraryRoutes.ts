@@ -48,9 +48,9 @@ export function isRouteRadius(value: number): value is RouteRadiusKm {
 
 /** Ordres de la liste (mêmes valeurs que l'API), appliqués par le serveur avant la limite. */
 export const ROUTE_SORTS = [
-  { id: "nearest", label: "Départ le plus proche" },
-  { id: "shortest", label: "Plus courts d’abord" },
-  { id: "longest", label: "Plus longs d’abord" },
+  { id: "nearest", label: "Plus proches" },
+  { id: "shortest", label: "Plus courts" },
+  { id: "longest", label: "Plus longs" },
   { id: "popular", label: "Plus fréquentés" },
 ] as const;
 export type RouteSort = (typeof ROUTE_SORTS)[number]["id"];
@@ -58,6 +58,16 @@ export const DEFAULT_ROUTE_SORT: RouteSort = "nearest";
 
 export function isRouteSort(value: unknown): value is RouteSort {
   return ROUTE_SORTS.some((option) => option.id === value);
+}
+
+/** Nombre maximal de parcours renvoyés (`ROUTE_LIST_LIMIT` de l'API). */
+export const ROUTE_LIST_LIMIT = 50;
+
+/** « 1 parcours », « 12 parcours » ; à la limite, il peut en exister davantage. */
+export function routeCountLabel(count: number): string {
+  return count >= ROUTE_LIST_LIMIT
+    ? `${ROUTE_LIST_LIMIT} premiers parcours`
+    : `${count} parcours`;
 }
 
 export const DIFFICULTY_LABELS: Record<RouteDifficulty, string> = {

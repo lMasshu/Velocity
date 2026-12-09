@@ -7,9 +7,14 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { flushSync } from "react-dom";
-import { compassOutline, peopleOutline } from "ionicons/icons";
+import {
+  compassOutline,
+  peopleOutline,
+  swapVerticalOutline,
+} from "ionicons/icons";
 import TopBar from "../components/TopBar";
 import ActivityTrace from "../components/ActivityTrace";
+import DifficultyStars from "../components/DifficultyStars";
 import { useGeolocationTracker } from "../hooks/useGeolocationTracker";
 import { apiClient } from "../services/apiClient";
 import type { SportType } from "../services/activityStats";
@@ -25,6 +30,7 @@ import {
   peopleLabel,
   ROUTE_RADIUS_KM,
   ROUTE_SORTS,
+  routeCountLabel,
   routeDisplayTitle,
   type NearbyLibraryRouteDto,
   type RouteRadiusKm,
@@ -185,7 +191,7 @@ const Parcours: React.FC = () => {
 
           <div className="sq-parcours-filters">
             <label className="sq-parcours-sport-field">
-              <span>Sport</span>
+              <span className="sq-parcours-filter-label">Sport</span>
               <select
                 value={sport ?? ""}
                 onChange={(event) => {
@@ -201,50 +207,31 @@ const Parcours: React.FC = () => {
                 ))}
               </select>
             </label>
-            <label className="sq-parcours-sport-field">
-              <span>Trier par</span>
-              <select
-                value={sort}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setParam(
-                    "tri",
-                    isRouteSort(value) && value !== DEFAULT_ROUTE_SORT
-                      ? value
-                      : null,
-                  );
-                }}
-              >
-                {ROUTE_SORTS.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div
-              className="sq-parcours-filter-row"
-              role="group"
-              aria-labelledby="parcours-radius-label"
-            >
+            <div className="sq-parcours-sport-field">
               <span
                 id="parcours-radius-label"
                 className="sq-parcours-filter-label"
               >
                 Rayon
               </span>
-              {ROUTE_RADIUS_KM.map((radius) => (
-                <button
-                  key={radius}
-                  type="button"
-                  className={`sq-parcours-filter-btn ${radius === radiusKm ? "is-active" : ""}`}
-                  aria-pressed={radius === radiusKm}
-                  aria-label={`${radius} km autour de moi`}
-                  onClick={() => setParam("rayon", String(radius))}
-                >
-                  {radius} km
-                </button>
-              ))}
+              <div
+                className="sq-parcours-filter-row"
+                role="group"
+                aria-labelledby="parcours-radius-label"
+              >
+                {ROUTE_RADIUS_KM.map((radius) => (
+                  <button
+                    key={radius}
+                    type="button"
+                    className={`sq-parcours-filter-btn ${radius === radiusKm ? "is-active" : ""}`}
+                    aria-pressed={radius === radiusKm}
+                    aria-label={`${radius} km autour de moi`}
+                    onClick={() => setParam("rayon", String(radius))}
+                  >
+                    {radius} km
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -275,6 +262,38 @@ const Parcours: React.FC = () => {
               </button>
             </div>
           )}
+
+          {/* Le tri ordonne la liste sans la filtrer : il vit au-dessus d'elle, toujours
+              rendu pour que l'arrivée des résultats ne la déplace pas. */}
+          <div className="sq-parcours-toolbar">
+            <p className="sq-parcours-count">
+              {!loading && list.status === "ready" && list.routes.length > 0
+                ? routeCountLabel(list.routes.length)
+                : ""}
+            </p>
+            <label className="sq-parcours-sort">
+              <IonIcon icon={swapVerticalOutline} aria-hidden="true" />
+              <span className="sq-visually-hidden">Trier par</span>
+              <select
+                value={sort}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setParam(
+                    "tri",
+                    isRouteSort(value) && value !== DEFAULT_ROUTE_SORT
+                      ? value
+                      : null,
+                  );
+                }}
+              >
+                {ROUTE_SORTS.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
 
           <section
             className={`sq-parcours-list ${loading ? "sq-skeleton-region" : "sq-content-in"}`}
@@ -310,11 +329,10 @@ const Parcours: React.FC = () => {
                       <h2 className="sq-parcours-item-title">
                         {routeDisplayTitle(route)}
                       </h2>
-                      <span
-                        className={`sq-parcours-difficulty is-${route.difficulty}`}
-                      >
-                        {DIFFICULTY_LABELS[route.difficulty]}
-                      </span>
+                      <DifficultyStars
+                        difficulty={route.difficulty}
+                        label={`Difficulté : ${DIFFICULTY_LABELS[route.difficulty]}`}
+                      />
                     </div>
                     <p className="sq-parcours-item-stats">
                       {sportLabel(route.activityType)} •{" "}

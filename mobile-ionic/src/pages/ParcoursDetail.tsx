@@ -3,6 +3,7 @@ import { IonContent, IonFooter, IonIcon, IonPage } from "@ionic/react";
 import { navigateCircle } from "ionicons/icons";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import ActivityTrace from "../components/ActivityTrace";
+import DifficultyStars from "../components/DifficultyStars";
 import TopBar from "../components/TopBar";
 import {
   RECORDING_PATH,
@@ -199,11 +200,10 @@ export default function ParcoursDetail(): React.JSX.Element {
               <header className="sq-route-detail-header">
                 <div className="sq-parcours-item-heading">
                   <h1>{routeDisplayTitle(route)}</h1>
-                  <span
-                    className={`sq-parcours-difficulty is-${route.difficulty}`}
-                  >
-                    {DIFFICULTY_LABELS[route.difficulty]}
-                  </span>
+                  <DifficultyStars
+                    difficulty={route.difficulty}
+                    label={`Difficulté : ${DIFFICULTY_LABELS[route.difficulty]}`}
+                  />
                 </div>
                 <p className="sq-route-detail-muted">
                   {sportLabel(route.activityType)} •{" "}

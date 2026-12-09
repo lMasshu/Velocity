@@ -41,6 +41,7 @@ import RaidBossBanner from "../components/RaidBossBanner";
 import CollectiveChallengeHistory from "../components/CollectiveChallengeHistory";
 import CollectiveChallengeCredits from "../components/CollectiveChallengeCredits";
 import AbbreviatedText from "../components/AbbreviatedText";
+import QuestDifficultyBadge from "../components/DifficultyStars";
 import { useRaidFeed } from "../hooks/useRaidFeed";
 import type { DailyQuestOffer } from "../services/apiClient";
 import { useWatchLink } from "../hooks/useWatchLink";
@@ -71,26 +72,6 @@ const questOptions = [
     description: "Atteins la distance en suivant ton propre chemin.",
   },
 ] as const;
-
-function QuestDifficultyBadge({
-  difficulty,
-  label,
-}: {
-  difficulty: NonNullable<DailyQuestOffer["difficulty"]>;
-  label?: string;
-}) {
-  const stars = { easy: "★☆☆", medium: "★★☆", hard: "★★★" }[difficulty];
-  return (
-    <span
-      className={`sq-quest-badge sq-quest-badge--${difficulty}`}
-      role="img"
-      aria-label={label}
-      title={label}
-    >
-      <span aria-hidden="true">{stars}</span>
-    </span>
-  );
-}
 
 function formatRaidCountdown(expiresAt: string): string {
   const minutes = Math.max(

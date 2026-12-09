@@ -16,15 +16,18 @@
   height: 320px;
 }
 
-.sq-route-detail-card {
+/* Rayons concentriques (`--sq-route-card-inset`, Parcours.css) : tracé et tuiles touchent
+   la marge de 8 px, l'en-tête garde 16 px du bord. */
+.sq-card.sq-route-detail-card {
   display: grid;
-  gap: 18px;
-  padding: 14px;
+  gap: 16px;
+  padding: var(--sq-route-card-inset);
 }
 
 .sq-route-detail-header {
   display: grid;
-  gap: 6px;
+  gap: 4px;
+  padding: 0 var(--sq-route-card-inset);
 }
 
 .sq-route-detail-header h1 {
@@ -38,7 +41,7 @@
 .sq-route-detail-stats,
 .sq-route-detail-places {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
 }
 
@@ -48,23 +51,21 @@
 
 .sq-route-detail-stats > div,
 .sq-route-detail-places > div {
-  padding: 10px 12px;
+  padding: 12px 16px;
   background: var(--sq-surface-muted);
-  border-radius: var(--sq-radius-md);
+  border-radius: var(--sq-route-card-inner-radius);
 }
 
 .sq-route-detail-stats dt,
 .sq-route-detail-places dt {
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
+  font-weight: 600;
   color: var(--sq-text-muted);
 }
 
 .sq-route-detail-stats dd,
 .sq-route-detail-places dd {
-  margin: 2px 0 0;
+  margin: 4px 0 0;
   font-weight: 700;
   color: var(--sq-text-main);
 }

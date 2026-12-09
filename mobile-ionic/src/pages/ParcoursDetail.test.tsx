@@ -64,7 +64,9 @@ describe("Fiche d'un parcours", () => {
     expect(
       await screen.findByRole("heading", { name: "Parcours de 32 km" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Moyen")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Difficulté : Moyen" }),
+    ).toHaveTextContent("★★☆");
     expect(
       screen.getByText("Vélo • Fait par 4 personnes • 9 passages"),
     ).toBeInTheDocument();

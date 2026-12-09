@@ -5,7 +5,7 @@
 .sq-parcours-container {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 24px;
   max-width: 640px;
   margin: 0 auto;
   padding: 16px 16px calc(var(--sq-tab-bar-height, 60px) + 24px) 16px;
@@ -36,19 +36,19 @@
 .sq-parcours-filters {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
 }
 
-/* Même liste déroulante que le sport pratiqué des Paramètres. */
+/* Libellé visible au-dessus de son contrôle (sport, rayon). Même liste déroulante que le
+   sport pratiqué des Paramètres. */
 .sq-parcours-sport-field {
   display: grid;
-  gap: 6px;
-  font-weight: 700;
-  color: var(--sq-text-main);
+  gap: 8px;
+  min-width: 0;
 }
 
 .sq-parcours-sport-field select {
-  min-height: 48px;
+  min-height: 44px;
   padding: 0 12px;
   font: inherit;
   font-weight: 600;
@@ -79,12 +79,9 @@
 }
 
 .sq-parcours-filter-label {
-  flex-shrink: 0;
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: 0.85rem;
+  font-weight: 600;
   color: var(--sq-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .sq-parcours-filter-btn {
@@ -139,30 +136,127 @@
   cursor: pointer;
 }
 
+/* Nombre de résultats et tri, collés à la liste qu'ils décrivent. */
+.sq-parcours-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  margin-bottom: -12px;
+}
+
+.sq-parcours-count {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--sq-text-muted);
+}
+
+/* Pastille : icône de tri et liste déroulante sans bordure propre ; « Trier par » est
+   le nom accessible, masqué à l'écran. */
+.sq-parcours-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  flex-shrink: 0;
+  padding-left: 12px;
+  color: var(--sq-text-muted);
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-full);
+}
+
+.sq-parcours-sort:focus-within {
+  outline: 3px solid var(--sq-border-highlight);
+  outline-offset: 2px;
+}
+
+.sq-parcours-sort ion-icon {
+  flex-shrink: 0;
+  font-size: 1rem;
+}
+
+.sq-parcours-sort select {
+  min-height: 38px;
+  padding: 0 8px 0 0;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+  background: transparent;
+  border: 0;
+  border-radius: var(--sq-radius-full);
+  cursor: pointer;
+}
+
+.sq-parcours-sort select:focus-visible {
+  outline: none;
+}
+
+.sq-parcours-sort option {
+  background: var(--sq-surface-card);
+}
+
 /* Liste des parcours */
 .sq-parcours-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 20px;
 }
 
-.sq-parcours-card {
+/* Rayons concentriques : ce qui touche le bord intérieur d'une carte (aperçu du tracé,
+   tuiles du détail) prend le rayon de la carte moins sa bordure et sa marge. Une marge de
+   8 px garde un rayon intérieur visible ; le texte reçoit 8 px de plus pour rester à
+   16 px du bord, comme dans les autres cartes. */
+.sq-parcours-card,
+.sq-route-detail-card {
+  --sq-route-card-inset: 8px;
+  --sq-route-card-inner-radius: calc(
+    var(--sq-radius-lg) - 1px - var(--sq-route-card-inset)
+  );
+}
+
+.sq-parcours-card .sq-activity-preview,
+.sq-route-detail-card .sq-activity-preview {
+  border-radius: var(--sq-route-card-inner-radius);
+}
+
+/* `.sq-card` (design-system.css, chargé après) impose 16 px : sélecteur renforcé. */
+.sq-card.sq-parcours-card {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 12px;
+  padding: var(--sq-route-card-inset);
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-lg);
   cursor: pointer;
 }
 
+/* Squelette à la forme d'une carte (aperçu au même ratio, puis la hauteur des trois lignes
+   de texte) : la liste ne saute pas à l'arrivée des résultats. */
 .sq-parcours-card-placeholder {
-  height: 190px;
   cursor: default;
 }
 
+.sq-parcours-card-placeholder::before {
+  content: "";
+  aspect-ratio: 640 / 256;
+  background: var(--sq-surface-card-subtle, rgba(148, 163, 184, 0.08));
+  border-radius: var(--sq-route-card-inner-radius);
+}
+
+.sq-parcours-card-placeholder::after {
+  content: "";
+  height: 74px;
+}
+
 .sq-parcours-info-col {
+  padding: 0 var(--sq-route-card-inset) var(--sq-route-card-inset);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -174,6 +268,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.sq-parcours-item-heading .sq-quest-badge {
+  align-self: center;
 }
 
 .sq-parcours-item-title {
@@ -205,37 +303,6 @@
   gap: 4px;
   font-weight: 600;
   color: var(--sq-text-muted);
-}
-
-/* Difficulté : vert, or, rouge ; le texte reste lisible sur fond clair. */
-.sq-parcours-difficulty {
-  flex-shrink: 0;
-  padding: 3px 10px;
-  border-radius: var(--sq-radius-full);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  border: 1px solid currentColor;
-}
-
-.sq-parcours-difficulty.is-easy {
-  color: var(--sq-accent-text);
-  background: var(--sq-green-athletic-bg);
-}
-
-.sq-parcours-difficulty.is-medium {
-  color: var(--sq-gold-rpg-text);
-  background: var(--sq-gold-rpg-bg);
-}
-
-.sq-parcours-difficulty.is-hard {
-  color: var(--sq-danger-raid-shade);
-  background: var(--sq-danger-raid-bg);
-}
-
-[data-theme="dark"] .sq-parcours-difficulty.is-hard {
-  color: var(--sq-danger-raid-tint);
 }
 
 .sq-parcours-empty {
