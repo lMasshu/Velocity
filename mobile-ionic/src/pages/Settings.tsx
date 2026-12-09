@@ -30,6 +30,13 @@ import { isAndroidPush } from "../services/androidPush";
 import "./Settings.css";
 import PlayerAvatar from "../components/PlayerAvatar";
 import ProfileBanner from "../components/ProfileBanner";
+import MapMarkerPreview from "../components/MapMarkerPreview";
+import {
+  findMapMarker,
+  isKnownMarkerReward,
+  markerForReward,
+  type MapMarkerId,
+} from "../services/mapMarkers";
 import RewardPicker, {
   type RewardPickerTexts,
 } from "../components/RewardPicker";
@@ -100,7 +107,7 @@ const sections = [
   {
     id: "apparence",
     title: "Apparence",
-    description: "Mode sombre, carte, couleurs, cadre et bannière",
+    description: "Mode sombre, carte, couleurs, cadre, bannière et marqueur",
     icon: sunnyOutline,
   },
   {
@@ -305,6 +312,8 @@ function AppearanceSettings() {
     setTheme,
     mapTheme,
     setMapTheme,
+    mapMarker,
+    setMapMarker,
   } = useThemeMode();
   const rewards = useRewardCollection();
   const paletteOptions = [
@@ -384,7 +393,11 @@ function AppearanceSettings() {
           })}
         </div>
       </section>
-      <AppearanceRewards collection={rewards} />
+      <AppearanceRewards
+        collection={rewards}
+        mapMarker={mapMarker}
+        onChooseMapMarker={setMapMarker}
+      />
     </>
   );
 }
@@ -407,11 +420,41 @@ const BANNER_TEXTS: RewardPickerTexts = {
   empty: "Aucune bannière débloquée pour l’instant.",
 };
 
-/** Récompenses équipables (#168) : le catalogue chargé une fois pour toute l'apparence. */
+/** Catalogue sans les marqueurs que cette version ne sait pas dessiner. */
+function withKnownMarkers(load: RewardCollectionLoad): RewardCollectionLoad {
+  if (load.state !== "ready") return load;
+  return {
+    ...load,
+    value: {
+      ...load.value,
+      rewards: load.value.rewards.filter(
+        ({ slot, id }) => slot !== "marker" || isKnownMarkerReward(id),
+      ),
+    },
+  };
+}
+
+const MARKER_TEXTS: RewardPickerTexts = {
+  title: "Marqueur de la carte",
+  noneName: "Par défaut",
+  noneDescription: "Pastille blanche, flèche avec le cap du téléphone",
+  loading: "Chargement des marqueurs…",
+  error: "Les marqueurs sont indisponibles pour le moment.",
+  empty: "Aucun marqueur débloqué pour l’instant.",
+};
+
+/**
+ * Récompenses équipables (#168) : le catalogue chargé une fois pour toute l'apparence. Le
+ * marqueur de carte reste sur l'appareil, comme la palette : il ne passe pas par l'API.
+ */
 function AppearanceRewards({
   collection: { load, saving, equip },
+  mapMarker,
+  onChooseMapMarker,
 }: {
   collection: ReturnType<typeof useRewardCollection>;
+  mapMarker: MapMarkerId;
+  onChooseMapMarker: (marker: MapMarkerId) => void;
 }) {
   const { player } = useAuth();
 
@@ -448,6 +491,17 @@ function AppearanceRewards({
             <span className="reward-picker-banner-none" aria-hidden="true" />
           )
         }
+      />
+      <RewardPicker
+        slot="marker"
+        load={withKnownMarkers(load)}
+        saving={false}
+        selectedId={findMapMarker(mapMarker)?.rewardId ?? null}
+        onChoose={(id) => onChooseMapMarker(markerForReward(id).id)}
+        texts={MARKER_TEXTS}
+        renderPreview={(reward) => (
+          <MapMarkerPreview marker={markerForReward(reward?.id ?? null)} />
+        )}
       />
     </>
   );

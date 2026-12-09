@@ -178,6 +178,17 @@ Livré sur `feature/equipes-duels` ([#150](https://github.com/lMasshu/strave-lik
 
 **Fait par : @AlexisPonceyValdemar** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
 
+### Récompenses de progression (#168)
+
+Livré en quatre PR ([#168](https://github.com/lMasshu/strave-like-rpg/issues/168)) : cadres d’avatar (#181), bannière de profil (#182), palettes régionales (#183) et marqueur de la carte d’enregistrement. Tout se recalcule à la lecture depuis le niveau et les défis collectifs atteints ; on choisit dans **Paramètres › Apparence**, et **Profil › Récompenses** montre toute la collection. Règles et routes : [« Récompenses de progression »](api-reference.md#récompenses-de-progression-168). Schéma : `035_recompenses.sql` puis `036_recompenses_banniere.sql` sur une base existante ; palettes et marqueurs restent sur l’appareil, sans migration.
+
+- [x] **Tests ciblés (09/12/2026).** API : catalogue (seuils, avancement, vocabulaire sportif), routes (`400` sur une clé `palette` ou `marker`, `409` sur une récompense verrouillée) et intégrations PostGIS de `pgRewardRepo` : notification une seule fois par récompense, contribution tardive comptée, anciens défis nationaux sans cycle, régions distinctes. Mobile : cadres, bannière, palettes (contraste de 4,5:1 sur toutes les surfaces des deux modes), marqueurs (liste comparée au catalogue de l’API, dessin redessiné sans perdre le cap), retour à Lime Frost et au marqueur par défaut pour un compte qui ne les a pas débloqués, y compris après un changement de compte pendant la vérification.
+- [x] **Vérification complète (09/12/2026).** Formatage, lint, 1 469 tests frontend, 697 tests API avec PostGIS sur une base jetable, les deux builds et 46 scénarios Cypress avec API simulée. La suite frontend a été rejouée avec `--maxWorkers=8` (#129).
+- [x] **Recette navigateur (09/12/2026).** Base jetable, comptes de test ayant atteint des défis nationaux, un événement avec et sans image, trois régions puis les treize. En mode clair et sombre à 390 px : profil et profil public, Apparence, Récompenses, accueil sous trois palettes régionales, et carte d’enregistrement (fond Mapbox réel) avec chaque marqueur, en pastille puis en flèche orientée.
+- [ ] **Recette Android.** Sur téléphone, avec un compte qui a débloqué les marqueurs : la flèche suit le cap réel avec chacun d’eux, et un changement de marqueur pendant une sortie ne fait ni sauter ni disparaître la position. Une palette régionale reste lisible en clair et en sombre, barre d’état comprise. Après connexion d’un autre compte sur le même téléphone, l’application revient à Lime Frost et au marqueur par défaut.
+
+**Fait par : @AlexisPonceyValdemar** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
+
 ### 7. Valider la version candidate
 
 - [ ] **À faire — Exécuter la CI et la recette complète sur le même commit.**

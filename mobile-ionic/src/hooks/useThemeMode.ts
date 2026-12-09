@@ -5,6 +5,11 @@ import {
   regionalPaletteVariables,
   type RegionalPaletteId,
 } from "../services/regionalPalettes";
+import {
+  DEFAULT_MAP_MARKER,
+  mapMarkerOrDefault,
+  type MapMarkerId,
+} from "../services/mapMarkers";
 
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
@@ -17,6 +22,7 @@ export const DEFAULT_PALETTE: BasePalette = "lime-frost";
 const THEME_STORAGE_KEY = "stride_theme_preference";
 const PALETTE_STORAGE_KEY = "stride_color_palette";
 const MAP_THEME_STORAGE_KEY = "stride_map_theme";
+const MAP_MARKER_STORAGE_KEY = "stride_map_marker";
 const APPARENCE_MODIFIEE = "stride:apparence-modifiee";
 
 function suivrePreferences(actualiser: () => void) {
@@ -48,6 +54,18 @@ export function savePalette(palette: ColorPalette) {
 function readMapTheme(): MapThemePreference {
   const saved = localStorage.getItem(MAP_THEME_STORAGE_KEY);
   return saved === "light" || saved === "dark" ? saved : "app";
+}
+
+/** Marqueur de carte enregistré sur l'appareil (#168), celui par défaut sinon. */
+export function lireMarqueurCarte(): MapMarkerId {
+  return mapMarkerOrDefault(localStorage.getItem(MAP_MARKER_STORAGE_KEY) ?? "")
+    .id;
+}
+
+/** Enregistre le marqueur de carte sur l'appareil ; la carte le relit aussitôt. */
+export function saveMapMarker(marker: MapMarkerId) {
+  localStorage.setItem(MAP_MARKER_STORAGE_KEY, marker);
+  window.dispatchEvent(new Event(APPARENCE_MODIFIEE));
 }
 
 function isColorPalette(value: string | null): value is ColorPalette {
@@ -121,6 +139,11 @@ export function useThemeMode() {
     readMapTheme,
     () => "app" as const,
   );
+  const mapMarker = useSyncExternalStore<MapMarkerId>(
+    suivrePreferences,
+    lireMarqueurCarte,
+    () => DEFAULT_MAP_MARKER,
+  );
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme);
 
   useEffect(() => {
@@ -162,6 +185,7 @@ export function useThemeMode() {
   }, [resolvedTheme, setTheme]);
 
   const setPalette = useCallback(savePalette, []);
+  const setMapMarker = useCallback(saveMapMarker, []);
 
   const setMapTheme = useCallback((value: MapThemePreference) => {
     localStorage.setItem(MAP_THEME_STORAGE_KEY, value);
@@ -174,6 +198,8 @@ export function useThemeMode() {
     mapTheme,
     resolvedMapTheme: mapTheme === "app" ? resolvedTheme : mapTheme,
     setMapTheme,
+    mapMarker,
+    setMapMarker,
     palette,
     toggleTheme,
     setTheme,

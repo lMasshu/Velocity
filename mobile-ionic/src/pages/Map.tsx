@@ -77,6 +77,7 @@ import { getLivePaceCaption } from "../services/livePacePresentation";
 import { createActivityPayload } from "../services/activityPayload";
 import { createWorkoutTrackFeature } from "../services/workoutTrack";
 import { addRouteArrowLayer } from "../services/mapRouteArrows";
+import { mapMarkerHtml, mapMarkerOrDefault } from "../services/mapMarkers";
 import "./Map.css";
 
 // Flèche orientée par le cap du téléphone, pastille neutre sans cap fiable.
@@ -182,7 +183,7 @@ const MapPage: React.FC = () => {
   const currentCoordsRef = useRef<[number, number][]>([]);
 
   // Synchronisation dynamique avec le thème Lime Frost (Clair / Sombre)
-  const { resolvedMapTheme } = useThemeMode();
+  const { resolvedMapTheme, mapMarker } = useThemeMode();
   const isDark = resolvedMapTheme === "dark";
   const [activeTheme, setActiveTheme] = useState<MapTheme>(() =>
     isDark ? "dark" : "outdoors",
@@ -834,6 +835,15 @@ const MapPage: React.FC = () => {
     showHeading,
   );
 
+  // Marqueur choisi dans Apparence (#168) : redessiné sur place s'il change pendant la sortie.
+  const markerHtml = mapMarkerHtml(mapMarkerOrDefault(mapMarker));
+  const markerHtmlRef = useRef(markerHtml);
+  useEffect(() => {
+    markerHtmlRef.current = markerHtml;
+    const marker = workoutPlayerMarkerRef.current;
+    if (marker) marker.getElement().innerHTML = markerHtml;
+  }, [markerHtml]);
+
   // Pastille du joueur animée en direct sur la carte
   useEffect(() => {
     const map = mapInstance.current;
@@ -851,9 +861,7 @@ const MapPage: React.FC = () => {
     if (!workoutPlayerMarkerRef.current) {
       const el = document.createElement("div");
       el.className = "workout-player-marker";
-      el.innerHTML =
-        '<div class="workout-marker-pulse"></div><div class="workout-marker-dot"></div>' +
-        '<svg class="workout-marker-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 21 12 16.5 4 21Z"/></svg>';
+      el.innerHTML = markerHtmlRef.current;
       const marker = new mapboxgl.Marker({
         element: el,
         rotationAlignment: "map",

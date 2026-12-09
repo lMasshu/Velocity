@@ -210,6 +210,53 @@ describe("Rewards", () => {
     localStorage.clear();
   });
 
+  it("montre les marqueurs de carte, équipé selon le choix de l'appareil", async () => {
+    localStorage.setItem("stride_map_marker", "balise");
+    mocks.getRewards.mockResolvedValue({
+      rewards: [
+        reward({
+          id: "marker-regions-2",
+          slot: "marker",
+          name: "Marqueur Balise",
+          rarity: "rare",
+          progress: 2,
+          target: 2,
+        }),
+        reward({
+          id: "marker-regions-5",
+          slot: "marker",
+          name: "Marqueur Comète",
+          rarity: "epic",
+          unlocked: false,
+          progress: 2,
+          target: 5,
+        }),
+        reward({
+          id: "marker-regions-8",
+          slot: "marker",
+          name: "Marqueur Futur",
+          rarity: "epic",
+          progress: 8,
+          target: 8,
+        }),
+      ],
+      equipped: { frame: null, banner: null },
+    });
+    const { container } = renderRewards();
+
+    const markers = within(
+      (
+        await screen.findByRole("heading", { name: "Marqueurs de carte" })
+      ).closest("section")!,
+    );
+    expect(markers.getByText("1 sur 2")).toBeInTheDocument();
+    expect(card("Marqueur Balise").getByText("Équipé")).toBeInTheDocument();
+    expect(card("Marqueur Comète").getByText(/Verrouillé/)).toBeInTheDocument();
+    expect(screen.queryByText("Marqueur Futur")).toBeNull();
+    expect(container.querySelectorAll(".rewards-marker img")).toHaveLength(4);
+    localStorage.clear();
+  });
+
   it("affiche une erreur si les récompenses ne se chargent pas", async () => {
     mocks.getRewards.mockRejectedValue(new Error("Hors ligne"));
     renderRewards();

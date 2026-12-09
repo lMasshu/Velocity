@@ -577,7 +577,7 @@ function isNonNegativeNumber(value: unknown): value is number {
 }
 
 /** Emplacements de récompense que cette version de l'application sait afficher. */
-export const REWARD_SLOTS = ["frame", "banner", "palette"] as const;
+export const REWARD_SLOTS = ["frame", "banner", "palette", "marker"] as const;
 export type RewardSlot = (typeof REWARD_SLOTS)[number];
 /** Emplacements enregistrés sur le compte ; la palette reste propre à l'appareil. */
 export type EquippableSlot = keyof EquippedRewardsDto;

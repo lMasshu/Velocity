@@ -20,6 +20,17 @@ const palette = (code: string, unlocked: boolean): RewardDto => ({
   target: 1,
 });
 
+const marker = (target: number, unlocked: boolean): RewardDto => ({
+  id: `marker-regions-${target}`,
+  slot: "marker",
+  name: "Marqueur",
+  description: "Condition",
+  rarity: "rare",
+  unlocked,
+  progress: unlocked ? target : 1,
+  target,
+});
+
 const savedPalette = () => localStorage.getItem("stride_color_palette");
 
 describe("useDeviceRewardsCheck", () => {
@@ -103,6 +114,38 @@ describe("useDeviceRewardsCheck", () => {
 
     expect(mocks.getRewards.mock.calls[0][0].aborted).toBe(true);
     expect(savedPalette()).toBe("region-53");
+  });
+
+  it("vérifie la palette et le marqueur en une lecture, et ne retire que ce qui n'est pas débloqué", async () => {
+    localStorage.setItem("stride_color_palette", "region-53");
+    localStorage.setItem("stride_map_marker", "comete");
+    mocks.getRewards.mockResolvedValue({
+      rewards: [palette("53", true), marker(5, false)],
+      equipped: { frame: null, banner: null },
+    });
+
+    renderHook(() => useDeviceRewardsCheck("bob"));
+
+    await waitFor(() =>
+      expect(localStorage.getItem("stride_map_marker")).toBe("default"),
+    );
+    expect(mocks.getRewards).toHaveBeenCalledTimes(1);
+    expect(savedPalette()).toBe("region-53");
+  });
+
+  it("garde un marqueur débloqué, et ne lit rien pour le marqueur par défaut", async () => {
+    localStorage.setItem("stride_map_marker", "balise");
+    mocks.getRewards.mockResolvedValue({
+      rewards: [marker(2, true)],
+      equipped: { frame: null, banner: null },
+    });
+    renderHook(() => useDeviceRewardsCheck("alice"));
+    await waitFor(() => expect(mocks.getRewards).toHaveBeenCalledTimes(1));
+    expect(localStorage.getItem("stride_map_marker")).toBe("balise");
+
+    localStorage.setItem("stride_map_marker", "default");
+    renderHook(() => useDeviceRewardsCheck("bob"));
+    expect(mocks.getRewards).toHaveBeenCalledTimes(1);
   });
 
   it("garde le choix hors ligne et ne vérifie ni palette de base ni joueur absent", async () => {
