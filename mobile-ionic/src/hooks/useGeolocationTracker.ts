@@ -384,7 +384,10 @@ export function useGeolocationTracker(
               locationLog: recoverAndroidFixes,
             },
             (location, backgroundError) => {
-              if (cancelled || document.visibilityState === "visible") return;
+              // Écran verrouillé, la page reste « visible » : on ne peut pas se fier à
+              // l'état de la page. Les doublons avec le suivi au premier plan sont
+              // rejetés par horodatage dans handleValidPosition.
+              if (cancelled) return;
               if (backgroundError || !location) {
                 lastFixRef.current = null;
                 listeners.current.onSignalLost?.();

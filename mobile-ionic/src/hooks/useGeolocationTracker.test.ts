@@ -818,12 +818,13 @@ describe("suivi en arrière-plan pendant une sortie", () => {
       ),
     );
     expect(onPosition).toHaveBeenCalledTimes(1);
-    act(() => backgroundCallback?.(location()));
-    expect(onPosition).toHaveBeenCalledTimes(1);
-
-    visibility.mockReturnValue("hidden");
+    // Écran verrouillé : la page reste « visible », mais le point du service est pris.
     act(() => backgroundCallback?.(location()));
     expect(onPosition).toHaveBeenCalledTimes(2);
+
+    visibility.mockReturnValue("hidden");
+    act(() => backgroundCallback?.(location({ time: 1800000000050 })));
+    expect(onPosition).toHaveBeenCalledTimes(3);
     expect(result.current.status).toBe("tracking");
     expect(onPosition).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -840,7 +841,7 @@ describe("suivi en arrière-plan pendant une sortie", () => {
         ),
       ),
     );
-    expect(onPosition).toHaveBeenCalledTimes(2);
+    expect(onPosition).toHaveBeenCalledTimes(3);
     visibility.mockReturnValue("visible");
     act(() =>
       foregroundCallback(
@@ -850,7 +851,7 @@ describe("suivi en arrière-plan pendant une sortie", () => {
         ),
       ),
     );
-    expect(onPosition).toHaveBeenCalledTimes(3);
+    expect(onPosition).toHaveBeenCalledTimes(4);
 
     unmount();
     expect(BackgroundGeolocation.stop).toHaveBeenCalled();
