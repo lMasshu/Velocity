@@ -86,9 +86,12 @@ export function continuousSpeedHistory(
     : [];
 }
 
+/** Bruit de position mesuré à l'arrêt sur 3 à 6 s : jusqu'à environ 3 m, précision annoncée de 10 m. */
+const SPEED_NOISE_FLOOR_M = 3;
+
 /**
- * Vitesse (m/s) entre une mesure actuelle et une mesure datée de 3 à 6 s.
- * Sur 3 s, la marche (1 à 2 m/s) dépasse le bruit GPS ; l'arrêt reste à 0.
+ * Vitesse (m/s) entre une mesure actuelle et la plus ancienne mesure datée de 3 à 6 s.
+ * Une base de 3 à 6 s laisse la marche (1,3 m/s) dépasser le bruit GPS ; l'arrêt reste à 0.
  * Renvoie null sans historique suffisant.
  */
 export function speedOverWindow(
@@ -97,17 +100,19 @@ export function speedOverWindow(
   timestamp: number,
   accuracy: number,
 ): number | null {
-  let anchor: SpeedFix | null = null;
-  // L'historique est chronologique : la dernière mesure acceptable est la plus récente.
-  for (const fix of history) {
+  // L'historique est chronologique : la première mesure dans la fenêtre est la plus ancienne.
+  const anchor = history.find((fix) => {
     const age = timestamp - fix.timestamp;
-    if (age >= SPEED_WINDOW_MIN_MS && age <= SPEED_WINDOW_MAX_MS) anchor = fix;
-  }
+    return age >= SPEED_WINDOW_MIN_MS && age <= SPEED_WINDOW_MAX_MS;
+  });
   if (!anchor) return null;
   const seconds = (timestamp - anchor.timestamp) / 1000;
   const meters = haversineMeters(coords, anchor.coords);
-  const noise = Math.max(anchor.accuracy, accuracy) * 0.5;
-  return meters <= noise ? 0 : meters / seconds;
+  const floor = Math.max(
+    SPEED_NOISE_FLOOR_M,
+    Math.max(anchor.accuracy, accuracy) * 0.25,
+  );
+  return meters <= floor ? 0 : meters / seconds;
 }
 
 export const GPS_TRACKING_OPTIONS = {
@@ -239,25 +244,34 @@ export function useGeolocationTracker(
       // Calcul ou fiabilisation de la vitesse (fallback dérivé si coords.speed est null sur mobile)
       let speed: number | null = null;
       let speedSource: "native" | "derived" | null = null;
-      if (
+      const nativeSpeed =
         typeof coords.speed === "number" &&
         Number.isFinite(coords.speed) &&
         coords.speed >= 0
-      ) {
-        speed = coords.speed;
+          ? coords.speed
+          : null;
+      // Le téléphone (écran allumé comme éteint) rapporte souvent 0 faute de mesure :
+      // un 0 natif ne prime pas sur un déplacement mesuré sur la fenêtre.
+      const windowSpeed =
+        accuracy !== null && accuracy <= 25
+          ? speedOverWindow(
+              continuousSpeedHistory(speedWindowRef.current, timestamp),
+              [coords.longitude, coords.latitude],
+              timestamp,
+              accuracy,
+            )
+          : null;
+      if (nativeSpeed !== null && nativeSpeed > 0) {
+        speed = nativeSpeed;
+        speedSource = "native";
+      } else if (windowSpeed !== null) {
+        speed = windowSpeed;
+        speedSource = "derived";
+      } else if (nativeSpeed !== null) {
+        speed = nativeSpeed;
         speedSource = "native";
       } else if (accuracy !== null && accuracy <= 25) {
-        // Fenêtre de 3 à 6 s : la marche (1 à 2 m/s) se distingue du bruit GPS.
-        const windowSpeed = speedOverWindow(
-          continuousSpeedHistory(speedWindowRef.current, timestamp),
-          [coords.longitude, coords.latitude],
-          timestamp,
-          accuracy,
-        );
-        if (windowSpeed !== null) {
-          speed = windowSpeed;
-          speedSource = "derived";
-        } else if (lastFixRef.current) {
+        if (lastFixRef.current) {
           // Pas encore 3 s d'historique : estimation sur le dernier intervalle.
           const prev = lastFixRef.current;
           const deltaSeconds = (timestamp - prev.timestamp) / 1000;

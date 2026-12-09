@@ -605,6 +605,35 @@ describe("useGeolocationTracker hook", () => {
     });
   });
 
+  it("ignore un speed natif à 0 quand le téléphone marche (écran allumé ou éteint)", async () => {
+    const { result } = renderHook(() => useGeolocationTracker(true));
+    await waitFor(() => expect(watchCallback).not.toBeNull());
+    // Le téléphone rapporte 0 à chaque point alors qu'on avance d'environ 1,3 m/s.
+    const fixes = [0, 1, 2, 3, 4].map((i) => ({
+      latitude: 49.8941,
+      longitude: 2.2958 + (i * 1.3) / 74_500,
+      time: 1700000000000 + i * 1000,
+    }));
+    for (const fix of fixes) {
+      act(() =>
+        watchCallback?.(
+          createMockPosition(
+            {
+              latitude: fix.latitude,
+              longitude: fix.longitude,
+              speed: 0,
+              accuracy: 10,
+            },
+            fix.time,
+          ),
+        ),
+      );
+    }
+    expect(result.current.position?.speedSource).toBe("derived");
+    expect(result.current.position?.speed).toBeGreaterThan(1);
+    expect(result.current.position?.speed).toBeLessThan(1.7);
+  });
+
   it("should calculate derived speed when coords.speed is null on mobile browser", async () => {
     const { result } = renderHook(() => useGeolocationTracker(true));
 
