@@ -9,9 +9,18 @@ import type {
   RouteActivity,
   RouteAssignment,
   RouteLibraryRepository,
+  RouteSort,
 } from '../../../core/ports/routeLibraryRepository.js';
 import { toLineStringGeoJson } from './pgActivityRepo.js';
 import { isUuid } from './pgErrors.js';
+
+/** Liste blanche des tris : `ORDER BY` ne reçoit jamais de texte du client. */
+const ORDER_BY: Record<RouteSort, string> = {
+  nearest: 'distance_from_origin, player_count DESC, id',
+  shortest: 'distance_meters, distance_from_origin, id',
+  longest: 'distance_meters DESC, distance_from_origin, id',
+  popular: 'player_count DESC, completion_count DESC, distance_from_origin, id',
+};
 
 interface RouteRow {
   id: string;
@@ -189,7 +198,7 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
         WHERE (player_count >= $3 OR import_ref IS NOT NULL)
           AND activity_type = ANY($4::text[])
           AND ST_DWithin(start_point, origin, $5)
-        ORDER BY distance_from_origin, player_count DESC, id
+        ORDER BY ${ORDER_BY[query.sort]}
         LIMIT $6`,
       [
         query.origin.longitude,

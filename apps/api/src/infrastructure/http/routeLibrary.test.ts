@@ -134,12 +134,48 @@ describe('bibliothèque de parcours (HTTP)', () => {
     }
   });
 
+  it('trie la liste par proximité (par défaut) ou par longueur', async () => {
+    const repo = new InMemoryRouteLibraryRepository();
+    const save = (importRef: string, east: number, distanceMeters: number) =>
+      repo.saveImportedRoute({
+        importRef,
+        name: importRef,
+        activityType: 'run',
+        coordinates: loop(east),
+        distanceMeters,
+        elevationGainMeters: 10,
+        isLoop: true,
+      });
+    await save('proche-long', 0, 8000);
+    await save('loin-court', 1500, 3000);
+    const app = await buildTestApp({ routeLibraryRepo: repo });
+    try {
+      const lea = await registerPlayer(app);
+      const names = async (sort: string) =>
+        (await app.inject({ url: `${listUrl}${sort}`, headers: lea.headers }))
+          .json()
+          .routes.map((route: { name: string }) => route.name);
+      expect(await names('')).toEqual(['proche-long', 'loin-court']);
+      expect(await names('&sort=nearest')).toEqual(['proche-long', 'loin-court']);
+      expect(await names('&sort=shortest')).toEqual(['loin-court', 'proche-long']);
+      expect(await names('&sort=longest')).toEqual(['proche-long', 'loin-court']);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('refuse une requête invalide et masque les parcours non publiés', async () => {
     const app = await buildTestApp();
     try {
       const lea = await registerPlayer(app);
       expect((await app.inject({ url: listUrl })).statusCode).toBe(401);
-      for (const query of ['lat=91&lng=4', 'lat=45&lng=4&radiusKm=7', 'lat=45&lng=4&sport=swim', 'lng=4']) {
+      for (const query of [
+        'lat=91&lng=4',
+        'lat=45&lng=4&radiusKm=7',
+        'lat=45&lng=4&sport=swim',
+        'lat=45&lng=4&sort=random',
+        'lng=4',
+      ]) {
         expect((await app.inject({ url: `/api/routes?${query}`, headers: lea.headers })).statusCode).toBe(400);
       }
       expect((await app.inject({ url: '/api/routes/pas-un-uuid', headers: lea.headers })).statusCode).toBe(404);

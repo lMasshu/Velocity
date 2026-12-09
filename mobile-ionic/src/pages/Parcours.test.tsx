@@ -90,7 +90,13 @@ describe("Bibliothèque de parcours", () => {
 
     const card = await screen.findByRole("link", { name: /Boucle de 5,2 km/ });
     expect(list).toHaveBeenCalledWith(
-      { latitude: 45.7578, longitude: 4.832, radiusKm: 10, sport: null },
+      {
+        latitude: 45.7578,
+        longitude: 4.832,
+        radiusKm: 10,
+        sport: null,
+        sort: "nearest",
+      },
       expect.any(AbortSignal),
     );
     expect(card).toHaveTextContent("Moyen");
@@ -153,6 +159,44 @@ describe("Bibliothèque de parcours", () => {
     expect(
       await screen.findByText("Aucun parcours de vtt à moins de 25 km."),
     ).toBeInTheDocument();
+  });
+
+  it("trie la liste, tri gardé dans l'URL et relu au chargement", async () => {
+    const list = vi.spyOn(apiClient, "getLibraryRoutes").mockResolvedValue([]);
+    renderList("/parcours?tri=longest");
+    const sorting = screen.getByRole("combobox", { name: "Trier par" });
+    expect(sorting).toHaveValue("longest");
+    expect(
+      [...sorting.querySelectorAll("option")].map((o) => o.textContent),
+    ).toEqual([
+      "Départ le plus proche",
+      "Plus courts d’abord",
+      "Plus longs d’abord",
+      "Plus fréquentés",
+    ]);
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: "longest" }),
+        expect.any(AbortSignal),
+      ),
+    );
+
+    fireEvent.change(sorting, { target: { value: "popular" } });
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: "popular", radiusKm: 10 }),
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(screen.getByTestId("where")).toHaveTextContent(
+      "/parcours?tri=popular",
+    );
+
+    // Le tri par défaut ne s'écrit pas dans l'URL.
+    fireEvent.change(sorting, { target: { value: "nearest" } });
+    await waitFor(() =>
+      expect(screen.getByTestId("where")).toHaveTextContent(/^\/parcours$/),
+    );
   });
 
   it("propose tous les sports enregistrables, sans la natation", () => {

@@ -21,6 +21,7 @@ import type {
   RouteActivity,
   RouteAssignment,
   RouteLibraryRepository,
+  RouteSort,
 } from '../ports/routeLibraryRepository.js';
 
 /** Personnes différentes nécessaires pour publier un parcours. */
@@ -44,6 +45,9 @@ export const ROUTE_LOOP_TOLERANCE_METERS = 200;
 export const ROUTE_RADIUS_KM = [2, 5, 10, 25, 50] as const;
 export const ROUTE_DEFAULT_RADIUS_KM = 10;
 export const ROUTE_LIST_LIMIT = 50;
+/** Ordres proposés pour la liste (voir `RouteSort`). */
+export const ROUTE_SORTS = ['nearest', 'shortest', 'longest', 'popular'] as const satisfies readonly RouteSort[];
+export const ROUTE_DEFAULT_SORT: RouteSort = 'nearest';
 /** Points gardés au plus dans le tracé d'un parcours (liste et fiche restent légères). */
 export const ROUTE_MAX_POINTS = 400;
 /** Points comparés au plus par tracé : au-delà, le calcul coûte sans gagner en précision. */
@@ -334,12 +338,14 @@ export class RouteLibraryService {
     origin: { longitude: number; latitude: number };
     radiusKm: number;
     sport: LibrarySport | null;
+    sort?: RouteSort;
   }): Promise<NearbyPublishedRoute[]> {
     const routes = await this.repo.findNearby({
       origin: params.origin,
       radiusMeters: params.radiusKm * 1000,
       sports: params.sport ? [params.sport] : ROUTE_LIBRARY_SPORTS,
       minPlayers: ROUTE_LIBRARY_MIN_PLAYERS,
+      sort: params.sort ?? ROUTE_DEFAULT_SORT,
       limit: ROUTE_LIST_LIMIT,
     });
     return routes.map(withDifficulty);

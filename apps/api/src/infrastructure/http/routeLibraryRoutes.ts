@@ -4,7 +4,9 @@ import { ACTIVITY_TYPES } from '../../core/entities/activity.js';
 import {
   isLibrarySport,
   ROUTE_DEFAULT_RADIUS_KM,
+  ROUTE_DEFAULT_SORT,
   ROUTE_RADIUS_KM,
+  ROUTE_SORTS,
   type PublishedRoute,
   type RouteLibraryService,
 } from '../../core/services/routeLibrary.js';
@@ -17,6 +19,7 @@ const listQuery = z.object({
     .refine((value) => (ROUTE_RADIUS_KM as readonly number[]).includes(value))
     .default(ROUTE_DEFAULT_RADIUS_KM),
   sport: z.enum(ACTIVITY_TYPES).refine(isLibrarySport).optional(),
+  sort: z.enum(ROUTE_SORTS).default(ROUTE_DEFAULT_SORT),
 });
 const routeParams = z.object({ id: z.string().uuid() });
 
@@ -45,12 +48,13 @@ export function registerRouteLibraryRoutes(
 ): void {
   app.get('/api/routes', { preHandler: authenticate }, async (req, reply) => {
     const parsed = listQuery.safeParse(req.query);
-    if (!parsed.success) return reply.status(400).send({ error: 'Position, rayon ou sport invalide.' });
-    const { lat, lng, radiusKm, sport } = parsed.data;
+    if (!parsed.success) return reply.status(400).send({ error: 'Position, rayon, sport ou tri invalide.' });
+    const { lat, lng, radiusKm, sport, sort } = parsed.data;
     const routes = await routeLibrary.listNearby({
       origin: { latitude: lat, longitude: lng },
       radiusKm,
       sport: sport && isLibrarySport(sport) ? sport : null,
+      sort,
     });
     return {
       routes: routes.map((route) => ({

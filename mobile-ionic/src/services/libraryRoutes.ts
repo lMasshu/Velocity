@@ -46,6 +46,20 @@ export function isRouteRadius(value: number): value is RouteRadiusKm {
   return (ROUTE_RADIUS_KM as readonly number[]).includes(value);
 }
 
+/** Ordres de la liste (mêmes valeurs que l'API), appliqués par le serveur avant la limite. */
+export const ROUTE_SORTS = [
+  { id: "nearest", label: "Départ le plus proche" },
+  { id: "shortest", label: "Plus courts d’abord" },
+  { id: "longest", label: "Plus longs d’abord" },
+  { id: "popular", label: "Plus fréquentés" },
+] as const;
+export type RouteSort = (typeof ROUTE_SORTS)[number]["id"];
+export const DEFAULT_ROUTE_SORT: RouteSort = "nearest";
+
+export function isRouteSort(value: unknown): value is RouteSort {
+  return ROUTE_SORTS.some((option) => option.id === value);
+}
+
 export const DIFFICULTY_LABELS: Record<RouteDifficulty, string> = {
   easy: "Facile",
   medium: "Moyen",

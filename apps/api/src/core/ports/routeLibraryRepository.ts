@@ -43,11 +43,19 @@ export interface AssignActivityInput {
 
 export type RouteAssignment = 'joined' | 'created' | 'already-assigned';
 
+/**
+ * Ordre de la liste, appliqué avant la limite : départ le plus proche, parcours le plus
+ * court ou le plus long, ou le plus fréquenté (personnes, puis passages). À égalité, le
+ * départ le plus proche passe en premier.
+ */
+export type RouteSort = 'nearest' | 'shortest' | 'longest' | 'popular';
+
 export interface NearbyRoutesQuery {
   origin: { longitude: number; latitude: number };
   radiusMeters: number;
   sports: readonly ActivityType[];
   minPlayers: number;
+  sort: RouteSort;
   limit: number;
 }
 
@@ -68,7 +76,7 @@ export interface RouteLibraryRepository {
    * d'import n'est enregistrée qu'une fois.
    */
   saveImportedRoute(input: ImportedRouteInput): Promise<'created' | 'exists'>;
-  /** Parcours publiés dont le départ est dans le rayon, du plus proche au plus lointain. */
+  /** Parcours publiés dont le départ est dans le rayon, dans l'ordre `query.sort`. */
   findNearby(query: NearbyRoutesQuery): Promise<NearbyLibraryRoute[]>;
   /** Parcours publié (au moins `minPlayers` personnes), sinon `null`. */
   findPublished(id: string, minPlayers: number): Promise<LibraryRoute | null>;

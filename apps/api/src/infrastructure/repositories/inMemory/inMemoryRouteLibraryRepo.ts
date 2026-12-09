@@ -8,8 +8,20 @@ import type {
   RouteActivity,
   RouteAssignment,
   RouteLibraryRepository,
+  RouteSort,
 } from '../../../core/ports/routeLibraryRepository.js';
 import { isPublishedRoute, metersBetween } from '../../../core/services/routeLibrary.js';
+
+type Compare = (a: NearbyLibraryRoute, b: NearbyLibraryRoute) => number;
+const nearest: Compare = (a, b) => a.distanceFromOriginMeters - b.distanceFromOriginMeters;
+/** Même ordre que `ORDER_BY` de `pgRouteLibraryRepo.ts`. */
+const COMPARE: Record<RouteSort, Compare> = {
+  nearest: (a, b) => nearest(a, b) || b.playerCount - a.playerCount,
+  shortest: (a, b) => a.distanceMeters - b.distanceMeters || nearest(a, b),
+  longest: (a, b) => b.distanceMeters - a.distanceMeters || nearest(a, b),
+  popular: (a, b) =>
+    b.playerCount - a.playerCount || b.completionCount - a.completionCount || nearest(a, b),
+};
 
 interface Completion {
   activityId: string;
@@ -143,10 +155,7 @@ export class InMemoryRouteLibraryRepository implements RouteLibraryRepository {
           query.sports.includes(route.activityType) &&
           route.distanceFromOriginMeters <= query.radiusMeters,
       )
-      .sort(
-        (a, b) =>
-          a.distanceFromOriginMeters - b.distanceFromOriginMeters || b.playerCount - a.playerCount,
-      )
+      .sort(COMPARE[query.sort])
       .slice(0, query.limit);
   }
 

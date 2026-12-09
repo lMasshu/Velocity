@@ -16,15 +16,19 @@ import type { SportType } from "../services/activityStats";
 import { sportLabel } from "../services/friendActivityFormat";
 import {
   DEFAULT_ROUTE_RADIUS_KM,
+  DEFAULT_ROUTE_SORT,
   DIFFICULTY_LABELS,
   distanceFromMeLabel,
   formatKm,
   isRouteRadius,
+  isRouteSort,
   peopleLabel,
   ROUTE_RADIUS_KM,
+  ROUTE_SORTS,
   routeDisplayTitle,
   type NearbyLibraryRouteDto,
   type RouteRadiusKm,
+  type RouteSort,
 } from "../services/libraryRoutes";
 import { formatMetricNumber } from "../services/formatMetricNumber";
 import { isRecordableSport, RECORDABLE_SPORTS } from "../services/workoutSport";
@@ -55,6 +59,8 @@ const Parcours: React.FC = () => {
   const radiusKm: RouteRadiusKm = isRouteRadius(rawRadius)
     ? rawRadius
     : DEFAULT_ROUTE_RADIUS_KM;
+  const rawSort = params.get("tri");
+  const sort: RouteSort = isRouteSort(rawSort) ? rawSort : DEFAULT_ROUTE_SORT;
   const setParam = (key: string, value: string | null) =>
     setParams(
       (current) => {
@@ -84,7 +90,7 @@ const Parcours: React.FC = () => {
     const controller = new AbortController();
     setList({ status: "loading" });
     apiClient
-      .getLibraryRoutes({ ...origin, radiusKm, sport }, controller.signal)
+      .getLibraryRoutes({ ...origin, radiusKm, sport, sort }, controller.signal)
       .then(
         (routes) => setList({ status: "ready", routes }),
         (error: unknown) => {
@@ -99,7 +105,7 @@ const Parcours: React.FC = () => {
         },
       );
     return () => controller.abort();
-  }, [origin, radiusKm, sport, attempt]);
+  }, [origin, radiusKm, sport, sort, attempt]);
 
   const linkState = (route: NearbyLibraryRouteDto): RouteLinkState => ({
     from: location.pathname + location.search,
@@ -189,6 +195,27 @@ const Parcours: React.FC = () => {
               >
                 <option value="">Tous les sports</option>
                 {RECORDABLE_SPORTS.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="sq-parcours-sport-field">
+              <span>Trier par</span>
+              <select
+                value={sort}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setParam(
+                    "tri",
+                    isRouteSort(value) && value !== DEFAULT_ROUTE_SORT
+                      ? value
+                      : null,
+                  );
+                }}
+              >
+                {ROUTE_SORTS.map((option) => (
                   <option key={option.id} value={option.id}>
                     {option.label}
                   </option>
