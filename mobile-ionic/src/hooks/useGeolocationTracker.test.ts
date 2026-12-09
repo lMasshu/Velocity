@@ -15,6 +15,7 @@ import {
 import {
   BACKGROUND_TRACKING_NOTIFICATION,
   backgroundLocationToPosition,
+  speedOverWindow,
   useGeolocationTracker,
 } from "./useGeolocationTracker";
 import { useActiveWorkout } from "./useActiveWorkout";
@@ -604,6 +605,35 @@ describe("useGeolocationTracker hook", () => {
     });
   });
 
+  it("ignore un speed natif à 0 quand le téléphone marche (écran allumé ou éteint)", async () => {
+    const { result } = renderHook(() => useGeolocationTracker(true));
+    await waitFor(() => expect(watchCallback).not.toBeNull());
+    // Le téléphone rapporte 0 à chaque point alors qu'on avance d'environ 1,3 m/s.
+    const fixes = [0, 1, 2, 3, 4].map((i) => ({
+      latitude: 49.8941,
+      longitude: 2.2958 + (i * 1.3) / 74_500,
+      time: 1700000000000 + i * 1000,
+    }));
+    for (const fix of fixes) {
+      act(() =>
+        watchCallback?.(
+          createMockPosition(
+            {
+              latitude: fix.latitude,
+              longitude: fix.longitude,
+              speed: 0,
+              accuracy: 10,
+            },
+            fix.time,
+          ),
+        ),
+      );
+    }
+    expect(result.current.position?.speedSource).toBe("derived");
+    expect(result.current.position?.speed).toBeGreaterThan(1);
+    expect(result.current.position?.speed).toBeLessThan(1.7);
+  });
+
   it("should calculate derived speed when coords.speed is null on mobile browser", async () => {
     const { result } = renderHook(() => useGeolocationTracker(true));
 
@@ -818,12 +848,13 @@ describe("suivi en arrière-plan pendant une sortie", () => {
       ),
     );
     expect(onPosition).toHaveBeenCalledTimes(1);
-    act(() => backgroundCallback?.(location()));
-    expect(onPosition).toHaveBeenCalledTimes(1);
-
-    visibility.mockReturnValue("hidden");
+    // Écran verrouillé : la page reste « visible », mais le point du service est pris.
     act(() => backgroundCallback?.(location()));
     expect(onPosition).toHaveBeenCalledTimes(2);
+
+    visibility.mockReturnValue("hidden");
+    act(() => backgroundCallback?.(location({ time: 1800000000050 })));
+    expect(onPosition).toHaveBeenCalledTimes(3);
     expect(result.current.status).toBe("tracking");
     expect(onPosition).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -840,7 +871,7 @@ describe("suivi en arrière-plan pendant une sortie", () => {
         ),
       ),
     );
-    expect(onPosition).toHaveBeenCalledTimes(2);
+    expect(onPosition).toHaveBeenCalledTimes(3);
     visibility.mockReturnValue("visible");
     act(() =>
       foregroundCallback(
@@ -850,7 +881,7 @@ describe("suivi en arrière-plan pendant une sortie", () => {
         ),
       ),
     );
-    expect(onPosition).toHaveBeenCalledTimes(3);
+    expect(onPosition).toHaveBeenCalledTimes(4);
 
     unmount();
     expect(BackgroundGeolocation.stop).toHaveBeenCalled();
@@ -971,5 +1002,33 @@ describe("suivi en arrière-plan pendant une sortie", () => {
       timestamp: 42,
       coords: { latitude: 49.8941, speed: 3.2, heading: 90, course: null },
     });
+  });
+});
+
+describe("speedOverWindow", () => {
+  const start: [number, number] = [2.2958, 49.8941];
+  // À cette latitude, un degré de longitude ≈ 74 500 m.
+  const eastOf = (meters: number): [number, number] => [
+    start[0] + meters / 74_500,
+    start[1],
+  ];
+
+  it("donne une vitesse de marche après 3 s, là où un pas d'une seconde reste sous le bruit", () => {
+    const history = [{ coords: start, timestamp: 0, accuracy: 4 }];
+    // 1,3 m/s pendant 3,5 s : 4,55 m, au-dessus du bruit (2 m).
+    const speed = speedOverWindow(history, eastOf(4.55), 3500, 4);
+    expect(speed).toBeGreaterThan(1.1);
+    expect(speed).toBeLessThan(1.5);
+  });
+
+  it("renvoie 0 à l'arrêt, dans le bruit GPS", () => {
+    const history = [{ coords: start, timestamp: 0, accuracy: 4 }];
+    expect(speedOverWindow(history, eastOf(1), 4000, 4)).toBe(0);
+  });
+
+  it("ne calcule rien sans mesure entre 3 et 6 s", () => {
+    const history = [{ coords: start, timestamp: 0, accuracy: 4 }];
+    expect(speedOverWindow(history, eastOf(5), 1000, 4)).toBeNull();
+    expect(speedOverWindow(history, eastOf(5), 7000, 4)).toBeNull();
   });
 });

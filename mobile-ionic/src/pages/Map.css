@@ -1,3 +1,64 @@
+/* Alerte d'allure pendant la sortie : carte alignée sur les statistiques. */
+.sq-pace-alert-live {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 16px;
+}
+
+.sq-pace-alert-live-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sq-pace-alert-live-toggle {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-full);
+  background: var(--sq-surface-card-subtle);
+  color: var(--sq-text-main);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.sq-pace-alert-live-zone {
+  font-size: 1.4rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--sq-text-main);
+}
+
+.sq-pace-alert-live-zone.zone-in {
+  color: var(--sq-green-athletic);
+}
+
+.sq-pace-alert-live-zone.zone-fast,
+.sq-pace-alert-live-zone.zone-slow {
+  color: var(--ion-color-warning, #ffc409);
+}
+
+.sq-pace-alert-live-zone.zone-unavailable,
+.sq-pace-alert-live-zone.zone-stopped,
+.sq-pace-alert-live-zone.zone-weak,
+.sq-pace-alert-live-zone.zone-off {
+  color: var(--sq-text-muted);
+}
+
+.sq-pace-alert-live-help {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--sq-text-muted);
+}
+
 /* =======================================================
    CARTE MOBILE - DESIGN ÉPURÉ, MODERNE ET AUTHENTIQUE
    Inspiré des applications sportives & outdoor (Strava / AllTrails)
