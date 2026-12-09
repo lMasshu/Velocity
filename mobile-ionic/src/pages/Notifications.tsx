@@ -14,7 +14,6 @@ import {
   checkmarkDoneOutline,
   flagOutline,
   flameOutline,
-  flashOutline,
   notificationsOutline,
   peopleCircleOutline,
   personAddOutline,
@@ -34,6 +33,7 @@ import { formatRelativeTime } from "../services/relativeTime";
 import { TEAM_DUELS_PATH, TEAMS_TAB_PATH } from "../services/teamsDto";
 import { useToasts } from "../hooks/useToasts";
 import ScrollRail from "../components/ScrollRail";
+import { duelOutline } from "../components/customIcons";
 
 type NotificationCategory = "all" | "raids" | "defis" | "succes" | "amis";
 
@@ -59,7 +59,7 @@ const ICONS: Record<NotificationType, string> = {
   quest_completed: flagOutline,
   achievement: trophyOutline,
   team_invitation: peopleCircleOutline,
-  duel_received: flashOutline,
+  duel_received: duelOutline,
   duel_selected: checkmarkCircleOutline,
   duel_closed: podiumOutline,
 };

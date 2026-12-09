@@ -9,7 +9,6 @@ import {
   IonToolbar,
 } from "@ionic/react";
 import {
-  bulbOutline,
   checkmarkCircle,
   chevronForward,
   linkOutline,
@@ -20,6 +19,7 @@ import {
 } from "ionicons/icons";
 import { lazy, Suspense } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
+import { coachOutline } from "../components/customIcons";
 import LegalLinks from "../components/LegalLinks";
 import StravaSettingsSection from "../components/StravaSettingsSection";
 import PushSettingsSection from "../components/PushSettingsSection";
@@ -61,7 +61,7 @@ const PALETTES: PaletteOption[] = [
     id: "lime-frost",
     name: "Lime Frost",
     description: "Énergique, frais et sportif",
-    colors: ["#aff33e", "#0f172a", "#fbfcf8"],
+    colors: ["#aff33e", "#0f172a", "#e9eee4"],
   },
   {
     id: "violet-bloom",
@@ -110,9 +110,9 @@ const sections = [
   },
   {
     id: "coach",
-    title: "Coach IA",
+    title: "Coach",
     description: "Activation et objectifs sportifs",
-    icon: bulbOutline,
+    icon: coachOutline,
   },
 ];
 
@@ -277,30 +277,32 @@ function AppearanceSettings() {
         <h2 id="palette-heading">Thème de l’interface</h2>
       </div>
 
-      <IonToggle
-        className="settings-theme-toggle"
-        justify="space-between"
-        checked={resolvedTheme === "dark"}
-        onIonChange={(event) =>
-          setTheme(event.detail.checked ? "dark" : "light")
-        }
-      >
-        Mode sombre
-      </IonToggle>
+      <div className="settings-appearance-row">
+        <label className="settings-map-theme">
+          <span>Thème de la carte</span>
+          <select
+            value={mapTheme}
+            onChange={({ currentTarget: { value } }) =>
+              setMapTheme(value === "light" || value === "dark" ? value : "app")
+            }
+          >
+            <option value="app">Suivre l’application</option>
+            <option value="light">Clair</option>
+            <option value="dark">Sombre</option>
+          </select>
+        </label>
 
-      <label className="settings-map-theme">
-        <span>Thème de la carte</span>
-        <select
-          value={mapTheme}
-          onChange={({ currentTarget: { value } }) =>
-            setMapTheme(value === "light" || value === "dark" ? value : "app")
+        <IonToggle
+          className="settings-theme-toggle"
+          justify="space-between"
+          checked={resolvedTheme === "dark"}
+          onIonChange={(event) =>
+            setTheme(event.detail.checked ? "dark" : "light")
           }
         >
-          <option value="app">Suivre l’application</option>
-          <option value="light">Clair</option>
-          <option value="dark">Sombre</option>
-        </select>
-      </label>
+          Mode sombre
+        </IonToggle>
+      </div>
 
       <div
         className="settings-palette-grid"

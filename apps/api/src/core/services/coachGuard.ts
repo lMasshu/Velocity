@@ -234,7 +234,7 @@ export function checkCoachGoal(text: string, username: string): string | null {
   }
   if (EMERGENCY.test(t)) return emergencyReply(username, SUICIDE.test(t));
   if (MEDICAL.test(t)) {
-    return "Le Coach IA ne donne pas d'avis médical : parles-en à ton médecin ou à un kinésithérapeute. Indique ici un objectif sportif, par exemple « Reprendre la course en douceur ».";
+    return "Le Coach ne donne pas d'avis médical : parles-en à ton médecin ou à un kinésithérapeute. Indique ici un objectif sportif, par exemple « Reprendre la course en douceur ».";
   }
   if (OFF_TOPIC.test(t)) {
     return 'Indique un objectif sportif, par exemple « Courir un 10 km » ou « Marcher 30 minutes par jour ».';

@@ -71,8 +71,8 @@ describe("GuildMasterModal", () => {
       ).toBeInTheDocument();
     });
 
-    expect(screen.getByText("Coach IA")).toBeInTheDocument();
-    expect(screen.getByText("Message du Coach IA")).toBeInTheDocument();
+    expect(screen.getByText("Coach")).toBeInTheDocument();
+    expect(screen.getByText("Message du Coach")).toBeInTheDocument();
     expect(
       screen.queryByText(/Maître|Guilde|parchemin/i),
     ).not.toBeInTheDocument();
@@ -227,11 +227,11 @@ describe("GuildMasterModal", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Le Coach IA est désactivé")).toBeInTheDocument();
+      expect(screen.getByText("Le Coach est désactivé")).toBeInTheDocument();
     });
 
     expect(
-      screen.getByText(/Pour que le Coach IA analyse vos kilomètres/),
+      screen.getByText(/Pour que le Coach analyse vos kilomètres/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Maître|Guilde/)).not.toBeInTheDocument();
     expect(screen.getByText("Ouvrir les Paramètres")).toBeInTheDocument();
@@ -252,7 +252,7 @@ describe("GuildMasterModal", () => {
 
     expect(await screen.findByText("Bilan indisponible")).toBeInTheDocument();
     expect(
-      screen.getByText("Impossible de joindre le Coach IA."),
+      screen.getByText("Impossible de joindre le Coach."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/parchemin/i)).not.toBeInTheDocument();
   });
@@ -271,7 +271,7 @@ describe("GuildMasterModal", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Le Coach IA est désactivé");
+    await screen.findByText("Le Coach est désactivé");
     expect(screen.queryByText("Discussion")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("textbox", { name: "Votre question" }),

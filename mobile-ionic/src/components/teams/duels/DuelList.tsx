@@ -72,37 +72,46 @@ function DuelCard({
           {duelStatusLabel(duel.status)}
         </span>
       </div>
-      <p className="sq-duel-card-meta">
-        {teamSportLabel(duel.sport)} · {formatDuelFormat(duel.participantCount)}
-      </p>
-      {formerTeam && (
+      <div className="sq-duel-card-meta-group">
         <p className="sq-duel-card-meta">
-          Avec ton ancienne équipe {duel.myTeam.name}
+          {teamSportLabel(duel.sport)} ·{" "}
+          {formatDuelFormat(duel.participantCount)}
         </p>
+        {formerTeam && (
+          <p className="sq-duel-card-meta">
+            Avec ton ancienne équipe {duel.myTeam.name}
+          </p>
+        )}
+      </div>
+      {(scores || result) && (
+        <div className="sq-duel-card-outcome">
+          {scores && (
+            <p className="sq-duel-card-score">
+              <span>
+                {duel.myTeam.name} <strong>{scores.mine}</strong>
+              </span>
+              <span>
+                {duel.opponent.name} <strong>{scores.theirs}</strong>
+              </span>
+            </p>
+          )}
+          {result && <p className="sq-duel-card-result">{result}</p>}
+        </div>
       )}
-      {scores && (
-        <p className="sq-duel-card-score">
-          <span>
-            {duel.myTeam.name} <strong>{scores.mine}</strong>
-          </span>
-          <span>
-            {duel.opponent.name} <strong>{scores.theirs}</strong>
-          </span>
-        </p>
-      )}
-      {result && <p className="sq-duel-card-result">{result}</p>}
-      <p className="sq-duel-card-line">{duelCardMoment(duel, now)}</p>
-      {todo && <p className="sq-duel-card-todo">{todo}</p>}
-      {note && <p className="sq-duel-card-line">{note}</p>}
-      <button
-        ref={(button) => registerOpenButton(duel.id, button)}
-        type="button"
-        className="sq-button-secondary sq-team-button sq-duel-card-open"
-        aria-label={`Voir le duel contre ${duel.opponent.name}`}
-        onClick={() => onOpen(duel)}
-      >
-        Voir le duel
-      </button>
+      <div className="sq-duel-card-foot">
+        <p className="sq-duel-card-line">{duelCardMoment(duel, now)}</p>
+        {todo && <p className="sq-duel-card-todo">{todo}</p>}
+        {note && <p className="sq-duel-card-line">{note}</p>}
+        <button
+          ref={(button) => registerOpenButton(duel.id, button)}
+          type="button"
+          className="sq-button-secondary sq-team-button sq-duel-card-open"
+          aria-label={`Voir le duel contre ${duel.opponent.name}`}
+          onClick={() => onOpen(duel)}
+        >
+          Voir le duel
+        </button>
+      </div>
     </li>
   );
 }

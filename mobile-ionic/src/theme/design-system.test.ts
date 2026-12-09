@@ -19,17 +19,18 @@ describe("Design System CSS tokens", () => {
     expect(cssContent).toMatch(/:root\s*,\s*\[data-theme=["']light["']\]/);
 
     // Light theme surface and background
-    expect(cssContent).toContain("--sq-bg-base: #fbfcf8;");
-    expect(cssContent).toContain("--sq-surface-card: #ffffff;");
-    expect(cssContent).toContain("--sq-surface-card-subtle: #f1f5f9;");
+    expect(cssContent).toContain("--sq-bg-base: #e9eee4;");
+    expect(cssContent).toContain("--sq-surface-card: #f4f7f0;");
+    expect(cssContent).toContain("--sq-surface-card-subtle: #e2e9da;");
 
     // Light theme borders
     expect(cssContent).toContain("--sq-border: #e2e8f0;");
 
     // Light theme text
     expect(cssContent).toContain("--sq-text-main: #0f172a;");
-    expect(cssContent).toContain("--sq-text-muted: #64748b;");
-    expect(cssContent).toContain("--sq-text-secondary: #64748b;");
+    expect(cssContent).toContain("--sq-text-muted: #52617a;");
+    expect(cssContent).toContain("--sq-text-secondary: #52617a;");
+    expect(cssContent).toContain("--sq-text-subtle: #5f6e85;");
 
     // Light theme accents
     expect(cssContent).toContain("--sq-green-athletic: #aff33e;");

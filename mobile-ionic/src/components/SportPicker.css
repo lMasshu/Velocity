@@ -78,3 +78,9 @@
 .sq-sport-picker--cards button.is-active .sq-sport-picker-icon {
   color: var(--sq-text-main);
 }
+
+/* Rayon intérieur = rayon du sélecteur (12 px) − padding (0) : les boutons suivent ses coins. */
+.sq-sport-picker--cards button,
+.sq-sport-picker--cards button.is-active {
+  border-radius: 12px;
+}

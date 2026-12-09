@@ -470,9 +470,16 @@ export default function DuelDetail({
         )}
       </div>
 
-      <h3 id={titleId} className="sq-duel-title">
-        Duel contre {shownName}
-      </h3>
+      <div className="sq-duel-head">
+        <h3 id={titleId} className="sq-duel-title">
+          Duel contre {shownName}
+        </h3>
+        {duel !== null && !gone && (
+          <span className={`sq-duel-badge is-${duelStatusTone(duel.status)}`}>
+            {duelStatusLabel(duel.status)}
+          </span>
+        )}
+      </div>
 
       {resource.status === "loading" && (
         <p className="sq-team-status" role="status">
@@ -512,9 +519,6 @@ export default function DuelDetail({
             <li className="sq-team-fact">
               {formatDuelFormat(duel.participantCount)}
             </li>
-            <li className={`sq-duel-badge is-${duelStatusTone(duel.status)}`}>
-              {duelStatusLabel(duel.status)}
-            </li>
           </ul>
 
           {duel.myTeam.id !== team.id && (
@@ -535,11 +539,13 @@ export default function DuelDetail({
           </dl>
 
           <DuelScoreboard duel={duel} />
-          {renderParticipation(duel)}
-          {renderAnswer(duel)}
+          <div className="sq-duel-zone">
+            {renderParticipation(duel)}
+            {renderAnswer(duel)}
+            {renderSelection(duel)}
+          </div>
           <DuelParticipants duel={duel} myId={myId} />
-          {renderSelection(duel)}
-          {renderCancel(duel)}
+          <div className="sq-duel-danger">{renderCancel(duel)}</div>
 
           {message && (
             <p

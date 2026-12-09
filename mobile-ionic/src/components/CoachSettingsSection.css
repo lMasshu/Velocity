@@ -178,3 +178,11 @@
   background: var(--sq-surface-card-subtle, #1e293b);
   border-color: var(--sq-border, #1e293b);
 }
+
+/* Rayon intérieur = rayon de la carte (16 px) − padding (16 px) : 0. */
+.coach-settings-card .coach-toggle-icon-wrap,
+.coach-settings-card .coach-goals-toggle,
+.coach-settings-card .coach-privacy-banner,
+.coach-settings-card .coach-error-banner {
+  border-radius: 0;
+}
