@@ -1,13 +1,13 @@
 import { IonAlert, IonIcon } from "@ionic/react";
 import {
   exitOutline,
-  flashOutline,
   peopleOutline,
   podiumOutline,
   ribbonOutline,
 } from "ionicons/icons";
 import { useCallback, useId, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { duelOutline } from "../customIcons";
 import { apiClient } from "../../services/apiClient";
 import { teamErrorCode, teamErrorMessage } from "../../services/teamErrors";
 import {
@@ -44,7 +44,7 @@ const DUELS_NOTE =
 
 const TEAM_SECTIONS: ProfileTab<TeamSection>[] = [
   { id: "classement", label: "Classement", icon: podiumOutline },
-  { id: "duels", label: "Duels", icon: flashOutline },
+  { id: "duels", label: "Duels", icon: duelOutline },
   { id: "membres", label: "Membres", icon: peopleOutline },
 ];
 

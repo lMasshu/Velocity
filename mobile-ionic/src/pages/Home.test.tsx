@@ -225,12 +225,12 @@ describe("Accueil", () => {
     ).toBeInTheDocument();
   });
 
-  it("présente le coach sous le seul nom « Coach IA »", async () => {
+  it("présente le coach sous le seul nom « Coach »", async () => {
     renderHome();
-    const coach = screen.getByRole("button", { name: "Coach IA" });
+    const coach = screen.getByRole("button", { name: "Coach" });
 
-    // Un seul « Coach IA » visible : ni pastille en double, ni ancien nom de guilde.
-    expect(within(coach).getAllByText(/Coach IA/)).toHaveLength(1);
+    // Un seul « Coach » visible : ni pastille en double, ni ancien nom de guilde.
+    expect(within(coach).getAllByText(/Coach/)).toHaveLength(1);
     expect(coach).toHaveTextContent("Bilan de progression hebdomadaire");
     expect(coach).not.toHaveTextContent(/Maître|Guilde|🧙/);
     await screen.findByText(/Aucune sortie pour l'instant/);

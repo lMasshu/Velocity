@@ -259,170 +259,174 @@ export default function DuelProposalForm({
             </button>
           </div>
         ) : (
-          <div className="sq-team-field">
-            <label className="sq-team-field-label" htmlFor={searchId}>
-              Rechercher l’équipe adverse
-            </label>
-            <div className="sq-duel-search">
-              <IonIcon icon={searchOutline} aria-hidden="true" />
-              <input
-                ref={searchInput}
-                id={searchId}
-                className="sq-team-input"
-                type="search"
-                autoComplete="off"
-                enterKeyHint="search"
-                placeholder="Nom de l’équipe"
-                maxLength={TEAM_SEARCH_MAX_LENGTH}
-                value={query}
-                aria-describedby={searchHintId}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setPage(1);
-                }}
-                onKeyDown={(event) => {
-                  // La recherche part pendant la frappe : Entrée n'envoie pas la proposition.
-                  if (event.key === "Enter") event.preventDefault();
-                }}
-              />
-              {query !== "" && (
-                <button
-                  type="button"
-                  className="sq-duel-search-clear"
-                  aria-label="Effacer la recherche"
-                  onClick={() => {
-                    setQuery("");
+          <div className="sq-team-field sq-duel-finder">
+            <div className="sq-duel-finder-head">
+              <label className="sq-team-field-label" htmlFor={searchId}>
+                Rechercher l’équipe adverse
+              </label>
+              <div className="sq-duel-search">
+                <IonIcon icon={searchOutline} aria-hidden="true" />
+                <input
+                  ref={searchInput}
+                  id={searchId}
+                  className="sq-team-input"
+                  type="search"
+                  autoComplete="off"
+                  enterKeyHint="search"
+                  placeholder="Nom de l’équipe"
+                  maxLength={TEAM_SEARCH_MAX_LENGTH}
+                  value={query}
+                  aria-describedby={searchHintId}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
                     setPage(1);
-                    searchInput.current?.focus();
+                  }}
+                  onKeyDown={(event) => {
+                    // La recherche part pendant la frappe : Entrée n'envoie pas la proposition.
+                    if (event.key === "Enter") event.preventDefault();
+                  }}
+                />
+                {query !== "" && (
+                  <button
+                    type="button"
+                    className="sq-duel-search-clear"
+                    aria-label="Effacer la recherche"
+                    onClick={() => {
+                      setQuery("");
+                      setPage(1);
+                      searchInput.current?.focus();
+                    }}
+                  >
+                    <IonIcon icon={closeOutline} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <p id={searchHintId} className="sq-team-hint">
+                Parcours la liste ou filtre-la par nom, dès{" "}
+                {TEAM_SEARCH_MIN_LENGTH} caractères.
+              </p>
+
+              <div className="sq-duel-search-sort">
+                <label className="sq-team-field-label" htmlFor={sortId}>
+                  Trier par
+                </label>
+                <select
+                  id={sortId}
+                  className="sq-team-input sq-duel-select"
+                  value={sort}
+                  onChange={(event) => {
+                    setSort(
+                      event.target.value === "members" ? "members" : "name",
+                    );
+                    setPage(1);
                   }}
                 >
-                  <IonIcon icon={closeOutline} aria-hidden="true" />
-                </button>
+                  <option value="name">Nom (A à Z)</option>
+                  <option value="members">Plus de membres</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="sq-duel-finder-results">
+              {results.status === "searching" && (
+                <p className="sq-team-status" role="status">
+                  Recherche…
+                </p>
+              )}
+
+              {results.status === "failed" && (
+                <div className="sq-team-error" role="alert">
+                  <p>{results.message}</p>
+                  <button
+                    type="button"
+                    className="sq-button-secondary sq-team-button"
+                    onClick={() => {
+                      searchInput.current?.focus();
+                      setSearchAttempt((attempt) => attempt + 1);
+                    }}
+                  >
+                    Réessayer la recherche
+                  </button>
+                </div>
+              )}
+
+              {results.status === "done" && results.teams.length === 0 && (
+                <p className="sq-team-status" role="status">
+                  {results.query
+                    ? `Aucune équipe ne correspond à « ${results.query} ».`
+                    : "Aucune équipe adverse à afficher."}
+                </p>
+              )}
+              {(page > 1 || (results.status === "done" && results.hasMore)) && (
+                <div
+                  className="sq-team-actions"
+                  aria-label="Pages des équipes"
+                  role="group"
+                >
+                  <button
+                    type="button"
+                    className="sq-button-secondary sq-team-button"
+                    disabled={page === 1 || results.status === "searching"}
+                    onClick={() => setPage(page - 1)}
+                  >
+                    Précédent
+                  </button>
+                  <span className="sq-team-hint" role="status">
+                    Page {formatMetricNumber(page)}
+                  </span>
+                  <button
+                    type="button"
+                    className="sq-button-secondary sq-team-button"
+                    disabled={results.status !== "done" || !results.hasMore}
+                    onClick={() => setPage(page + 1)}
+                  >
+                    Suivant
+                  </button>
+                </div>
+              )}
+
+              {results.status === "done" && results.teams.length > 0 && (
+                <ul
+                  className="sq-team-list"
+                  role="list"
+                  aria-label="Équipes trouvées"
+                >
+                  {results.teams.map((found) => (
+                    <li key={found.id} className="sq-team-row">
+                      <TeamAvatar
+                        teamId={found.id}
+                        username={found.name}
+                        avatarUrl={found.avatarUrl}
+                      />
+                      <div className="sq-team-row-body">
+                        <span className="sq-team-player-name">
+                          <span className="sq-team-player-username">
+                            <TeamProfileLink
+                              teamId={found.id}
+                              label={`Profil de l’équipe ${found.name}`}
+                            >
+                              {found.name}
+                            </TeamProfileLink>
+                          </span>
+                        </span>
+                        <span className="sq-team-player-meta">
+                          {formatMemberCount(found.memberCount)} ·{" "}
+                          {teamSportLabel(found.sport)} cette semaine
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="sq-button-secondary sq-team-button"
+                        aria-label={`Choisir l’équipe ${found.name}`}
+                        onClick={() => choose(found)}
+                      >
+                        Choisir
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
-            <p id={searchHintId} className="sq-team-hint">
-              Parcours la liste ou filtre-la par nom, dès{" "}
-              {TEAM_SEARCH_MIN_LENGTH} caractères.
-            </p>
-
-            <div className="sq-duel-search-sort">
-              <label className="sq-team-field-label" htmlFor={sortId}>
-                Trier par
-              </label>
-              <select
-                id={sortId}
-                className="sq-team-input sq-duel-select"
-                value={sort}
-                onChange={(event) => {
-                  setSort(
-                    event.target.value === "members" ? "members" : "name",
-                  );
-                  setPage(1);
-                }}
-              >
-                <option value="name">Nom (A à Z)</option>
-                <option value="members">Plus de membres</option>
-              </select>
-            </div>
-
-            {results.status === "searching" && (
-              <p className="sq-team-status" role="status">
-                Recherche…
-              </p>
-            )}
-
-            {results.status === "failed" && (
-              <div className="sq-team-error" role="alert">
-                <p>{results.message}</p>
-                <button
-                  type="button"
-                  className="sq-button-secondary sq-team-button"
-                  onClick={() => {
-                    searchInput.current?.focus();
-                    setSearchAttempt((attempt) => attempt + 1);
-                  }}
-                >
-                  Réessayer la recherche
-                </button>
-              </div>
-            )}
-
-            {results.status === "done" && results.teams.length === 0 && (
-              <p className="sq-team-status" role="status">
-                {results.query
-                  ? `Aucune équipe ne correspond à « ${results.query} ».`
-                  : "Aucune équipe adverse à afficher."}
-              </p>
-            )}
-            {(page > 1 || (results.status === "done" && results.hasMore)) && (
-              <div
-                className="sq-team-actions"
-                aria-label="Pages des équipes"
-                role="group"
-              >
-                <button
-                  type="button"
-                  className="sq-button-secondary sq-team-button"
-                  disabled={page === 1 || results.status === "searching"}
-                  onClick={() => setPage(page - 1)}
-                >
-                  Précédent
-                </button>
-                <span className="sq-team-hint" role="status">
-                  Page {formatMetricNumber(page)}
-                </span>
-                <button
-                  type="button"
-                  className="sq-button-secondary sq-team-button"
-                  disabled={results.status !== "done" || !results.hasMore}
-                  onClick={() => setPage(page + 1)}
-                >
-                  Suivant
-                </button>
-              </div>
-            )}
-
-            {results.status === "done" && results.teams.length > 0 && (
-              <ul
-                className="sq-team-list"
-                role="list"
-                aria-label="Équipes trouvées"
-              >
-                {results.teams.map((found) => (
-                  <li key={found.id} className="sq-team-row">
-                    <TeamAvatar
-                      teamId={found.id}
-                      username={found.name}
-                      avatarUrl={found.avatarUrl}
-                    />
-                    <div className="sq-team-row-body">
-                      <span className="sq-team-player-name">
-                        <span className="sq-team-player-username">
-                          <TeamProfileLink
-                            teamId={found.id}
-                            label={`Profil de l’équipe ${found.name}`}
-                          >
-                            {found.name}
-                          </TeamProfileLink>
-                        </span>
-                      </span>
-                      <span className="sq-team-player-meta">
-                        {formatMemberCount(found.memberCount)} ·{" "}
-                        {teamSportLabel(found.sport)} cette semaine
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="sq-button-secondary sq-team-button"
-                      aria-label={`Choisir l’équipe ${found.name}`}
-                      onClick={() => choose(found)}
-                    >
-                      Choisir
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
           </div>
         )}
 

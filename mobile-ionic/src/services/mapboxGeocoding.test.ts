@@ -84,12 +84,11 @@ describe("mapboxGeocoding service", () => {
     expect(fetchMock.mock.calls[1][0]).toContain("api.mapbox.com");
   });
 
-  it("should fall back to local popular POIs when all network queries fail", async () => {
+  it("returns no place when all network queries fail, without inventing one", async () => {
     globalThis.fetch = vi.fn().mockRejectedValue(new Error("Network down"));
 
     const results = await searchPointsOfInterest("Louvre");
 
-    expect(results.length).toBeGreaterThan(0);
-    expect(results[0].name).toContain("Louvre");
+    expect(results).toEqual([]);
   });
 });

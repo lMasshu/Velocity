@@ -101,7 +101,8 @@
   height: 58px;
   overflow: hidden;
   border: 1px solid var(--sq-border);
-  border-radius: var(--sq-radius-md);
+  /* Rayon intérieur = rayon de la carte (16 px) − padding (14 px). */
+  border-radius: 2px;
 }
 
 .settings-palette-copy {
@@ -138,8 +139,16 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  /* Aperçu en haut, puis nom et description avec la coche alignée sur le nom,
+     quelle que soit la longueur de la description. */
   .settings-palette-card {
-    grid-template-columns: 1fr 24px;
+    grid-template-columns: minmax(0, 1fr) 24px;
+    align-items: start;
+    align-content: start;
+  }
+
+  .settings-palette-check {
+    align-self: start;
   }
 
   .settings-palette-preview {
@@ -154,22 +163,45 @@
     transition: none;
   }
 }
+/* Deux réglages en lignes pleines de même hauteur : libellé à gauche, commande à droite. */
+.settings-appearance-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.settings-appearance-row > * {
+  margin: 0;
+  min-width: 0;
+}
+
 .settings-map-theme {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 14px;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md);
 }
 
 .settings-map-theme select {
   min-height: 44px;
   padding: 0 10px;
-  color: var(--sq-text);
-  background: var(--sq-surface-card);
+  font: inherit;
+  color: var(--sq-text-main);
+  background: var(--sq-surface-card-subtle);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-md);
+}
+
+.settings-map-theme select:focus-visible {
+  outline: 3px solid var(--sq-border-highlight);
+  outline-offset: 2px;
 }
 
 .settings-menu {
@@ -179,6 +211,8 @@
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-lg);
+  /* Les lignes suivent le rayon du menu : rayon intérieur = rayon extérieur − padding (0). */
+  overflow: hidden;
 }
 
 .settings-menu li + li {

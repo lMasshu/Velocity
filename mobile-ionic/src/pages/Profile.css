@@ -210,7 +210,9 @@
   position: absolute;
   bottom: -4px;
   right: -4px;
-  background: var(--sq-surface-muted, #1e293b);
+  background:
+    linear-gradient(var(--sq-green-athletic-bg), var(--sq-green-athletic-bg)),
+    var(--sq-surface-card);
   border: 1px solid var(--sq-border-highlight);
   color: var(--sq-accent-text);
   font-size: 0.7rem;
@@ -743,4 +745,9 @@
   font-size: 0.8rem;
   font-weight: 700;
   text-transform: none;
+}
+
+/* Rayon intérieur = rayon de la carte (16 px) − padding (16 px) : 0. */
+.sq-profile-barchart-card .sq-barchart-bar-track {
+  border-radius: 0;
 }

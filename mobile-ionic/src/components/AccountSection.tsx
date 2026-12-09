@@ -212,44 +212,42 @@ const AccountSection: React.FC<AccountSectionProps> = ({
           !player.googleLinked &&
           onLinkGoogle &&
           (confirmGoogle ? (
-            <form onSubmit={submitGoogleLink}>
-              <input
-                type="email"
-                name="username"
-                autoComplete="username"
-                value={player.email}
-                hidden
-                readOnly
-              />
+            <form className="account-link-form" onSubmit={submitGoogleLink}>
               <label>
                 Confirmer le mot de passe
                 <input
                   type="password"
                   name="password"
-                  autoComplete="current-password"
+                  autoComplete="new-password"
                   required
                   readOnly={linkingGoogle}
                 />
               </label>
-              {googleLinkError && <p role="alert">{googleLinkError}</p>}
-              <button
-                type="submit"
-                className="account-photo-button"
-                disabled={linkingGoogle}
-              >
-                {linkingGoogle ? "Association en cours…" : "Associer Google"}
-              </button>
-              <button
-                type="button"
-                className="account-photo-button is-secondary"
-                disabled={linkingGoogle}
-                onClick={() => {
-                  setConfirmGoogle(false);
-                  setGoogleLinkError(undefined);
-                }}
-              >
-                Annuler
-              </button>
+              {googleLinkError && (
+                <p role="alert" className="account-link-error">
+                  {googleLinkError}
+                </p>
+              )}
+              <div className="account-link-actions">
+                <button
+                  type="submit"
+                  className="account-photo-button"
+                  disabled={linkingGoogle}
+                >
+                  {linkingGoogle ? "Association en cours…" : "Associer Google"}
+                </button>
+                <button
+                  type="button"
+                  className="account-photo-button is-secondary"
+                  disabled={linkingGoogle}
+                  onClick={() => {
+                    setConfirmGoogle(false);
+                    setGoogleLinkError(undefined);
+                  }}
+                >
+                  Annuler
+                </button>
+              </div>
             </form>
           ) : (
             <button
