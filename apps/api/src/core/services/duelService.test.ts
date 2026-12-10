@@ -141,8 +141,8 @@ describe('DuelService', () => {
     const duplicate = await context.service
       .propose(max, { opponentTeamId: foulees, sport: 'run', participantCount: 1 })
       .catch((error: unknown) => error);
-    // Un seul duel ouvert par paire, dans un sens comme dans l'autre.
-    expect(duplicate).toMatchObject({ refusal: 'already-open' });
+    // Un seul duel ouvert par équipe (#199) : la proposition inverse est refusée.
+    expect(duplicate).toMatchObject({ refusal: 'team-duel-open' });
 
     const answeredAt = later(5 * HOUR_MS);
     context.setClock(answeredAt);
@@ -249,7 +249,7 @@ describe('DuelService', () => {
     context.setClock(closingAt);
     const closed = await context.service.detail(lea, duel.id);
     expect(closed.state).toEqual({ status: 'closed', finishedAt: closingAt });
-    expect(closed.duel.result).toEqual({ challengerDistanceMeters: 0, challengedDistanceMeters: 0, outcome: 'draw' });
+    expect(closed.duel.result).toEqual({ challengerDistanceMeters: 0, challengedDistanceMeters: 0, outcome: 'draw', points: { challenger: 0, challenged: 0 } });
     expect(context.duelNotifications().filter((entry) => entry.notification.type === 'duel_closed')).toEqual([
       { recipientId: lea, notification: { type: 'duel_closed', data: { duelId: duel.id } }, eventKey: duel.id },
       { recipientId: max, notification: { type: 'duel_closed', data: { duelId: duel.id } }, eventKey: duel.id },
@@ -259,32 +259,31 @@ describe('DuelService', () => {
   it('liste les ouverts puis les terminés, et range parmi les terminés un duel hors délai pas encore réglé', async () => {
     const context = setup();
     const { lea, max, foulees, rapides } = await twoTeams(context);
-    const [sam, eve, tom] = [await context.newPlayer('sam'), await context.newPlayer('eve'), await context.newPlayer('tom')];
+    const [sam, eve] = [await context.newPlayer('sam'), await context.newPlayer('eve')];
     await context.newTeam('Nord', sam);
     await context.newTeam('Sud', eve);
-    const est = await context.newTeam('Est', tom);
 
-    const overdue = await context.service.propose(lea, { opponentTeamId: rapides, sport: 'run', participantCount: 1 });
-    context.setClock(later(HOUR_MS));
     const declined = await context.service.propose(sam, { opponentTeamId: foulees, sport: 'run', participantCount: 1 });
     await context.service.answer(lea, declined.duel.id, false);
-    context.setClock(later(2 * HOUR_MS));
-    const open = await context.service.propose(eve, { opponentTeamId: foulees, sport: 'run', participantCount: 1 });
-    context.setClock(later(3 * HOUR_MS));
-    const preparing = await context.service.propose(lea, { opponentTeamId: est, sport: 'bike', participantCount: 1 });
-    await context.service.answer(tom, preparing.duel.id, true);
+    context.setClock(later(HOUR_MS));
+    const overdue = await context.service.propose(lea, { opponentTeamId: rapides, sport: 'run', participantCount: 1 });
 
-    // La proposition à Rapides dépasse son échéance ; celle de Sud (2 h plus tard) reste ouverte.
-    context.setClock(later(DUEL_PROPOSAL_MS + HOUR_MS));
+    // La proposition à Rapides dépasse son échéance sans être réglée : elle est déjà terminée.
+    context.setClock(later(DUEL_PROPOSAL_MS + 2 * HOUR_MS));
     const listed = await context.service.list(lea);
-
     expect(listed.map((view) => [view.duel.id, view.state.status])).toEqual([
-      [preparing.duel.id, 'preparing'],
-      [open.duel.id, 'proposed'],
-      [declined.duel.id, 'declined'],
       [overdue.duel.id, 'cancelled'],
+      [declined.duel.id, 'declined'],
     ]);
-    expect(listed[3]?.state.finishedAt).toEqual(overdue.duel.pendingUntil);
+    expect(listed[0]?.state.finishedAt).toEqual(overdue.duel.pendingUntil);
+
+    // Un duel hors délai ne bloque pas l'équipe : une nouvelle proposition passe et se range en tête.
+    const open = await context.service.propose(eve, { opponentTeamId: foulees, sport: 'run', participantCount: 1 });
+    expect((await context.service.list(lea)).map((view) => [view.duel.id, view.state.status])).toEqual([
+      [open.duel.id, 'proposed'],
+      [overdue.duel.id, 'cancelled'],
+      [declined.duel.id, 'declined'],
+    ]);
     expect(await context.service.list(max)).toHaveLength(1);
     expect(await context.service.list(await context.newPlayer('seul'))).toEqual([]);
   });

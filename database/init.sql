@@ -126,6 +126,8 @@ CREATE TABLE IF NOT EXISTS activities (
     xp_weekly_bonus BOOLEAN NOT NULL DEFAULT FALSE,
     -- Rayon masqué aux amis autour du départ et de l'arrivée (0 = rien), choisi par sortie
     privacy_radius_meters SMALLINT NOT NULL DEFAULT 200 CHECK (privacy_radius_meters BETWEEN 0 AND 1000),
+    -- Sortie du simulateur GPS (au moins un échantillon `simulation`) : hors duels (#199)
+    is_simulated BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CHECK (ended_at IS NULL OR ended_at >= started_at),
     CHECK ((external_source IS NULL) = (external_id IS NULL))
@@ -700,6 +702,8 @@ CREATE TABLE IF NOT EXISTS duels (
     challenger_distance_meters INTEGER CHECK (challenger_distance_meters >= 0),
     challenged_distance_meters INTEGER CHECK (challenged_distance_meters >= 0),
     outcome VARCHAR(10) CHECK (outcome IN ('challenger', 'challenged', 'draw')),
+    -- Points d'équipe à la clôture (#199) : posé au départ ; faux pour les duels plus anciens
+    awards_points BOOLEAN NOT NULL DEFAULT FALSE,
     CONSTRAINT duels_distinct_teams_check CHECK (challenger_team_id <> challenged_team_id),
     -- Un duel accepté ou refusé a une heure de réponse ; une annulation peut précéder la réponse
     CONSTRAINT duels_answered_check CHECK (CASE status
@@ -757,6 +761,21 @@ CREATE TABLE IF NOT EXISTS duel_participants (
 );
 -- Duels d'un joueur : accès des participants figés, retrait de sa sélection à son départ
 CREATE INDEX IF NOT EXISTS duel_participants_player_idx ON duel_participants (player_id);
+
+-- Points gagnés par chaque côté d'un duel clos (#199). Le total d'une équipe est la somme de
+-- ses lignes : la clôture d'un duel n'écrit jamais dans `teams` (ordre des verrous).
+CREATE TABLE IF NOT EXISTS team_duel_points (
+    duel_id UUID NOT NULL REFERENCES duels(id) ON DELETE CASCADE,
+    -- Sans clé étrangère vers `teams` : sa vérification verrouillerait la ligne de l'équipe
+    -- (FOR KEY SHARE) pendant la clôture, après les duels, à rebours de l'ordre des verrous.
+    -- L'équipe est déjà garantie par le duel.
+    team_id UUID NOT NULL,
+    side VARCHAR(10) NOT NULL CHECK (side IN ('challenger', 'challenged')),
+    points INTEGER NOT NULL CHECK (points >= 0),
+    awarded_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (duel_id, side)
+);
+CREATE INDEX IF NOT EXISTS team_duel_points_team_idx ON team_duel_points (team_id, awarded_at);
 
 -- Demandes de droits RGPD : même schéma que 034_privacy_requests.sql.
 CREATE TABLE IF NOT EXISTS privacy_officers (

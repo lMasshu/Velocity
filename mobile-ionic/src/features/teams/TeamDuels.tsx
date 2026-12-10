@@ -1,13 +1,21 @@
 import { IonIcon } from "@ionic/react";
 import { addCircleOutline } from "ionicons/icons";
-import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { apiClient } from "../../services/apiClient";
 import { duelOutline } from "../../components/customIcons";
-import type {
-  DuelDetailDto,
-  DuelDto,
-  MyTeamDto,
-  TeamRole,
+import {
+  isOpenDuelStatus,
+  type DuelDetailDto,
+  type DuelDto,
+  type MyTeamDto,
+  type TeamRole,
 } from "../../services/teamsDto";
 import FriendsSectionHeading from "../../components/FriendsSectionHeading";
 import DuelDetail from "./duels/DuelDetail";
@@ -78,6 +86,18 @@ export default function TeamDuels({
   const [notice, setNotice] = useState<string | null>(null);
   const isCaptain = myRole === "captain";
   const duels = resource.status === "ready" ? resource.data : null;
+  // Un seul duel ouvert à la fois par équipe (#199). La liste lue fait foi, mais elle garde
+  // aussi les duels d'une ancienne équipe où je reste participant : seuls ceux de mon
+  // équipe actuelle comptent.
+  const hasOpenDuel =
+    duels?.some(
+      (duel) => duel.myTeam.id === team.id && isOpenDuelStatus(duel.status),
+    ) ?? false;
+
+  // Un duel s'est ouvert pendant la saisie : le formulaire se referme pour de bon.
+  useEffect(() => {
+    if (hasOpenDuel) setProposing(false);
+  }, [hasOpenDuel]);
 
   const deadlines = (duels ?? []).flatMap((duel) => {
     const deadline = nextDuelDeadline(duel);
@@ -159,7 +179,10 @@ export default function TeamDuels({
               className="sq-button-primary sq-team-button sq-duels-propose"
               aria-expanded={proposing}
               aria-controls={formId}
+              aria-disabled={hasOpenDuel}
+              aria-describedby={hasOpenDuel ? `${formId}-busy` : undefined}
               onClick={() => {
+                if (hasOpenDuel) return;
                 setNotice(null);
                 setProposing((open) => !open);
               }}
@@ -167,6 +190,13 @@ export default function TeamDuels({
               <IonIcon icon={addCircleOutline} aria-hidden="true" />
               Proposer un duel
             </button>
+          )}
+
+          {isCaptain && hasOpenDuel && (
+            <p id={`${formId}-busy`} className="sq-team-hint">
+              Ton équipe a déjà un duel en cours : tu pourras en proposer un
+              autre une fois celui-ci terminé.
+            </p>
           )}
 
           {isCaptain && proposing && (

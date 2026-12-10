@@ -20,6 +20,9 @@ const TEAM: TeamProfileDto = {
   createdAt: new Date(2026, 10, 2, 12).toISOString(),
   memberCount: 7,
   sport: "bike",
+  points: 240,
+  rank: 3,
+  hasOpenDuel: false,
 };
 
 function renderAt(

@@ -646,6 +646,9 @@ describe(
               "createdAt",
               "memberCount",
               "sport",
+              "points",
+              "rank",
+              "hasOpenDuel",
             );
           });
           visiter(dan, "/amis?onglet=equipes");

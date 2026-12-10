@@ -45,7 +45,7 @@ export interface DuelProposalFormProps {
   /** Duel proposé : le capitaine défié a 48 h pour répondre. */
   onProposed: (duel: DuelDetailDto) => void;
   onCancel: () => void;
-  /** Un duel est déjà ouvert avec cette équipe : la liste des duels est relue. */
+  /** Mon équipe a déjà un duel ouvert (un seul à la fois, #199) : la liste est relue. */
   onDuelsChanged: () => void;
   /** Équipe quittée, rôle perdu ou membres changés entre-temps : l'onglet relit l'équipe. */
   onTeamChanged: (notice?: string) => void;
@@ -202,9 +202,13 @@ export default function DuelProposalForm({
         return;
       }
       if (code === "NOT_ENOUGH_MEMBERS") onTeamChanged();
-      if (code === "DUEL_ALREADY_OPEN") onDuelsChanged();
-      // Équipe fermée, ou blocage apparu entre les deux équipes : il faut en choisir une autre.
-      if (failure instanceof ApiError && failure.status === 404) {
+      if (code === "TEAM_DUEL_ALREADY_OPEN") onDuelsChanged();
+      // Équipe fermée, blocage apparu entre les deux équipes, ou adversaire déjà en duel :
+      // il faut en choisir une autre.
+      if (
+        code === "OPPONENT_DUEL_ALREADY_OPEN" ||
+        (failure instanceof ApiError && failure.status === 404)
+      ) {
         setOpponent(null);
         setFocusRequest({ target: "search" });
       }

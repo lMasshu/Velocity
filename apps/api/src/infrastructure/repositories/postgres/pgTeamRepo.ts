@@ -26,7 +26,9 @@ import type {
   TeamMembership,
   TeamProfileChangeResult,
   TeamProfileView,
+  TeamRankingEntry,
   TeamSportChoice,
+  TeamStanding,
   TeamSummary,
   TeamWeekDistance,
 } from '../../../core/ports/teamRepository.js';
@@ -73,6 +75,14 @@ interface SummaryRow {
   team_avatar_updated_at: Date | null;
   member_count: number;
   team_sport: ActivityType;
+}
+
+interface RankingRow extends SummaryRow {
+  rank: number;
+  points: number;
+  wins: number;
+  draws: number;
+  losses: number;
 }
 
 interface TeamProfileRow extends TeamRow {
@@ -162,6 +172,22 @@ function currentSportSql(team: string, weekStart: string): string {
               WHERE s.team_id = ${team}
               ORDER BY s.effective_week LIMIT 1))`;
 }
+
+/**
+ * Total de points et bilan de chaque équipe non fermée (#199), rang de compétition par points
+ * décroissants. Bilan : duels qui ont rapporté des points, d'après l'issue figée du duel.
+ */
+const TEAM_TOTALS_SQL = `SELECT t.id,
+         COALESCE(SUM(tp.points), 0)::int AS points,
+         MAX(tp.awarded_at) FILTER (WHERE tp.points > 0) AS reached_at,
+         count(*) FILTER (WHERE d.outcome = tp.side)::int AS wins,
+         count(*) FILTER (WHERE d.outcome = 'draw')::int AS draws,
+         count(*) FILTER (WHERE d.outcome <> 'draw' AND d.outcome <> tp.side)::int AS losses
+    FROM teams t
+    LEFT JOIN team_duel_points tp ON tp.team_id = t.id
+    LEFT JOIN duels d ON d.id = tp.duel_id
+   WHERE t.closed_at IS NULL
+   GROUP BY t.id`;
 
 /** Échappe les jokers de LIKE, comme `likePattern` (pgSocialRepo.ts) : « 50% » cherche « 50% ». */
 function likePattern(query: string): string {
@@ -390,6 +416,88 @@ export class PgTeamRepository implements ITeamRepository {
       [viewerId, likePattern(query), weekStart, limit, offset],
     );
     return rows.map(toSummary);
+  }
+
+  async standing(teamId: string, at: Date): Promise<TeamStanding> {
+    if (!isUuid(teamId)) return { points: 0, rank: null, hasOpenDuel: false };
+    const { rows } = await this.pool.query<{ points: number; rank: number | null; has_open_duel: boolean }>(
+      `WITH own AS (
+         SELECT COALESCE(SUM(points), 0)::int AS points FROM team_duel_points WHERE team_id = $1
+       ),
+       totals AS (
+         SELECT t.id, COALESCE(SUM(tp.points), 0) AS points
+           FROM teams t LEFT JOIN team_duel_points tp ON tp.team_id = t.id
+          WHERE t.closed_at IS NULL
+          GROUP BY t.id
+       )
+       SELECT own.points,
+              CASE WHEN EXISTS (SELECT 1 FROM teams WHERE id = $1 AND closed_at IS NULL)
+                   THEN 1 + (SELECT count(*) FROM totals WHERE totals.points > own.points)::int
+              END AS rank,
+              EXISTS (
+                SELECT 1 FROM duels d
+                 WHERE (d.challenger_team_id = $1 OR d.challenged_team_id = $1)
+                   AND (d.status = 'active'
+                        OR (d.status IN ('proposed', 'preparing') AND d.pending_until > $2))
+              ) AS has_open_duel
+         FROM own`,
+      [teamId, at],
+    );
+    const [row] = rows;
+    return { points: row?.points ?? 0, rank: row?.rank ?? null, hasOpenDuel: row?.has_open_duel ?? false };
+  }
+
+  async rankTeams(query: {
+    viewerId: string;
+    hiddenIds: readonly string[];
+    weekStart: Date;
+    limit: number;
+  }): Promise<TeamRankingEntry[]> {
+    if (!isUuid(query.viewerId)) return [];
+    // Visibilité : même prédicat que `isTeamVisibleTo`, appliqué à chaque équipe avant la limite.
+    const { rows } = await this.pool.query<RankingRow>(
+      `WITH viewer_team AS (
+         SELECT team_id FROM team_members WHERE player_id = $1
+       ),
+       my_members AS (
+         SELECT m.player_id FROM team_members m JOIN viewer_team v ON m.team_id = v.team_id
+       ),
+       blocked AS (
+         SELECT b.blocked_id AS player_id FROM player_blocks b JOIN my_members o ON b.blocker_id = o.player_id
+         UNION
+         SELECT b.blocker_id FROM player_blocks b JOIN my_members o ON b.blocked_id = o.player_id
+       ),
+       ranked AS (
+         SELECT totals.*, RANK() OVER (ORDER BY totals.points DESC)::int AS rank
+           FROM (${TEAM_TOTALS_SQL}) totals
+       )
+       SELECT r.rank, r.points, r.wins, r.draws, r.losses,
+              t.id AS team_id, t.name AS team_name,
+              t.avatar_updated_at AS team_avatar_updated_at,
+              ${memberCountSql('t.id')} AS member_count,
+              ${currentSportSql('t.id', '$3')} AS team_sport
+         FROM ranked r
+         JOIN teams t ON t.id = r.id
+        WHERE t.id = (SELECT team_id FROM viewer_team)
+           OR (EXISTS (SELECT 1 FROM viewer_team)
+               AND NOT EXISTS (SELECT 1 FROM team_members theirs
+                                 JOIN blocked ON blocked.player_id = theirs.player_id
+                                WHERE theirs.team_id = t.id))
+           OR (NOT EXISTS (SELECT 1 FROM viewer_team)
+               AND NOT EXISTS (SELECT 1 FROM team_members theirs
+                                WHERE theirs.team_id = t.id AND theirs.player_id = ANY($2::uuid[])))
+        ORDER BY r.points DESC, r.reached_at ASC NULLS LAST, t.id
+        LIMIT $4`,
+      [query.viewerId, [...query.hiddenIds], query.weekStart, query.limit],
+    );
+    return rows.map((row) => ({
+      rank: row.rank,
+      team: toSummary(row),
+      points: row.points,
+      wins: row.wins,
+      draws: row.draws,
+      losses: row.losses,
+    }));
   }
 
   renameTeam(request: TeamCaptainAction & { name: string }): Promise<TeamProfileChangeResult> {

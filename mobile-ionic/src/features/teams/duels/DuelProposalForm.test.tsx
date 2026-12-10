@@ -293,12 +293,12 @@ describe("proposition d'un duel", () => {
     await waitFor(() => expect(onProposed).toHaveBeenCalledWith(duel));
   });
 
-  it("relit les duels quand un duel est déjà ouvert avec cette équipe", async () => {
+  it("relit les duels quand mon équipe a déjà un duel en cours", async () => {
     vi.spyOn(apiClient, "proposeDuel").mockRejectedValue(
       new ApiError(
-        "Un duel est déjà ouvert avec cette équipe.",
+        "Ton équipe a déjà un duel en cours.",
         409,
-        "DUEL_ALREADY_OPEN",
+        "TEAM_DUEL_ALREADY_OPEN",
       ),
     );
     const { onDuelsChanged, onTeamChanged } = renderForm();
@@ -307,13 +307,36 @@ describe("proposition d'un duel", () => {
     fireEvent.click(submitButton());
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Un duel est déjà ouvert avec cette équipe.",
+      "Ton équipe a déjà un duel en cours.",
     );
     expect(onDuelsChanged).toHaveBeenCalledOnce();
     expect(onTeamChanged).not.toHaveBeenCalled();
     expect(
       screen.getByRole("group", { name: "Équipe adverse" }),
     ).toBeInTheDocument();
+  });
+
+  it("fait choisir une autre équipe quand l'adversaire a déjà un duel", async () => {
+    vi.spyOn(apiClient, "proposeDuel").mockRejectedValue(
+      new ApiError(
+        "Cette équipe a déjà un duel en cours.",
+        409,
+        "OPPONENT_DUEL_ALREADY_OPEN",
+      ),
+    );
+    const { onDuelsChanged } = renderForm();
+    await chooseRival();
+
+    fireEvent.click(submitButton());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Cette équipe a déjà un duel en cours.",
+    );
+    expect(onDuelsChanged).not.toHaveBeenCalled();
+    expect(searchBox()).toHaveFocus();
+    expect(
+      screen.queryByRole("group", { name: "Équipe adverse" }),
+    ).not.toBeInTheDocument();
   });
 
   it("fait choisir une autre équipe quand l'adversaire est introuvable", async () => {

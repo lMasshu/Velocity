@@ -25,6 +25,8 @@ import type {
   TeamMembership,
   TeamProfileChangeResult,
   TeamProfileView,
+  TeamRankingEntry,
+  TeamStanding,
   TeamSummary,
 } from '../ports/teamRepository.js';
 import { rankByDistance } from './distanceRanking.js';
@@ -89,6 +91,20 @@ export interface MyTeamView {
   nameEditableAt: Date | null;
   /** `null` signifie disponible maintenant ; sinon instant serveur du prochain changement. */
   avatarEditableAt: Date | null;
+  /** Points d'équipe, rang au classement général et duel ouvert (#199). */
+  standing: TeamStanding;
+}
+
+/** Profil public d'une équipe, avec ses points d'équipe (#199). */
+export interface TeamPublicProfile extends TeamProfileView {
+  standing: TeamStanding;
+}
+
+/** Classement général des équipes (#199) et la place de l'équipe du lecteur. */
+export interface TeamRankingView {
+  teams: TeamRankingEntry[];
+  /** Équipe du lecteur, même hors des lignes renvoyées ; `null` sans équipe. */
+  me: { rank: number; points: number } | null;
 }
 
 /** Ligne classée : distance visible du lecteur, rang de compétition (1, 1, 3). */
@@ -191,12 +207,35 @@ export class TeamService {
       ],
       nameEditableAt: null,
       avatarEditableAt: null,
+      standing: await this.teams.standing(created.team.id, at),
     };
   }
 
-  async publicProfile(viewerId: string, teamId: string): Promise<TeamProfileView | null> {
+  async publicProfile(viewerId: string, teamId: string): Promise<TeamPublicProfile | null> {
+    const now = this.now();
     const hiddenIds = await this.moderation.hiddenPlayerIds(viewerId);
-    return this.teams.findPublicProfile(teamId, viewerId, hiddenIds, teamWeek(this.now()).start);
+    const profile = await this.teams.findPublicProfile(teamId, viewerId, hiddenIds, teamWeek(now).start);
+    if (!profile) return null;
+    return { ...profile, standing: await this.teams.standing(profile.id, now) };
+  }
+
+  /**
+   * Classement général des équipes par points d'équipe (#199), `limit` lignes au plus. Toute
+   * personne connectée le consulte, avec ou sans équipe ; les équipes cachées par un blocage
+   * sont écartées.
+   */
+  async teamRanking(viewerId: string, limit: number): Promise<TeamRankingView> {
+    const now = this.now();
+    const [hiddenIds, membership] = await Promise.all([
+      this.moderation.hiddenPlayerIds(viewerId),
+      this.teams.findMembership(viewerId),
+    ]);
+    const [teams, standing] = await Promise.all([
+      this.teams.rankTeams({ viewerId, hiddenIds, weekStart: teamWeek(now).start, limit }),
+      membership ? this.teams.standing(membership.team.id, now) : Promise.resolve(null),
+    ]);
+    const me = standing && standing.rank !== null ? { rank: standing.rank, points: standing.points } : null;
+    return { teams, me };
   }
 
   async visibleTeamName(viewerId: string, playerId: string): Promise<string | undefined> {
@@ -464,9 +503,10 @@ export class TeamService {
   ): Promise<MyTeamView> {
     const now = this.now();
     const hidden = hiddenIds ?? (await this.moderation.hiddenPlayerIds(playerId));
-    const [members, sport] = await Promise.all([
+    const [members, sport, standing] = await Promise.all([
       this.teams.listVisibleMembers(playerId, hidden),
       this.teams.sportSchedule(membership.team.id, teamWeek(now).start),
+      this.teams.standing(membership.team.id, now),
     ]);
     const entries = members.map((member) => ({
       player: member.player,
@@ -483,6 +523,7 @@ export class TeamService {
       members: entries,
       nameEditableAt: editableAt(membership.team.nameChangedAt, now),
       avatarEditableAt: editableAt(membership.team.avatarChangedAt, now),
+      standing,
     };
   }
 

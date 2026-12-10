@@ -50,6 +50,9 @@ interface MonEquipe {
   maxMembers: number;
   sport: { current: Sport; next: null };
   members: Membre[];
+  points: number;
+  rank: number | null;
+  hasOpenDuel: boolean;
 }
 
 interface ResumeEquipe {
@@ -288,6 +291,9 @@ function equipeFoulees(
     maxMembers: 20,
     sport: { current: sport, next: null },
     members,
+    points: 0,
+    rank: 1,
+    hasOpenDuel: false,
   };
 }
 
@@ -403,6 +409,11 @@ function simulerOngletEquipes(etat: Etat) {
   cy.intercept(
     { method: "GET", pathname: "/api/teams/me/leaderboard" },
     (req) => req.reply(etat.classement),
+  );
+  // Classement général des équipes (#199) : aucune équipe n'a encore marqué de point.
+  cy.intercept(
+    { method: "GET", pathname: "/api/teams/leaderboard" },
+    { teams: [], me: null },
   );
   // La liste des duels ne transmet jamais la sélection (`lineup`), réservée au détail.
   cy.intercept({ method: "GET", pathname: "/api/duels" }, (req) =>
@@ -848,7 +859,13 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
       },
     );
     cy.intercept("GET", `**/api/teams/${RAPIDES.id}`, {
-      team: { ...RESUME_RAPIDES, createdAt: instant(-10 * JOUR) },
+      team: {
+        ...RESUME_RAPIDES,
+        createdAt: instant(-10 * JOUR),
+        points: 0,
+        rank: 1,
+        hasOpenDuel: false,
+      },
     });
 
     cy.viewport(390, 844);

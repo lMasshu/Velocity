@@ -14,6 +14,7 @@ import {
   toTeamSportSchedule,
   toTeamSummary,
   toTeamProfile,
+  toTeamRanking,
   toValidList,
   type DuelStatus,
 } from "./teamsDto";
@@ -92,6 +93,9 @@ const MY_TEAM = {
     current: "run",
     next: { sport: "trail", startsAt: "2026-12-07T00:00:00.000Z" },
   },
+  points: 102,
+  rank: 1,
+  hasOpenDuel: false,
   members: [
     {
       player: LEA,
@@ -153,6 +157,9 @@ const TEAM_PROFILE = {
   createdAt: "2026-11-02T18:04:11.532Z",
   memberCount: 7,
   sport: "bike",
+  points: 58,
+  rank: 2,
+  hasOpenDuel: true,
 };
 
 const RECEIVED_INVITATION = {
@@ -244,7 +251,11 @@ const CLOSED_DUEL = {
   ...ACTIVE_DUEL,
   status: "closed",
   finishedAt: "2026-12-11T19:46:30.004Z",
-  result: { winnerTeamId: FOULEES_ID, draw: false },
+  result: {
+    winnerTeamId: FOULEES_ID,
+    draw: false,
+    points: { myTeam: 102, opponent: 53 },
+  },
 };
 
 /** Copie de `value` sans le champ `key`. */
@@ -313,6 +324,8 @@ describe("profil public d'équipe", () => {
     ["à la date illisible", { ...TEAM_PROFILE, createdAt: "hier" }],
     ["au nombre de membres négatif", { ...TEAM_PROFILE, memberCount: -1 }],
     ["au sport inconnu", { ...TEAM_PROFILE, sport: "row" }],
+    ["sans points d'équipe", without(TEAM_PROFILE, "points")],
+    ["au rang nul", { ...TEAM_PROFILE, rank: 0 }],
   ])("refuse le profil avec %s", (_cas, value) => {
     expect(toTeamProfile(value)).toBeNull();
   });
@@ -377,8 +390,51 @@ describe("mon équipe", () => {
     ["sans programme de sport", without(MY_TEAM, "sport")],
     ["des membres qui ne sont pas une liste", { ...MY_TEAM, members: {} }],
     ["sans membres", without(MY_TEAM, "members")],
+    ["des points négatifs", { ...MY_TEAM, points: -1 }],
+    ["sans indication de duel ouvert", without(MY_TEAM, "hasOpenDuel")],
   ])("refuse une équipe avec %s", (_cas, value) => {
     expect(toMyTeam(value)).toBeNull();
+  });
+});
+
+describe("classement des équipes (#199)", () => {
+  const RANKING = {
+    teams: [
+      { rank: 1, team: RAPIDES, points: 102, wins: 1, draws: 0, losses: 0 },
+      {
+        rank: 2,
+        team: { ...RAPIDES, id: FOULEES_ID, name: "Les Foulées" },
+        points: 53,
+        wins: 0,
+        draws: 0,
+        losses: 1,
+      },
+    ],
+    me: { rank: 2, points: 53 },
+  };
+
+  it("lit l'exemple du contrat, avec ou sans équipe", () => {
+    expect(toTeamRanking(RANKING)).toEqual(RANKING);
+    expect(toTeamRanking({ ...RANKING, me: null })).toEqual({
+      ...RANKING,
+      me: null,
+    });
+  });
+
+  it("écarte une ligne illisible sans perdre les autres", () => {
+    const ranking = toTeamRanking({
+      ...RANKING,
+      teams: [...RANKING.teams, { ...RANKING.teams[0], points: -1 }],
+    });
+    expect(ranking?.teams).toEqual(RANKING.teams);
+  });
+
+  it.each<[string, unknown]>([
+    ["sans liste", { me: null }],
+    ["sans ma place", { teams: [] }],
+    ["à ma place au rang nul", { teams: [], me: { rank: 0, points: 0 } }],
+  ])("refuse un classement %s", (_cas, value) => {
+    expect(toTeamRanking(value)).toBeNull();
   });
 });
 
@@ -495,9 +551,31 @@ describe("duels", () => {
 
     const draw = {
       ...CLOSED_DUEL,
-      result: { winnerTeamId: null, draw: true },
+      result: {
+        winnerTeamId: null,
+        draw: true,
+        points: { myTeam: 50, opponent: 50 },
+      },
     };
     expect(toDuel(draw)).toEqual(draw);
+  });
+
+  it("garde le résultat sans points d'un duel antérieur aux points d'équipe (#199)", () => {
+    const legacy = {
+      ...CLOSED_DUEL,
+      result: { winnerTeamId: FOULEES_ID, draw: false, points: null },
+    };
+    expect(toDuel(legacy)?.result).toEqual(legacy.result);
+    expect(
+      toDuel({
+        ...CLOSED_DUEL,
+        result: {
+          winnerTeamId: FOULEES_ID,
+          draw: false,
+          points: { myTeam: -1, opponent: 3 },
+        },
+      })?.result?.points,
+    ).toBeNull();
   });
 
   it("refuse un résultat que les deux équipes ne pourraient pas afficher pareil", () => {
@@ -530,7 +608,11 @@ describe("duels", () => {
     });
 
     // L'écran compare `winnerTeamId` à `myTeam.id` : la même chaîne des deux côtés.
-    expect(duel?.result).toEqual({ winnerTeamId: RAPIDES_ID, draw: false });
+    expect(duel?.result).toEqual({
+      winnerTeamId: RAPIDES_ID,
+      draw: false,
+      points: null,
+    });
   });
 
   it("ramène à null les dates et le résultat sans objet pour le statut", () => {

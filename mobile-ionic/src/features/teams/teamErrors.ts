@@ -18,7 +18,8 @@ export const TEAM_ERROR_CODES = [
   "ALREADY_INVITED",
   "TOO_MANY_INVITATIONS",
   "NOT_ENOUGH_MEMBERS",
-  "DUEL_ALREADY_OPEN",
+  "TEAM_DUEL_ALREADY_OPEN",
+  "OPPONENT_DUEL_ALREADY_OPEN",
   "DUEL_NOT_PROPOSED",
   "DUEL_NOT_PREPARING",
   "SELECTION_TOO_LARGE",
@@ -48,6 +49,7 @@ const CONTRACT_MESSAGES: ReadonlySet<string> = new Set([
   "Identifiant du duel invalide.",
   "Réponse invalide.",
   "Sélection invalide.",
+  "Limite invalide.",
 ]);
 
 /** Texte affiché pour un `429` : le corps du limiteur est en anglais. */

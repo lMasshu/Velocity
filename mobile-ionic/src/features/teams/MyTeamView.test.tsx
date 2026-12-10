@@ -34,6 +34,25 @@ function mockReads() {
       .mockResolvedValue(teamLeaderboard()),
     sent: vi.spyOn(apiClient, "getSentTeamInvitations").mockResolvedValue([]),
     duels: vi.spyOn(apiClient, "getDuels").mockResolvedValue([]),
+    ranking: vi.spyOn(apiClient, "getTeamRanking").mockResolvedValue({
+      teams: [
+        {
+          rank: 1,
+          team: {
+            id: "team-2",
+            name: "Club des Rapides",
+            avatarUrl: null,
+            memberCount: 7,
+            sport: "bike",
+          },
+          points: 102,
+          wins: 1,
+          draws: 0,
+          losses: 0,
+        },
+      ],
+      me: { rank: 2, points: 53 },
+    }),
   };
 }
 
@@ -98,22 +117,37 @@ describe("écran Mon équipe", () => {
   );
 
   it("affiche le classement par défaut sans charger les autres sections", async () => {
-    const { leaderboard, sent, duels } = mockReads();
-    renderView(captainTeam());
+    const { leaderboard, sent, duels, ranking } = mockReads();
+    renderView(captainTeam({ points: 53, rank: 2 }));
 
     expect(
       screen
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual(["Mon équipe Les Foulées", "Classement hebdomadaire"]);
+    ).toEqual([
+      "Mon équipe Les Foulées",
+      "Classement hebdomadaire",
+      "Classement des équipes",
+    ]);
     const facts = screen.getAllByRole("list")[0];
-    expect(facts).toHaveTextContent(/Tu es capitaine\s*3 membres/);
+    expect(facts).toHaveTextContent(
+      /Tu es capitaine\s*3\u00a0membres\s*53\u00a0points d’équipe · 2e\u00a0place/,
+    );
     expect(
       screen.getByRole("button", { name: "Changer le sport" }),
     ).toBeInTheDocument();
 
     await screen.findByRole("list", { name: "Classement de la semaine" });
     expect(leaderboard).toHaveBeenCalledOnce();
+    expect(ranking).toHaveBeenCalledOnce();
+    const teams = await screen.findByRole("list", {
+      name: "Classement des équipes",
+    });
+    expect(teams).toHaveTextContent("Club des Rapides");
+    expect(teams).toHaveTextContent("102\u00a0points d’équipe");
+    expect(
+      screen.getByText("Ton équipe : 2e\u00a0place, 53\u00a0points d’équipe."),
+    ).toBeInTheDocument();
     expect(sent).not.toHaveBeenCalled();
     expect(duels).not.toHaveBeenCalled();
   });

@@ -8,7 +8,7 @@ import type {
   ExternalActivityRef,
   ExternalActivitySource,
 } from '../../../core/entities/activity.js';
-import type { ActivityRecording } from '../../../core/entities/activityRecording.js';
+import { isSimulatedRecording, type ActivityRecording } from '../../../core/entities/activityRecording.js';
 import {
   DuplicateActivityError,
   type IActivityRepository,
@@ -188,11 +188,11 @@ export class PgActivityRepository implements IActivityRepository {
          id, player_id, activity_type, started_at, ended_at, distance_meters,
          duration_seconds, elevation_gain_meters, track, recording,
          external_source, external_id, external_device, created_at,
-         xp_earned, xp_minutes, xp_weekly_bonus, privacy_radius_meters)
+         xp_earned, xp_minutes, xp_weekly_bonus, privacy_radius_meters, is_simulated)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
          CASE WHEN $9::text IS NULL THEN NULL
               ELSE ST_SetSRID(ST_GeomFromGeoJSON($9::text), 4326) END,
-         $10::jsonb, $11, $12, $13, $14, $15, $16, $17, $18)
+         $10::jsonb, $11, $12, $13, $14, $15, $16, $17, $18, $19)
        RETURNING ${COLUMNS}`,
       [
         activity.id,
@@ -214,6 +214,8 @@ export class PgActivityRepository implements IActivityRepository {
         xp?.creditedMinutes ?? 0,
         xp?.weeklyBonus ?? false,
         activity.privacyRadiusMeters,
+        // Sortie du simulateur GPS : écartée des duels (#199).
+        isSimulatedRecording(activity.recording),
       ],
     );
     return toActivity(rows[0]);

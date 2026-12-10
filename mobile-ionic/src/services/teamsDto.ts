@@ -98,8 +98,18 @@ export interface TeamMemberDto {
   isMe: boolean;
 }
 
+/**
+ * Points d'équipe (#199) : total cumulé, rang au classement général (ex æquo au même rang,
+ * `null` pour une équipe fermée) et duel ouvert, qui empêche d'en proposer un autre.
+ */
+export interface TeamStandingDto {
+  points: number;
+  rank: number | null;
+  hasOpenDuel: boolean;
+}
+
 /** Mon équipe : `GET /api/teams/me`, création, acceptation d'une invitation. */
-export interface MyTeamDto {
+export interface MyTeamDto extends TeamStandingDto {
   id: string;
   name: string;
   /** Photo de l'équipe, à charger avec `apiClient.fetchTeamAvatar`, ou `null`. */
@@ -133,13 +143,31 @@ export interface TeamSummaryDto {
 }
 
 /** Profil d'équipe consulté sans dévoiler d'identité ou de données individuelles. */
-export interface TeamProfileDto {
+export interface TeamProfileDto extends TeamStandingDto {
   id: string;
   name: string;
   avatarUrl: string | null;
   createdAt: string;
   memberCount: number;
   sport: SportType;
+}
+
+/** Ligne du classement général des équipes (#199). */
+export interface TeamRankingEntryDto {
+  /** Rang de compétition : même rang à points égaux (1, 1, 3). */
+  rank: number;
+  team: TeamSummaryDto;
+  points: number;
+  wins: number;
+  draws: number;
+  losses: number;
+}
+
+/** Classement général des équipes : `GET /api/teams/leaderboard` (#199). */
+export interface TeamRankingDto {
+  teams: TeamRankingEntryDto[];
+  /** Mon équipe, même hors des lignes renvoyées ; `null` sans équipe. */
+  me: { rank: number; points: number } | null;
 }
 
 export interface TeamLeaderboardEntryDto {
@@ -227,9 +255,19 @@ export interface DuelMeDto {
   contributionMeters: number | null;
 }
 
-/** Résultat identique pour les deux équipes : un gagnant, ou l'égalité au mètre près. */
+/** Points d'équipe gagnés par un duel clos (#199), de mon point de vue. */
+export interface DuelPointsDto {
+  myTeam: number;
+  opponent: number;
+}
+
+/**
+ * Résultat identique pour les deux équipes : un gagnant, ou l'égalité au mètre près. `points`
+ * vaut `null` pour un duel démarré avant les points d'équipe, ou face à une API antérieure.
+ */
 export type DuelResultDto =
-  { winnerTeamId: string; draw: false } | { winnerTeamId: null; draw: true };
+  | { winnerTeamId: string; draw: false; points: DuelPointsDto | null }
+  | { winnerTeamId: null; draw: true; points: DuelPointsDto | null };
 
 /**
  * Échéances et résultat selon le statut. Chaque statut garantit les dates qu'il affiche ;
@@ -503,6 +541,18 @@ function toTeamMember(value: unknown): TeamMemberDto | null {
     : null;
 }
 
+/** Points d'équipe portés par l'équipe elle-même ; `null` s'ils manquent ou sont illisibles. */
+function toTeamStanding(
+  value: Record<string, unknown>,
+): TeamStandingDto | null {
+  const { points, rank, hasOpenDuel } = value;
+  return isCount(points) &&
+    (rank === null || isPositiveCount(rank)) &&
+    typeof hasOpenDuel === "boolean"
+    ? { points, rank, hasOpenDuel }
+    : null;
+}
+
 export function toMyTeam(value: unknown): MyTeamDto | null {
   if (!isRecord(value)) return null;
 
@@ -518,6 +568,7 @@ export function toMyTeam(value: unknown): MyTeamDto | null {
   } = value;
   const sport = toTeamSportSchedule(value.sport);
   const members = toValidList(value.members, toTeamMember);
+  const standing = toTeamStanding(value);
   if (
     !isText(id) ||
     !isText(name) ||
@@ -528,7 +579,8 @@ export function toMyTeam(value: unknown): MyTeamDto | null {
     !isNullableDate(avatarEditableAt) ||
     !isPositiveCount(maxMembers) ||
     !sport ||
-    !members
+    !members ||
+    !standing
   ) {
     return null;
   }
@@ -544,6 +596,7 @@ export function toMyTeam(value: unknown): MyTeamDto | null {
     maxMembers,
     sport,
     members,
+    ...standing,
   };
 }
 
@@ -564,13 +617,44 @@ export function toTeamProfile(value: unknown): TeamProfileDto | null {
   if (!isRecord(value)) return null;
 
   const { id, name, avatarUrl, createdAt, memberCount, sport } = value;
+  const standing = toTeamStanding(value);
   return isText(id) &&
     isText(name) &&
     isNullableText(avatarUrl) &&
     isDate(createdAt) &&
     isCount(memberCount) &&
-    isSportType(sport)
-    ? { id, name, avatarUrl, createdAt, memberCount, sport }
+    isSportType(sport) &&
+    standing
+    ? { id, name, avatarUrl, createdAt, memberCount, sport, ...standing }
+    : null;
+}
+
+function toTeamRankingEntry(value: unknown): TeamRankingEntryDto | null {
+  if (!isRecord(value)) return null;
+
+  const team = toTeamSummary(value.team);
+  const { rank, points, wins, draws, losses } = value;
+  return team &&
+    isPositiveCount(rank) &&
+    isCount(points) &&
+    isCount(wins) &&
+    isCount(draws) &&
+    isCount(losses)
+    ? { rank, team, points, wins, draws, losses }
+    : null;
+}
+
+export function toTeamRanking(value: unknown): TeamRankingDto | null {
+  if (!isRecord(value)) return null;
+
+  const teams = toValidList(value.teams, toTeamRankingEntry);
+  if (!teams) return null;
+  if (value.me === null) return { teams, me: null };
+  if (!isRecord(value.me)) return null;
+
+  const { rank, points } = value.me;
+  return isPositiveCount(rank) && isCount(points)
+    ? { teams, me: { rank, points } }
     : null;
 }
 
@@ -696,13 +780,26 @@ function toDuelResult(
   if (!isRecord(value)) return null;
 
   const { winnerTeamId, draw } = value;
+  const points = toDuelPoints(value.points);
   if (draw === true) {
-    return winnerTeamId === null ? { winnerTeamId: null, draw: true } : null;
+    return winnerTeamId === null
+      ? { winnerTeamId: null, draw: true, points }
+      : null;
   }
   if (draw !== false || !isText(winnerTeamId)) return null;
 
   const winner = teamIds.find((teamId) => isSameId(teamId, winnerTeamId));
-  return winner === undefined ? null : { winnerTeamId: winner, draw: false };
+  return winner === undefined
+    ? null
+    : { winnerTeamId: winner, draw: false, points };
+}
+
+/** Points d'un duel clos ; absents ou illisibles, le résultat reste affiché sans eux. */
+function toDuelPoints(value: unknown): DuelPointsDto | null {
+  if (!isRecord(value)) return null;
+
+  const { myTeam, opponent } = value;
+  return isCount(myTeam) && isCount(opponent) ? { myTeam, opponent } : null;
 }
 
 /** Dates et résultat exigés par le statut ; les autres sont ramenés à `null`. */

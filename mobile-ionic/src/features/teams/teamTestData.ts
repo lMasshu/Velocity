@@ -103,6 +103,9 @@ export function captainTeam(overrides: Partial<MyTeamDto> = {}): MyTeamDto {
       teamMember(LEA),
       teamMember(NOE),
     ],
+    points: 0,
+    rank: 1,
+    hasOpenDuel: false,
     ...overrides,
   };
 }

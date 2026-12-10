@@ -388,6 +388,8 @@ Disponible sur une API avec `FCM_PROJECT_ID` configuré. Ces routes ne modifient
 
 Un joueur appartient à une seule équipe à la fois. Ses membres se mesurent chaque semaine au classement hebdomadaire, sur le sport choisi par le capitaine, et deux équipes s’affrontent en duel sur la distance cumulée de leurs participants confirmés (#150). Règles métier : `apps/api/src/core/entities/team.ts` et `duel.ts`, `core/services/teamWeek.ts`, `duelRules.ts` et `canSeeTeamDistance` (`profileVisibility.ts`) ; services `teamService.ts` et `duelService.ts`, routes `infrastructure/http/teamRoutes.ts` et `duelRoutes.ts`. Garanties de stockage (transactions, verrous, filtres) : ports `core/ports/teamRepository.ts` et `duelRepository.ts`. Schéma : section 11 de `database/init.sql`, migrations `030_equipes_duels.sql` et `031_team_profile.sql` pour une base existante.
 
+**Points d’équipe (#199).** Chaque duel clos rapporte des points d’équipe aux deux équipes, cumulés sans limite de temps dans un classement général (`GET /api/teams/leaderboard`). Une nouvelle équipe part de 0. Barème (`core/services/duelPoints.ts`) : le gagnant marque `100 + 2 × (participants − 1)` ; le perdant marque selon son effort, `min(gagnant − 1, ⌊gagnant × 0,8 × sa distance / distance du gagnant⌋)`, toujours moins que le gagnant ; en cas d’égalité, chaque équipe marque la moitié des points de la victoire (arrondie à l’inférieur), et rien à 0 contre 0. Les sorties simulées (GPS de développement) ne comptent pas dans un duel. Seuls les duels démarrés après la mise en place des points en rapportent (`duels.awards_points`) : aucun rattrapage des duels plus anciens. Une équipe n’a qu’un duel ouvert (`proposed`, `preparing` ou `active`) à la fois.
+
 ## Règles communes
 
 - **Session** : chaque route exige `Authorization: Bearer <jeton>`. Sans jeton valide : `401` `{ "error": "Authentification requise" }`. Compte banni ou suspendu : `403` avec le corps de la sanction, comme ailleurs (`{ "code": "ACCOUNT_BANNED", "error": "…" }` ou `{ "code": "ACCOUNT_SUSPENDED", "error": "…", "suspendedUntil": "…" }`, `suspendedUntil` valant `null` pour une suspension sans fin).
@@ -396,7 +398,7 @@ Un joueur appartient à une seule équipe à la fois. Ses membres se mesurent ch
 - **Validation** (schémas en fin de section) : corps en `z.strictObject` (un champ inconnu donne `400`), paramètres d’URL et requête en `z.object`. Les identifiants sont des UUID, convertis en minuscules ; les identifiants renvoyés sont en minuscules. Sports : `walk`, `run`, `trail`, `bike`, `mtb`, `hike`, `swim`, `cross-country-ski` (`ACTIVITY_TYPES`). Un paramètre d’URL invalide l’emporte sur un corps invalide. Chaque route a un message `400` fixe, donné avec elle.
 - **Routes sans corps** (`POST …/accept`, `POST …/decline`, `PUT /api/duels/:id/confirmation` et tous les `DELETE`) : envoyer la requête sans corps ni en-tête `Content-Type`. Fastify refuse en `400` un corps vide annoncé comme JSON ; un corps envoyé quand même est ignoré.
 - **Erreurs** : `{ "error": "<message>" }`, précédé d’un `code` quand l’erreur en a un (`{ "code": "NOT_CAPTAIN", "error": "Action réservée au capitaine." }`). Les messages sont en français, avec l’apostrophe typographique (’), et peuvent s’afficher tels quels. Chaque route liste ses erreurs dans l’ordre de ses contrôles : seule la première rencontrée est renvoyée.
-- **Débit** : limites par joueur (`keyGenerator: (req) => req.user.sub`, `hook: 'preHandler'`, donc après `authenticate`), avec un compteur par route : `POST /api/teams` 5 par heure, `POST /api/teams/me/invitations` 30 par heure, `POST /api/duels` 10 par heure, `GET /api/teams?search=` 30 par minute, `PUT /api/teams/me/name` 30 par minute, `PUT` et `DELETE /api/teams/me/avatar` 20 par minute, et 30 par minute pour chacune des autres routes d’écriture (`PUT`, `DELETE`, `POST …/accept` et `…/decline`). Les autres lectures ne sont pas limitées. Le compteur passe avant la validation de la requête (paramètres d’URL, recherche et corps) : une requête authentifiée compte même si la route la refuse ensuite (`400`, `403`, `404` ou `409`), d’où la validation faite par l’application avant l’envoi. Au-delà : `429` avec le corps du limiteur, en anglais (`{ "statusCode": 429, "error": "Too Many Requests", "message": "Rate limit exceeded, retry in 1 minute" }`, durée variable) et l’en-tête `retry-after` en secondes ; l’application affiche son propre message.
+- **Débit** : limites par joueur (`keyGenerator: (req) => req.user.sub`, `hook: 'preHandler'`, donc après `authenticate`), avec un compteur par route : `POST /api/teams` 5 par heure, `POST /api/teams/me/invitations` 30 par heure, `POST /api/duels` 10 par heure, `GET /api/teams?search=` 30 par minute, `GET /api/teams/leaderboard` 30 par minute, `PUT /api/teams/me/name` 30 par minute, `PUT` et `DELETE /api/teams/me/avatar` 20 par minute, et 30 par minute pour chacune des autres routes d’écriture (`PUT`, `DELETE`, `POST …/accept` et `…/decline`). Les autres lectures ne sont pas limitées. Le compteur passe avant la validation de la requête (paramètres d’URL, recherche et corps) : une requête authentifiée compte même si la route la refuse ensuite (`400`, `403`, `404` ou `409`), d’où la validation faite par l’application avant l’envoi. Au-delà : `429` avec le corps du limiteur, en anglais (`{ "statusCode": 429, "error": "Too Many Requests", "message": "Rate limit exceeded, retry in 1 minute" }`, durée variable) et l’en-tête `retry-after` en secondes ; l’application affiche son propre message.
 - **Dates** : ISO 8601 en UTC, avec millisecondes (`2026-12-07T00:00:00.000Z`). L’application les affiche dans le fuseau de l’appareil.
 - **Distances** : mètres entiers. Elles additionnent les distances enregistrées des sorties, arrondies au mètre à l’enregistrement. Une sortie rejouée avec le même `clientActivityId` compte une fois. Les sorties simulées (`origin: "simulation"`, en développement seulement) comptent, comme au classement entre amis.
 - **Joueurs masqués** : un compte banni ou suspendu (sanction en cours) et un joueur bloqué dans un sens ou dans l’autre n’apparaissent dans aucune liste de ces routes (filtre avant la limite), et une action qui le vise répond comme pour un joueur inconnu. Rien n’est supprimé : tout revient à la levée de la sanction ou du blocage. Un blocage ne change pas l’appartenance : deux coéquipiers qui se bloquent disparaissent seulement des vues d’équipe l’un de l’autre.
@@ -415,7 +417,8 @@ Un joueur appartient à une seule équipe à la fois. Ses membres se mesurent ch
 | `ALREADY_INVITED` | 409 | Ce joueur a déjà une invitation en attente de ton équipe. |
 | `TOO_MANY_INVITATIONS` | 409 | Ton équipe a déjà 20 invitations en attente. |
 | `NOT_ENOUGH_MEMBERS` | 409 | Ton équipe n’a pas assez de membres pour ce nombre de participants. |
-| `DUEL_ALREADY_OPEN` | 409 | Un duel est déjà ouvert avec cette équipe. |
+| `TEAM_DUEL_ALREADY_OPEN` | 409 | Ton équipe a déjà un duel en cours. |
+| `OPPONENT_DUEL_ALREADY_OPEN` | 409 | Cette équipe a déjà un duel en cours. |
 | `DUEL_NOT_PROPOSED` | 409 | Ce duel n’attend plus de réponse. |
 | `DUEL_NOT_PREPARING` | 409 | Ce duel n’est pas en préparation. |
 | `SELECTION_TOO_LARGE` | 409 | La sélection dépasse le nombre de participants du duel. |
@@ -459,6 +462,9 @@ interface MyTeam {
   avatarEditableAt: string | null; // prochaine modification permise, null si disponible maintenant
   maxMembers: 20;
   sport: TeamSportSchedule;
+  points: number; // points d’équipe cumulés (#199), 0 pour une nouvelle équipe
+  rank: number | null; // rang au classement général, ex æquo au même rang ; null pour une équipe fermée
+  hasOpenDuel: boolean; // un duel proposed, preparing ou active (hors délai exclu) : pas de nouveau duel
   members: { player: TeamPlayer; role: TeamRole; joinedAt: string; isMe: boolean }[];
 }
 
@@ -479,6 +485,15 @@ interface TeamProfile {
   createdAt: string;
   memberCount: number;
   sport: Sport;
+  points: number; // mêmes champs que MyTeam (#199)
+  rank: number | null;
+  hasOpenDuel: boolean;
+}
+
+/** Classement général des équipes : GET /api/teams/leaderboard (#199). */
+interface TeamRanking {
+  teams: { rank: number; team: TeamSummary; points: number; wins: number; draws: number; losses: number }[];
+  me: { rank: number; points: number } | null; // équipe du lecteur, même hors des lignes ; null sans équipe
 }
 
 interface TeamLeaderboard {
@@ -543,14 +558,18 @@ interface Duel {
     confirmed: boolean;
     contributionMeters: number | null; // participant confirmé d’un duel active, syncing ou closed ; sinon null
   };
-  result: { winnerTeamId: string | null; draw: boolean } | null; // closed seulement
+  result: {
+    winnerTeamId: string | null;
+    draw: boolean;
+    points: { myTeam: number; opponent: number } | null; // #199 ; null pour un duel démarré avant
+  } | null; // closed seulement
   lineup?: { player: TeamPlayer; confirmed: boolean }[] | null; // absent de la liste des duels
 }
 ```
 
 - `myTeam` est l’équipe du côté du lecteur : celle de sa participation s’il est sélectionné, même après avoir changé d’équipe, sinon son équipe actuelle. `opponent` est l’autre.
 - `selectedCount` et `confirmedCount` comptent tous les joueurs sélectionnés et confirmés de ce côté, y compris ceux que `lineup` n’affiche pas.
-- `result` est le même pour les deux côtés : `{ "winnerTeamId": "<équipe gagnante>", "draw": false }`, ou `{ "winnerTeamId": null, "draw": true }` pour une égalité.
+- `winnerTeamId` et `draw` sont les mêmes pour les deux côtés : `{ "winnerTeamId": "<équipe gagnante>", "draw": false }`, ou `{ "winnerTeamId": null, "draw": true }` pour une égalité. `points` suit le point de vue du lecteur, comme `myTeam` et `opponent`.
 - `lineup` est absent de `GET /api/duels` et toujours présent dans le détail et dans les réponses des écritures : la sélection du côté du lecteur, joueurs masqués écartés, par pseudo (casse ignorée) puis identifiant, ou `null` si le lecteur n’est plus membre de l’équipe de son côté. Jamais la liste adverse.
 
 ## Équipes
@@ -598,9 +617,14 @@ interface Duel {
   }
   ```
 
+### `GET /api/teams/leaderboard`
+
+- Tout joueur authentifié, avec ou sans équipe. Paramètre `limit` facultatif, de 1 à 50 (50 par défaut). `200` `TeamRanking` : équipes non fermées par points décroissants, puis par l’heure à laquelle elles ont atteint leur total (la première devant), puis identifiant. `rank` est un rang de compétition sur toutes les équipes non fermées (ex æquo au même rang, le suivant saute) ; une équipe cachée par la règle de blocage est retirée des lignes sans décaler les rangs des autres. `wins`, `draws` et `losses` comptent les duels qui ont rapporté des points.
+- Erreurs : `400` « Limite invalide. ». Débit : 30 par minute.
+
 ### `GET /api/teams/:teamId`
 
-- Tout joueur authentifié. Renvoie `{ "team": TeamProfile }` : nom, photo versionnée, date de création, nombre de membres non sanctionnés et sport courant. N’inclut ni la liste des membres, ni leurs profils, distances ou activités.
+- Tout joueur authentifié. Renvoie `{ "team": TeamProfile }` : nom, photo versionnée, date de création, nombre de membres non sanctionnés, sport courant et points d’équipe (points, rang, duel ouvert). N’inclut ni la liste des membres, ni leurs profils, distances ou activités.
 - Accessible depuis la découverte et les duels, y compris pour l’identité historique d’une équipe fermée. Une équipe inconnue ou cachée par la règle de blocage répond au même `404` `{ "error": "Équipe introuvable." }`.
 - `avatarUrl` vaut `null` sans photo. Sinon, l’application la charge avec une requête authentifiée sur la route photo ci-dessous.
 
@@ -787,7 +811,7 @@ interface Duel {
 
 - Capitaine. Corps : `{ "opponentTeamId": "b2d4e6f8-1a3c-4e5f-8a7b-9c0d1e2f3a4b", "sport": "run", "participantCount": 2 }`.
 - `201` `{ "duel": Duel }` : statut `proposed`, `pendingUntil` = création + 48 h, `lineup: []`.
-- Erreurs : `400` « Équipe, sport ou nombre de participants invalide. » ; `404` `NO_TEAM` ; `403` `NOT_CAPTAIN` ; `404` « Équipe introuvable. » (inconnue, fermée, la sienne, sans capitaine, ou blocage dans un sens ou l’autre entre un membre de chaque équipe) ; `409` `NOT_ENOUGH_MEMBERS` (moins de `participantCount` membres visibles du capitaine, lui compris) ; `409` `DUEL_ALREADY_OPEN` (un duel hors délai de la paire est d’abord annulé).
+- Erreurs : `400` « Équipe, sport ou nombre de participants invalide. » ; `404` `NO_TEAM` ; `403` `NOT_CAPTAIN` ; `404` « Équipe introuvable. » (inconnue, fermée, la sienne, sans capitaine, ou blocage dans un sens ou l’autre entre un membre de chaque équipe) ; `409` `NOT_ENOUGH_MEMBERS` (moins de `participantCount` membres visibles du capitaine, lui compris) ; `409` `TEAM_DUEL_ALREADY_OPEN` (l’équipe du capitaine a déjà un duel ouvert) ; `409` `OPPONENT_DUEL_ALREADY_OPEN` (l’équipe défiée en a déjà un). Un duel hors délai de l’une ou l’autre équipe est d’abord annulé à son échéance.
 - Débit : 10 par heure. Envoie la notification `duel_received` au capitaine de l’équipe défiée.
 
 ### `GET /api/duels/:id`

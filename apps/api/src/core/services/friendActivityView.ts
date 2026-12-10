@@ -1,4 +1,5 @@
 import type { Activity, ActivityType } from '../entities/activity.js';
+import { isSimulatedRecording } from '../entities/activityRecording.js';
 import {
   roundSeries,
   seriesFromCoordinates,
@@ -59,8 +60,7 @@ function elapsedSeconds(activity: Activity): number {
 
 function activityOrigin(activity: Activity): ActivityOrigin {
   if (activity.external) return 'watch';
-  const simulated = activity.recording?.samples.some((sample) => sample.source === 'simulation');
-  return simulated ? 'simulation' : 'phone';
+  return isSimulatedRecording(activity.recording) ? 'simulation' : 'phone';
 }
 
 /**

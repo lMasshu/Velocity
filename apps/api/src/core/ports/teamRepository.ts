@@ -52,6 +52,31 @@ export interface TeamProfileView {
   sport: ActivityType;
 }
 
+/**
+ * Points d'équipe d'une équipe (#199) : total de ses duels, rang dans le classement général
+ * et duel ouvert en cours (un seul à la fois).
+ */
+export interface TeamStanding {
+  points: number;
+  /**
+   * Rang de compétition (1, 2, 2, 4) parmi les équipes non fermées, par points décroissants ;
+   * `null` pour une équipe fermée.
+   */
+  rank: number | null;
+  /** Duel `proposed`, `preparing` ou `active` non échu : impossible d'en proposer un autre. */
+  hasOpenDuel: boolean;
+}
+
+/** Ligne du classement général des équipes. */
+export interface TeamRankingEntry {
+  rank: number;
+  team: TeamSummary;
+  points: number;
+  wins: number;
+  draws: number;
+  losses: number;
+}
+
 /** Refus d'une modification identité lorsque le délai du champ n'est pas écoulé. */
 export interface TeamProfileCooldownRefusal {
   refusal: 'name-cooldown' | 'avatar-cooldown';
@@ -264,6 +289,30 @@ export interface ITeamRepository {
     sort?: 'name' | 'members',
     offset?: number,
   ): Promise<TeamSummary[]>;
+
+  /**
+   * Points, rang et duel ouvert de l'équipe `teamId` à `at` (#199). Points : somme de ses
+   * lignes `team_duel_points`. Rang : 1 + nombre d'équipes non fermées qui ont plus de points,
+   * sans tenir compte des blocages (le même pour tout le monde). Duel ouvert : un duel
+   * enregistré `proposed`, `preparing` ou `active`, sauf une proposition ou une préparation
+   * échue à `at` (la prochaine proposition l'annule).
+   */
+  standing(teamId: string, at: Date): Promise<TeamStanding>;
+
+  /**
+   * Classement général des équipes (#199) : équipes non fermées, par points décroissants, puis
+   * par date du dernier gain de points (la première arrivée au total devant, une équipe sans
+   * duel clos derrière), puis `id`. Rang de compétition par points, calculé sur toutes les
+   * équipes non fermées (le même que `standing`). Les équipes cachées au lecteur (mêmes règles
+   * de blocage que `findPublicProfile`) sont écartées avant la limite, sans changer les rangs
+   * des autres. Victoires, nuls et défaites : duels qui ont rapporté des points.
+   */
+  rankTeams(query: {
+    viewerId: string;
+    hiddenIds: readonly string[];
+    weekStart: Date;
+    limit: number;
+  }): Promise<TeamRankingEntry[]>;
 
   /**
    * Crée l'équipe, son capitaine et le sport de la semaine en cours, en une transaction :

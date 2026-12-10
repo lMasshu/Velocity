@@ -215,8 +215,19 @@ export function closedDuel(
     finishedAt: new Date(Date.parse(bounds.syncEndsAt) + 90_000).toISOString(),
     result:
       winnerTeamId === null
-        ? { winnerTeamId: null, draw: true }
-        : { winnerTeamId, draw: false },
+        ? {
+            winnerTeamId: null,
+            draw: true,
+            points: { myTeam: 50, opponent: 50 },
+          }
+        : {
+            winnerTeamId,
+            draw: false,
+            points:
+              winnerTeamId === MY_TEAM_ID
+                ? { myTeam: 102, opponent: 53 }
+                : { myTeam: 53, opponent: 102 },
+          },
   };
 }
 

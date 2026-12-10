@@ -183,12 +183,20 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
   /** Sortie enregistrée telle quelle, avec son heure de réception (`created_at`). */
   async function addActivity(
     player: Player,
-    activity: { startedAt: Date; distanceMeters: number; createdAt?: Date; sport?: ActivityType },
+    activity: { startedAt: Date; distanceMeters: number; createdAt?: Date; sport?: ActivityType; simulated?: boolean },
   ): Promise<void> {
     await pool.query(
-      `INSERT INTO activities (player_id, activity_type, started_at, ended_at, distance_meters, duration_seconds, created_at)
-       VALUES ($1, $2, $3, $3::timestamptz + interval '1 hour', $4, 3600, $5)`,
-      [player.id, activity.sport ?? 'run', activity.startedAt, activity.distanceMeters, activity.createdAt ?? activity.startedAt],
+      `INSERT INTO activities (player_id, activity_type, started_at, ended_at, distance_meters, duration_seconds, created_at,
+                               is_simulated)
+       VALUES ($1, $2, $3, $3::timestamptz + interval '1 hour', $4, 3600, $5, $6)`,
+      [
+        player.id,
+        activity.sport ?? 'run',
+        activity.startedAt,
+        activity.distanceMeters,
+        activity.createdAt ?? activity.startedAt,
+        activity.simulated ?? false,
+      ],
     );
   }
 
@@ -210,6 +218,15 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
       [duelId],
     );
     return Object.fromEntries(rows.map((row) => [row.player_id, row.distance_meters]));
+  }
+
+  /** Points d'équipe inscrits au registre pour ce duel (#199), par côté. */
+  async function ledger(duelId: string): Promise<Record<string, number>> {
+    const { rows } = await pool.query<{ side: string; points: number }>(
+      'SELECT side, points FROM team_duel_points WHERE duel_id = $1',
+      [duelId],
+    );
+    return Object.fromEntries(rows.map((row) => [row.side, row.points]));
   }
 
   /** Notifications `duel_closed` du duel, par destinataire. */
@@ -259,13 +276,14 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
     expect(await propose(max, foulees, 2)).toBe('opponent-not-found');
     await moderation.unblock(zoe.id, hugo.id);
 
-    // Deux propositions simultanées de la paire, une dans chaque sens : un seul duel.
+    // Deux propositions simultanées de la paire, une dans chaque sens : un seul duel, l'autre
+    // capitaine voit son équipe déjà engagée (#199).
     const raced = await Promise.all([
       propose(lea, rapides, 2),
       propose(max, foulees.toUpperCase(), 2, { repo: otherDuels }),
     ]);
     const created = raced.filter((outcome) => typeof outcome !== 'string');
-    expect(raced.filter((outcome) => outcome === 'already-open')).toHaveLength(1);
+    expect(raced.filter((outcome) => outcome === 'team-duel-open')).toHaveLength(1);
     expect(created).toHaveLength(1);
     const [first] = created;
     if (!first) throw new Error('Aucun duel créé');
@@ -286,6 +304,12 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
     if (typeof again === 'string') throw new Error(`Proposition refusée : ${again}`);
     expect(await duelRow(first.duelId)).toMatchObject({ status: 'cancelled', finished_at: deadline });
     expect(await duelRow(again.duelId)).toMatchObject({ status: 'proposed', pending_until: proposalDeadline(deadline) });
+
+    // Un seul duel ouvert par équipe (#199) : une troisième équipe ne peut défier ni être défiée.
+    const sam = await create('sam');
+    const nord = await newTeam(sam, 'Nord');
+    expect(await propose(sam, rapides, 1, { at: deadline })).toBe('opponent-duel-open');
+    expect(await propose(lea, nord, 1, { at: deadline })).toBe('team-duel-open');
 
     // Refus du capitaine défié seulement ; l'acceptation revérifie le blocage.
     const answer = (captain: Player, accept: boolean) =>
@@ -367,6 +391,8 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
     await addActivity(zoe, { startedAt: later(3 * DAY_MS), distanceMeters: 2_500 });
     await addActivity(zoe, { startedAt: later(6 * DAY_MS), createdAt: syncEndsAt, distanceMeters: 10_000 });
     await addActivity(max, { startedAt: later(2 * DAY_MS), distanceMeters: 4_000 });
+    // Sortie simulée d'un participant (#199) : jamais comptée.
+    await addActivity(lea, { startedAt: later(DAY_MS), distanceMeters: 40_000, simulated: true });
     // Membres non sélectionnés : leurs sorties ne comptent jamais.
     await addActivity(ines, { startedAt: later(DAY_MS), distanceMeters: 50_000 });
     await addActivity(bob, { startedAt: later(DAY_MS), distanceMeters: 50_000 });
@@ -412,11 +438,35 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
     // Figé : une sortie ajoutée après coup, même dans les bornes, ne change plus le score lu.
     await addActivity(zoe, { startedAt: later(5 * DAY_MS), createdAt: later(7 * DAY_MS), distanceMeters: 99_000 });
     await expectScore();
+    // Points d'équipe (#199) : 102 pour deux participants, et 80 % × 102 × 6 500 / 9 000 au perdant.
     expect((await read(lea, duelId))?.duel.result).toEqual({
       challengerDistanceMeters: 9_000,
       challengedDistanceMeters: 6_500,
       outcome: 'challenger',
+      points: { challenger: 102, challenged: 58 },
     });
+    expect(await ledger(duelId)).toEqual({ challenger: 102, challenged: 58 });
+
+    // Classement : les points du registre, un rang de compétition, et l'équipe cachée écartée.
+    const foulees = (await teams.findMembership(lea.id))?.team.id;
+    if (!foulees) throw new Error('Équipe introuvable');
+    const own = await teams.standing(foulees, at);
+    expect(own).toMatchObject({ points: 102, hasOpenDuel: false });
+    expect(await teams.standing(rapides, at)).toMatchObject({ points: 58 });
+    const ranked = await teams.rankTeams({ viewerId: zoe.id, hiddenIds: [], weekStart: teamWeek(at).start, limit: 50 });
+    const entry = ranked.find((row) => row.team.id === foulees);
+    expect(entry).toMatchObject({ rank: own.rank, points: 102, wins: 1, draws: 0, losses: 0 });
+    for (const [index, row] of ranked.entries()) {
+      const previous = ranked[index - 1];
+      if (previous) expect(previous.points).toBeGreaterThanOrEqual(row.points);
+    }
+    const hidden = await teams.rankTeams({
+      viewerId: zoe.id,
+      hiddenIds: [lea.id],
+      weekStart: teamWeek(at).start,
+      limit: 50,
+    });
+    expect(hidden.some((row) => row.team.id === foulees)).toBe(false);
 
     // Idempotent : un passage suivant ne trouve plus rien à régler pour ce duel.
     const again = await duels.settle(later(DAY_MS, at), [duelId]);
@@ -437,6 +487,23 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
       outcome: 'draw',
     });
     expect(await contributions(duelId)).toEqual({ [amy.id]: 0, [ben.id]: 0 });
+    // 0 contre 0 : inscrit au registre, sans point (#199).
+    expect(await ledger(duelId)).toEqual({ challenger: 0, challenged: 0 });
+  });
+
+  it('un duel démarré avant les points d’équipe se clôt sans en attribuer (#199)', async () => {
+    const [eli, fay] = [await create('eli'), await create('fay')];
+    await newTeam(eli, 'Ancien A');
+    const teamFay = await newTeam(fay, 'Ancien B');
+    const duelId = await activeDuel([eli], [fay], teamFay);
+    expect(await read(fay, duelId)).toMatchObject({ duel: { awardsPoints: true } });
+    await pool.query('UPDATE duels SET awards_points = FALSE WHERE id = $1', [duelId]);
+    await addActivity(eli, { startedAt: later(HOUR_MS), distanceMeters: 3_000 });
+
+    await duels.settle(later(MINUTE_MS, duelSchedule(T0).syncEndsAt), [duelId]);
+    expect(await duelRow(duelId)).toMatchObject({ status: 'closed', outcome: 'challenger' });
+    expect((await read(fay, duelId))?.duel.result?.points).toBeNull();
+    expect(await ledger(duelId)).toEqual({});
   });
 
   it('une somme au-delà d’un entier est plafonnée, à la lecture comme à la clôture', async () => {

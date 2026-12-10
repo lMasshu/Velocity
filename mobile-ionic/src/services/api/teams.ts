@@ -6,6 +6,7 @@ import {
   type SentTeamInvitationDto,
   type TeamLeaderboardDto,
   type TeamProfileDto,
+  type TeamRankingDto,
   type TeamSportScheduleDto,
   type TeamSummaryDto,
   toMyTeam,
@@ -13,6 +14,7 @@ import {
   toSentTeamInvitation,
   toTeamLeaderboard,
   toTeamProfile,
+  toTeamRanking,
   toTeamSportSchedule,
   toTeamSummary,
   toValidList,
@@ -135,6 +137,19 @@ export class TeamsApi extends NotificationsApi {
     return requireValid(
       toTeamLeaderboard(data),
       "Classement hebdomadaire invalide.",
+    );
+  }
+
+  /** Classement général des équipes par points d'équipe (#199), 50 lignes au plus. */
+  async getTeamRanking(signal?: AbortSignal): Promise<TeamRankingDto> {
+    const response = await this.authorizedFetch("/api/teams/leaderboard", {
+      method: "GET",
+      signal,
+    });
+    const data: unknown = await response.json();
+    return requireValid(
+      toTeamRanking(data),
+      "Classement des équipes invalide.",
     );
   }
 

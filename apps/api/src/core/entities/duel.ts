@@ -59,7 +59,15 @@ export interface DuelResult {
   challengerDistanceMeters: number;
   challengedDistanceMeters: number;
   outcome: DuelOutcome;
+  /**
+   * Points d'équipe gagnés de chaque côté (#199, `duelPoints`) ; `null` pour un duel démarré
+   * avant leur mise en place, qui n'en rapporte aucun.
+   */
+  points: DuelPoints | null;
 }
+
+/** Points d'équipe de chaque côté, figés à la clôture d'un duel. */
+export type DuelPoints = Record<DuelSide, number>;
 
 export interface Duel {
   id: string;
@@ -77,6 +85,11 @@ export interface Duel {
   /** Clôture, refus ou annulation ; `null` pour un duel ouvert. */
   finishedAt: Date | null;
   result: DuelResult | null;
+  /**
+   * Le duel rapporte des points d'équipe à sa clôture : vrai pour tout duel démarré après la
+   * mise en place des points (#199), faux pour les plus anciens.
+   */
+  awardsPoints: boolean;
 }
 
 /**

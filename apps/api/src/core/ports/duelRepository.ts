@@ -86,7 +86,10 @@ export type DuelProposalRefusal =
   | 'not-captain'
   | 'opponent-not-found'
   | 'not-enough-members'
-  | 'already-open';
+  /** L'équipe du capitaine a déjà un duel ouvert (un seul à la fois par équipe, #199). */
+  | 'team-duel-open'
+  /** L'équipe défiée a déjà un duel ouvert. */
+  | 'opponent-duel-open';
 
 export interface DuelAnswer {
   captainId: string;
@@ -186,13 +189,21 @@ export interface DuelSettlement {
  *   `isDuelEligible` (`d` duels, `p` duel_participants, `a` activities) :
  *   `a.player_id = p.player_id AND p.duel_id = d.id AND p.confirmed_at IS NOT NULL
  *    AND a.activity_type = d.sport AND a.started_at >= d.starts_at
- *    AND a.started_at < d.competition_ends_at AND a.created_at < d.sync_ends_at`,
+ *    AND a.started_at < d.competition_ends_at AND a.created_at < d.sync_ends_at
+ *    AND NOT a.is_simulated`,
  *   sommée par `COALESCE(SUM(a.distance_meters), 0)::integer`. Une sortie rejouée est la même
  *   ligne (`clientActivityId`) : elle ne compte qu'une fois. Jamais de compteur incrémenté par
  *   `POST /api/activities`. En mémoire : `scoreDuel`, qui arrondit chaque sortie comme l'INSERT
  *   PostgreSQL (`storedDistanceMeters`).
- * - Un seul duel ouvert (`proposed`, `preparing`, `active`) par paire d'équipes : vérifié sous
- *   les verrous des deux équipes, l'index unique partiel restant le filet de sécurité.
+ * - Un seul duel ouvert (`proposed`, `preparing`, `active`) par équipe (#199) : vérifié sous
+ *   les verrous des deux équipes. Toute proposition qui concerne une équipe prend son verrou,
+ *   donc deux propositions simultanées ne peuvent pas ouvrir deux duels pour elle ; l'index
+ *   unique partiel par paire reste le filet de sécurité. Des duels ouverts avant cette règle
+ *   restent valables jusqu'à leur fin.
+ * - Points d'équipe (#199) : un duel démarré par `confirm` est marqué `awards_points` ; sa
+ *   clôture inscrit les points des deux côtés (`duelPoints`) dans `team_duel_points`, dans la
+ *   même transaction, `ON CONFLICT DO NOTHING`. Un duel démarré avant la mise en place des
+ *   points n'en rapporte aucun.
  *
  * L'implémentation en mémoire sérialise ses écritures (file de promesses), lit les sorties du
  * dépôt mémoire des activités, les blocages du dépôt mémoire de modération, et partage ses
@@ -226,8 +237,10 @@ export interface IDuelRepository {
    * Proposition par le capitaine. Sous les verrous des deux équipes, dans cet ordre :
    * `'no-team'`, `'not-captain'`, `'opponent-not-found'` (équipe inconnue, fermée, la sienne,
    * ou blocage entre les deux équipes), `'not-enough-members'` (moins de `participantCount`
-   * membres visibles du capitaine), puis annulation des duels ouverts de la paire dont
-   * `pending_until <= at` (`finished_at = pending_until`) et `'already-open'` s'il en reste un.
+   * membres visibles du capitaine), puis annulation des duels ouverts de l'une ou l'autre
+   * équipe dont `pending_until <= at` (`finished_at = pending_until`), puis `'team-duel-open'`
+   * si l'équipe du capitaine a encore un duel ouvert et `'opponent-duel-open'` si l'équipe
+   * défiée en a un.
    * Crée le duel `proposed` (`created_at = at`, `pending_until`).
    */
   propose(proposal: DuelProposal): Promise<ProposedDuel | DuelProposalRefusal>;
@@ -284,7 +297,8 @@ export interface IDuelRepository {
    *    (`finished_at = pending_until`) ;
    * 2. clôt les `active` dont `sync_ends_at <= duelClosingCutoff(at)` : contributions figées
    *    avec la constante d'éligibilité, puis totaux, issue (miroir de `duelOutcome` :
-   *    égalité au mètre près), `closed` et `finished_at = at`, puis une notification
+   *    égalité au mètre près), `closed` et `finished_at = at`, points d'équipe des deux côtés
+   *    si le duel est `awards_points` (`duelPoints`), puis une notification
    *    `duel_closed` par participant (`dedupe_key` = id du duel, `payload` `{ duelId }`,
    *    `ON CONFLICT DO NOTHING`), le tout dans la même transaction. Instructions séparées,
    *    pas de CTE modifiantes enchaînées (elles partagent un instantané).

@@ -54,9 +54,13 @@ export const DUEL_REFUSAL_REPLIES: Readonly<Record<DuelRefusal, TeamErrorReply>>
       error: 'Ton équipe n’a pas assez de membres pour ce nombre de participants.',
     },
   },
-  'already-open': {
+  'team-duel-open': {
     status: 409,
-    body: { code: 'DUEL_ALREADY_OPEN', error: 'Un duel est déjà ouvert avec cette équipe.' },
+    body: { code: 'TEAM_DUEL_ALREADY_OPEN', error: 'Ton équipe a déjà un duel en cours.' },
+  },
+  'opponent-duel-open': {
+    status: 409,
+    body: { code: 'OPPONENT_DUEL_ALREADY_OPEN', error: 'Cette équipe a déjà un duel en cours.' },
   },
   // Identifiant inconnu ou duel inaccessible au joueur : même réponse.
   'not-found': { status: 404, body: { error: 'Duel introuvable.' } },
@@ -127,7 +131,15 @@ function duelResponse(view: DuelView) {
     },
     result:
       state.status === 'closed' && duel.result !== null
-        ? { winnerTeamId: duelWinnerTeamId(duel), draw: duel.result.outcome === 'draw' }
+        ? {
+            winnerTeamId: duelWinnerTeamId(duel),
+            draw: duel.result.outcome === 'draw',
+            // Points d'équipe (#199) ; `null` pour un duel démarré avant leur mise en place.
+            points: duel.result.points && {
+              myTeam: duel.result.points[viewerSide],
+              opponent: duel.result.points[opponentSide],
+            },
+          }
         : null,
   };
 }

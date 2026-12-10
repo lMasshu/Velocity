@@ -45,6 +45,7 @@ function duel(overrides: Partial<Duel> = {}): Duel {
     schedule: SCHEDULE,
     finishedAt: null,
     result: null,
+    awardsPoints: true,
     ...overrides,
   };
 }
@@ -72,6 +73,7 @@ function activity(overrides: Partial<DuelActivity> = {}): DuelActivity {
     startedAt: at('2026-12-06T08:00:00.000Z'),
     createdAt: at('2026-12-06T09:00:00.000Z'),
     distanceMeters: 5000,
+    isSimulated: false,
     ...overrides,
   };
 }
@@ -192,6 +194,7 @@ describe('issue', () => {
       challengerDistanceMeters: 2,
       challengedDistanceMeters: 1,
       outcome,
+      points: null,
     });
     expect(duelWinnerTeamId(duel({ status: 'closed', result: result('challenger') }))).toBe('team-a');
     expect(duelWinnerTeamId(duel({ status: 'closed', result: result('challenged') }))).toBe('team-b');
@@ -225,6 +228,10 @@ describe('sorties qui comptent', () => {
     expect(isDuelEligible(justInTime, duel(), participants)).toBe(true);
     const tooLate = activity({ ...lateRun, createdAt: SCHEDULE.syncEndsAt });
     expect(isDuelEligible(tooLate, duel(), participants)).toBe(false);
+  });
+
+  it('écarte une sortie simulée (#199)', () => {
+    expect(isDuelEligible(activity({ isSimulated: true }), duel(), participants)).toBe(false);
   });
 
   it('écarte une sortie d’un autre sport', () => {

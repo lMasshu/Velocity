@@ -50,6 +50,29 @@ export function formatOutingCount(count: number): string {
   return formatCount(count, "sortie", "sorties");
 }
 
+/** Points d'équipe gagnés en duel (#199) : « 1 point d’équipe », « 1 234 points d’équipe ». */
+export function formatTeamPoints(count: number): string {
+  return formatCount(count, "point d’équipe", "points d’équipe");
+}
+
+/** Place au classement général : « 1re place », « 3e place ». */
+export function formatTeamRank(rank: number): string {
+  return `${formatMetricNumber(rank)}${rank === 1 ? "re" : "e"}${NBSP}place`;
+}
+
+/** Bilan des duels clos : « 2 victoires, 1 nul, 0 défaite ». */
+export function formatDuelRecord(
+  wins: number,
+  draws: number,
+  losses: number,
+): string {
+  return [
+    formatCount(wins, "victoire", "victoires"),
+    formatCount(draws, "nul", "nuls"),
+    formatCount(losses, "défaite", "défaites"),
+  ].join(", ");
+}
+
 const dayFormat = new Intl.DateTimeFormat("fr-FR", {
   weekday: "long",
   day: "numeric",

@@ -6,7 +6,12 @@ import TopBar from "../../components/TopBar";
 import TeamAvatar from "./TeamAvatar";
 import { apiClient, ApiError } from "../../services/apiClient";
 import { TEAMS_TAB_PATH, type TeamProfileDto } from "../../services/teamsDto";
-import { formatMemberCount, teamSportLabel } from "./teamFormat";
+import {
+  formatMemberCount,
+  formatTeamPoints,
+  formatTeamRank,
+  teamSportLabel,
+} from "./teamFormat";
 import "./TeamProfile.css";
 
 const creationDate = new Intl.DateTimeFormat("fr-FR", {
@@ -118,6 +123,12 @@ export default function TeamProfile() {
               <h1 id="team-profile-name">{state.team.name}</h1>
               <p>{formatMemberCount(state.team.memberCount)}</p>
               <p>{teamSportLabel(state.team.sport)} cette semaine</p>
+              <p>
+                {formatTeamPoints(state.team.points)}
+                {state.team.rank !== null &&
+                  ` · ${formatTeamRank(state.team.rank)} du classement`}
+              </p>
+              {state.team.hasOpenDuel && <p>Duel en cours</p>}
               <p>
                 Équipe créée le{" "}
                 <time dateTime={state.team.createdAt}>

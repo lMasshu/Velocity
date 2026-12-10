@@ -94,6 +94,34 @@ describe("duels de l'équipe", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("bloque une nouvelle proposition tant que mon équipe a un duel ouvert (#199)", async () => {
+    vi.spyOn(apiClient, "getDuels").mockResolvedValue([listed(activeDuel())]);
+    renderDuels(captainTeam());
+
+    const hint = await screen.findByText(
+      "Ton équipe a déjà un duel en cours : tu pourras en proposer un autre une fois celui-ci terminé.",
+    );
+    const toggle = screen.getByRole("button", { name: "Proposer un duel" });
+    expect(toggle).toHaveAttribute("aria-disabled", "true");
+    expect(toggle).toHaveAccessibleDescription(hint.textContent ?? "");
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("heading", { name: "Proposer un duel" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("ignore le duel ouvert d'une ancienne équipe pour proposer un duel", async () => {
+    vi.spyOn(apiClient, "getDuels").mockResolvedValue([listed(activeDuel())]);
+    renderDuels(captainTeam({ id: "team-9" }));
+
+    await screen.findByRole("list", { name: "En cours et à venir" });
+    expect(
+      screen.getByRole("button", { name: "Proposer un duel" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+  });
+
   it("liste les duels en cours et à venir, puis les terminés", async () => {
     vi.spyOn(apiClient, "getDuels").mockResolvedValue([
       listed(

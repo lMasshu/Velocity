@@ -283,6 +283,10 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
       avatarEditableAt: null,
       maxMembers: 20,
       sport: { current: 'run', next: null },
+      // Une nouvelle équipe part de 0 point (#199), ex æquo avec toutes les autres.
+      points: 0,
+      rank: 1,
+      hasOpenDuel: false,
       members: [
         {
           player: expect.objectContaining({ id: lea.playerId, username: 'Lea', accountVisibility: 'public' }),
@@ -302,6 +306,9 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
       'avatarEditableAt',
       'maxMembers',
       'sport',
+      'points',
+      'rank',
+      'hasOpenDuel',
       'members',
     ]);
     expect(Object.keys(team.members[0].player).sort()).toEqual(PLAYER_KEYS);
@@ -874,6 +881,9 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
         createdAt: NOW.toISOString(),
         memberCount: 1,
         sport: 'run',
+        points: 0,
+        rank: 1,
+        hasOpenDuel: false,
       },
     });
     expect(visible.body).not.toMatch(/members|username|distance|latitude|longitude/i);

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { Activity } from '../../../core/entities/activity.js';
-import type { Duel, DuelParticipant, DuelSide, DuelStatus } from '../../../core/entities/duel.js';
+import { isSimulatedRecording } from '../../../core/entities/activityRecording.js';
+import { DUEL_SIDES, type Duel, type DuelParticipant, type DuelSide, type DuelStatus } from '../../../core/entities/duel.js';
 import { activeAccountRestriction, toPublicPlayer, type Player } from '../../../core/entities/player.js';
 import type { TeamRole } from '../../../core/entities/team.js';
 import type {
@@ -34,12 +34,14 @@ import {
   duelOutcome,
   opposingSide,
   scoreDuel,
+  type DuelActivity,
 } from '../../../core/services/duelRules.js';
+import { duelPoints } from '../../../core/services/duelPoints.js';
 import type { InMemoryActivityRepository } from './inMemoryActivityRepo.js';
 import type { InMemoryPlayerRepository } from './inMemoryPlayerRepo.js';
-import type { InMemoryTeamRepository } from './inMemoryTeamRepo.js';
+import type { InMemoryTeamPoints, InMemoryTeamRepository } from './inMemoryTeamRepo.js';
 
-/** Statuts enregistrés d'un duel ouvert : un seul par paire d'équipes (`duels_open_pair_uniq`). */
+/** Statuts enregistrés d'un duel ouvert : un seul par équipe (#199). */
 const OPEN_STATUSES: readonly DuelStatus[] = ['proposed', 'preparing', 'active'];
 
 /** Joueur qui agit sur un duel ou le lit : son équipe actuelle et sa participation. */
@@ -76,7 +78,7 @@ const copyDuel = (duel: Duel): Duel => ({
     syncEndsAt: new Date(duel.schedule.syncEndsAt),
   },
   finishedAt: duel.finishedAt && new Date(duel.finishedAt),
-  result: duel.result && { ...duel.result },
+  result: duel.result && { ...duel.result, points: duel.result.points && { ...duel.result.points } },
 });
 
 const copyParticipant = (participant: DuelParticipant): DuelParticipant => ({
@@ -88,9 +90,8 @@ const copyParticipant = (participant: DuelParticipant): DuelParticipant => ({
 const teamIdOf = (duel: Duel, side: DuelSide) =>
   side === 'challenger' ? duel.challengerTeamId : duel.challengedTeamId;
 
-const isPair = (duel: Duel, teamA: string, teamB: string) =>
-  (duel.challengerTeamId === teamA && duel.challengedTeamId === teamB) ||
-  (duel.challengerTeamId === teamB && duel.challengedTeamId === teamA);
+const involves = (duel: Duel, teamId: string) =>
+  duel.challengerTeamId === teamId || duel.challengedTeamId === teamId;
 
 /**
  * Duels en mémoire (tests et développement sans PostgreSQL), mêmes règles que
@@ -118,6 +119,8 @@ export class InMemoryDuelRepository implements IDuelRepository {
     teams.useDuelHooks({
       memberLeft: (teamId, playerId) => this.releaseSelection(teamId, playerId),
       teamClosed: (teamId, at) => this.cancelNotStarted(teamId, at),
+      pointsAwarded: () => this.pointsAwarded(),
+      hasOpenDuel: (teamId, at) => this.hasOpenDuel(teamId, at),
     });
   }
 
@@ -166,12 +169,17 @@ export class InMemoryDuelRepository implements IDuelRepository {
       const visible = this.visibleMemberIds(team.id, proposal.captainId, proposal.hiddenIds);
       if (visible.size < proposal.participantCount) return 'not-enough-members';
 
-      // Duels hors délai de la paire : annulés à leur échéance, comme `settle`.
-      const pair = [...this.duels.values()].filter((duel) => isPair(duel, team.id, opponent.id));
-      for (const duel of pair) {
+      // Un seul duel ouvert par équipe (#199) ; duels hors délai de l'une ou l'autre équipe :
+      // annulés à leur échéance, comme `settle`.
+      const concerned = [...this.duels.values()].filter(
+        (duel) => involves(duel, team.id) || involves(duel, opponent.id),
+      );
+      for (const duel of concerned) {
         if (this.isOverdue(duel, proposal.at)) this.cancelAt(duel, duel.pendingUntil);
       }
-      if (pair.some((duel) => OPEN_STATUSES.includes(duel.status))) return 'already-open';
+      const open = concerned.filter((duel) => OPEN_STATUSES.includes(duel.status));
+      if (open.some((duel) => involves(duel, team.id))) return 'team-duel-open';
+      if (open.some((duel) => involves(duel, opponent.id))) return 'opponent-duel-open';
 
       const duel: Duel = {
         id: randomUUID(),
@@ -186,6 +194,7 @@ export class InMemoryDuelRepository implements IDuelRepository {
         schedule: null,
         finishedAt: null,
         result: null,
+        awardsPoints: false,
       };
       this.duels.set(duel.id, duel);
       return { duelId: duel.id, challengerTeamName: team.name, challengedCaptainId };
@@ -265,6 +274,7 @@ export class InMemoryDuelRepository implements IDuelRepository {
       if (!this.bothSidesConfirmed(duel)) return 'confirmed';
 
       duel.status = 'active';
+      duel.awardsPoints = true;
       duel.schedule = {
         startsAt: new Date(confirmation.schedule.startsAt),
         competitionEndsAt: new Date(confirmation.schedule.competitionEndsAt),
@@ -328,7 +338,7 @@ export class InMemoryDuelRepository implements IDuelRepository {
       }
 
       for (const duel of toCancel) this.cancelAt(duel, duel.pendingUntil);
-      const activities = this.activities.all();
+      const activities = this.duelActivities();
       for (const duel of toClose) this.close(duel, activities, at);
 
       return { cancelledIds: toCancel.map((duel) => duel.id), closedIds: toClose.map((duel) => duel.id) };
@@ -372,7 +382,7 @@ export class InMemoryDuelRepository implements IDuelRepository {
   ): DuelDistances | null {
     const confirmedViewer = viewer !== null && viewer.confirmedAt !== null ? viewer : null;
     if (duel.status === 'active') {
-      const score = scoreDuel(duel, participants, this.activities.all());
+      const score = scoreDuel(duel, participants, this.duelActivities());
       return {
         challenger: score.totals.challenger,
         challenged: score.totals.challenged,
@@ -450,7 +460,7 @@ export class InMemoryDuelRepository implements IDuelRepository {
   }
 
   /** Clôture : contributions, totaux et issue figés, comme la transaction PostgreSQL. */
-  private close(duel: Duel, activities: readonly Activity[], at: Date): void {
+  private close(duel: Duel, activities: readonly DuelActivity[], at: Date): void {
     const participants = [...this.participantsOf(duel.id).values()];
     const score = scoreDuel(duel, participants, activities);
     for (const participant of participants) {
@@ -460,11 +470,46 @@ export class InMemoryDuelRepository implements IDuelRepository {
     }
     duel.status = 'closed';
     duel.finishedAt = new Date(at);
+    const outcome = duelOutcome(score.totals.challenger, score.totals.challenged);
     duel.result = {
       challengerDistanceMeters: score.totals.challenger,
       challengedDistanceMeters: score.totals.challenged,
-      outcome: duelOutcome(score.totals.challenger, score.totals.challenged),
+      outcome,
+      points: duel.awardsPoints ? duelPoints(outcome, score.totals, duel.participantCount) : null,
     };
+  }
+
+  /** Sorties du dépôt mémoire, marquées comme la colonne `activities.is_simulated`. */
+  private duelActivities(): DuelActivity[] {
+    return this.activities.all().map((activity) => ({
+      ...activity,
+      isSimulated: isSimulatedRecording(activity.recording),
+    }));
+  }
+
+  /** Points d'équipe de chaque côté des duels clos qui en rapportent (`team_duel_points`). */
+  private pointsAwarded(): InMemoryTeamPoints[] {
+    return [...this.duels.values()].flatMap((duel): InMemoryTeamPoints[] => {
+      const { result, finishedAt } = duel;
+      if (!result?.points || finishedAt === null) return [];
+      return DUEL_SIDES.map((side) => ({
+        teamId: teamIdOf(duel, side),
+        points: result.points?.[side] ?? 0,
+        awardedAt: new Date(finishedAt),
+        result: result.outcome === 'draw' ? 'draw' : result.outcome === side ? 'win' : 'loss',
+      }));
+    });
+  }
+
+  /** Duel `active`, ou `proposed`/`preparing` non échu à `at` (`ITeamRepository.standing`). */
+  private hasOpenDuel(teamId: string, at: Date): boolean {
+    return [...this.duels.values()].some(
+      (duel) =>
+        involves(duel, teamId) &&
+        (duel.status === 'active' ||
+          ((duel.status === 'proposed' || duel.status === 'preparing') &&
+            duel.pendingUntil.getTime() > at.getTime())),
+    );
   }
 
   /** Proposition ou préparation dont l'échéance est passée à `at`. */

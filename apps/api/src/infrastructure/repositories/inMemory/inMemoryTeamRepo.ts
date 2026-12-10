@@ -29,6 +29,8 @@ import type {
   TeamMembership,
   TeamProfileChangeResult,
   TeamProfileView,
+  TeamRankingEntry,
+  TeamStanding,
   TeamSportChoice,
   TeamSummary,
   TeamWeekDistance,
@@ -80,6 +82,29 @@ export interface InMemoryTeamDuelHooks {
   memberLeft(teamId: string, playerId: string, at: Date): void;
   /** Fermeture : les duels `proposed` ou `preparing` de l'équipe sont annulés. */
   teamClosed(teamId: string, at: Date): void;
+  /** Lignes `team_duel_points` : points de chaque côté des duels clos qui en rapportent. */
+  pointsAwarded(): InMemoryTeamPoints[];
+  /** Duel ouvert non échu à `at` (`ITeamRepository.standing`). */
+  hasOpenDuel(teamId: string, at: Date): boolean;
+}
+
+/** Points d'une équipe pour un duel clos, et son issue de son point de vue. */
+export interface InMemoryTeamPoints {
+  teamId: string;
+  points: number;
+  awardedAt: Date;
+  result: 'win' | 'draw' | 'loss';
+}
+
+/** Total et bilan d'une équipe non fermée, avant le tri du classement. */
+interface TeamTotal {
+  team: Team;
+  points: number;
+  /** Dernier gain de points ; `null` sans duel clos qui en rapporte. */
+  reachedAt: number | null;
+  wins: number;
+  draws: number;
+  losses: number;
 }
 
 const compareIds = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -288,6 +313,46 @@ export class InMemoryTeamRepository implements ITeamRepository {
       sent.push({ id: invitation.id, createdAt: new Date(invitation.createdAt), player: toPublicPlayer(invitee) });
     }
     return sent;
+  }
+
+  async standing(teamId: string, at: Date): Promise<TeamStanding> {
+    const totals = this.totals();
+    const own = this.duelHooks?.pointsAwarded().filter((row) => row.teamId === teamId) ?? [];
+    const points = own.reduce((sum, row) => sum + row.points, 0);
+    const open = totals.some((total) => total.team.id === teamId);
+    return {
+      points,
+      rank: open ? 1 + totals.filter((total) => total.points > points).length : null,
+      hasOpenDuel: this.duelHooks?.hasOpenDuel(teamId, at) ?? false,
+    };
+  }
+
+  async rankTeams(query: {
+    viewerId: string;
+    hiddenIds: readonly string[];
+    weekStart: Date;
+    limit: number;
+  }): Promise<TeamRankingEntry[]> {
+    const totals = this.totals().sort(
+      (a, b) =>
+        b.points - a.points ||
+        (a.reachedAt ?? Infinity) - (b.reachedAt ?? Infinity) ||
+        compareIds(a.team.id, b.team.id),
+    );
+    const entries: TeamRankingEntry[] = [];
+    for (const total of totals) {
+      if (entries.length >= query.limit) break;
+      if (!(await this.isTeamVisibleTo(total.team.id, query.viewerId, query.hiddenIds))) continue;
+      entries.push({
+        rank: 1 + totals.filter((other) => other.points > total.points).length,
+        team: this.summary(total.team, query.weekStart),
+        points: total.points,
+        wins: total.wins,
+        draws: total.draws,
+        losses: total.losses,
+      });
+    }
+    return entries;
   }
 
   async searchOpponents(
@@ -607,6 +672,27 @@ export class InMemoryTeamRepository implements ITeamRepository {
       for (const hiddenId of await this.moderation.hiddenPlayerIds(memberId)) blocked.add(hiddenId);
     }
     return !this.memberIdsOf(teamId).some((memberId) => blocked.has(memberId));
+  }
+
+  /** Total et bilan de chaque équipe non fermée (miroir de `TEAM_TOTALS_SQL`). */
+  private totals(): TeamTotal[] {
+    const byTeam = new Map<string, TeamTotal>();
+    for (const team of this.teams.values()) {
+      if (team.closedAt === null) {
+        byTeam.set(team.id, { team, points: 0, reachedAt: null, wins: 0, draws: 0, losses: 0 });
+      }
+    }
+    for (const row of this.duelHooks?.pointsAwarded() ?? []) {
+      const total = byTeam.get(row.teamId);
+      if (!total) continue;
+      total.points += row.points;
+      // Seul un gain change le total : une ligne à 0 point ne recule pas l'équipe.
+      if (row.points > 0) total.reachedAt = Math.max(total.reachedAt ?? 0, row.awardedAt.getTime());
+      if (row.result === 'win') total.wins += 1;
+      else if (row.result === 'draw') total.draws += 1;
+      else total.losses += 1;
+    }
+    return [...byTeam.values()];
   }
 
   private playersById(): Map<string, Player> {

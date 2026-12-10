@@ -179,11 +179,14 @@ export function storedDistanceMeters(distanceMeters: number): number {
   return Math.round(distanceMeters);
 }
 
-/** Ce qu'un duel lit d'une sortie : jamais de tracé ni d'enregistrement. */
+/**
+ * Ce qu'un duel lit d'une sortie : jamais de tracé ni d'enregistrement. `isSimulated` est
+ * `isSimulatedRecording(recording)`, la colonne `activities.is_simulated` en PostgreSQL.
+ */
 export type DuelActivity = Pick<
   Activity,
   'playerId' | 'activityType' | 'startedAt' | 'createdAt' | 'distanceMeters'
->;
+> & { isSimulated: boolean };
 
 /**
  * Une sortie compte pour le duel si et seulement si :
@@ -191,21 +194,23 @@ export type DuelActivity = Pick<
  *    actuelle du joueur) ;
  * 2. elle est du sport du duel ;
  * 3. elle a commencé dans `[startsAt, competitionEndsAt[` (heure de réalisation) ;
- * 4. l'API l'a reçue avant `syncEndsAt` (`createdAt`, heure de réception).
+ * 4. l'API l'a reçue avant `syncEndsAt` (`createdAt`, heure de réception) ;
+ * 5. elle ne vient pas du simulateur GPS (`isSimulated`, #199).
  * Miroir exact de la constante SQL partagée par la lecture et la clôture (`d` duels,
  * `p` duel_participants, `a` activities) :
  * `a.player_id = p.player_id AND p.duel_id = d.id AND p.confirmed_at IS NOT NULL
  *  AND a.activity_type = d.sport AND a.started_at >= d.starts_at
- *  AND a.started_at < d.competition_ends_at AND a.created_at < d.sync_ends_at`.
+ *  AND a.started_at < d.competition_ends_at AND a.created_at < d.sync_ends_at
+ *  AND NOT a.is_simulated`.
  * Un duel sans bornes (pas encore démarré) ne compte aucune sortie.
  */
 export function isDuelEligible(
-  activity: Pick<DuelActivity, 'playerId' | 'activityType' | 'startedAt' | 'createdAt'>,
+  activity: Pick<DuelActivity, 'playerId' | 'activityType' | 'startedAt' | 'createdAt' | 'isSimulated'>,
   duel: Pick<Duel, 'sport' | 'schedule'>,
   participants: readonly Pick<DuelParticipant, 'playerId' | 'confirmedAt'>[],
 ): boolean {
   const { schedule } = duel;
-  if (schedule === null) return false;
+  if (schedule === null || activity.isSimulated) return false;
   const participant = participants.find((candidate) => candidate.playerId === activity.playerId);
   if (!participant || participant.confirmedAt === null) return false;
   if (activity.activityType !== duel.sport) return false;
