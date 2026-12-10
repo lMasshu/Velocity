@@ -1,6 +1,6 @@
 import { IonToggle } from "@ionic/react";
 import { useEffect, useState } from "react";
-import { ApiError, apiClient } from "../services/apiClient";
+import { ApiError, apiClient } from "../../services/apiClient";
 import {
   isAndroidPush,
   nativePush,
@@ -8,7 +8,7 @@ import {
   syncPush,
   type PushCategory,
   type PushPreferences,
-} from "../services/androidPush";
+} from "../../services/androidPush";
 
 const labels = {
   messages: "Messages",

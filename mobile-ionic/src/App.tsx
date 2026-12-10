@@ -36,9 +36,9 @@ import {
 const loadMap = () => import("./features/map/Map");
 const loadDefis = () => import("./features/challenges/Defis");
 const loadActivityDetail = () => import("./pages/ActivityDetail");
-const loadSettings = () => import("./pages/Settings");
-const loadPrivacyRequests = () => import("./pages/PrivacyRequests");
-const loadRewards = () => import("./pages/Rewards");
+const loadSettings = () => import("./features/settings/Settings");
+const loadPrivacyRequests = () => import("./features/settings/PrivacyRequests");
+const loadRewards = () => import("./features/settings/Rewards");
 const MapPage = lazy(loadMap);
 const Defis = lazy(loadDefis);
 import Parcours from "./pages/Parcours";

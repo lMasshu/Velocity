@@ -1,8 +1,8 @@
 import { IonIcon } from "@ionic/react";
 import { checkmarkCircle } from "ionicons/icons";
 import { useId, type ReactNode } from "react";
-import type { RewardCollectionLoad } from "../hooks/useRewardCollection";
-import type { RewardDto, RewardSlot } from "../services/apiClient";
+import type { RewardCollectionLoad } from "./useRewardCollection";
+import type { RewardDto, RewardSlot } from "../../services/apiClient";
 import "./RewardPicker.css";
 
 function selectedRewardId(

@@ -1,4 +1,4 @@
-import { mapMarkerImage, type MapMarker } from "../services/mapMarkers";
+import { mapMarkerImage, type MapMarker } from "../../services/mapMarkers";
 import "./MapMarkerPreview.css";
 
 /** Aperçu d'un marqueur de carte (#168) : sa pastille, puis sa flèche orientée par le cap. */

@@ -39,7 +39,7 @@ vi.mock("@ionic/react", () => ({
   ),
 }));
 
-vi.mock("../services/androidPush", () => ({
+vi.mock("../../services/androidPush", () => ({
   isAndroidPush: mocks.android,
   pushCategories: ["messages", "quests", "raids"],
   syncPush: mocks.sync,
@@ -51,7 +51,7 @@ vi.mock("../services/androidPush", () => ({
     openSettings: mocks.openSettings,
   },
 }));
-vi.mock("../services/apiClient", () => ({
+vi.mock("../../services/apiClient", () => ({
   apiClient: {
     pushPreferences: mocks.preferences,
     get authSessionVersion() {

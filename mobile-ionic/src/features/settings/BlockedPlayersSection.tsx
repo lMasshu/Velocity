@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { IonIcon } from "@ionic/react";
 import { chevronDown } from "ionicons/icons";
-import { apiClient, type PublicPlayerDto } from "../services/apiClient";
-import PlayerAvatar from "./PlayerAvatar";
+import { apiClient, type PublicPlayerDto } from "../../services/apiClient";
+import PlayerAvatar from "../../components/PlayerAvatar";
 import "./BlockedPlayersSection.css";
 
 type LoadState =

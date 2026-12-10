@@ -10,13 +10,13 @@ import {
   IonToolbar,
 } from "@ionic/react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { apiClient } from "../services/apiClient";
+import { apiClient } from "../../services/apiClient";
 import {
   privacyKinds,
   privacyStatuses,
   type PrivacyKind,
   type PrivacyRequest,
-} from "../services/privacyRequests";
+} from "../../services/privacyRequests";
 import "./Settings.css";
 import "./PrivacyRequests.css";
 

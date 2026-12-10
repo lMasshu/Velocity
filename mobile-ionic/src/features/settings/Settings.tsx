@@ -19,50 +19,50 @@ import {
 } from "ionicons/icons";
 import { lazy, Suspense } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
-import { coachOutline } from "../components/customIcons";
-import LegalLinks from "../components/LegalLinks";
-import StravaSettingsSection from "../components/StravaSettingsSection";
-import PushSettingsSection from "../components/PushSettingsSection";
-import { useAuth } from "../auth/authContext";
-import { ColorPalette, useThemeMode } from "../hooks/useThemeMode";
-import { useWatchLink } from "../hooks/useWatchLink";
-import { isAndroidPush } from "../services/androidPush";
+import { coachOutline } from "../../components/customIcons";
+import LegalLinks from "../../components/LegalLinks";
+import StravaSettingsSection from "./StravaSettingsSection";
+import PushSettingsSection from "./PushSettingsSection";
+import { useAuth } from "../../auth/authContext";
+import { ColorPalette, useThemeMode } from "../../hooks/useThemeMode";
+import { useWatchLink } from "../../hooks/useWatchLink";
+import { isAndroidPush } from "../../services/androidPush";
 import "./Settings.css";
-import PlayerAvatar from "../components/PlayerAvatar";
-import ProfileBanner from "../components/ProfileBanner";
-import MapMarkerPreview from "../components/MapMarkerPreview";
+import PlayerAvatar from "../../components/PlayerAvatar";
+import ProfileBanner from "../../components/ProfileBanner";
+import MapMarkerPreview from "./MapMarkerPreview";
 import {
   findMapMarker,
   isKnownMarkerReward,
   markerForReward,
   type MapMarkerId,
-} from "../services/mapMarkers";
+} from "../../services/mapMarkers";
 import RewardPicker, {
   type RewardPickerTexts,
-} from "../components/RewardPicker";
+} from "./RewardPicker";
 import {
   useRewardCollection,
   type RewardCollectionLoad,
-} from "../hooks/useRewardCollection";
+} from "./useRewardCollection";
 import {
   LIME_FROST_SURFACES,
   REGIONAL_PALETTES,
-} from "../services/regionalPalettes";
-import { REWARDS_PATH } from "../services/rewardPaths";
+} from "../../services/regionalPalettes";
+import { REWARDS_PATH } from "../../services/rewardPaths";
 
 // Sections chargées à l'ouverture des Paramètres : elles sortent du bundle principal
 // (budget de 500 000 octets, cf. vite.config.ts) ; la page Ionic reste montée.
-const AccountSection = lazy(() => import("../components/AccountSection"));
+const AccountSection = lazy(() => import("../../components/AccountSection"));
 const AccountVisibilitySection = lazy(
-  () => import("../components/AccountVisibilitySection"),
+  () => import("./AccountVisibilitySection"),
 );
 const BlockedPlayersSection = lazy(
-  () => import("../components/BlockedPlayersSection"),
+  () => import("./BlockedPlayersSection"),
 );
 const CoachSettingsSection = lazy(
-  () => import("../components/CoachSettingsSection"),
+  () => import("./CoachSettingsSection"),
 );
-const WatchLinkSection = lazy(() => import("../components/WatchLinkSection"));
+const WatchLinkSection = lazy(() => import("./WatchLinkSection"));
 
 const sectionFallback = (
   <p className="settings-section-loading" role="status">

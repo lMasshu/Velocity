@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { WatchLinkStatus } from "../data/watchLink";
+import type { WatchLinkStatus } from "../../data/watchLink";
 import WatchLinkSection, { WatchLinkSectionProps } from "./WatchLinkSection";
 
 const linked: WatchLinkStatus = {

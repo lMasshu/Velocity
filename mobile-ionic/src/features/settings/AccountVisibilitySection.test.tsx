@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AccountVisibilitySection from "./AccountVisibilitySection";
-import { apiClient } from "../services/apiClient";
-import { TEST_PLAYER } from "../test/authTestUtils";
+import { apiClient } from "../../services/apiClient";
+import { TEST_PLAYER } from "../../test/authTestUtils";
 
 describe("Visibilité du compte (Paramètres)", () => {
   afterEach(() => vi.restoreAllMocks());

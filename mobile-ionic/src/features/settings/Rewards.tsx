@@ -14,11 +14,11 @@ import {
 } from "ionicons/icons";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { useAuth } from "../auth/authContext";
-import PlayerAvatar from "../components/PlayerAvatar";
-import ProfileBanner from "../components/ProfileBanner";
-import MapMarkerPreview from "../components/MapMarkerPreview";
-import { useThemeMode } from "../hooks/useThemeMode";
+import { useAuth } from "../../auth/authContext";
+import PlayerAvatar from "../../components/PlayerAvatar";
+import ProfileBanner from "../../components/ProfileBanner";
+import MapMarkerPreview from "./MapMarkerPreview";
+import { useThemeMode } from "../../hooks/useThemeMode";
 import {
   apiClient,
   type EquippedRewardsDto,
@@ -26,20 +26,20 @@ import {
   type RewardDto,
   type RewardSlot,
   type TrophyRarity,
-} from "../services/apiClient";
-import { formatMetricNumber } from "../services/formatMetricNumber";
+} from "../../services/apiClient";
+import { formatMetricNumber } from "../../services/formatMetricNumber";
 import {
   findMapMarker,
   isKnownMarkerReward,
   markerForReward,
-} from "../services/mapMarkers";
-import { REWARDS_CHANGED_EVENT } from "../services/profileBanners";
+} from "../../services/mapMarkers";
+import { REWARDS_CHANGED_EVENT } from "../../services/profileBanners";
 import {
   findRegionalPalette,
   LIME_FROST_SURFACES,
   REGIONAL_PALETTES,
-} from "../services/regionalPalettes";
-import { APPEARANCE_PATH } from "../services/rewardPaths";
+} from "../../services/regionalPalettes";
+import { APPEARANCE_PATH } from "../../services/rewardPaths";
 import "./Settings.css";
 import "./Rewards.css";
 

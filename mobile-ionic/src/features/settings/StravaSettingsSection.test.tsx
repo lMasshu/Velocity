@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import StravaSettingsSection from "./StravaSettingsSection";
-import { apiClient } from "../services/apiClient";
+import { apiClient } from "../../services/apiClient";
 
 afterEach(() => vi.restoreAllMocks());
 

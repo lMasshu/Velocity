@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import CoachSettingsSection from "./CoachSettingsSection";
-import { apiClient, type CoachSettingsDto } from "../services/apiClient";
+import { apiClient, type CoachSettingsDto } from "../../services/apiClient";
 
 const NO_GOAL = { coachGoalText: null, coachRaceDate: null };
 

@@ -7,9 +7,9 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useRewardCollection } from "../hooks/useRewardCollection";
-import type { RewardCollectionDto, RewardDto } from "../services/apiClient";
-import { REWARDS_CHANGED_EVENT } from "../services/profileBanners";
+import { useRewardCollection } from "./useRewardCollection";
+import type { RewardCollectionDto, RewardDto } from "../../services/apiClient";
+import { REWARDS_CHANGED_EVENT } from "../../services/profileBanners";
 import RewardPicker, { type RewardPickerTexts } from "./RewardPicker";
 
 const mocks = vi.hoisted(() => ({
@@ -19,20 +19,20 @@ const mocks = vi.hoisted(() => ({
   showToast: vi.fn(),
 }));
 
-vi.mock("../services/apiClient", () => ({
+vi.mock("../../services/apiClient", () => ({
   apiClient: {
     getRewards: mocks.getRewards,
     equipRewards: mocks.equipRewards,
     resolveUrl: (url: string) => url,
   },
 }));
-vi.mock("../auth/authContext", () => ({
+vi.mock("../../auth/authContext", () => ({
   useAuth: () => ({
     player: { username: "alice", avatarUrl: null },
     refreshPlayer: mocks.refreshPlayer,
   }),
 }));
-vi.mock("../hooks/useToasts", () => ({
+vi.mock("../../hooks/useToasts", () => ({
   useToasts: () => ({ showToast: mocks.showToast }),
 }));
 

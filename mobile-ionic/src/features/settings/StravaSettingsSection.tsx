@@ -2,7 +2,7 @@ import { Browser } from "@capacitor/browser";
 import { Capacitor } from "@capacitor/core";
 import { IonButton } from "@ionic/react";
 import { useEffect, useState } from "react";
-import { apiClient, type StravaConnection } from "../services/apiClient";
+import { apiClient, type StravaConnection } from "../../services/apiClient";
 
 export default function StravaSettingsSection() {
   const [connection, setConnection] = useState<StravaConnection>();

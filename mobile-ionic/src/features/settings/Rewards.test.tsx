@@ -2,8 +2,8 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { RewardDto } from "../services/apiClient";
-import { REWARDS_CHANGED_EVENT } from "../services/profileBanners";
+import type { RewardDto } from "../../services/apiClient";
+import { REWARDS_CHANGED_EVENT } from "../../services/profileBanners";
 import Rewards from "./Rewards";
 
 const mocks = vi.hoisted(() => ({ getRewards: vi.fn() }));
@@ -20,13 +20,13 @@ vi.mock("@ionic/react", () => {
     IonToolbar: Box,
   };
 });
-vi.mock("../services/apiClient", () => ({
+vi.mock("../../services/apiClient", () => ({
   apiClient: {
     getRewards: mocks.getRewards,
     resolveUrl: (url: string) => url,
   },
 }));
-vi.mock("../auth/authContext", () => ({
+vi.mock("../../auth/authContext", () => ({
   useAuth: () => ({ player: { username: "alice", avatarUrl: null } }),
 }));
 

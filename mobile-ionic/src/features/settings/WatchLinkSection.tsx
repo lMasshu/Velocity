@@ -5,7 +5,7 @@ import {
   settingsOutline,
   watchOutline,
 } from "ionicons/icons";
-import type { WatchLinkStatus } from "../data/watchLink";
+import type { WatchLinkStatus } from "../../data/watchLink";
 import "./WatchLinkSection.css";
 
 export interface WatchLinkSectionProps {

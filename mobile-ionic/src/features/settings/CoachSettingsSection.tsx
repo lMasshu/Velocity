@@ -5,8 +5,8 @@ import {
   documentTextOutline,
   lockClosedOutline,
 } from "ionicons/icons";
-import { apiClient, CoachSettingsDto } from "../services/apiClient";
-import CoachGoalForm from "./CoachGoalForm";
+import { apiClient, CoachSettingsDto } from "../../services/apiClient";
+import CoachGoalForm from "../../components/CoachGoalForm";
 import "./CoachSettingsSection.css";
 
 const CoachSettingsSection: React.FC = () => {

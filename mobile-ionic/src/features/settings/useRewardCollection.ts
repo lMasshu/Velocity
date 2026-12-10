@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useAuth } from "../auth/authContext";
+import { useAuth } from "../../auth/authContext";
 import {
   apiClient,
   type EquippedRewardsDto,
   type RewardCollectionDto,
   type EquippableSlot,
-} from "../services/apiClient";
-import { announceRewardsChanged } from "../services/profileBanners";
-import { useToasts } from "./useToasts";
+} from "../../services/apiClient";
+import { announceRewardsChanged } from "../../services/profileBanners";
+import { useToasts } from "../../hooks/useToasts";
 
 export type RewardCollectionLoad =
   | { state: "loading" }

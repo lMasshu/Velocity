@@ -2,8 +2,8 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import Settings from "./Settings";
-import { apiClient } from "../services/apiClient";
-import { fakeAuth, withAuth } from "../test/authTestUtils";
+import { apiClient } from "../../services/apiClient";
+import { fakeAuth, withAuth } from "../../test/authTestUtils";
 
 const auth = fakeAuth();
 // Sections chargées à l'ouverture de la page : sous la charge de toute la suite,

@@ -3,7 +3,7 @@ import {
   apiClient,
   type AccountVisibility,
   type PlayerProfileDto,
-} from "../services/apiClient";
+} from "../../services/apiClient";
 import "./AccountVisibilitySection.css";
 
 export interface AccountVisibilitySectionProps {
