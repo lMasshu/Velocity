@@ -405,8 +405,8 @@ describe(
     it("le duel reste en préparation tant qu’il manque une confirmation, puis commence à la dernière", () => {
       // Bob sélectionne Alice et lui-même, puis confirme sa participation.
       visiter(bob, "/amis?onglet=equipes");
+      // La carte « Compléter la sélection » ouvre directement la liste à cocher.
       ouvrirDuel(BRAVO);
-      actionDuDuel("Sélectionner les participants").click();
       cocherCandidat(bob);
       cocherCandidat(alice);
       cy.contains(
@@ -464,7 +464,7 @@ describe(
         '[aria-label="Équipes du duel"] > li',
         `${ALPHA} 2/2 confirmés`,
       ).should("be.visible");
-      actionDuDuel("Modifier la sélection").click();
+      // Sélection incomplète : la carte l'ouvre directement.
       cocherCandidat(ines);
       cy.contains(
         ".sq-duel-selection button",
@@ -485,8 +485,8 @@ describe(
         "contain.text",
         "Confirmer ma participation",
       );
+      // La carte « Confirmer ma participation » ouvre directement la confirmation.
       ouvrirDuel(ALPHA);
-      actionDuDuel("Confirmer ma participation").click();
       cy.contains(
         ".sq-duel-confirm",
         "Le duel démarre dès ta confirmation : tu es le dernier attendu.",
