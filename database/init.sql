@@ -486,6 +486,16 @@ ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS name TEXT;
 ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS import_ref TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS library_routes_import_ref_uniq ON library_routes (import_ref);
 
+-- Tracé public (#120) : sans le départ ni l'arrivée de l'auteur, calculé par l'API avec son
+-- réglage (200 m au moins). Le tracé exact ne sert qu'à reconnaître les sorties suivantes.
+-- Voir database/migrations/039_bibliotheque_masquee.sql.
+ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS founder_id UUID REFERENCES players(id) ON DELETE SET NULL;
+ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS public_track GEOMETRY(MultiLineString, 4326);
+ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS public_start GEOGRAPHY(Point, 4326);
+ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS public_mask_meters SMALLINT;
+CREATE INDEX IF NOT EXISTS library_routes_public_start_gist_idx ON library_routes USING GIST (public_start);
+CREATE INDEX IF NOT EXISTS library_routes_founder_idx ON library_routes (founder_id);
+
 CREATE INDEX IF NOT EXISTS library_routes_start_gist_idx ON library_routes USING GIST (start_point);
 CREATE INDEX IF NOT EXISTS library_routes_end_gist_idx ON library_routes USING GIST (end_point);
 

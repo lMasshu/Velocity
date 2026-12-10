@@ -110,7 +110,8 @@ export function useWorkoutMap({
   const mapInstance = useRef<mapboxgl.Map | null>(null);
   const workoutPlayerMarkerRef = useRef<mapboxgl.Marker | null>(null);
   const questDestinationMarkerRef = useRef<mapboxgl.Marker | null>(null);
-  const currentCoordsRef = useRef<[number, number][]>([]);
+  /** Itinéraire affiché, en morceaux : un parcours de la bibliothèque peut en avoir plusieurs. */
+  const currentRouteRef = useRef<[number, number][][]>([]);
   const trackSegmentsRef = useRef(trackSegments);
   trackSegmentsRef.current = trackSegments;
 
@@ -166,19 +167,19 @@ export function useWorkoutMap({
     activeThemeRef.current = activeTheme;
   }, [activeTheme]);
 
-  // Tracé GeoJSON dynamique pour l'itinéraire de quête
-  const renderRouteOnMap = useCallback((coords: [number, number][]) => {
+  // Tracé GeoJSON dynamique de l'itinéraire (quête ou parcours suivi)
+  const renderRouteOnMap = useCallback((lines: [number, number][][]) => {
     const map = mapInstance.current;
     if (!map) return;
 
     const render = () => {
       if (!map) return;
-      const geojsonData: GeoJSON.Feature<GeoJSON.LineString> = {
+      const geojsonData: GeoJSON.Feature<GeoJSON.MultiLineString> = {
         type: "Feature",
         properties: {},
         geometry: {
-          type: "LineString",
-          coordinates: coords,
+          type: "MultiLineString",
+          coordinates: lines,
         },
       };
 
@@ -315,8 +316,8 @@ export function useWorkoutMap({
     // Rechargement des sources de tracés lors d'un changement de style
     map.on("style.load", () => {
       setLoadError(null);
-      if (currentCoordsRef.current.length > 0) {
-        renderRouteOnMap(currentCoordsRef.current);
+      if (currentRouteRef.current.length > 0) {
+        renderRouteOnMap(currentRouteRef.current);
       }
       renderWorkoutTrackOnMap(trackSegmentsRef.current);
     });
@@ -488,13 +489,17 @@ export function useWorkoutMap({
     }
   };
 
-  /** Affiche un itinéraire (parcours suivi ou quête) et, si demandé, cadre la carte dessus. */
+  /**
+   * Affiche un itinéraire (parcours suivi ou quête), en un ou plusieurs morceaux, et, si
+   * demandé, cadre la carte dessus.
+   */
   const showRoute = useCallback(
-    (coords: [number, number][], fit: boolean) => {
-      currentCoordsRef.current = coords;
+    (lines: [number, number][][], fit: boolean) => {
+      currentRouteRef.current = lines;
       const map = mapInstance.current;
       if (!map) return;
-      renderRouteOnMap(coords);
+      renderRouteOnMap(lines);
+      const coords = lines.flat();
       if (!fit || coords.length === 0) return;
       const bounds = new mapboxgl.LngLatBounds(coords[0], coords[0]);
       for (const coord of coords) bounds.extend(coord);
@@ -516,7 +521,7 @@ export function useWorkoutMap({
 
   /** Efface l'itinéraire affiché et le marqueur d'objectif de quête. */
   const clearRoute = useCallback(() => {
-    currentCoordsRef.current = [];
+    currentRouteRef.current = [];
     renderRouteOnMap([]);
     clearQuestDestination();
   }, [renderRouteOnMap, clearQuestDestination]);

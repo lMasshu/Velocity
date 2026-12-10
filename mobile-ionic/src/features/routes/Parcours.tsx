@@ -323,7 +323,7 @@ const Parcours: React.FC = () => {
                   onClick={(event) => handleSelectRoute(event, route)}
                 >
                   <ActivityTrace
-                    coordinates={route.coordinates}
+                    portions={route.trace.map((points) => ({ points }))}
                     label={`Tracé : ${routeDisplayTitle(route)}`}
                     className="sq-parcours-trace"
                   />

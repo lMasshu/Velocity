@@ -7,6 +7,8 @@ import { distanceMeters } from './homeZone.js';
 import {
   clipTrack,
   followerThumbnail,
+  LIBRARY_MIN_MASK_METERS,
+  libraryRouteTrace,
   MASK_OFFSET_RATIO,
   MASK_RADIUS_RATIO,
   maskDisc,
@@ -358,5 +360,50 @@ describe('followerThumbnail', () => {
     const pieces = followerThumbnail(straightLine(HOME, 0, 1000), privacy(0))!;
     expect(pieces).toHaveLength(1);
     expect(pieces[0][0]).toEqual(HOME);
+  });
+});
+
+describe('libraryRouteTrace', () => {
+  // Assez long pour que deux disques de 2 km, décalés de 1 km au plus, en laissent voir.
+  const track = straightLine(HOME, 0.4, 8000, 20);
+  const end = track[track.length - 1];
+
+  /** Chaque morceau commence et finit sur le bord d'un des disques. */
+  function expectCutOn(pieces: CoordinatePair[][], discs: ReturnType<typeof maskDiscs>) {
+    for (const piece of pieces) {
+      for (const point of [piece[0], piece[piece.length - 1]]) {
+        const gaps = discs.map((disc) => Math.abs(meters(point, disc.center) - disc.radiusMeters));
+        expect(Math.min(...gaps)).toBeLessThan(1);
+      }
+    }
+  }
+
+  it.each([200, 500, 1000] as const)('reprend les disques de la carte de l\'auteur avec %d m', (maskMeters) => {
+    const author = privacy(maskMeters);
+    const pieces = libraryRouteTrace(track, author);
+
+    expect(pieces.length).toBeGreaterThan(0);
+    expectCutOn(pieces, maskDiscs([HOME, end], author));
+    for (const point of pieces.flat()) {
+      expect(meters(point, HOME)).toBeGreaterThanOrEqual(maskMeters - 0.5);
+      expect(meters(point, end)).toBeGreaterThanOrEqual(maskMeters - 0.5);
+    }
+  });
+
+  it.each([0, 100] as const)('masque 200 m au moins avec un rayon de %d m', (maskMeters) => {
+    const author = privacy(maskMeters);
+    const pieces = libraryRouteTrace(track, author);
+
+    expectCutOn(pieces, maskDiscs([HOME, end], { ...author, maskMeters: LIBRARY_MIN_MASK_METERS }));
+    for (const point of pieces.flat()) {
+      expect(meters(point, HOME)).toBeGreaterThanOrEqual(LIBRARY_MIN_MASK_METERS - 0.5);
+      expect(meters(point, end)).toBeGreaterThanOrEqual(LIBRARY_MIN_MASK_METERS - 0.5);
+    }
+  });
+
+  it('ne rend rien quand moins de 200 m restent visibles', () => {
+    expect(libraryRouteTrace(outAndBack(HOME, 0.4, 200 + MIN_VISIBLE_METERS / 5), privacy(0))).toEqual([]);
+    expect(libraryRouteTrace(track, privacy(1000)).length).toBeGreaterThan(0);
+    expect(libraryRouteTrace(track.slice(0, 1), privacy(200))).toEqual([]);
   });
 });

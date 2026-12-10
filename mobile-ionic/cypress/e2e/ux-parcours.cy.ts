@@ -8,11 +8,23 @@ const route = (id: string, distanceMeters: number, activityType = "run") => ({
   activityType,
   name: null,
   source: "community",
+  // Réponse de l'API depuis #120 : morceaux visibles, et plus long morceau pour les
+  // versions antérieures de l'application.
+  trace: [
+    [
+      [4.834, 45.7578],
+      [4.838, 45.7578],
+      [4.838, 45.762],
+    ],
+    [
+      [4.837, 45.7612],
+      [4.8345, 45.7595],
+    ],
+  ],
   coordinates: [
-    [4.832, 45.7578],
+    [4.834, 45.7578],
     [4.838, 45.7578],
     [4.838, 45.762],
-    [4.832, 45.7578],
   ],
   distanceMeters,
   elevationGainMeters: 40,
@@ -115,6 +127,12 @@ describe("Bibliothèque vers fiche de parcours", () => {
     });
     cy.contains("a.sq-parcours-card", "Boucle de 5,2 km").click();
     cy.get(".sq-route-detail h1").should("have.text", "Boucle de 5,2 km");
+    // Parcours communautaire : bouts visibles du tracé et zones masquées expliquées.
+    cy.contains("dt", "Début du tracé").should("be.visible");
+    cy.contains("dt", "Fin du tracé").should("be.visible");
+    cy.contains("restent masqués pour protéger son domicile").should(
+      "be.visible",
+    );
     visitParcours("/parcours/inconnu");
     cy.contains("Parcours introuvable").should("be.visible");
   });

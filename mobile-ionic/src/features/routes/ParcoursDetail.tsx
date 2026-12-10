@@ -20,6 +20,7 @@ import {
   isLibraryRoute,
   peopleLabel,
   routeDisplayTitle,
+  traceEnds,
   type LibraryRouteDto,
 } from "../../services/libraryRoutes";
 import { reversePlaceName } from "../../services/mapboxGeocoding";
@@ -112,10 +113,13 @@ export default function ParcoursDetail(): React.JSX.Element {
   }, [routeId, attempt]);
 
   const route = detail.status === "ready" ? detail.route : undefined;
-  const start = route?.coordinates[0];
-  const end = route?.coordinates[route.coordinates.length - 1];
-  const startName = usePlaceName(start);
-  const endName = usePlaceName(route && !route.isLoop ? end : undefined);
+  const ends = route ? traceEnds(route.trace) : undefined;
+  // Parcours communautaire : bouts visibles du tracé, jamais le départ de son auteur (#120).
+  const masked = route?.source === "community";
+  const startName = usePlaceName(ends?.start);
+  const endName = usePlaceName(
+    route && (masked || !route.isLoop) ? ends?.end : undefined,
+  );
 
   const launch = () => {
     if (!route || workoutInProgress) return;
@@ -126,7 +130,7 @@ export default function ParcoursDetail(): React.JSX.Element {
       guideRoute: {
         id: route.id,
         title: routeDisplayTitle(route),
-        coordinates: route.coordinates,
+        pieces: route.trace,
       },
     };
     navigate(RECORDING_PATH, { state: launchState });
@@ -194,7 +198,7 @@ export default function ParcoursDetail(): React.JSX.Element {
               style={{ viewTransitionName: `route-${route.id}` }}
             >
               <ActivityTrace
-                coordinates={route.coordinates}
+                portions={route.trace.map((points) => ({ points }))}
                 label={`Tracé : ${routeDisplayTitle(route)}`}
               />
               <header className="sq-route-detail-header">
@@ -253,7 +257,7 @@ export default function ParcoursDetail(): React.JSX.Element {
 
               <dl className="sq-route-detail-places">
                 <div>
-                  <dt>Départ</dt>
+                  <dt>{masked ? "Début du tracé" : "Départ"}</dt>
                   <dd>
                     {place(startName, "Point de départ du tracé")}
                     {distanceFromMe !== null && (
@@ -265,14 +269,21 @@ export default function ParcoursDetail(): React.JSX.Element {
                   </dd>
                 </div>
                 <div>
-                  <dt>Arrivée</dt>
+                  <dt>{masked ? "Fin du tracé" : "Arrivée"}</dt>
                   <dd>
-                    {route.isLoop
+                    {route.isLoop && !masked
                       ? "Retour au départ"
                       : place(endName, "Point d’arrivée du tracé")}
                   </dd>
                 </div>
               </dl>
+              {masked && (
+                <p className="sq-route-detail-muted">
+                  Le départ et l’arrivée de la personne qui a créé ce parcours
+                  restent masqués pour protéger son domicile : le tracé commence
+                  et s’arrête à au moins 200 m de ces points.
+                </p>
+              )}
             </article>
           )}
         </main>

@@ -43,11 +43,12 @@ const ROUTE: NearbyLibraryRouteDto = {
   activityType: "run",
   name: null,
   source: "community",
-  coordinates: [
-    [4.832, 45.7578],
-    [4.838, 45.7578],
-    [4.838, 45.762],
-    [4.832, 45.7578],
+  trace: [
+    [
+      [4.832, 45.7578],
+      [4.838, 45.7578],
+      [4.838, 45.762],
+    ],
   ],
   distanceMeters: 5230,
   elevationGainMeters: 40,

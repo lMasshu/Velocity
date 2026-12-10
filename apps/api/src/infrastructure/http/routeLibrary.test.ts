@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { CoordinatePair } from '../../core/entities/activity.js';
+import { metersBetween } from '../../core/services/routeLibrary.js';
 import { InMemoryRouteLibraryRepository } from '../repositories/inMemory/inMemoryRouteLibraryRepo.js';
 import { buildTestApp, registerPlayer, type TestSession } from '../../test/testApp.js';
 
@@ -45,6 +46,16 @@ async function saveRun(app: FastifyInstance, session: TestSession, coordinates: 
 
 const listUrl = `/api/routes?lat=${LAT}&lng=${LNG}&radiusKm=5`;
 
+async function setTrackPrivacy(app: FastifyInstance, session: TestSession, maskMeters: number) {
+  const response = await app.inject({
+    method: 'PUT',
+    url: '/api/players/me/track-privacy',
+    headers: session.headers,
+    payload: { visibility: 'owner', maskMeters },
+  });
+  expect(response.statusCode).toBe(200);
+}
+
 describe('bibliothèque de parcours (HTTP)', () => {
   it('publie la boucle faite par 3 joueurs, sans nommer personne', async () => {
     const app = await buildTestApp();
@@ -73,6 +84,7 @@ describe('bibliothèque de parcours (HTTP)', () => {
         activityType: 'run',
         name: null,
         source: 'community',
+        trace: expect.any(Array),
         coordinates: expect.any(Array),
         distanceMeters: 2000,
         elevationGainMeters: 25,
@@ -84,6 +96,13 @@ describe('bibliothèque de parcours (HTTP)', () => {
         distanceFromOriginMeters: expect.any(Number),
       });
       expect(JSON.stringify(route)).not.toMatch(/runner_|playerId|username/);
+
+      // Départ de Léa, qui a créé le parcours : masqué, 200 m au moins.
+      const visible: CoordinatePair[] = route.trace.flat();
+      expect(Math.min(...visible.map((point) => metersBetween(point, [LNG, LAT])))).toBeGreaterThanOrEqual(199);
+      expect(route.distanceFromOriginMeters).toBeGreaterThanOrEqual(199);
+      // Un client antérieur ne lit que `coordinates` : le plus long morceau visible.
+      expect(route.trace).toContainEqual(route.coordinates);
 
       const detail = await app.inject({ url: `/api/routes/${route.id}`, headers: hugo.headers });
       expect(detail.statusCode).toBe(200);
@@ -118,7 +137,8 @@ describe('bibliothèque de parcours (HTTP)', () => {
           activityType: 'bike',
           name: 'Centre-ville – Salouël',
           source: 'imported',
-          coordinates: expect.any(Array),
+          trace: [loop()],
+          coordinates: loop(),
           distanceMeters: 2000,
           elevationGainMeters: 35,
           medianDurationSeconds: 0,
@@ -130,6 +150,58 @@ describe('bibliothèque de parcours (HTTP)', () => {
         },
       ]);
     } finally {
+      await app.close();
+    }
+  });
+
+  it('suit le réglage de la carte du joueur qui a créé le parcours, pas celui des autres', async () => {
+    const app = await buildTestApp();
+    try {
+      const [lea, hugo, sarah] = [await registerPlayer(app), await registerPlayer(app), await registerPlayer(app)];
+      for (const session of [lea, hugo, sarah]) await saveRun(app, session, loop());
+      const [before] = (await app.inject({ url: listUrl, headers: hugo.headers })).json().routes;
+
+      // Un autre joueur cache 1 km : le parcours ne change pas.
+      await setTrackPrivacy(app, hugo, 1000);
+      expect((await app.inject({ url: listUrl, headers: hugo.headers })).json().routes).toEqual([before]);
+
+      // Léa cache 1 km : sa boucle de 2 km disparaît, liste et fiche comprises.
+      await setTrackPrivacy(app, lea, 1000);
+      expect((await app.inject({ url: listUrl, headers: hugo.headers })).json().routes).toEqual([]);
+      expect((await app.inject({ url: `/api/routes/${before.id}`, headers: hugo.headers })).statusCode).toBe(404);
+
+      // Retour à 200 m : même graine, même tracé qu'avant.
+      await setTrackPrivacy(app, lea, 200);
+      expect((await app.inject({ url: listUrl, headers: hugo.headers })).json().routes).toEqual([before]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('enregistre le réglage même si le recalcul des parcours échoue', async () => {
+    class FailingRepo extends InMemoryRouteLibraryRepository {
+      override async refreshPublicTraces(): Promise<never> {
+        throw new Error('base indisponible');
+      }
+    }
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const app = await buildTestApp({ routeLibraryRepo: new FailingRepo() });
+    try {
+      const lea = await registerPlayer(app);
+      const response = await app.inject({
+        method: 'PUT',
+        url: '/api/players/me/track-privacy',
+        headers: lea.headers,
+        payload: { visibility: 'followers', maskMeters: 500 },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ trackVisibility: 'followers', trackMaskMeters: 500 });
+      expect(logged).toHaveBeenCalledWith(
+        'Recalcul des tracés publics de la bibliothèque impossible',
+        new Error('base indisponible'),
+      );
+    } finally {
+      logged.mockRestore();
       await app.close();
     }
   });

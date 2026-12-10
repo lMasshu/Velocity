@@ -8,6 +8,7 @@ import {
   peopleLabel,
   routeDisplayTitle,
   routeTitle,
+  traceEnds,
   type NearbyLibraryRouteDto,
 } from "./libraryRoutes";
 
@@ -16,9 +17,11 @@ const route: NearbyLibraryRouteDto = {
   activityType: "run",
   name: null,
   source: "community",
-  coordinates: [
-    [4.83, 45.75],
-    [4.84, 45.76],
+  trace: [
+    [
+      [4.83, 45.75],
+      [4.84, 45.76],
+    ],
   ],
   distanceMeters: 5230,
   elevationGainMeters: 40,
@@ -39,22 +42,49 @@ describe("parcours de la bibliothèque", () => {
     expect(isNearbyLibraryRoute(published)).toBe(false);
     expect(isLibraryRoute({ ...route, activityType: "swim" })).toBe(false);
     expect(isLibraryRoute({ ...route, difficulty: "extrême" })).toBe(false);
-    expect(isLibraryRoute({ ...route, coordinates: [[4.83, 45.75]] })).toBe(
-      false,
-    );
+    // Tracé vide, morceau d'un seul point, position hors limites, ancien format.
+    expect(isLibraryRoute({ ...route, trace: [] })).toBe(false);
+    expect(isLibraryRoute({ ...route, trace: [[[4.83, 45.75]]] })).toBe(false);
     expect(
       isLibraryRoute({
         ...route,
-        coordinates: [
-          [200, 45],
-          [4, 45],
+        trace: [
+          [
+            [200, 45],
+            [4, 45],
+          ],
         ],
       }),
     ).toBe(false);
+    const legacy: Record<string, unknown> = {
+      ...route,
+      coordinates: [
+        [4.83, 45.75],
+        [4.84, 45.76],
+      ],
+    };
+    delete legacy.trace;
+    expect(isLibraryRoute(legacy)).toBe(false);
     expect(isLibraryRoute({ ...route, playerCount: -1 })).toBe(false);
     expect(isLibraryRoute({ ...route, source: "osm" })).toBe(false);
     expect(isLibraryRoute({ ...route, name: 3 })).toBe(false);
     expect(isLibraryRoute(null)).toBe(false);
+  });
+
+  it("lit les bouts visibles du tracé dans le sens du parcours", () => {
+    expect(
+      traceEnds([
+        [
+          [1, 1],
+          [2, 2],
+        ],
+        [
+          [3, 3],
+          [4, 4],
+          [5, 5],
+        ],
+      ]),
+    ).toEqual({ start: [1, 1], end: [5, 5] });
   });
 
   it("nomme le parcours d'après sa forme et sa distance", () => {

@@ -13,10 +13,16 @@ const ROUTE: LibraryRouteDto = {
   activityType: "bike",
   name: null,
   source: "community",
-  coordinates: [
-    [4.832, 45.7578],
-    [4.9, 45.8],
-    [5.0, 45.85],
+  // Deux morceaux visibles : un passage près du départ de l'auteur coupe le tracé.
+  trace: [
+    [
+      [4.832, 45.7578],
+      [4.88, 45.79],
+    ],
+    [
+      [4.95, 45.82],
+      [5.0, 45.85],
+    ],
   ],
   distanceMeters: 32_400,
   elevationGainMeters: 420,
@@ -82,6 +88,12 @@ describe("Fiche d'un parcours", () => {
     expect(
       await screen.findByText("Rue de la Gare, Meximieux"),
     ).toBeInTheDocument();
+    // Bouts visibles du tracé, nommés comme tels : le départ de l'auteur est masqué.
+    expect(stat("Début du tracé")).toHaveTextContent("Place Bellecour, Lyon");
+    expect(stat("Fin du tracé")).toHaveTextContent("Rue de la Gare, Meximieux");
+    expect(
+      screen.getByText(/restent masqués pour protéger son domicile/),
+    ).toBeInTheDocument();
   });
 
   it("présente un itinéraire importé avec son nom, sans durée ni passages", async () => {
@@ -106,6 +118,21 @@ describe("Fiche d'un parcours", () => {
       screen.getByText(label).closest("div")?.querySelector("dd");
     expect(stat("Durée habituelle")).toHaveTextContent("—");
     expect(screen.queryByText(/passage/)).not.toBeInTheDocument();
+    // Itinéraire balisé : tracé entier, rien de masqué.
+    expect(stat("Départ")).toBeTruthy();
+    expect(stat("Arrivée")).toBeTruthy();
+    expect(screen.queryByText(/restent masqués/)).not.toBeInTheDocument();
+  });
+
+  it("itinéraire importé en boucle : arrivée au départ", async () => {
+    vi.spyOn(apiClient, "getLibraryRoute").mockResolvedValue({
+      ...ROUTE,
+      name: "Tour du lac",
+      source: "imported",
+      isLoop: true,
+    });
+    renderDetail(`/parcours/${ID}`);
+    expect(await screen.findByText("Retour au départ")).toBeInTheDocument();
   });
 
   it("lance l'activité sur le parcours : sport, carte et tracé à suivre", async () => {
@@ -125,7 +152,7 @@ describe("Fiche d'un parcours", () => {
       guideRoute: {
         id: ID,
         title: "Parcours de 32 km",
-        coordinates: ROUTE.coordinates,
+        pieces: ROUTE.trace,
       },
     });
   });
@@ -141,7 +168,7 @@ describe("Fiche d'un parcours", () => {
     expect(launch).toHaveAccessibleDescription(/Une sortie est déjà en cours/);
   });
 
-  it("boucle venue de la liste : affichée tout de suite, arrivée au départ", async () => {
+  it("boucle venue de la liste : affichée tout de suite, avec la fin du tracé visible", async () => {
     let answer: (route: LibraryRouteDto) => void = () => undefined;
     vi.spyOn(apiClient, "getLibraryRoute").mockReturnValue(
       new Promise((resolve) => {
@@ -156,7 +183,11 @@ describe("Fiche d'un parcours", () => {
     expect(
       screen.getByRole("heading", { name: "Boucle de 32 km" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Retour au départ")).toBeInTheDocument();
+    // Le tracé d'une boucle masquée ne revient pas à son début : il finit ailleurs.
+    expect(screen.queryByText("Retour au départ")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText("Rue de la Gare, Meximieux"),
+    ).toBeInTheDocument();
     expect(screen.getByText(/à 400 m de vous/)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Retour aux parcours" }),

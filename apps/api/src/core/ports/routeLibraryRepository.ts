@@ -1,5 +1,6 @@
 import type { Activity, ActivityType, CoordinatePair } from '../entities/activity.js';
 import type { LibraryRoute, NearbyLibraryRoute, RouteCandidate } from '../entities/libraryRoute.js';
+import type { TrackPrivacy } from '../entities/player.js';
 
 /** Ce que la bibliothèque lit d'une sortie. */
 export type RouteActivity = Pick<
@@ -14,10 +15,23 @@ export type RouteActivity = Pick<
   | 'durationSeconds'
 >;
 
+/** Rayon et graine de l'auteur d'un parcours : le joueur de la sortie qui l'a créé. */
+export type FounderMask = Pick<TrackPrivacy, 'maskMeters' | 'seed'>;
+
+/** Tracé public d'un parcours communautaire (voir `libraryRouteTrace`). */
+export interface PublicRouteTrace {
+  /** Morceaux visibles ; vide quand le parcours n'est pas montré. */
+  pieces: CoordinatePair[][];
+  /** Rayon masqué appliqué, en mètres, comparé au réglage de l'auteur pour le recalculer. */
+  maskMeters: number;
+}
+
 /** Parcours créé quand aucune sortie précédente ne suit le même tracé. */
 export interface NewLibraryRoute {
+  /** Tracé exact, allégé : sert à reconnaître les sorties suivantes. */
   coordinates: CoordinatePair[];
   isLoop: boolean;
+  publicTrace: PublicRouteTrace;
 }
 
 /** Itinéraire balisé importé d'OpenStreetMap, sans aucun passage de joueur. */
@@ -38,7 +52,11 @@ export interface AssignActivityInput {
   endpointToleranceMeters: number;
   /** Parcours suivi par la sortie parmi les candidats, ou `null` pour en créer un. */
   choose: (candidates: RouteCandidate[]) => string | null;
-  newRoute: () => NewLibraryRoute;
+  /**
+   * Parcours créé par la sortie, avec le réglage actuel de son joueur, qui en devient
+   * l'auteur (`null` si son compte est introuvable).
+   */
+  newRoute: (founder: FounderMask | null) => NewLibraryRoute;
 }
 
 export type RouteAssignment = 'joined' | 'created' | 'already-assigned';
@@ -59,6 +77,35 @@ export interface NearbyRoutesQuery {
   limit: number;
 }
 
+/** Parcours dont le tracé public est à recalculer. */
+export interface StalePublicTrace {
+  id: string;
+  /** Tracé exact, allégé. */
+  coordinates: CoordinatePair[];
+  /** Réglage actuel de l'auteur, `null` s'il est inconnu (compte supprimé, parcours ancien). */
+  founder: FounderMask | null;
+}
+
+/**
+ * Recalcul des tracés publics périmés des parcours communautaires : manquants (créés avant
+ * #120) ou d'un rayon appliqué autre que max(`minMaskMeters`, rayon actuel de l'auteur).
+ * Un auteur inconnu ne rend jamais périmé un tracé déjà calculé.
+ */
+export interface PublicTraceRefresh {
+  minMaskMeters: number;
+  /** Seulement les parcours créés par ce joueur ; `null` pour tous. */
+  founderId: string | null;
+  /** Tracé public d'un parcours ; une exception le compte en échec sans arrêter les autres. */
+  compute: (route: StalePublicTrace) => PublicRouteTrace;
+  batchSize: number;
+}
+
+export interface PublicTraceRefreshResult {
+  refreshed: number;
+  /** Parcours dont le calcul a échoué : ils gardent leur tracé public précédent. */
+  failures: { routeId: string; error: unknown }[];
+}
+
 /** Position dans le rattrapage des sorties enregistrées avant la bibliothèque. */
 export interface PendingActivityCursor {
   startedAt: Date;
@@ -76,10 +123,27 @@ export interface RouteLibraryRepository {
    * d'import n'est enregistrée qu'une fois.
    */
   saveImportedRoute(input: ImportedRouteInput): Promise<'created' | 'exists'>;
-  /** Parcours publiés dont le départ est dans le rayon, dans l'ordre `query.sort`. */
+  /**
+   * Parcours publiés et montrés (tracé public non vide) dont le départ visible est dans le
+   * rayon, dans l'ordre `query.sort`.
+   */
   findNearby(query: NearbyRoutesQuery): Promise<NearbyLibraryRoute[]>;
-  /** Parcours publié (au moins `minPlayers` personnes), sinon `null`. */
+  /** Parcours publié (au moins `minPlayers` personnes) et montré, sinon `null`. */
   findPublished(id: string, minPlayers: number): Promise<LibraryRoute | null>;
+  /**
+   * Recalcule les tracés publics périmés par lots, chacun dans une transaction sous le verrou
+   * des rattachements : un parcours créé pendant un changement de rayon de son auteur est
+   * vu par le recalcul qui suit ce changement, et deux recalculs ne s'entrelacent pas (le
+   * dernier lit le dernier rayon enregistré).
+   */
+  refreshPublicTraces(input: PublicTraceRefresh): Promise<PublicTraceRefreshResult>;
+  /**
+   * Complète les parcours enregistrés par une API antérieure à #120, avant la migration 039
+   * ou pendant le déploiement : auteur retrouvé par le premier rattachement, qui partage la
+   * transaction de création, et tracé public entier des itinéraires importés. Sans effet
+   * sur les autres.
+   */
+  completeLegacyRoutes(): Promise<void>;
   /** Sorties avec tracé jamais rattachées, dans l'ordre chronologique après le curseur. */
   findUnassignedActivities(
     sports: readonly ActivityType[],

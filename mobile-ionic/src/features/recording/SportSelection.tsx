@@ -34,8 +34,8 @@ import "./SportSelection.css";
 export interface GuideRoute {
   id: string;
   title: string;
-  /** Tracé [longitude, latitude]. */
-  coordinates: [number, number][];
+  /** Morceaux visibles du tracé [longitude, latitude] : le départ et l'arrivée de l'auteur sont masqués. */
+  pieces: [number, number][][];
 }
 
 /**

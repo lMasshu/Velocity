@@ -317,10 +317,21 @@ async function main() {
     process.exit(1);
   }
 
-  // Rattache aux parcours les sorties enregistrées avant la bibliothèque, ou manquées.
+  // Complète les parcours d'une API antérieure à #120 et calcule le tracé public de ceux qui
+  // n'en ont pas ou dont l'auteur a changé de rayon sans recalcul, puis rattache aux parcours les sorties enregistrées avant
+  // la bibliothèque, ou manquées. Les tracés d'abord : un parcours sans tracé public est caché.
   if (repos.routeLibraryRepo) {
-    backfill = new RouteLibraryService(repos.routeLibraryRepo)
-      .backfill()
+    const library = new RouteLibraryService(repos.routeLibraryRepo);
+    backfill = library
+      .refreshPublicTraces()
+      .then(({ refreshed, failures }) => {
+        if (refreshed > 0) console.log(`🗺️  Bibliothèque de parcours : ${refreshed} tracés publics calculés`);
+        for (const { routeId, error } of failures) {
+          console.error(`Tracé public du parcours ${routeId} non calculé`, error);
+        }
+      })
+      .catch((error: unknown) => console.error('Échec du calcul des tracés publics des parcours', error))
+      .then(() => library.backfill())
       .then(({ processed, failed }) => {
         if (processed > 0) console.log(`🗺️  Bibliothèque de parcours : ${processed} sorties rattachées`);
         if (failed > 0) console.error(`Bibliothèque de parcours : ${failed} sorties non rattachées`);

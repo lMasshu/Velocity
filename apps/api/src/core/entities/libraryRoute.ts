@@ -18,8 +18,13 @@ export interface LibraryRoute {
   /** Nom de l'itinéraire importé, `null` pour un parcours communautaire. */
   name: string | null;
   source: RouteSource;
-  /** Tracé simplifié de la première sortie qui a créé le parcours. */
-  coordinates: CoordinatePair[];
+  /**
+   * Tracé public (#120) : morceaux visibles, [longitude, latitude]. Pour un parcours
+   * communautaire, le départ et l'arrivée de la sortie qui l'a créé en sont retirés
+   * (`libraryRouteTrace`) ; un itinéraire importé est entier. Le tracé exact ne quitte
+   * jamais le dépôt : il ne sert qu'à reconnaître les sorties qui suivent le parcours.
+   */
+  trace: CoordinatePair[][];
   /** Médianes des sorties rattachées au parcours. */
   distanceMeters: number;
   elevationGainMeters: number;
@@ -32,11 +37,14 @@ export interface LibraryRoute {
 }
 
 export interface NearbyLibraryRoute extends LibraryRoute {
-  /** Distance à vol d'oiseau entre la position du joueur et le départ du parcours. */
+  /** Distance à vol d'oiseau entre la position du joueur et le départ visible du parcours. */
   distanceFromOriginMeters: number;
 }
 
-/** Parcours candidat au rattachement d'une sortie (même sport, départ et arrivée proches). */
+/**
+ * Parcours candidat au rattachement d'une sortie (même sport, départ et arrivée proches),
+ * avec son tracé exact : jamais renvoyé à un client.
+ */
 export interface RouteCandidate {
   id: string;
   coordinates: CoordinatePair[];

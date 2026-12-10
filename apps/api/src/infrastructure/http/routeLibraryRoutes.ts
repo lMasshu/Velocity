@@ -1,12 +1,13 @@
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
 import { z } from 'zod';
-import { ACTIVITY_TYPES } from '../../core/entities/activity.js';
+import { ACTIVITY_TYPES, type CoordinatePair } from '../../core/entities/activity.js';
 import {
   isLibrarySport,
   ROUTE_DEFAULT_RADIUS_KM,
   ROUTE_DEFAULT_SORT,
   ROUTE_RADIUS_KM,
   ROUTE_SORTS,
+  trackLengthMeters,
   type PublishedRoute,
   type RouteLibraryService,
 } from '../../core/services/routeLibrary.js';
@@ -23,6 +24,20 @@ const listQuery = z.object({
 });
 const routeParams = z.object({ id: z.string().uuid() });
 
+/** Plus long morceau visible : un client antérieur à #120 ne dessine qu'une seule ligne. */
+function longestPiece(trace: CoordinatePair[][]): CoordinatePair[] {
+  let longest: CoordinatePair[] = [];
+  let longestMeters = -1;
+  for (const piece of trace) {
+    const meters = trackLengthMeters(piece);
+    if (meters > longestMeters) {
+      longest = piece;
+      longestMeters = meters;
+    }
+  }
+  return longest;
+}
+
 /** Liste blanche : aucun champ ajouté plus tard au cœur n'est exposé par accident. */
 function routeResponse(route: PublishedRoute) {
   return {
@@ -30,7 +45,8 @@ function routeResponse(route: PublishedRoute) {
     activityType: route.activityType,
     name: route.name,
     source: route.source,
-    coordinates: route.coordinates,
+    trace: route.trace,
+    coordinates: longestPiece(route.trace),
     distanceMeters: route.distanceMeters,
     elevationGainMeters: route.elevationGainMeters,
     medianDurationSeconds: route.medianDurationSeconds,

@@ -4,7 +4,12 @@
  * un. Un parcours est publié dès que 3 personnes différentes l'ont fait : une boucle
  * faite seul depuis chez soi ne devient jamais publique. Aucun nom de joueur n'est
  * exposé, comptes privés compris : seuls les passages et les personnes sont comptés.
+ *
+ * Le tracé d'un parcours communautaire est celui de la sortie qui l'a créé : souvent partie
+ * de chez son auteur. Les joueurs n'en voient que le tracé public (#120), sans son départ ni
+ * son arrivée, calculé à la création puis à chaque changement de rayon de l'auteur.
  */
+import { randomUUID } from 'node:crypto';
 import {
   ACTIVITY_TYPES,
   type ActivityType,
@@ -17,12 +22,17 @@ import type {
   RouteDifficulty,
 } from '../entities/libraryRoute.js';
 import type {
+  FounderMask,
   ImportedRouteInput,
+  PublicRouteTrace,
+  PublicTraceRefreshResult,
   RouteActivity,
   RouteAssignment,
   RouteLibraryRepository,
   RouteSort,
 } from '../ports/routeLibraryRepository.js';
+import { LIBRARY_MIN_MASK_METERS, libraryMaskMeters, libraryRouteTrace } from './trackPrivacy.js';
+import { pointDistance, projector, segmentDistance, simplifyLine, type Point } from './trackSimplification.js';
 
 /** Personnes différentes nécessaires pour publier un parcours. */
 export const ROUTE_LIBRARY_MIN_PLAYERS = 3;
@@ -52,8 +62,6 @@ export const ROUTE_DEFAULT_SORT: RouteSort = 'nearest';
 export const ROUTE_MAX_POINTS = 400;
 /** Points comparés au plus par tracé : au-delà, le calcul coûte sans gagner en précision. */
 const COMPARED_POINTS = 500;
-/** Évaluations de distance cumulées sur toutes les passes de Douglas-Peucker. */
-const SIMPLIFICATION_BUDGET = 500_000;
 
 export function isLibrarySport(type: ActivityType): type is LibrarySport {
   return type !== 'swim';
@@ -62,30 +70,6 @@ export function isLibrarySport(type: ActivityType): type is LibrarySport {
 // ---------------------------------------------------------------------------
 // Géométrie : projection locale en mètres, suffisante à l'échelle d'un parcours.
 // ---------------------------------------------------------------------------
-
-type Point = [x: number, y: number];
-
-const EARTH_RADIUS_METERS = 6_371_000;
-const RAD = Math.PI / 180;
-
-function projector(referenceLatitude: number): (coordinate: CoordinatePair) => Point {
-  const scale = Math.cos(referenceLatitude * RAD);
-  return ([longitude, latitude]) => [
-    longitude * RAD * EARTH_RADIUS_METERS * scale,
-    latitude * RAD * EARTH_RADIUS_METERS,
-  ];
-}
-
-const pointDistance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-
-function segmentDistance(p: Point, a: Point, b: Point): number {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const lengthSquared = dx * dx + dy * dy;
-  if (lengthSquared === 0) return pointDistance(p, a);
-  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lengthSquared));
-  return pointDistance(p, [a[0] + t * dx, a[1] + t * dy]);
-}
 
 /** Distance à vol d'oiseau entre deux points, en mètres. */
 export function metersBetween(a: CoordinatePair, b: CoordinatePair): number {
@@ -135,75 +119,9 @@ export function hausdorffMeters(a: CoordinatePair[], b: CoordinatePair[]): numbe
   return Math.max(directedHausdorff(pa, pb), directedHausdorff(pb, pa));
 }
 
-/** Douglas-Peucker : garde les points qui s'écartent de plus de `tolerance` mètres. */
-function douglasPeucker(
-  points: Point[],
-  tolerance: number,
-  budget: { remaining: number },
-): number[] | null {
-  const keep = new Uint8Array(points.length);
-  keep[0] = 1;
-  keep[points.length - 1] = 1;
-  const stack: [number, number][] = [[0, points.length - 1]];
-  while (stack.length > 0) {
-    const [first, last] = stack.pop()!;
-    budget.remaining -= last - first - 1;
-    if (budget.remaining < 0) return null;
-    let farthest = -1;
-    let farthestDistance = tolerance;
-    for (let i = first + 1; i < last; i++) {
-      const distance = segmentDistance(points[i], points[first], points[last]);
-      if (distance > farthestDistance) {
-        farthest = i;
-        farthestDistance = distance;
-      }
-    }
-    if (farthest !== -1) {
-      keep[farthest] = 1;
-      stack.push([first, farthest], [farthest, last]);
-    }
-  }
-  return points.flatMap((_, i) => (keep[i] ? [i] : []));
-}
-
-/** En un passage, conserve les bornes et le point le plus saillant de chaque intervalle. */
-function simplifyByIntervals(points: Point[], maxPoints: number): number[] {
-  const intervals = Math.floor((maxPoints - 1) / 2);
-  if (points.length <= maxPoints) return points.map((_, i) => i);
-
-  const kept = [0];
-  const end = points.length - 1;
-  for (let interval = 0; interval < intervals; interval++) {
-    const first = Math.floor((interval * end) / intervals);
-    const last = Math.floor(((interval + 1) * end) / intervals);
-    let farthest = first;
-    let farthestDistance = 5;
-    for (let i = first + 1; i < last; i++) {
-      const distance = segmentDistance(points[i], points[first], points[last]);
-      if (distance > farthestDistance) {
-        farthest = i;
-        farthestDistance = distance;
-      }
-    }
-    if (farthest !== first) kept.push(farthest);
-    kept.push(last);
-  }
-  return kept;
-}
-
-/** Tracé allégé d'au plus `maxPoints` points, avec un repli linéaire si le budget est épuisé. */
+/** Tracé allégé d'au plus `maxPoints` points (`ROUTE_MAX_POINTS` pour un parcours). */
 export function simplifyTrack(coordinates: CoordinatePair[], maxPoints = ROUTE_MAX_POINTS): CoordinatePair[] {
-  if (coordinates.length <= 2) return coordinates;
-  const project = projector(coordinates[0][1]);
-  const points = coordinates.map(project);
-  const budget = { remaining: SIMPLIFICATION_BUDGET };
-  let tolerance = 5;
-  let kept = douglasPeucker(points, tolerance, budget);
-  while (kept && kept.length > maxPoints) {
-    tolerance *= 2;
-    kept = douglasPeucker(points, tolerance, budget);
-  }
-  return (kept ?? simplifyByIntervals(points, maxPoints)).map((i) => coordinates[i]);
+  return simplifyLine(coordinates, maxPoints);
 }
 
 export function isLoop(coordinates: CoordinatePair[]): boolean {
@@ -222,6 +140,19 @@ export function isPublishedRoute(
   minPlayers: number,
 ): boolean {
   return route.source === 'imported' || route.playerCount >= minPlayers;
+}
+
+/**
+ * Tracé public d'un parcours créé par une sortie, avec le réglage de son auteur. Auteur
+ * inconnu (compte supprimé, parcours plus ancien que son suivi) : rayon minimal et graine
+ * tirée une fois, le tracé calculé étant gardé.
+ */
+export function publicRouteTrace(coordinates: CoordinatePair[], founder: FounderMask | null): PublicRouteTrace {
+  const settings = founder ?? { maskMeters: LIBRARY_MIN_MASK_METERS, seed: randomUUID() };
+  return {
+    pieces: libraryRouteTrace(coordinates, settings),
+    maskMeters: libraryMaskMeters(settings.maskMeters),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -313,10 +244,14 @@ export class RouteLibraryService {
       activity,
       endpointToleranceMeters: ROUTE_ENDPOINT_TOLERANCE_METERS,
       choose: (candidates) => chooseRoute(activity, candidates),
-      newRoute: () => ({
-        coordinates: simplifyTrack(activity.coordinates),
-        isLoop: isLoop(activity.coordinates),
-      }),
+      newRoute: (founder) => {
+        const coordinates = simplifyTrack(activity.coordinates);
+        return {
+          coordinates,
+          isLoop: isLoop(activity.coordinates),
+          publicTrace: publicRouteTrace(coordinates, founder),
+        };
+      },
     });
   }
 
@@ -354,6 +289,22 @@ export class RouteLibraryService {
   async getRoute(id: string): Promise<PublishedRoute | null> {
     const route = await this.repo.findPublished(id, ROUTE_LIBRARY_MIN_PLAYERS);
     return route ? withDifficulty(route) : null;
+  }
+
+  /**
+   * Calcule le tracé public des parcours qui n'en ont pas (créés avant #120) ou dont
+   * l'auteur a changé de rayon sans recalcul : ceux du joueur `founderId` après un
+   * changement de réglage, ou tous au démarrage, après avoir complété les parcours d'une
+   * API antérieure. Un parcours en échec garde son tracé public précédent.
+   */
+  async refreshPublicTraces(founderId: string | null = null, batchSize = 100): Promise<PublicTraceRefreshResult> {
+    if (founderId === null) await this.repo.completeLegacyRoutes();
+    return this.repo.refreshPublicTraces({
+      minMaskMeters: LIBRARY_MIN_MASK_METERS,
+      founderId,
+      batchSize,
+      compute: (route) => publicRouteTrace(route.coordinates, route.founder),
+    });
   }
 
   /**

@@ -14,14 +14,22 @@ export type LibraryRouteSource = "community" | "imported";
  * Parcours de la bibliothèque : publié dès que 3 personnes différentes l'ont fait.
  * Aucun joueur n'y est nommé.
  */
+/** Point du tracé : [longitude, latitude]. */
+export type RoutePosition = [number, number];
+
 export interface LibraryRouteDto {
   id: string;
   activityType: SportType;
   /** Nom de l'itinéraire importé, `null` pour un parcours communautaire. */
   name: string | null;
   source: LibraryRouteSource;
-  /** Tracé simplifié [longitude, latitude]. */
-  coordinates: [number, number][];
+  /**
+   * Tracé public, en morceaux (#120). Un parcours communautaire perd le départ et
+   * l'arrivée de la personne qui l'a créé : le tracé commence et finit au bord des zones
+   * masquées, et un passage près de chez elle au milieu le coupe. Un itinéraire importé
+   * est entier. Le champ `coordinates` de l'API ne sert qu'aux versions antérieures.
+   */
+  trace: RoutePosition[][];
   /** Médianes des sorties qui ont suivi le parcours. */
   distanceMeters: number;
   elevationGainMeters: number;
@@ -33,7 +41,7 @@ export interface LibraryRouteDto {
 }
 
 export interface NearbyLibraryRouteDto extends LibraryRouteDto {
-  /** Distance à vol d'oiseau entre ma position et le départ. */
+  /** Distance à vol d'oiseau entre ma position et le départ visible. */
   distanceFromOriginMeters: number;
 }
 
@@ -79,13 +87,34 @@ export const DIFFICULTY_LABELS: Record<RouteDifficulty, string> = {
 const count = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
 
-const position = (point: unknown): boolean =>
+const position = (point: unknown): point is RoutePosition =>
   Array.isArray(point) &&
   point.length === 2 &&
   typeof point[0] === "number" &&
   typeof point[1] === "number" &&
   Math.abs(point[0]) <= 180 &&
   Math.abs(point[1]) <= 90;
+
+/** Au moins un morceau, chacun d'au moins deux positions. */
+function isTrace(value: unknown): value is RoutePosition[][] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (piece) =>
+        Array.isArray(piece) && piece.length >= 2 && piece.every(position),
+    )
+  );
+}
+
+/** Premier et dernier points visibles du tracé, dans le sens du parcours. */
+export function traceEnds(trace: RoutePosition[][]): {
+  start: RoutePosition;
+  end: RoutePosition;
+} {
+  const last = trace[trace.length - 1];
+  return { start: trace[0][0], end: last[last.length - 1] };
+}
 
 export function isLibraryRoute(value: unknown): value is LibraryRouteDto {
   if (typeof value !== "object" || value === null) return false;
@@ -95,9 +124,7 @@ export function isLibraryRoute(value: unknown): value is LibraryRouteDto {
     isRecordableSport(route.activityType) &&
     (route.name === null || typeof route.name === "string") &&
     (route.source === "community" || route.source === "imported") &&
-    Array.isArray(route.coordinates) &&
-    route.coordinates.length >= 2 &&
-    route.coordinates.every(position) &&
+    isTrace(route.trace) &&
     count(route.distanceMeters) &&
     count(route.elevationGainMeters) &&
     count(route.medianDurationSeconds) &&

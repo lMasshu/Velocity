@@ -194,7 +194,8 @@ const MapPage: React.FC = () => {
       // Une sortie lancée sans alerte repart sans cible (comportement inchangé).
       setPaceAlert(state.paceAlert ?? null);
       const guide = state.guideRoute;
-      if (guide && guide.coordinates.length >= 2) setGuideRoute(guide);
+      if (guide?.pieces.some((piece) => piece.length >= 2))
+        setGuideRoute(guide);
       workout.startWorkout();
     }
     // Demande consommée : un retour arrière ne doit pas relancer une sortie.
@@ -218,7 +219,7 @@ const MapPage: React.FC = () => {
       return;
     }
     guideShownRef.current = true;
-    showRoute(guideRoute.coordinates, true);
+    showRoute(guideRoute.pieces, true);
   }, [guideRoute, showRoute, clearRoute]);
   const dropGuideRoute = useCallback(() => {
     guideShownRef.current = false;

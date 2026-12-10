@@ -313,6 +313,14 @@ describe("ApiClient", () => {
       activityType: "run",
       name: null,
       source: "community",
+      // Réponse de l'API depuis #120 : morceaux visibles, et plus long morceau pour les
+      // versions antérieures de l'application.
+      trace: [
+        [
+          [4.83, 45.75],
+          [4.84, 45.76],
+        ],
+      ],
       coordinates: [
         [4.83, 45.75],
         [4.84, 45.76],
