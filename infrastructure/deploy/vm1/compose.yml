@@ -29,6 +29,8 @@ services:
     ports:
       - "80:80"
       - "443:443"
+      # Panel d'administration (HTTPS), voir le bloc « listen 8443 » de nginx.conf.
+      - "8443:8443"
     volumes:
       - /opt/stride-quest/certs:/etc/nginx/certs:ro
     # Plafonds mémoire (swap compris) sur chaque service : un conteneur qui s'emballe
@@ -190,14 +192,14 @@ services:
       - /var/run/apache2:mode=1777
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
-    ports:
-      # Accessible uniquement en local via tunnel SSH (comme RabbitMQ sur 15672).
-      - "127.0.0.1:8080:8080"
+    # Aucun port publié : Nginx le sert en HTTPS sur 8443 via le réseau interne.
     mem_limit: 256m
     memswap_limit: 256m
     environment:
       API_INTERNAL_URL: http://api:3000
       ADMIN_SESSION_NAME: sq_admin_sid
+      # Apache reçoit du HTTP depuis Nginx : sans ce réglage, le cookie de session partirait sans Secure.
+      ADMIN_COOKIE_SECURE: "true"
     healthcheck:
       test: ["CMD", "php", "/var/www/html/src/healthcheck.php"]
       interval: 15s
