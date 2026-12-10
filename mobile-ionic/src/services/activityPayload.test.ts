@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createActivityPayload } from "./activityPayload";
-import type { RecordingSnapshot } from "./workoutRecording";
+import type { RecordingSnapshot } from "../features/recording/workoutRecording";
 import { readFileSync } from "node:fs";
 import type { SaveActivityDto } from "./apiClient";
 

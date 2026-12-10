@@ -19,7 +19,7 @@ import {
   createRecordingState,
   maxTrackSpeedMetersPerSecond,
   reduceRecording,
-} from "./workoutRecording";
+} from "../features/recording/workoutRecording";
 
 const LYON: LngLat = [4.8357, 45.764];
 const START_MS = 1_000_000;

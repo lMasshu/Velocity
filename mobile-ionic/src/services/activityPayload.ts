@@ -1,5 +1,5 @@
 import type { SaveActivityDto } from "./apiClient";
-import type { RecordingSnapshot } from "./workoutRecording";
+import type { RecordingSnapshot } from "../features/recording/workoutRecording";
 
 /** Serialize the finished measurement journal without re-creating event times. */
 export function createActivityPayload(

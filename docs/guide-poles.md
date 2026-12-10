@@ -14,10 +14,16 @@ Ce document définit les rôles, les responsabilités, les livrables attendus et
   - Interface utilisateur athlétique (Thème sombre *Lime Frost* avec contraste accessible).
   - Interaction avec l'API REST via le client HTTP `src/services/apiClient.ts`.
 - **Fichiers clés** :
-  - `src/pages/Map.tsx` : écran d'enregistrement sportif et carte interactive.
-  - `src/hooks/useActiveWorkout.ts` : machine à états sportive (distance, chrono, allure, tracé GeoJSON).
+  - `src/features/map/Map.tsx` : écran Enregistrer (point d'entrée Ionic de la route `/enregistrer`).
+  - `src/features/map/useWorkoutMap.ts` : pilotage de Mapbox (création, styles, tracés, marqueurs, suivi du joueur).
+  - `src/features/recording/useActiveWorkout.ts` : machine à états sportive (distance, chrono, allure, tracé GeoJSON), indépendante de la carte.
   - `src/components/QuestRunHud.tsx` : affichage tête haute unifié de quête.
   - `src/services/apiClient.ts` : consommateur de l'API REST.
+- **Où ranger un fichier** (#166) : le mobile migre d'un rangement par type (`pages/`, `components/`, `hooks/`, `services/`) vers un rangement par fonctionnalité, un domaine à la fois.
+  - Un fichier utilisé par une seule fonctionnalité va dans `src/features/<fonctionnalité>/`, avec son style (`.css`) et ses tests (`.test.ts(x)`) juste à côté. Déjà migrés : `features/map/` (écran Enregistrer et Mapbox), `features/recording/` (choix du sport, HUD, `useActiveWorkout`, `workoutRecording`), `features/challenges/` (onglet Défis : défis du jour, défis collectifs, aperçus de tracé) et `features/teams/` (équipes, profil d'équipe et duels dans `teams/duels/`).
+  - Un fichier utilisé par plusieurs fonctionnalités reste dans le dossier commun de son type. C'est le cas du GPS (`hooks/useGeolocationTracker`), de la file hors ligne (`services/workoutOutbox`, utilisée aussi par Défis) et du client d'API (`services/apiClient` et `services/api/`).
+  - Quand un fichier d'une fonctionnalité devient utile ailleurs, le remonter dans le dossier commun plutôt que de l'importer depuis une autre fonctionnalité.
+  - Les écrans pas encore migrés (accueil, profil, amis, parcours, paramètres…) restent dans `pages/` ; les déplacer dans une PR dédiée, une fonctionnalité à la fois.
 - **Commandes quotidiennes** :
   ```bash
   npm --prefix mobile-ionic run dev         # Serveur de développement web

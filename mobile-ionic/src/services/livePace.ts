@@ -1,4 +1,4 @@
-import type { WorkoutStatus } from "../hooks/useActiveWorkout";
+import type { WorkoutStatus } from "../features/recording/useActiveWorkout";
 import type { TrackedPosition } from "../hooks/useGeolocationTracker";
 
 export type LivePaceState =

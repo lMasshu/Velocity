@@ -20,7 +20,7 @@ import {
   SearchedPlayerDto,
   SuggestedPlayerDto,
 } from "../services/apiClient";
-import { captainTeam, teamLeaderboard } from "../components/teams/teamTestData";
+import { captainTeam, teamLeaderboard } from "../features/teams/teamTestData";
 
 const player = (id: string, username: string, level = 1): PublicPlayerDto => ({
   id,
