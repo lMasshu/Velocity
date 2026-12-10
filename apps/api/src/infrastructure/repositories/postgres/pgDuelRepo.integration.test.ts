@@ -276,14 +276,15 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
     expect(await propose(max, foulees, 2)).toBe('opponent-not-found');
     await moderation.unblock(zoe.id, hugo.id);
 
-    // Deux propositions simultanées de la paire, une dans chaque sens : un seul duel, l'autre
-    // capitaine voit son équipe déjà engagée (#199).
+    // Deux propositions simultanées de la paire, une dans chaque sens : un seul duel. L'autre
+    // capitaine voit l'équipe adverse engagée par sa proposition ; la sienne, qui n'a fait que
+    // la recevoir, ne l'est pas (#199).
     const raced = await Promise.all([
       propose(lea, rapides, 2),
       propose(max, foulees.toUpperCase(), 2, { repo: otherDuels }),
     ]);
     const created = raced.filter((outcome) => typeof outcome !== 'string');
-    expect(raced.filter((outcome) => outcome === 'team-duel-open')).toHaveLength(1);
+    expect(raced.filter((outcome) => outcome === 'opponent-duel-open')).toHaveLength(1);
     expect(created).toHaveLength(1);
     const [first] = created;
     if (!first) throw new Error('Aucun duel créé');
