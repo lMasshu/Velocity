@@ -52,7 +52,7 @@ const Stat: React.FC<{ label: string; value: string }> = ({ label, value }) => (
 /**
  * Sortie d'un ami dans le fil : toute la carte mène à son détail. La vignette du tracé ne
  * paraît que si le joueur montre sa carte à ses abonnés : l'API l'envoie sans le départ
- * ni l'arrivée, donc sans leurs pastilles (#120).
+ * ni l'arrivée, et ses pastilles en marquent les bouts visibles (#120).
  */
 const FriendActivityCard: React.FC<FriendActivityCardProps> = ({
   activity,
@@ -107,7 +107,6 @@ const FriendActivityCard: React.FC<FriendActivityCardProps> = ({
         {tracePortions && (
           <ActivityTrace
             portions={tracePortions}
-            showEndpoints={false}
             label={`Tracé de la sortie de ${player.username}`}
           />
         )}

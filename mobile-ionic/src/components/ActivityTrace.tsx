@@ -24,11 +24,6 @@ export interface ActivityTraceProps {
   /** Position pointée sur les graphiques, projetée avec la même caméra que le tracé. */
   cursor?: TracePoint | null;
   /**
-   * Pastilles de départ et d'arrivée. Faux pour une sortie vue par un abonné : le tracé
-   * reçu commence et finit hors des zones masquées, pas au vrai départ (#120).
-   */
-  showEndpoints?: boolean;
-  /**
    * Partie du tracé que voient les abonnés, dessinée en trait plein avec la même caméra ;
    * le reste du tracé passe alors en pointillés (aperçu du propriétaire, #120).
    */
@@ -106,7 +101,6 @@ const ActivityTrace: React.FC<ActivityTraceProps> = ({
   className = "",
   variant = "card",
   cursor = null,
-  showEndpoints = true,
   sharedPortions,
 }) => {
   const { resolvedMapTheme } = useThemeMode();
@@ -180,22 +174,19 @@ const ActivityTrace: React.FC<ActivityTraceProps> = ({
       >
         <PortionLines portions={drawn} muted={shared !== null} />
         {shared && <PortionLines portions={shared} />}
-        {showEndpoints && (
-          <>
-            <circle
-              className="sq-activity-trace-start"
-              cx={start[0]}
-              cy={start[1]}
-              r={MARKER_RADIUS}
-            />
-            <circle
-              className="sq-activity-trace-end"
-              cx={end[0]}
-              cy={end[1]}
-              r={MARKER_RADIUS}
-            />
-          </>
-        )}
+        {/* Chez un abonné, les bouts visibles du tracé, hors des zones masquées (#120). */}
+        <circle
+          className="sq-activity-trace-start"
+          cx={start[0]}
+          cy={start[1]}
+          r={MARKER_RADIUS}
+        />
+        <circle
+          className="sq-activity-trace-end"
+          cx={end[0]}
+          cy={end[1]}
+          r={MARKER_RADIUS}
+        />
         {cursorPoint && (
           <circle
             className="sq-activity-trace-cursor"

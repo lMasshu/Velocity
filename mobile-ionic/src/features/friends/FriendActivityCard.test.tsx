@@ -145,7 +145,7 @@ describe("FriendActivityCard", () => {
     expect(container.querySelector("svg polyline")).toBeNull();
   });
 
-  it("dessine la vignette reçue, sans pastilles de départ ni d'arrivée", () => {
+  it("dessine la vignette reçue, pastilles aux bouts visibles du tracé", () => {
     const { container } = renderCard(
       sortie({
         trace: [
@@ -166,10 +166,10 @@ describe("FriendActivityCard", () => {
     });
     expect(trace.querySelectorAll(".sq-activity-trace-line")).toHaveLength(2);
     expect(
-      container.querySelector(
+      container.querySelectorAll(
         ".sq-activity-trace-start, .sq-activity-trace-end",
       ),
-    ).toBeNull();
+    ).toHaveLength(2);
     // Toujours dans le lien vers le détail, sans en changer le nom.
     expect(trace.closest("a")).toHaveAccessibleName(
       /^Sortie de course à pied de Lea_Trail/,

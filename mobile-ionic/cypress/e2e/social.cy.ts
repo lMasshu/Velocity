@@ -884,7 +884,7 @@ describe("Découverte et conversation entre amis", () => {
       carteDeLaSortie().scrollIntoView().should("be.visible");
     });
 
-    it("montre la carte qu’un ami partage, sans pastilles de départ ni d’arrivée", () => {
+    it("montre la carte qu’un ami partage, pastilles aux bouts visibles du tracé", () => {
       cy.viewport(390, 844);
       const vignette: Position[] = Array.from({ length: 12 }, (_, index) => [
         2.2985 + index * 0.0004,
@@ -908,7 +908,7 @@ describe("Découverte et conversation entre amis", () => {
         .should("have.length", 1);
       carteDeLaSortie()
         .find("circle.sq-activity-trace-start, circle.sq-activity-trace-end")
-        .should("not.exist");
+        .should("have.length", 2);
       cy.document().should((doc) => {
         expect(doc.documentElement.scrollWidth).to.equal(390);
       });
@@ -920,7 +920,7 @@ describe("Découverte et conversation entre amis", () => {
       cy.get('svg[aria-label="Tracé de la sortie"]:visible')
         .should("be.visible")
         .find("circle.sq-activity-trace-start, circle.sq-activity-trace-end")
-        .should("not.exist");
+        .should("have.length", 2);
       cy.contains("a", "Régler la carte de tes sorties").should("not.exist");
 
       // Le curseur des graphiques se place sur la carte partagée.

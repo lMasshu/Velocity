@@ -209,7 +209,6 @@ describe("carte du propriétaire", () => {
     expect(traceDisplay([line])).toEqual({
       kind: "map",
       portions: [{ points: positions }],
-      showEndpoints: true,
     });
     expect(traceDisplay([])).toEqual({ kind: "none" });
     expect(traceDisplay([line.map(hide)])).toEqual({ kind: "none" });
@@ -221,20 +220,17 @@ describe("carte du propriétaire", () => {
 
     expect(traceDisplay([line], null)).toEqual({
       ...whole,
-      showEndpoints: true,
       followerView: "owner-only",
     });
     for (const followerTrace of [[], [[positions[0]]]]) {
       expect(traceDisplay([line], followerTrace)).toEqual({
         ...whole,
-        showEndpoints: true,
         sharedPortions: [],
         followerView: "hidden",
       });
     }
     expect(traceDisplay([line], [positions])).toEqual({
       ...whole,
-      showEndpoints: true,
       followerView: "full",
     });
   });
@@ -243,7 +239,6 @@ describe("carte du propriétaire", () => {
     expect(traceDisplay([line.slice(0, 2)], [])).toEqual({
       kind: "map",
       portions: [{ points: positions.slice(0, 2) }],
-      showEndpoints: true,
       sharedPortions: [],
       followerView: "too-short",
     });
@@ -255,7 +250,6 @@ describe("carte du propriétaire", () => {
     expect(traceDisplay([line], [shared])).toEqual({
       kind: "map",
       portions: [{ points: positions }],
-      showEndpoints: true,
       sharedPortions: [{ points: shared }],
       followerView: "partial",
     });
@@ -270,7 +264,6 @@ describe("carte d'une sortie d'ami", () => {
         { points: positions.slice(1, 3) },
         { points: positions.slice(4) },
       ],
-      showEndpoints: false,
     });
   });
 

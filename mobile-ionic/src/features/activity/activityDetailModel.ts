@@ -81,8 +81,6 @@ export type TraceDisplay =
   | {
       kind: "map";
       portions: TracePortion[];
-      /** Faux pour un abonné : son tracé ne commence pas au vrai départ. */
-      showEndpoints: boolean;
       /** Propriétaire : la partie que voient ses abonnés, en trait plein sur le reste. */
       sharedPortions?: TracePortion[];
       /** Propriétaire : ce que voient ses abonnés ; absent tant que l'API ne l'a pas dit. */
@@ -159,7 +157,7 @@ export function traceDisplay(
   const portions = tracePortions(series);
   if (!hasDrawableTrace(portions)) return { kind: "none" };
 
-  const map = { kind: "map", portions, showEndpoints: true } as const;
+  const map = { kind: "map", portions } as const;
   if (followerTrace === undefined) return map;
   if (followerTrace === null) return { ...map, followerView: "owner-only" };
 
@@ -186,16 +184,14 @@ export function traceDisplay(
 
 /**
  * Carte d'une sortie d'ami : les positions de sa série, que l'API envoie hors des zones
- * masquées si le joueur montre sa carte. Sans pastilles de départ ni d'arrivée, qui
- * désigneraient le bord d'une zone masquée ; null sans tracé, pour ne rien afficher.
+ * masquées si le joueur montre sa carte. Ses pastilles marquent les bouts visibles du
+ * tracé, pas le vrai départ ; null sans tracé, pour ne rien afficher.
  */
 export function friendTraceDisplay(
   series: ActivitySeries,
 ): TraceDisplay | null {
   const portions = tracePortions(series);
-  return hasDrawableTrace(portions)
-    ? { kind: "map", portions, showEndpoints: false }
-    : null;
+  return hasDrawableTrace(portions) ? { kind: "map", portions } : null;
 }
 
 /**

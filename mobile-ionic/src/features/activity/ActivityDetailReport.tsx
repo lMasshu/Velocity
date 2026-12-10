@@ -95,7 +95,6 @@ function TraceFigure({
           className="sq-activity-detail-trace"
           portions={trace.portions}
           sharedPortions={trace.sharedPortions}
-          showEndpoints={trace.showEndpoints}
           cursor={cursor}
           label={TRACE_LABEL}
         />

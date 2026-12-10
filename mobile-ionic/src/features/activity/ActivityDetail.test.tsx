@@ -622,7 +622,7 @@ describe("sortie d'un ami", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("montre la carte qu'il partage, sans pastilles de départ ni d'arrivée", async () => {
+  it("montre la carte qu'il partage, pastilles aux bouts visibles du tracé", async () => {
     vi.mocked(apiClient.getFriendActivity).mockResolvedValue({
       ...friendDetail,
       activity: {
@@ -638,11 +638,8 @@ describe("sortie d'un ami", () => {
     expect(traceMap().querySelectorAll(".sq-activity-trace-line")).toHaveLength(
       2,
     );
-    expect(
-      traceMap().querySelector(
-        ".sq-activity-trace-start, .sq-activity-trace-end",
-      ),
-    ).toBeNull();
+    expect(isInsideTraceFrame(".sq-activity-trace-start")).toBe(true);
+    expect(isInsideTraceFrame(".sq-activity-trace-end")).toBe(true);
     expect(
       screen.queryByRole("link", { name: SETTINGS_LINK }),
     ).not.toBeInTheDocument();
