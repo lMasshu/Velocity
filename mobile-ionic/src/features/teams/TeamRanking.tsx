@@ -159,12 +159,6 @@ export default function TeamRanking({ active, myTeamId }: TeamRankingProps) {
             </ol>
           )}
 
-          <p className="sq-team-hint">
-            L’équipe gagnante d’un duel marque plus de points que la perdante,
-            qui en gagne selon la distance parcourue. Les sorties simulées ne
-            comptent pas.
-          </p>
-
           {error !== null && (
             <div className="sq-team-error" role="alert">
               <p>Impossible d’actualiser le classement des équipes.</p>

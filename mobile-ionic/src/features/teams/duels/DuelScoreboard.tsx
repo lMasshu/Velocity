@@ -27,7 +27,10 @@ export default function DuelScoreboard({ duel }: DuelScoreboardProps) {
   const draw = duel.status === "closed" && duel.result.draw;
 
   return (
-    <section className="sq-duel-scoreboard" aria-labelledby={titleId}>
+    <section
+      className="sq-duel-panel sq-duel-scoreboard"
+      aria-labelledby={titleId}
+    >
       <h4 id={titleId} className="sq-duel-block-title">
         {duel.status === "closed" ? "Résultat" : "Score provisoire"}
       </h4>

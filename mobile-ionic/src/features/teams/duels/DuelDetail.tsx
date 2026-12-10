@@ -107,6 +107,7 @@ export default function DuelDetail({
 }: DuelDetailProps) {
   const titleId = useId();
   const participationTitleId = useId();
+  const calendarTitleId = useId();
   const selectionId = useId();
   const detailRef = useRef<HTMLElement>(null);
   const participationButton = useRef<HTMLButtonElement>(null);
@@ -511,32 +512,40 @@ export default function DuelDetail({
 
       {duel && !gone && (
         <>
-          <ul className="sq-team-facts" role="list">
-            <li className="sq-team-fact">
-              <IonIcon icon={sportIcon(duel.sport)} aria-hidden="true" />
-              {teamSportLabel(duel.sport)}
-            </li>
-            <li className="sq-team-fact">
-              {formatDuelFormat(duel.participantCount)}
-            </li>
-          </ul>
+          {/* Un bloc par sujet, espacés : situation, calendrier, score, actions, participants. */}
+          <div className="sq-duel-panel">
+            <ul className="sq-team-facts" role="list">
+              <li className="sq-team-fact">
+                <IonIcon icon={sportIcon(duel.sport)} aria-hidden="true" />
+                {teamSportLabel(duel.sport)}
+              </li>
+              <li className="sq-team-fact">
+                {formatDuelFormat(duel.participantCount)}
+              </li>
+            </ul>
 
-          {duel.myTeam.id !== team.id && (
-            <p className="sq-team-hint">
-              Tu participes avec ton ancienne équipe {duel.myTeam.name}.
-            </p>
-          )}
+            {duel.myTeam.id !== team.id && (
+              <p className="sq-team-hint">
+                Tu participes avec ton ancienne équipe {duel.myTeam.name}.
+              </p>
+            )}
 
-          <p className="sq-duel-text">{duelSummary(duel)}</p>
+            <p className="sq-duel-text">{duelSummary(duel)}</p>
+          </div>
 
-          <dl className="sq-duel-timeline">
-            {duelTimeline(duel, now).map((row) => (
-              <div key={row.label} className="sq-duel-timeline-row">
-                <dt>{row.label}</dt>
-                <dd>{row.value}</dd>
-              </div>
-            ))}
-          </dl>
+          <section className="sq-duel-panel" aria-labelledby={calendarTitleId}>
+            <h4 id={calendarTitleId} className="sq-duel-block-title">
+              Calendrier
+            </h4>
+            <dl className="sq-duel-timeline">
+              {duelTimeline(duel, now).map((row) => (
+                <div key={row.label} className="sq-duel-timeline-row">
+                  <dt>{row.label}</dt>
+                  <dd>{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
 
           <DuelScoreboard duel={duel} />
           <div className="sq-duel-zone">

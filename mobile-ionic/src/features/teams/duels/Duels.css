@@ -136,20 +136,7 @@
   padding: 12px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
-  border-left-width: 4px;
   border-radius: var(--sq-radius-lg, 12px);
-}
-
-.sq-duel-card.is-waiting {
-  border-left-color: var(--sq-green-athletic);
-}
-
-.sq-duel-card.is-live {
-  border-left-color: var(--sq-border-highlight);
-}
-
-.sq-duel-card.is-syncing {
-  border-left-color: var(--sq-accent-cyan);
 }
 
 .sq-duel-card p {
@@ -282,7 +269,18 @@
 .sq-duel-detail {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
+}
+
+/* Blocs du détail : chacun sa surface, son titre et de l'air entre les lignes. */
+.sq-duel-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg, 12px);
 }
 
 .sq-duel-detail-bar {
@@ -342,11 +340,14 @@
 }
 
 .sq-duel-block,
-.sq-duel-scoreboard,
 .sq-duel-confirm {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.sq-duel-scoreboard {
+  gap: 12px;
 }
 
 .sq-duel-block-title {
@@ -357,14 +358,11 @@
   color: var(--sq-text-main);
 }
 
+/* Une échéance par ligne, séparées par un filet : libellé à gauche, date à droite. */
 .sq-duel-timeline {
   display: flex;
   flex-direction: column;
-  gap: 8px;
   margin: 0;
-  padding: 12px;
-  background: var(--sq-surface-card-subtle);
-  border-radius: var(--sq-radius-md, 8px);
 }
 
 .sq-duel-timeline-row {
@@ -372,7 +370,20 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 4px 12px;
-  font-size: 0.85rem;
+  padding: 10px 0;
+  font-size: 0.88rem;
+}
+
+.sq-duel-timeline-row + .sq-duel-timeline-row {
+  border-top: 1px solid var(--sq-border);
+}
+
+.sq-duel-timeline-row:first-child {
+  padding-top: 0;
+}
+
+.sq-duel-timeline-row:last-child {
+  padding-bottom: 0;
 }
 
 .sq-duel-timeline-row dt {
@@ -473,7 +484,7 @@
 .sq-duel-counts {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;

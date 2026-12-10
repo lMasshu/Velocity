@@ -31,7 +31,7 @@ export default function DuelParticipants({
   const lineup = duel.lineup;
 
   return (
-    <section className="sq-duel-block" aria-labelledby={titleId}>
+    <section className="sq-duel-panel" aria-labelledby={titleId}>
       <h4 id={titleId} className="sq-duel-block-title">
         Participants
       </h4>
