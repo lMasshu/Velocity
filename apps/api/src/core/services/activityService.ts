@@ -18,7 +18,6 @@ import type { IPlayerRepository } from '../ports/playerRepository.js';
 import type { IEventPublisher } from '../ports/eventPublisher.js';
 import type { IActivityRejectionLogger } from '../ports/adminRepository.js';
 import type { AntiCheatService } from './antiCheatService.js';
-import { DEFAULT_PRIVACY_RADIUS_METERS, type PrivacyRadiusMeters } from './activitySeries.js';
 import { computeActivityXp } from './xpRules.js';
 
 /**
@@ -129,8 +128,6 @@ export class ActivityService {
       coordinates: input.coordinates,
       ...(input.recording ? { recording: input.recording } : {}),
       ...(input.external ? { external: input.external } : {}),
-      // Téléphone ou montre : rayon par défaut, gardé pour la future carte des amis (#120).
-      privacyRadiusMeters: DEFAULT_PRIVACY_RADIUS_METERS,
       createdAt: new Date(),
     };
 
@@ -215,18 +212,5 @@ export class ActivityService {
    */
   async getActivityById(id: string): Promise<Activity | null> {
     return this.activityRepo.findById(id);
-  }
-
-  /**
-   * Change le rayon à masquer autour du départ et de l'arrivée d'une sortie du joueur.
-   * Il est enregistré, mais pas encore appliqué : les amis ne reçoivent aucune position (#120).
-   * @returns false si la sortie est introuvable ou appartient à un autre joueur
-   */
-  async updatePrivacyRadius(
-    playerId: string,
-    activityId: string,
-    radiusMeters: PrivacyRadiusMeters,
-  ): Promise<boolean> {
-    return this.activityRepo.updatePrivacyRadius(playerId, activityId, radiusMeters);
   }
 }

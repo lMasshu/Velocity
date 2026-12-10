@@ -98,7 +98,7 @@ describe("Navigation et contrôle utilisateur", () => {
       .should("be.visible")
       .find("circle.sq-activity-trace-start, circle.sq-activity-trace-end")
       .should("have.length", 2);
-    cy.get('[aria-label="Options d’export de la sortie"]').should("be.visible");
+    cy.get('[aria-label="Options de la sortie"]').should("be.visible");
     cy.reload();
     cy.get('button[aria-label="Retour à l’accueil"]').click();
     cy.location("pathname").should("eq", "/accueil");
@@ -153,8 +153,8 @@ describe("Navigation et contrôle utilisateur", () => {
       .next("dd")
       .should("have.text", "1,28 km");
 
-    // Une suite par partie de la sortie, le départ et l'arrivée marqués. Le masquage
-    // n'est pas encore proposé (#120) : ni légende ni réglage du rayon.
+    // Une suite par partie de la sortie, le départ et l'arrivée marqués. La carte est
+    // cachée aux abonnés (réglage par défaut) : la légende le dit, sans pointillés.
     cy.get('svg[aria-label="Tracé de la sortie"]')
       .should("be.visible")
       .find("polyline.sq-activity-trace-line")
@@ -162,8 +162,11 @@ describe("Navigation et contrôle utilisateur", () => {
     cy.get('svg[aria-label="Tracé de la sortie"]')
       .find("circle.sq-activity-trace-start, circle.sq-activity-trace-end")
       .should("have.length", 2);
-    cy.get("figure.sq-activity-detail-map figcaption").should("not.exist");
-    cy.contains("h2", "Confidentialité de la carte").should("not.exist");
+    cy.get("polyline.sq-activity-trace-line.is-muted").should("not.exist");
+    cy.contains(".sq-activity-detail-map-caption", "Toi seul vois cette carte.")
+      .should("be.visible")
+      .contains("a", "Régler la carte de tes sorties")
+      .should("have.attr", "href", "/parametres/confidentialite");
 
     // Le curseur des graphiques place un point sur la carte.
     cy.get('[role="slider"][aria-label="Position sur la sortie"]')
@@ -175,6 +178,56 @@ describe("Navigation et contrôle utilisateur", () => {
     cy.get('svg[aria-label="Tracé de la sortie"]')
       .find("circle.sq-activity-trace-cursor")
       .should("exist");
+  });
+  it("règle la carte de ses sorties depuis la légende du détail", () => {
+    cy.viewport(320, 640);
+    const sortie = "8aff8c77-f9cc-4551-b10a-87f2b3cf1bb1";
+    cy.intercept("GET", `**/api/activities/${sortie}`, {
+      fixture: "owner-activity-detail.json",
+    });
+    cy.intercept("GET", `**/api/activities/${sortie}/strava-export`, {
+      statusCode: 422,
+      body: { error: "Tracé indisponible" },
+    });
+    cy.intercept("GET", "**/api/players/me/blocked", { players: [] });
+    cy.fixture<object>("ux-player.json").then((joueur) => {
+      cy.intercept("PUT", "**/api/players/me/track-privacy", (requete) => {
+        requete.reply({
+          ...joueur,
+          trackVisibility: requete.body.visibility,
+          trackMaskMeters: requete.body.maskMeters,
+        });
+      }).as("reglage");
+    });
+
+    visit(`/activites/${sortie}`);
+    cy.contains("a", "Régler la carte de tes sorties").click({
+      scrollBehavior: "center",
+    });
+    cy.location("pathname").should("eq", "/parametres/confidentialite");
+
+    cy.contains('[role="radio"]:visible', "Moi seulement").should(
+      "have.attr",
+      "aria-checked",
+      "true",
+    );
+    cy.contains('[role="radio"]:visible', "Mes abonnés").click();
+    cy.wait("@reglage")
+      .its("request.body")
+      .should("deep.equal", { visibility: "followers", maskMeters: 200 });
+    cy.contains('[role="status"]:visible', "Réglage enregistré.");
+
+    cy.get('fieldset:visible input[type="radio"]').should("have.length", 5);
+    cy.contains("fieldset:visible label", "500 m").click();
+    cy.wait("@reglage")
+      .its("request.body")
+      .should("deep.equal", { visibility: "followers", maskMeters: 500 });
+    cy.contains("fieldset:visible label", "500 m")
+      .find("input")
+      .should("be.checked");
+    cy.document().should((doc) => {
+      expect(doc.documentElement.scrollWidth).to.equal(320);
+    });
   });
   it("change d’onglet sans faire clignoter le contenu de la page", () => {
     visit("/accueil");

@@ -249,7 +249,6 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
         [2.35, 48.85],
         [2.36, 48.86],
       ],
-      privacyRadiusMeters: 200,
       createdAt: activity.createdAt ?? activity.startedAt,
     });
   }

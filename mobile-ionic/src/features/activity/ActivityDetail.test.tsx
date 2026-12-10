@@ -15,6 +15,8 @@ import {
   type FriendActivityDetailDto,
   type PublicPlayerDto,
 } from "../../services/apiClient";
+import { announceLibraryRoutesChanged } from "../../services/libraryRoutes";
+import { TRACK_PRIVACY_CHANGED_EVENT } from "../../services/trackPrivacy";
 import * as outbox from "../../services/workoutOutbox";
 import { TEST_PLAYER, withAuth } from "../../test/authTestUtils";
 
@@ -86,7 +88,7 @@ const run: ActivityDto = {
   coordinates,
   recording,
   xpEarned: 31,
-  privacyRadiusMeters: 200,
+  followerTrace: null,
 };
 
 /** Ce que l'appareil garde d'une sortie envoyée : le résumé, sans tracé. */
@@ -95,7 +97,7 @@ const localSummary: ActivityDto = {
   coordinates: [],
   recording: undefined,
   xpEarned: undefined,
-  privacyRadiusMeters: undefined,
+  followerTrace: undefined,
   pendingSync: false,
 };
 
@@ -198,6 +200,8 @@ function measure(label: string): string | null | undefined {
 
 const traceMap = () => screen.getByRole("img", { name: "Tracé de la sortie" });
 
+const SETTINGS_LINK = "Régler la carte de tes sorties";
+
 /** Espace insécable (U+00A0) entre les points et leur unité, comme l'affiche le détail. */
 const NBSP = "\u00a0";
 
@@ -244,11 +248,19 @@ describe("sortie du joueur connecté", () => {
     expect(traceMap().querySelectorAll(".sq-activity-trace-line")).toHaveLength(
       2,
     );
-    // Toute la sortie tient dans le cadre, départ et arrivée compris, sans légende.
+    // Toute la sortie tient dans le cadre, départ et arrivée compris.
     expect(isInsideTraceFrame(".sq-activity-trace-start")).toBe(true);
     expect(isInsideTraceFrame(".sq-activity-trace-end")).toBe(true);
+    // Carte cachée aux abonnés (réglage par défaut) : la légende le dit et mène au réglage.
     expect(
-      traceMap().closest("figure")?.querySelector("figcaption"),
+      screen.getByText(/^Toi seul vois cette carte\./),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: SETTINGS_LINK })).toHaveAttribute(
+      "href",
+      "/parametres/confidentialite",
+    );
+    expect(
+      traceMap().querySelector(".sq-activity-trace-line.is-muted"),
     ).toBeNull();
 
     expect(measure("Distance")).toBe("3,09 km");
@@ -271,14 +283,106 @@ describe("sortie du joueur connecté", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "Meilleurs efforts" }),
     ).toBeInTheDocument();
-    // Le réglage du rayon attend la protection du départ et de l'arrivée (#120).
-    expect(
-      screen.queryByRole("heading", { name: "Confidentialité de la carte" }),
-    ).not.toBeInTheDocument();
+    // Le réglage de la carte vit dans les paramètres, pour toutes les sorties.
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(
-      await screen.findByLabelText("Options d’export de la sortie"),
+      await screen.findByLabelText("Options de la sortie", {
+        selector: "ion-button",
+      }),
     ).toBeInTheDocument();
+  });
+
+  it("montre en pointillés ce que les abonnés ne voient pas", async () => {
+    const shared = seriesFromRecording(recording)[0]
+      .slice(5, 15)
+      .map(([, , , , longitude, latitude]): [number, number] => [
+        longitude ?? 0,
+        latitude ?? 0,
+      ]);
+    vi.mocked(apiClient.getActivity).mockResolvedValue({
+      ...run,
+      followerTrace: [shared],
+    });
+    renderAt("/activites/sortie-course");
+
+    expect(
+      await screen.findByText(/^Tes abonnés voient le tracé en trait plein\./),
+    ).toBeInTheDocument();
+    // Les deux portions en pointillés, la partie partagée en trait plein par-dessus.
+    expect(
+      traceMap().querySelectorAll(".sq-activity-trace-line.is-muted"),
+    ).toHaveLength(2);
+    expect(
+      traceMap().querySelectorAll(".sq-activity-trace-line:not(.is-muted)"),
+    ).toHaveLength(1);
+    expect(isInsideTraceFrame(".sq-activity-trace-start")).toBe(true);
+    expect(
+      screen.getByRole("link", { name: SETTINGS_LINK }),
+    ).toBeInTheDocument();
+  });
+
+  it("prévient quand les abonnés ne voient rien de la carte montrée", async () => {
+    vi.mocked(apiClient.getActivity).mockResolvedValue({
+      ...run,
+      followerTrace: [],
+    });
+    renderAt("/activites/sortie-course");
+
+    expect(
+      await screen.findByText(/^Tes abonnés ne voient pas cette carte/),
+    ).toBeInTheDocument();
+    // Rien n'est partagé : tout le tracé en pointillés, aucun trait plein.
+    expect(
+      traceMap().querySelectorAll(".sq-activity-trace-line.is-muted").length,
+    ).toBeGreaterThan(0);
+    expect(
+      traceMap().querySelectorAll(".sq-activity-trace-line:not(.is-muted)"),
+    ).toHaveLength(0);
+  });
+
+  it("relit la carte, sans silhouette, quand son réglage change dans les paramètres", async () => {
+    renderAt("/activites/sortie-course");
+    expect(
+      await screen.findByText(/^Toi seul vois cette carte\./),
+    ).toBeInTheDocument();
+
+    vi.mocked(apiClient.getActivity).mockResolvedValue({
+      ...run,
+      followerTrace: [],
+    });
+    act(() => {
+      window.dispatchEvent(new Event(TRACK_PRIVACY_CHANGED_EVENT));
+    });
+    // La fiche reste affichée pendant la relecture.
+    expect(
+      screen.getByText(/^Toi seul vois cette carte\./),
+    ).toBeInTheDocument();
+
+    expect(
+      await screen.findByText(/^Tes abonnés ne voient pas cette carte/),
+    ).toBeInTheDocument();
+    expect(apiClient.getActivity).toHaveBeenCalledTimes(2);
+  });
+
+  it("se relit après une publication ou un retrait dans la bibliothèque (#203)", async () => {
+    vi.mocked(apiClient.getActivity).mockResolvedValue({
+      ...run,
+      libraryPublication: { state: "available" },
+    });
+    renderAt("/activites/sortie-course");
+    // La feuille d'actions porte le même nom que son bouton : on vise le bouton.
+    const menu = () =>
+      screen.findByLabelText("Options de la sortie", {
+        selector: "ion-button",
+      });
+    expect(await menu()).toBeInTheDocument();
+
+    act(() => announceLibraryRoutesChanged());
+
+    await vi.waitFor(() =>
+      expect(apiClient.getActivity).toHaveBeenCalledTimes(2),
+    );
+    expect(await menu()).toBeInTheDocument();
   });
 
   it("suit le curseur des graphiques sur la carte", async () => {
@@ -299,7 +403,7 @@ describe("sortie du joueur connecté", () => {
     vi.mocked(outbox.getLocalActivity).mockResolvedValue({
       ...run,
       xpEarned: undefined,
-      privacyRadiusMeters: undefined,
+      followerTrace: undefined,
       pendingSync: true,
     });
     renderAt("/activites/sortie-course");
@@ -308,6 +412,10 @@ describe("sortie du joueur connecté", () => {
     expect(notice).toHaveAttribute("role", "status");
     expect(notice.closest("main")).not.toBeNull();
     expect(traceMap()).toBeInTheDocument();
+    // L'API n'a pas encore dit ce qu'en voient les abonnés : pas de légende.
+    expect(
+      screen.queryByRole("link", { name: SETTINGS_LINK }),
+    ).not.toBeInTheDocument();
     // Ni la tuile des points de progression, ni l'ancien libellé « Expérience ».
     expect(
       within(statsSection()).queryByText("Points de progression"),
@@ -318,14 +426,14 @@ describe("sortie du joueur connecté", () => {
     expect(apiClient.getActivity).not.toHaveBeenCalled();
     expect(apiClient.getStravaExport).not.toHaveBeenCalled();
     expect(
-      screen.queryByLabelText("Options d’export de la sortie"),
+      screen.queryByLabelText("Options de la sortie"),
     ).not.toBeInTheDocument();
   });
 
   it("explique le refus d'une sortie, jamais envoyée, et montre toute sa carte", async () => {
     vi.mocked(outbox.getLocalActivity).mockResolvedValue({
       ...run,
-      privacyRadiusMeters: undefined,
+      followerTrace: undefined,
       syncRejection: "Cette séance a déjà été importée.",
     });
     renderAt("/activites/sortie-course");
@@ -364,7 +472,7 @@ describe("sortie du joueur connecté", () => {
       screen.queryByRole("heading", { name: "Confidentialité de la carte" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByLabelText("Options d’export de la sortie"),
+      screen.queryByLabelText("Options de la sortie"),
     ).not.toBeInTheDocument();
 
     // Le résumé reste affiché pendant le nouvel essai, que le bouton annonce.
@@ -531,11 +639,39 @@ describe("sortie d'un ami", () => {
     expect(apiClient.getActivity).not.toHaveBeenCalled();
     expect(outbox.getLocalActivity).not.toHaveBeenCalled();
     expect(
-      screen.queryByLabelText("Options d’export de la sortie"),
+      screen.queryByLabelText("Options de la sortie"),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Confidentialité de la carte" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("montre la carte qu'il partage, pastilles aux bouts visibles du tracé", async () => {
+    vi.mocked(apiClient.getFriendActivity).mockResolvedValue({
+      ...friendDetail,
+      activity: {
+        ...friendDetail.activity,
+        series: roundSeries(seriesFromRecording(recording)),
+      },
+    });
+    renderAt(FRIEND_PATH);
+
+    const slider = await screen.findByRole("slider", {
+      name: "Position sur la sortie",
+    });
+    expect(traceMap().querySelectorAll(".sq-activity-trace-line")).toHaveLength(
+      2,
+    );
+    expect(isInsideTraceFrame(".sq-activity-trace-start")).toBe(true);
+    expect(isInsideTraceFrame(".sq-activity-trace-end")).toBe(true);
+    expect(
+      screen.queryByRole("link", { name: SETTINGS_LINK }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.keyDown(slider, { key: "Home" });
+    expect(
+      traceMap().querySelector(".sq-activity-trace-cursor"),
+    ).not.toBeNull();
   });
 
   it("montre graphiques et passages, sans carte ni texte à sa place", async () => {

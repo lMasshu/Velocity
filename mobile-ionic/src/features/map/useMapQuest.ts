@@ -55,7 +55,7 @@ export function useMapQuest({
       // Le tracé de la quête remplace celui du parcours : rien à effacer ensuite.
       dropGuideRoute();
       setActiveQuest(quest);
-      showRoute(quest.route.coordinates, true);
+      showRoute([quest.route.coordinates], true);
       // Marqueur objectif POI de quête
       if (quest.type === "poi") {
         showQuestDestination(quest.title, quest.destination);

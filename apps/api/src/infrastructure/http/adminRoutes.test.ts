@@ -5,6 +5,7 @@ import type {
   AdminAccountItem,
   AdminAuditLogItem,
   AdminHealthStats,
+  AdminLibraryRouteItem,
   AdminOverviewStats,
   AdminRaidItem,
   AdminRepository,
@@ -30,12 +31,14 @@ function createStubAdminRepo(
   repo: AdminRepository;
   rejections: NewActivityRejection[];
   updateReportSpy: ReturnType<typeof vi.fn>;
+  publishedRoutes: AdminLibraryRouteItem[];
 } {
   const rejections: NewActivityRejection[] = [];
   const updateReportSpy = vi.fn(async (reportId: string) => reportId === EXISTING_REPORT_ID);
   const raidsStore: AdminRaidItem[] = [];
   const raidImages = new Map<string, StoredRaidBossImage>();
   const auditLogs: AdminAuditLogItem[] = [];
+  const publishedRoutes: AdminLibraryRouteItem[] = [];
   const warningsByPlayer = new Map<string, number>();
 
   const overview: AdminOverviewStats = {
@@ -267,9 +270,26 @@ function createStubAdminRepo(
     },
     findRaidBossImage: async (raidId) => raidImages.get(raidId) ?? null,
     listAuditLogs: async () => auditLogs,
+    listPublishedRoutes: async (limit) => publishedRoutes.slice(0, limit),
+    removePublishedRoute: async (routeId, adminId) => {
+      const index = publishedRoutes.findIndex((route) => route.id === routeId);
+      if (index < 0) return false;
+      const [removed] = publishedRoutes.splice(index, 1);
+      auditLogs.unshift({
+        id: randomUUID(),
+        adminId,
+        adminUsername: 'chef_club',
+        action: 'route.removed',
+        targetType: 'route',
+        targetId: routeId,
+        details: { name: removed.name, publisherId: removed.publisher.id },
+        createdAt: '2026-12-10T18:00:00.000Z',
+      });
+      return true;
+    },
   };
 
-  return { repo, rejections, updateReportSpy };
+  return { repo, rejections, updateReportSpy, publishedRoutes };
 }
 
 const EXISTING_REPORT_ID = '11111111-1111-4111-8111-111111111111';
@@ -673,6 +693,49 @@ describe('Routes /api/admin/* et journalisation AntiCheat', () => {
     expect(reactRes.statusCode).toBe(200);
     expect(reactRes.json().account.accountStatus).toBe('active');
     expect((await app.inject({ method: 'GET', url: '/api/players/me', headers: targetAuth })).statusCode).toBe(200);
+
+    await app.close();
+  });
+
+  it('liste les parcours publiés et en retire un en l’inscrivant au journal (#203)', async () => {
+    const adminIds = new Set<string>();
+    const { repo, publishedRoutes } = createStubAdminRepo(adminIds);
+    const app = await buildApp({ jwtSecret: TEST_JWT_SECRET, adminRepo: repo });
+    const player = await registerPlayer(app, 'auteur@example.com', 'auteur_parcours');
+    const admin = await registerPlayer(app, 'admin@example.com', 'chef_club');
+    adminIds.add(admin.id);
+    const routeId = randomUUID();
+    publishedRoutes.push({
+      id: routeId,
+      name: 'Nom déplacé',
+      activityType: 'run',
+      distanceMeters: 5200,
+      publishedAt: '2026-12-10T17:00:00.000Z',
+      shown: true,
+      publisher: { id: player.id, username: 'auteur_parcours', accountStatus: 'active', restricted: false },
+    });
+    const adminAuth = { authorization: `Bearer ${admin.token}` };
+
+    // Un joueur ne liste ni ne retire rien.
+    const playerAuth = { authorization: `Bearer ${player.token}` };
+    expect((await app.inject({ method: 'GET', url: '/api/admin/routes', headers: playerAuth })).statusCode).toBe(403);
+    const refused = await app.inject({ method: 'DELETE', url: `/api/admin/routes/${routeId}`, headers: playerAuth });
+    expect(refused.statusCode).toBe(403);
+    expect(publishedRoutes).toHaveLength(1);
+
+    const listed = await app.inject({ method: 'GET', url: '/api/admin/routes', headers: adminAuth });
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json().routes).toEqual([expect.objectContaining({ id: routeId, name: 'Nom déplacé' })]);
+
+    expect((await app.inject({ method: 'DELETE', url: '/api/admin/routes/pas-un-uuid', headers: adminAuth })).statusCode).toBe(400);
+    const removed = await app.inject({ method: 'DELETE', url: `/api/admin/routes/${routeId}`, headers: adminAuth });
+    expect(removed.statusCode).toBe(204);
+    expect(publishedRoutes).toHaveLength(0);
+    const again = await app.inject({ method: 'DELETE', url: `/api/admin/routes/${routeId}`, headers: adminAuth });
+    expect(again.statusCode).toBe(404);
+
+    const logs = (await app.inject({ method: 'GET', url: '/api/admin/audit-logs', headers: adminAuth })).json().logs;
+    expect(logs[0]).toMatchObject({ action: 'route.removed', targetType: 'route', targetId: routeId, adminId: admin.id });
 
     await app.close();
   });

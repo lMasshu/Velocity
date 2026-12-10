@@ -170,7 +170,6 @@ describe('CoachService', () => {
         distanceMeters: 10000,
         elevationGainMeters: 120,
         coordinates: [],
-        privacyRadiusMeters: 200,
         createdAt: new Date(),
       });
 
@@ -210,7 +209,6 @@ describe('CoachService', () => {
         distanceMeters: 8000,
         elevationGainMeters: 0,
         coordinates: [],
-        privacyRadiusMeters: 200,
         createdAt: new Date(),
       });
       llmClient.nextResponse = 'Bravo pour tes 8 km !';
@@ -234,7 +232,6 @@ describe('CoachService', () => {
         distanceMeters: km * 1000,
         elevationGainMeters: 0,
         coordinates: [],
-        privacyRadiusMeters: 200,
         createdAt: new Date(),
       });
 

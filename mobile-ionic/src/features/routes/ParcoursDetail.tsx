@@ -20,10 +20,13 @@ import {
   isLibraryRoute,
   peopleLabel,
   routeDisplayTitle,
+  SHARED_ROUTE_LABEL,
+  traceEnds,
   type LibraryRouteDto,
 } from "../../services/libraryRoutes";
 import { reversePlaceName } from "../../services/mapboxGeocoding";
 import type { RouteLinkState } from "./Parcours";
+import { useLibraryRouteRemoval } from "./useLibraryRouteRemoval";
 import type { WorkoutLaunchState } from "../recording/SportSelection";
 import "./Parcours.css";
 import "./ParcoursDetail.css";
@@ -33,6 +36,15 @@ type DetailState =
   | { status: "ready"; route: LibraryRouteDto }
   | { status: "missing" }
   | { status: "error"; message: string };
+
+/** Note sous les lieux d'un parcours masqué (#120, #203). */
+function maskNotice(route: LibraryRouteDto): string {
+  if (route.source === "community")
+    return "Le départ et l’arrivée de la personne qui a créé ce parcours restent masqués pour protéger son domicile : le tracé commence et s’arrête à au moins 200 m de ces points.";
+  if (route.mine)
+    return "Les autres joueurs voient ce tracé : il commence et s’arrête à au moins 200 m de votre départ et de votre arrivée, selon votre réglage de la carte.";
+  return "Le départ et l’arrivée du membre qui a partagé ce parcours restent masqués pour protéger son domicile : le tracé commence et s’arrête à au moins 200 m de ces points.";
+}
 
 /** Lieu de départ ou d'arrivée : nom de la rue si Mapbox répond, sinon un libellé neutre. */
 function usePlaceName(
@@ -83,6 +95,12 @@ export default function ParcoursDetail(): React.JSX.Element {
   );
   const [attempt, setAttempt] = useState(0);
 
+  // Après le retrait, retour à la liste, qui se relit d'elle-même.
+  const removal = useLibraryRouteRemoval(() => {
+    if (state?.from) navigate(-1);
+    else navigate(from, { replace: true });
+  });
+
   useEffect(() => {
     if (!routeId) return;
     const controller = new AbortController();
@@ -112,10 +130,14 @@ export default function ParcoursDetail(): React.JSX.Element {
   }, [routeId, attempt]);
 
   const route = detail.status === "ready" ? detail.route : undefined;
-  const start = route?.coordinates[0];
-  const end = route?.coordinates[route.coordinates.length - 1];
-  const startName = usePlaceName(start);
-  const endName = usePlaceName(route && !route.isLoop ? end : undefined);
+  const ends = route ? traceEnds(route.trace) : undefined;
+  // Parcours communautaire ou partagé : bouts visibles du tracé, jamais le départ de
+  // son auteur (#120, #203).
+  const masked = route !== undefined && route.source !== "imported";
+  const startName = usePlaceName(ends?.start);
+  const endName = usePlaceName(
+    route && (masked || !route.isLoop) ? ends?.end : undefined,
+  );
 
   const launch = () => {
     if (!route || workoutInProgress) return;
@@ -126,7 +148,7 @@ export default function ParcoursDetail(): React.JSX.Element {
       guideRoute: {
         id: route.id,
         title: routeDisplayTitle(route),
-        coordinates: route.coordinates,
+        pieces: route.trace,
       },
     };
     navigate(RECORDING_PATH, { state: launchState });
@@ -194,7 +216,7 @@ export default function ParcoursDetail(): React.JSX.Element {
               style={{ viewTransitionName: `route-${route.id}` }}
             >
               <ActivityTrace
-                coordinates={route.coordinates}
+                portions={route.trace.map((points) => ({ points }))}
                 label={`Tracé : ${routeDisplayTitle(route)}`}
               />
               <header className="sq-route-detail-header">
@@ -218,6 +240,12 @@ export default function ParcoursDetail(): React.JSX.Element {
                         </>
                       )}
                     </>
+                  ) : route.source === "published" ? (
+                    route.mine ? (
+                      "Partagé par vous"
+                    ) : (
+                      SHARED_ROUTE_LABEL
+                    )
                   ) : (
                     <>
                       Fait par {peopleLabel(route.playerCount)} •{" "}
@@ -253,7 +281,7 @@ export default function ParcoursDetail(): React.JSX.Element {
 
               <dl className="sq-route-detail-places">
                 <div>
-                  <dt>Départ</dt>
+                  <dt>{masked ? "Début du tracé" : "Départ"}</dt>
                   <dd>
                     {place(startName, "Point de départ du tracé")}
                     {distanceFromMe !== null && (
@@ -265,14 +293,27 @@ export default function ParcoursDetail(): React.JSX.Element {
                   </dd>
                 </div>
                 <div>
-                  <dt>Arrivée</dt>
+                  <dt>{masked ? "Fin du tracé" : "Arrivée"}</dt>
                   <dd>
-                    {route.isLoop
+                    {route.isLoop && !masked
                       ? "Retour au départ"
                       : place(endName, "Point d’arrivée du tracé")}
                   </dd>
                 </div>
               </dl>
+              {masked && (
+                <p className="sq-route-detail-muted">{maskNotice(route)}</p>
+              )}
+              {route.mine && (
+                <button
+                  type="button"
+                  className="sq-button-secondary sq-route-detail-remove"
+                  disabled={removal.removing}
+                  onClick={() => removal.confirmRemoval(route.id)}
+                >
+                  Retirer de la bibliothèque
+                </button>
+              )}
             </article>
           )}
         </main>
@@ -299,6 +340,7 @@ export default function ParcoursDetail(): React.JSX.Element {
           </button>
         </IonFooter>
       )}
+      {removal.alert}
     </IonPage>
   );
 }

@@ -218,7 +218,6 @@ describe('équipes, invitations et classement hebdomadaire (HTTP, dépôts en m�
         [2.35, 48.85],
         [2.36, 48.86],
       ],
-      privacyRadiusMeters: 200,
       createdAt: start,
     });
   }

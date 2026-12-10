@@ -4,6 +4,7 @@ import type {
   NewPlayer,
   Player,
   PracticedSport,
+  TrackPrivacy,
 } from '../entities/player.js';
 
 /** Levée par `create` quand l'e-mail ou le pseudo est déjà pris (contrainte d'unicité). */
@@ -38,4 +39,6 @@ export interface IPlayerRepository {
   updatePracticedSport(id: string, sport: PracticedSport | null): Promise<Player>;
   /** Rend le compte public ou privé. */
   updateAccountVisibility(id: string, visibility: AccountVisibility): Promise<Player>;
+  /** Montre ou cache la carte des sorties aux abonnés, et règle le rayon masqué (#120). */
+  updateTrackPrivacy(id: string, settings: Pick<TrackPrivacy, 'visibility' | 'maskMeters'>): Promise<Player>;
 }

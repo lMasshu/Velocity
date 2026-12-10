@@ -16,7 +16,8 @@
       "startedAt": "2026-11-18T11:06:39.000Z",
       "durationSeconds": 408,
       "distanceMeters": 1279,
-      "elevationGainMeters": 3
+      "elevationGainMeters": 3,
+      "trace": null
     },
     {
       "id": "837904fa-c152-4348-9273-655e92ef5d6b",
@@ -34,7 +35,8 @@
       "startedAt": "2026-11-17T11:06:39.000Z",
       "durationSeconds": 408,
       "distanceMeters": 1279,
-      "elevationGainMeters": 3
+      "elevationGainMeters": 3,
+      "trace": null
     },
     {
       "id": "9bd6a2d8-eb59-43ad-a41c-d0c0ada7e55a",
@@ -52,7 +54,8 @@
       "startedAt": "2026-11-16T11:06:39.000Z",
       "durationSeconds": 408,
       "distanceMeters": 1279,
-      "elevationGainMeters": 3
+      "elevationGainMeters": 3,
+      "trace": null
     }
   ]
 }

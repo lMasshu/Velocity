@@ -6,7 +6,7 @@
   "distanceMeters": 1279,
   "elevationGainMeters": 3,
   "xpEarned": 14,
-  "privacyRadiusMeters": 200,
+  "followerTrace": null,
   "createdAt": "2026-12-04T12:41:08.486Z",
   "id": "8aff8c77-f9cc-4551-b10a-87f2b3cf1bb1",
   "activityType": "run",

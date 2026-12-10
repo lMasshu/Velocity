@@ -1,6 +1,7 @@
-import { useId } from "react";
+import { useId, useMemo } from "react";
 import { IonIcon } from "@ionic/react";
 import { Link } from "react-router-dom";
+import ActivityTrace from "../../components/ActivityTrace";
 import PlayerAvatar from "../../components/PlayerAvatar";
 import type { FriendActivityDto } from "../../services/apiClient";
 import { usesSpeed } from "../../services/activityStats";
@@ -49,8 +50,9 @@ const Stat: React.FC<{ label: string; value: string }> = ({ label, value }) => (
 );
 
 /**
- * Sortie d'un ami dans le fil : toute la carte mène à son détail. Pas de vignette du
- * tracé : l'API n'en envoie pas tant que le départ et l'arrivée ne sont pas protégés (#120).
+ * Sortie d'un ami dans le fil : toute la carte mène à son détail. La vignette du tracé ne
+ * paraît que si le joueur montre sa carte à ses abonnés : l'API l'envoie sans le départ
+ * ni l'arrivée, et ses pastilles en marquent les bouts visibles (#120).
  */
 const FriendActivityCard: React.FC<FriendActivityCardProps> = ({
   activity,
@@ -60,6 +62,10 @@ const FriendActivityCard: React.FC<FriendActivityCardProps> = ({
   const { player, activityType } = activity;
   // Le dénivelé n'a pas de sens dans l'eau.
   const showElevation = activityType !== "swim";
+  const tracePortions = useMemo(
+    () => activity.trace?.map((points) => ({ points })),
+    [activity.trace],
+  );
 
   return (
     <article className="friend-activity-card">
@@ -97,6 +103,13 @@ const FriendActivityCard: React.FC<FriendActivityCardProps> = ({
             {sportLabel(activityType)}
           </span>
         </p>
+
+        {tracePortions && (
+          <ActivityTrace
+            portions={tracePortions}
+            label={`Tracé de la sortie de ${player.username}`}
+          />
+        )}
 
         <dl id={statsId} className="friend-activity-card-stats">
           <Stat

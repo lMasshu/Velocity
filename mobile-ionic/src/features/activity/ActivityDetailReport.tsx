@@ -1,4 +1,5 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import ActivityBestEfforts from "./ActivityBestEfforts";
 import ActivityCharts from "./ActivityCharts";
 import ActivityDetailStats from "./ActivityDetailStats";
@@ -12,6 +13,7 @@ import {
   formatStartMoment,
   hasChartValues,
   seriesEndMeters,
+  type FollowerView,
   type OutingFacts,
   type TraceDisplay,
 } from "./activityDetailModel";
@@ -22,12 +24,26 @@ import "./ActivityDetailReport.css";
 
 const TRACE_LABEL = "Tracé de la sortie";
 const NO_TRACE_TEXT = "Aucun tracé GPS disponible pour cette sortie.";
+const TRACK_PRIVACY_PATH = "/parametres/confidentialite";
+
+/** Légende de la carte du propriétaire : ce qu'en voient ses abonnés (#120). */
+const FOLLOWER_VIEW_TEXT: Record<FollowerView, string> = {
+  "owner-only":
+    "Toi seul vois cette carte. Tes abonnés voient les chiffres de la sortie, sans aucune position.",
+  "too-short":
+    "Tes abonnés ne voient pas la carte d'une sortie de moins de 200 m, quel que soit ton réglage.",
+  hidden:
+    "Tes abonnés ne voient pas cette carte : hors des zones masquées autour de ton départ et de ton arrivée, il en reste moins de 200 m.",
+  partial:
+    "Tes abonnés voient le tracé en trait plein. Les pointillés, autour de ton départ et de ton arrivée, leur sont cachés.",
+  full: "Tes abonnés voient toute la carte, départ et arrivée compris.",
+};
 
 export interface ActivityDetailReportProps {
   facts: OutingFacts;
   /** Série analysée (déjà arrondie) : chiffres, graphiques et curseur de la carte. */
   series: ActivitySeries;
-  /** Bloc de la carte ; null pour ne pas l'afficher (sortie d'un ami, résumé hors ligne). */
+  /** Bloc de la carte ; null pour ne pas l'afficher (carte d'un ami cachée, résumé hors ligne). */
   trace: TraceDisplay | null;
   /** Avant le titre : l'auteur de la sortie, quand elle est à un ami. */
   athlete?: ReactNode;
@@ -58,7 +74,7 @@ function OutingHeading({ facts }: { facts: OutingFacts }) {
   );
 }
 
-/** Grande carte, ou la raison de son absence. */
+/** Grande carte, ou la raison de son absence ; pour le propriétaire, ce qu'en voient ses abonnés. */
 function TraceFigure({
   trace,
   cursor,
@@ -70,16 +86,26 @@ function TraceFigure({
     return <p className="sq-activity-detail-no-trace">{NO_TRACE_TEXT}</p>;
   }
 
+  // Légende hors de la figure : épinglée avec la carte, elle prendrait la place des courbes.
   return (
-    <figure className="sq-activity-detail-map">
-      <ActivityTrace
-        variant="hero"
-        className="sq-activity-detail-trace"
-        portions={trace.portions}
-        cursor={cursor}
-        label={TRACE_LABEL}
-      />
-    </figure>
+    <>
+      <figure className="sq-activity-detail-map">
+        <ActivityTrace
+          variant="hero"
+          className="sq-activity-detail-trace"
+          portions={trace.portions}
+          sharedPortions={trace.sharedPortions}
+          cursor={cursor}
+          label={TRACE_LABEL}
+        />
+      </figure>
+      {trace.followerView && (
+        <p className="sq-activity-detail-map-caption">
+          {FOLLOWER_VIEW_TEXT[trace.followerView]}{" "}
+          <Link to={TRACK_PRIVACY_PATH}>Régler la carte de tes sorties</Link>
+        </p>
+      )}
+    </>
   );
 }
 

@@ -11,6 +11,7 @@ import {
 import { buildTestApp, registerPlayer, type TestSession } from '../../test/testApp.js';
 import type { CoordinatePair } from '../../core/entities/activity.js';
 import fixture from '../../core/services/__fixtures__/activity-series.json' with { type: 'json' };
+import { distanceMeters } from '../../core/services/homeZone.js';
 import { seriesFixtureRecording } from '../../test/recordingFixture.js';
 import { InMemoryActivityRepository } from '../repositories/inMemory/inMemoryActivityRepo.js';
 import { InMemoryModerationRepository } from '../repositories/inMemory/inMemoryModerationRepo.js';
@@ -560,7 +561,7 @@ describe('détail d’une sortie d’un ami', () => {
     expect(response.statusCode).toBe(204);
   }
 
-  /** Sortie du parcours de la fixture commune, enregistrée par le téléphone (rayon par défaut). */
+  /** Sortie du parcours de la fixture commune, enregistrée par le téléphone. */
   async function storeFixtureRun(session: TestSession): Promise<string> {
     const activity = await activityRepo.create({
       id: randomUUID(),
@@ -574,7 +575,6 @@ describe('détail d’une sortie d’un ami', () => {
       coordinates,
       recording,
       xpEarned: 14,
-      privacyRadiusMeters: 200,
       createdAt: new Date(),
     });
     return activity.id;
@@ -583,13 +583,23 @@ describe('détail d’une sortie d’un ami', () => {
   const detail = (viewer: TestSession | null, playerId: string, id: string) =>
     app.inject({ url: `/api/friends/${playerId}/activities/${id}`, headers: viewer?.headers });
 
-  const setPrivacy = (session: TestSession, id: string, privacyRadiusMeters: number) =>
+  const setTrackPrivacy = (session: TestSession, visibility: 'owner' | 'followers', maskMeters: number) =>
     app.inject({
       method: 'PUT',
-      url: `/api/activities/${id}/privacy`,
+      url: '/api/players/me/track-privacy',
       headers: session.headers,
-      payload: { privacyRadiusMeters },
+      payload: { visibility, maskMeters },
     });
+
+  /** Distance minimale entre des positions et le départ ou l'arrivée réels de la sortie. */
+  const closestToEnds = (positions: CoordinatePair[]) =>
+    Math.min(
+      ...positions.flatMap(([longitude, latitude]) =>
+        [coordinates[0], coordinates[coordinates.length - 1]].map(([lng, lat]) =>
+          distanceMeters({ longitude, latitude }, { longitude: lng, latitude: lat }),
+        ),
+      ),
+    );
 
   const setVisibility = (session: TestSession, accountVisibility: 'public' | 'private') =>
     app.inject({
@@ -659,14 +669,48 @@ describe('détail d’une sortie d’un ami', () => {
     expect(response.body).not.toContain(String(coordinates[0][0]));
   });
 
-  it('aucune position, quel que soit le rayon choisi par le propriétaire', async () => {
-    for (const privacyRadiusMeters of [0, 1000]) {
-      expect((await setPrivacy(owner, activityId, privacyRadiusMeters)).statusCode).toBe(200);
+  it('carte cachée : aucune position, quel que soit le rayon choisi', async () => {
+    for (const maskMeters of [0, 1000]) {
+      expect((await setTrackPrivacy(owner, 'owner', maskMeters)).statusCode).toBe(200);
 
       const { activity } = (await detail(friend, owner.playerId, activityId)).json();
 
       expect(activity.series).toEqual(withoutPositions(fixture.expected.series));
     }
+  });
+
+  it('carte montrée : positions hors des disques seulement, sans rayon ni graine', async () => {
+    expect((await setTrackPrivacy(owner, 'followers', 100)).statusCode).toBe(200);
+    const response = await detail(friend, owner.playerId, activityId);
+    const { activity } = response.json();
+    const points: (number | null)[][] = activity.series.flat();
+
+    expect(points.length).toBeGreaterThan(0);
+    expect(points[0].slice(0, 2)).toEqual([0, 0]);
+    expect(closestToEnds(points.map((point) => [point[4] as number, point[5] as number]))).toBeGreaterThanOrEqual(99.5);
+    expect(response.body).not.toMatch(/mask|seed|privacy/i);
+    // Un étranger au compte ne la voit toujours pas.
+    expect((await detail(stranger, owner.playerId, activityId)).statusCode).toBe(404);
+  });
+
+  it('fil : vignette masquée seulement quand la carte est montrée', async () => {
+    const feed = async () => {
+      const response = await app.inject({ url: '/api/friends/activities', headers: friend.headers });
+      expect(response.statusCode).toBe(200);
+      expect(response.body).not.toMatch(/mask|seed|privacy/i);
+      return response.json().activities;
+    };
+
+    expect((await feed())[0]).toMatchObject({ id: activityId, trace: null });
+
+    expect((await setTrackPrivacy(owner, 'followers', 100)).statusCode).toBe(200);
+    const [shared] = await feed();
+    expect(shared.trace.length).toBeGreaterThan(0);
+    expect(closestToEnds(shared.trace.flat())).toBeGreaterThanOrEqual(99.5);
+
+    // Presque tout masqué : pas de vignette du tout.
+    expect((await setTrackPrivacy(owner, 'followers', 1000)).statusCode).toBe(200);
+    expect((await feed())[0].trace).toBeNull();
   });
 
   it('compte privé : la sortie est réservée à ses amis réciproques', async () => {

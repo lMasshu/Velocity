@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import type { AdminAuditLogItem } from '../../../../core/ports/adminRepository.js';
+import type { AdminAuditLogItem, AdminAuditTargetType } from '../../../../core/ports/adminRepository.js';
 import { isUuid } from '../pgErrors.js';
 import { toIsoString } from './shared.js';
 
@@ -24,7 +24,7 @@ export async function listAuditLogs(pool: Pool, limit: number): Promise<AdminAud
     admin_id: string;
     admin_username: string;
     action: string;
-    target_type: 'player' | 'report' | 'activity' | 'raid';
+    target_type: AdminAuditTargetType;
     target_id: string;
     details: Record<string, unknown>;
     created_at: Date;

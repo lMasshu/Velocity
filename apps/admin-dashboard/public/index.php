@@ -306,6 +306,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if ($action === 'remove_route') {
+        $routeId = isset($_POST['route_id']) && is_string($_POST['route_id']) ? trim($_POST['route_id']) : '';
+        $routeName = isset($_POST['route_name']) && is_string($_POST['route_name']) ? mb_substr(trim($_POST['route_name']), 0, 60) : '';
+        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $routeId) !== 1) {
+            Security::setFlash('error', 'Identifiant de parcours invalide.');
+            header('Location: /index.php?tab=routes', true, 303);
+            exit;
+        }
+
+        $res = $api->delete('/api/admin/routes/' . rawurlencode($routeId), $jwt);
+        if ($res->status === 401 || $res->status === 403) {
+            Security::logout();
+            header('Location: /login.php?expired=1', true, 303);
+            exit;
+        }
+        if ($res->ok()) {
+            Security::setFlash('success', 'Parcours « ' . $routeName . ' » retiré de la bibliothèque et journalisé.');
+        } elseif ($res->status === 404) {
+            Security::setFlash('error', 'Ce parcours n’est plus dans la bibliothèque (déjà retiré par son auteur ?).');
+        } else {
+            Security::setFlash('error', $res->error ?? 'Impossible de retirer le parcours.');
+        }
+        header('Location: /index.php?tab=routes', true, 303);
+        exit;
+    }
+
     if ($action === 'moderate_account') {
         $accountId = isset($_POST['account_id']) && is_string($_POST['account_id']) ? trim($_POST['account_id']) : '';
         $modAction = isset($_POST['mod_action']) && is_string($_POST['mod_action']) ? trim($_POST['mod_action']) : '';
@@ -449,7 +475,7 @@ if (isset($_GET['export']) && is_string($_GET['export'])) {
 }
 
 $rawTab = isset($_GET['tab']) && is_string($_GET['tab']) ? $_GET['tab'] : 'performance';
-$activeTab = in_array($rawTab, ['performance', 'raids', 'moderation'], true) ? $rawTab : 'performance';
+$activeTab = in_array($rawTab, ['performance', 'raids', 'routes', 'moderation'], true) ? $rawTab : 'performance';
 $errors = [];
 $openReportsCount = null;
 
@@ -513,6 +539,24 @@ if ($activeTab === 'performance') {
     ob_start();
     $cycles = $raidsRes->data['cycles'] ?? [];
     require __DIR__ . '/../templates/raids.php';
+    $contentHtml = (string) ob_get_clean();
+} elseif ($activeTab === 'routes') {
+    $routesRes = $api->get('/api/admin/routes', $jwt, ['limit' => 100]);
+    if ($routesRes->status === 401 || $routesRes->status === 403) {
+        Security::logout();
+        header('Location: /login.php?expired=1', true, 303);
+        exit;
+    }
+    if (!$routesRes->ok() && $routesRes->error !== null) {
+        $errors[] = $routesRes->error;
+    }
+    $publishedRoutes = ($routesRes->ok() && isset($routesRes->data['routes']) && is_array($routesRes->data['routes']))
+        ? $routesRes->data['routes']
+        : [];
+
+    $pageTitle = 'Parcours partagés';
+    ob_start();
+    require __DIR__ . '/../templates/routes.php';
     $contentHtml = (string) ob_get_clean();
 } else {
     $reportStatusFilter = isset($_GET['report_status']) && is_string($_GET['report_status'])

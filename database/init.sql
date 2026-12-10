@@ -26,6 +26,12 @@ CREATE TABLE IF NOT EXISTS players (
     practiced_sport VARCHAR(30) CHECK (practiced_sport IN ('run', 'trail', 'ultra-trail', 'bike', 'mtb', 'walk', 'nordic-walking', 'hike', 'swim', 'triathlon', 'duathlon', 'biathlon', 'cross-country-ski', 'orienteering')),
     -- Visibilité du compte : privé = hors amis, profil limité à l'en-tête
     account_visibility VARCHAR(10) NOT NULL DEFAULT 'public' CHECK (account_visibility IN ('public', 'private')),
+    -- Carte des sorties (#120) : 'owner' = visible du joueur seul, 'followers' = aussi de ses
+    -- abonnés, départ et arrivée masqués dans le rayon choisi (0 = rien de masqué). La graine
+    -- tire le décalage du disque masqué (core/services/trackPrivacy.ts), jamais renvoyée.
+    track_visibility VARCHAR(10) NOT NULL DEFAULT 'owner' CHECK (track_visibility IN ('owner', 'followers')),
+    track_mask_meters SMALLINT NOT NULL DEFAULT 200 CHECK (track_mask_meters IN (0, 100, 200, 500, 1000)),
+    track_mask_seed UUID NOT NULL DEFAULT gen_random_uuid(),
     -- Rôle d'administration et état de modération du compte
     role VARCHAR(20) NOT NULL DEFAULT 'player' CHECK (role IN ('player', 'admin')),
     account_status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (account_status IN ('active', 'suspended', 'banned')),
@@ -124,7 +130,7 @@ CREATE TABLE IF NOT EXISTS activities (
     xp_minutes NUMERIC(8, 2) NOT NULL DEFAULT 0 CHECK (xp_minutes >= 0),
     -- Sortie qui a déclenché le bonus de régularité de sa semaine
     xp_weekly_bonus BOOLEAN NOT NULL DEFAULT FALSE,
-    -- Rayon masqué aux amis autour du départ et de l'arrivée (0 = rien), choisi par sortie
+    -- Ancien rayon par sortie (027), plus lu depuis #120 : voir players.track_mask_meters
     privacy_radius_meters SMALLINT NOT NULL DEFAULT 200 CHECK (privacy_radius_meters BETWEEN 0 AND 1000),
     -- Sortie du simulateur GPS (au moins un échantillon `simulation`) : hors duels (#199)
     is_simulated BOOLEAN NOT NULL DEFAULT FALSE,
@@ -132,6 +138,9 @@ CREATE TABLE IF NOT EXISTS activities (
     CHECK (ended_at IS NULL OR ended_at >= started_at),
     CHECK ((external_source IS NULL) = (external_id IS NULL))
 );
+
+COMMENT ON COLUMN activities.privacy_radius_meters IS
+    'Ancien rayon par sortie (027), plus lu depuis #120 : voir players.track_mask_meters';
 
 COMMENT ON COLUMN activities.external_device IS
     'Montre d''origine si connue (ex. « Garmin Forerunner 255 »), affichée dans l''historique';
@@ -403,7 +412,7 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     admin_id UUID NOT NULL REFERENCES players(id) ON DELETE RESTRICT,
     action VARCHAR(40) NOT NULL,
-    target_type VARCHAR(20) NOT NULL CHECK (target_type IN ('player', 'report', 'activity', 'raid')),
+    target_type VARCHAR(20) NOT NULL CHECK (target_type IN ('player', 'report', 'activity', 'raid', 'route')),
     target_id UUID NOT NULL,
     details JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -484,6 +493,34 @@ CREATE TABLE IF NOT EXISTS library_routes (
 ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS name TEXT;
 ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS import_ref TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS library_routes_import_ref_uniq ON library_routes (import_ref);
+
+-- Tracé public (#120) : sans le départ ni l'arrivée de l'auteur, calculé par l'API avec son
+-- réglage (200 m au moins). Le tracé exact ne sert qu'à reconnaître les sorties suivantes.
+-- Voir database/migrations/039_bibliotheque_masquee.sql.
+ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS founder_id UUID REFERENCES players(id) ON DELETE SET NULL;
+ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS public_track GEOMETRY(MultiLineString, 4326);
+ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS public_start GEOGRAPHY(Point, 4326);
+ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS public_mask_meters SMALLINT;
+CREATE INDEX IF NOT EXISTS library_routes_public_start_gist_idx ON library_routes USING GIST (public_start);
+CREATE INDEX IF NOT EXISTS library_routes_founder_idx ON library_routes (founder_id);
+
+-- Parcours publiés par leur auteur (#203) : nom obligatoire, aucune sortie rattachée.
+-- `publisher_id` sert au retrait et disparaît avec le compte, ses parcours publiés avec lui.
+-- Voir database/migrations/040_parcours_publies.sql.
+ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS publisher_id UUID REFERENCES players(id) ON DELETE CASCADE;
+ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS published_activity_id UUID REFERENCES activities(id) ON DELETE SET NULL;
+ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'library_routes_published_check') THEN
+    ALTER TABLE library_routes ADD CONSTRAINT library_routes_published_check
+      CHECK (publisher_id IS NULL OR (name IS NOT NULL AND published_at IS NOT NULL));
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS library_routes_published_activity_uniq ON library_routes (published_activity_id);
+CREATE INDEX IF NOT EXISTS library_routes_publisher_idx ON library_routes (publisher_id);
+CREATE INDEX IF NOT EXISTS library_routes_published_at_idx
+    ON library_routes (published_at DESC) WHERE publisher_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS library_routes_start_gist_idx ON library_routes USING GIST (start_point);
 CREATE INDEX IF NOT EXISTS library_routes_end_gist_idx ON library_routes USING GIST (end_point);
