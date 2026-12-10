@@ -81,6 +81,12 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
             default -> null;
         };
         if (title == null || ("messages".equals(category) && !isUuid(peer))) return;
+        // Texte générique : le contenu d'un message ne transite jamais par FCM.
+        String text = switch (category) {
+            case "messages" -> "Appuyez pour ouvrir la conversation.";
+            case "quests" -> "Un défi Distance vous attend aujourd’hui. Appuyez pour le découvrir.";
+            default -> "Participez à l’objectif commun depuis l’onglet Défis.";
+        };
         long expires;
         try {
             expires = Long.parseLong(data.get("expiresAt"));
@@ -113,8 +119,9 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
             var notification = new NotificationCompat.Builder(this, category)
                 .setSmallIcon(R.drawable.ic_stride_push)
                 .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
                 .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(tap)
                 .setPriority(NotificationCompat.PRIORITY_HIGH);
@@ -126,7 +133,11 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
                     .setContentTitle("Nouveau message de " + senderName);
             }
             try {
-                getSystemService(NotificationManager.class).notify(TAG_PREFIX + event, 0, notification.build());
+                // Une alerte par conversation ou par type de défi : la nouvelle remplace
+                // l'ancienne. Empilées, Android les regroupait et le premier toucher
+                // dépliait le groupe au lieu d'ouvrir l'app.
+                String slot = "messages".equals(category) ? "messages:" + peer : category;
+                getSystemService(NotificationManager.class).notify(TAG_PREFIX + slot, 0, notification.build());
                 if ("messages".equals(category) && plugin != null) plugin.arrived(peer, true);
             } catch (SecurityException ignored) {
                 // La permission peut être révoquée pendant la réception.
