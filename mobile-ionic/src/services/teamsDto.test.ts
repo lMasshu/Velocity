@@ -704,6 +704,33 @@ describe("duels", () => {
     expect(toDuel(value)).toBeNull();
   });
 
+  it("lit la sélection adverse : profil public ou alias, entrées illisibles écartées", () => {
+    const detail = toDuelDetail({
+      ...ACTIVE_DUEL_DETAIL,
+      opponentLineup: [
+        { player: null, alias: "user-3f9a1c07be", confirmed: true },
+        { player: LEA, alias: null, confirmed: false },
+        { player: null, alias: "", confirmed: true },
+        { player: null, alias: "user-0000000000", confirmed: "oui" },
+      ],
+    });
+    expect(detail?.opponentLineup).toEqual([
+      { player: null, alias: "user-3f9a1c07be", confirmed: true },
+      { player: LEA, alias: null, confirmed: false },
+    ]);
+    expect(
+      toDuelDetail({ ...ACTIVE_DUEL_DETAIL, opponentLineup: null })
+        ?.opponentLineup,
+    ).toBeNull();
+    // Absente (API plus ancienne) ou illisible : le détail reste lisible, sans la liste.
+    expect(toDuelDetail(ACTIVE_DUEL_DETAIL)).not.toHaveProperty(
+      "opponentLineup",
+    );
+    expect(
+      toDuelDetail({ ...ACTIVE_DUEL_DETAIL, opponentLineup: "Max" }),
+    ).not.toHaveProperty("opponentLineup");
+  });
+
   it("exige la sélection dans le détail : liste, ou null pour un ancien membre", () => {
     expect(toDuelDetail(ACTIVE_DUEL)).toBeNull();
     expect(toDuelDetail({ ...ACTIVE_DUEL, lineup: "Hugo" })).toBeNull();

@@ -564,13 +564,15 @@ interface Duel {
     points: { myTeam: number; opponent: number } | null; // #199 ; null pour un duel démarré avant
   } | null; // closed seulement
   lineup?: { player: TeamPlayer; confirmed: boolean }[] | null; // absent de la liste des duels
+  opponentLineup?: { player: TeamPlayer | null; alias: string | null; confirmed: boolean }[] | null; // idem
 }
 ```
 
 - `myTeam` est l’équipe du côté du lecteur : celle de sa participation s’il est sélectionné, même après avoir changé d’équipe, sinon son équipe actuelle. `opponent` est l’autre.
 - `selectedCount` et `confirmedCount` comptent tous les joueurs sélectionnés et confirmés de ce côté, y compris ceux que `lineup` n’affiche pas.
 - `winnerTeamId` et `draw` sont les mêmes pour les deux côtés : `{ "winnerTeamId": "<équipe gagnante>", "draw": false }`, ou `{ "winnerTeamId": null, "draw": true }` pour une égalité. `points` suit le point de vue du lecteur, comme `myTeam` et `opponent`.
-- `lineup` est absent de `GET /api/duels` et toujours présent dans le détail et dans les réponses des écritures : la sélection du côté du lecteur, joueurs masqués écartés, par pseudo (casse ignorée) puis identifiant, ou `null` si le lecteur n’est plus membre de l’équipe de son côté. Jamais la liste adverse.
+- `lineup` est absent de `GET /api/duels` et toujours présent dans le détail et dans les réponses des écritures : la sélection du côté du lecteur, joueurs masqués écartés, par pseudo (casse ignorée) puis identifiant, ou `null` si le lecteur n’est plus membre de l’équipe de son côté.
+- `opponentLineup` suit les mêmes règles (présence, filtres, ordre, `null`) pour la sélection adverse. Un compte public y figure avec son profil et `alias: null` ; un compte privé avec `player: null` et un alias `user-` suivi de 10 chiffres hexadécimaux, tiré du duel et du joueur : stable dans un duel, différent d’un duel à l’autre. Jamais l’identifiant d’un compte privé, ni la distance d’un participant adverse.
 
 ## Équipes
 
@@ -845,6 +847,13 @@ interface Duel {
         },
         {
           "player": { "id": "1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71", "username": "Lea", "level": 8, "experience": 7250, "createdAt": "2026-09-14T08:12:45.000Z", "avatarUrl": "/api/players/1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71/avatar?v=1764320400000", "practicedSport": "run", "accountVisibility": "public" },
+          "confirmed": true
+        }
+      ],
+      "opponentLineup": [
+        { "player": null, "alias": "user-3f9a1c07be", "confirmed": true },
+        {
+          "player": { "id": "8d2e4f6a-1b3c-4d5e-9f0a-2b4c6d8e0f13", "username": "Max", "level": 6, "experience": 5030, "createdAt": "2026-09-20T10:05:00.000Z", "avatarUrl": null, "practicedSport": "run", "accountVisibility": "public" },
           "confirmed": true
         }
       ]

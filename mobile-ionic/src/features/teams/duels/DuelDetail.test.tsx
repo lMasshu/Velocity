@@ -294,7 +294,7 @@ describe("détail d'un duel", () => {
     ).toHaveTextContent("Confirmation attendue");
     expect(
       screen.getByRole("list", { name: "Équipes du duel" }),
-    ).toHaveTextContent("Les Foulées 0 confirmé sur 2");
+    ).toHaveTextContent("Les Foulées 0/2 confirmé");
     expect(
       screen.getByRole("button", { name: "Confirmer ma participation" }),
     ).toBeInTheDocument();
@@ -471,9 +471,7 @@ describe("détail d'un duel", () => {
     });
     expect(within(players).getAllByRole("listitem")).toHaveLength(2);
     expect(
-      screen.getByText(
-        "Seul le total de l’équipe adverse est affiché, jamais ses participants ni leurs distances.",
-      ),
+      screen.getByText("Les distances de l’équipe adverse restent masquées."),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Annuler le duel" }),

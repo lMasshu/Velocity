@@ -744,3 +744,12 @@
   appearance: auto;
   cursor: pointer;
 }
+
+/* Participant adverse au compte privé : un cadenas à la place de l'avatar. */
+.sq-duel-alias-avatar {
+  font-size: 1.1rem;
+  color: var(--sq-text-secondary);
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  border-radius: 50%;
+}

@@ -77,6 +77,7 @@ interface DuelBody {
   me: { role: string | null; selected: boolean; confirmed: boolean; contributionMeters: number | null };
   result: { winnerTeamId: string | null; draw: boolean } | null;
   lineup?: { player: PlayerBody; confirmed: boolean }[] | null;
+  opponentLineup?: { player: PlayerBody | null; alias: string | null; confirmed: boolean }[] | null;
 }
 
 interface NotificationBody {
@@ -360,6 +361,7 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
         me: { role: 'captain', selected: false, confirmed: false, contributionMeters: null },
         result: null,
         lineup: [],
+        opponentLineup: [],
       },
     });
 
@@ -540,12 +542,29 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
     expect((await seen(a.hugo, duel.id)).me.confirmed).toBe(false);
     expect(duelOf(await confirm(a.hugo, duel.id)).myTeam.confirmedCount).toBe(2);
 
-    // L'adversaire voit les effectifs, jamais la sélection ni les joueurs de l'autre côté.
+    // L'adversaire voit qui participe : un compte public par son profil, un compte privé sous un
+    // alias propre au duel, sans identifiant ni distance.
+    const hugoPrivate = await app.inject({
+      method: 'PUT',
+      url: '/api/players/me/visibility',
+      headers: a.hugo.headers,
+      payload: { accountVisibility: 'private' },
+    });
+    expect(hugoPrivate.statusCode, hugoPrivate.body).toBe(200);
     const fromMax = await read(a.max, duel.id);
     expect(duelOf(fromMax).opponent.confirmedCount).toBe(2);
     expect(duelOf(fromMax).lineup).toEqual([]);
-    expect(fromMax.body).not.toContain(a.lea.playerId);
+    const opponents = duelOf(fromMax).opponentLineup ?? [];
+    expect(opponents.map((entry) => [entry.player?.username ?? null, entry.confirmed])).toEqual([
+      [null, true],
+      ['lea', true],
+    ]);
+    expect(opponents[0]?.alias).toMatch(/^user-[0-9a-f]{10}$/);
+    expect(opponents[1]?.alias).toBeNull();
     expect(fromMax.body).not.toContain(a.hugo.playerId);
+    expect(fromMax.body).not.toContain('"hugo"');
+    expect((await seen(a.max, duel.id)).opponentLineup?.[0]?.alias).toBe(opponents[0]?.alias);
+    expect((await seen(a.lea, duel.id)).opponentLineup).toEqual([]);
 
     // Retiré : il perd sa confirmation ; gardé : il garde la sienne ; repris : il doit reconfirmer.
     expect(lineupOf(duelOf(await select(a.lea, duel.id, [a.lea, a.ines])))).toEqual([

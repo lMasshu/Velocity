@@ -1,5 +1,9 @@
 import { IonIcon } from "@ionic/react";
-import { eyeOffOutline, peopleOutline } from "ionicons/icons";
+import {
+  eyeOffOutline,
+  lockClosedOutline,
+  peopleOutline,
+} from "ionicons/icons";
 import { useId } from "react";
 import type { DuelDetailDto } from "../../../services/teamsDto";
 import TeamPlayerIdentity from "../TeamPlayerIdentity";
@@ -13,8 +17,9 @@ export interface DuelParticipantsProps {
 }
 
 /**
- * Les deux équipes côte à côte : à gauche mes participants, avec leur confirmation pendant la
- * préparation ; à droite l'adversaire. Le nombre de confirmés de chaque équipe en tête de colonne. Jamais la liste ni les distances de l'adversaire.
+ * Les deux équipes côte à côte : à gauche mes participants, à droite ceux de l'adversaire (un
+ * compte privé sous un alias), avec leur confirmation pendant la préparation. Le nombre de
+ * confirmés de chaque équipe en tête de colonne ; jamais les distances adverses.
  * Rien tant que le duel n'est pas accepté, ni après un refus ou une annulation.
  */
 export default function DuelParticipants({
@@ -32,6 +37,7 @@ export default function DuelParticipants({
 
   const preparing = duel.status === "preparing";
   const lineup = duel.lineup;
+  const opponents = duel.opponentLineup;
 
   return (
     <section className="sq-duel-panel" aria-labelledby={titleId}>
@@ -121,12 +127,61 @@ export default function DuelParticipants({
               </strong>
             )}
           </p>
+
+          {opponents && opponents.length === 0 && (
+            <p className="sq-team-empty">
+              Aucun participant sélectionné pour le moment.
+            </p>
+          )}
+
+          {opponents && opponents.length > 0 && (
+            <ul
+              className="sq-team-list"
+              role="list"
+              aria-label={`Participants de l’équipe ${duel.opponent.name}`}
+            >
+              {opponents.map((entry) => (
+                <li
+                  key={entry.player?.id ?? entry.alias}
+                  className="sq-team-row"
+                >
+                  {entry.player ? (
+                    <TeamPlayerIdentity player={entry.player} linked />
+                  ) : (
+                    <div className="sq-team-player">
+                      <span
+                        className="sq-team-avatar sq-duel-alias-avatar"
+                        aria-hidden="true"
+                      >
+                        <IonIcon icon={lockClosedOutline} />
+                      </span>
+                      <span className="sq-team-player-text">
+                        <span className="sq-team-player-name">
+                          <span className="sq-team-player-username">
+                            {entry.alias}
+                          </span>
+                        </span>
+                        <span className="sq-team-player-meta">
+                          Compte privé
+                        </span>
+                      </span>
+                    </div>
+                  )}
+                  {preparing && (
+                    <span
+                      className={`sq-duel-lineup-state${entry.confirmed ? " is-confirmed" : ""}`}
+                    >
+                      {entry.confirmed ? "A confirmé" : "Confirmation attendue"}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+
           <p className="sq-duel-side-hidden">
             <IonIcon icon={eyeOffOutline} aria-hidden="true" />
-            <span>
-              Seul le total de l’équipe adverse est affiché, jamais ses
-              participants ni leurs distances.
-            </span>
+            <span>Les distances de l’équipe adverse restent masquées.</span>
           </p>
         </li>
       </ul>

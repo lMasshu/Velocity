@@ -86,12 +86,13 @@ export function formatConfirmedParticipants(count: number): string {
   return formatCount(count, "participant confirmé", "participants confirmés");
 }
 
-/** Confirmations d'un côté : « 1 confirmé sur 2 », « 2 confirmés sur 2 ». */
+/** Confirmations d'un côté : « 1/2 confirmé », « 2/2 confirmés ». */
 export function formatConfirmations(
   confirmed: number,
   participantCount: number,
 ): string {
-  return `${formatCount(confirmed, "confirmé", "confirmés")} sur ${formatMetricNumber(participantCount)}`;
+  const label = confirmed > 1 ? "confirmés" : "confirmé";
+  return `${formatMetricNumber(confirmed)}/${formatMetricNumber(participantCount)}\u00a0${label}`;
 }
 
 /** Joueurs d'une sélection : « 1 joueur sur 2 », « 2 joueurs sur 2 ». */

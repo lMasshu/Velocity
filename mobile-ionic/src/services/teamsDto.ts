@@ -339,10 +339,22 @@ export interface DuelLineupEntryDto {
   confirmed: boolean;
 }
 
+/**
+ * Participant adverse : un compte public avec son profil (`alias` à `null`), un compte privé
+ * sous un alias propre au duel (« user-… », `player` à `null`). Jamais sa distance.
+ */
+export interface DuelOpponentEntryDto {
+  player: TeamPlayerDto | null;
+  alias: string | null;
+  confirmed: boolean;
+}
+
 /** Détail d'un duel et réponse de chaque écriture : la sélection de mon côté en plus. */
 export type DuelDetailDto = DuelDto & {
   /** Ma sélection, joueurs masqués écartés ; `null` si je ne suis plus membre de mon côté. */
   lineup: DuelLineupEntryDto[] | null;
+  /** Sélection adverse ; absente d'une API plus ancienne ou illisible, `null` comme `lineup`. */
+  opponentLineup?: DuelOpponentEntryDto[] | null;
 };
 
 /* ------------------------------------------------------------------------------------------ */
@@ -928,14 +940,37 @@ function toDuelLineupEntry(value: unknown): DuelLineupEntryDto | null {
     : null;
 }
 
-/** Duel détaillé : `lineup` est obligatoire, liste (entrées illisibles écartées) ou `null`. */
+function toDuelOpponentEntry(value: unknown): DuelOpponentEntryDto | null {
+  if (!isRecord(value) || typeof value.confirmed !== "boolean") return null;
+
+  const { confirmed } = value;
+  if (value.player === null) {
+    return typeof value.alias === "string" && value.alias.trim() !== ""
+      ? { player: null, alias: value.alias, confirmed }
+      : null;
+  }
+  const player = toTeamPlayer(value.player);
+  return player ? { player, alias: null, confirmed } : null;
+}
+
+/**
+ * Duel détaillé : `lineup` est obligatoire, liste (entrées illisibles écartées) ou `null`.
+ * `opponentLineup` est facultatif : illisible, il est seulement omis.
+ */
 export function toDuelDetail(value: unknown): DuelDetailDto | null {
   const duel = toDuel(value);
   if (!duel || !isRecord(value)) return null;
 
-  const { lineup } = value;
-  if (lineup === null) return { ...duel, lineup: null };
+  const { lineup, opponentLineup } = value;
+  const opponents =
+    opponentLineup === null
+      ? { opponentLineup: null }
+      : (() => {
+          const list = toValidList(opponentLineup, toDuelOpponentEntry);
+          return list ? { opponentLineup: list } : {};
+        })();
+  if (lineup === null) return { ...duel, lineup: null, ...opponents };
 
   const entries = toValidList(lineup, toDuelLineupEntry);
-  return entries ? { ...duel, lineup: entries } : null;
+  return entries ? { ...duel, lineup: entries, ...opponents } : null;
 }

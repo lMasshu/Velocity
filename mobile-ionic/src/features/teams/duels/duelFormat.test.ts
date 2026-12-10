@@ -51,8 +51,9 @@ describe("textes des duels", () => {
   });
 
   it("accorde les compteurs de sélection et de confirmation", () => {
-    expect(plain(formatConfirmations(0, 1))).toBe("0 confirmé sur 1");
-    expect(plain(formatConfirmations(2, 2))).toBe("2 confirmés sur 2");
+    expect(plain(formatConfirmations(0, 1))).toBe("0/1 confirmé");
+    expect(plain(formatConfirmations(1, 2))).toBe("1/2 confirmé");
+    expect(plain(formatConfirmations(2, 2))).toBe("2/2 confirmés");
     expect(plain(formatSelectionCount(1, 3))).toBe("1 joueur sur 3");
     expect(plain(formatSelectionCount(3, 3))).toBe("3 joueurs sur 3");
   });

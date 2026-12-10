@@ -132,7 +132,12 @@ export class InMemoryDuelRepository implements IDuelRepository {
     const duel = this.duels.get(query.duelId);
     const reading = duel && this.reading(duel, query.viewerId);
     if (!reading) return null;
-    return { ...reading, lineup: this.lineup(reading, query.viewerId, query.hiddenIds) };
+    const opponentSide = reading.viewerSide === 'challenger' ? 'challenged' : 'challenger';
+    return {
+      ...reading,
+      lineup: this.lineup(reading, query.viewerId, query.hiddenIds, reading.viewerSide),
+      opponentLineup: this.lineup(reading, query.viewerId, query.hiddenIds, opponentSide),
+    };
   }
 
   async listForViewer(query: {
@@ -399,14 +404,19 @@ export class InMemoryDuelRepository implements IDuelRepository {
     return null;
   }
 
-  /** Sélection du côté du lecteur s'il est membre de l'équipe de ce côté ; joueurs masqués écartés. */
-  private lineup(reading: DuelReading, viewerId: string, hiddenIds: readonly string[]): DuelLineupEntry[] | null {
+  /** Sélection d'un côté, si le lecteur est membre de l'équipe de son côté ; joueurs masqués écartés. */
+  private lineup(
+    reading: DuelReading,
+    viewerId: string,
+    hiddenIds: readonly string[],
+    side: DuelReading['viewerSide'],
+  ): DuelLineupEntry[] | null {
     if (reading.viewerRole === null) return null;
     const hidden = new Set(hiddenIds);
     const players = this.playersById();
     const entries: DuelLineupEntry[] = [];
     for (const participant of this.participantsOf(reading.duel.id).values()) {
-      if (participant.side !== reading.viewerSide) continue;
+      if (participant.side !== side) continue;
       const player = players.get(participant.playerId);
       if (!player) continue;
       const masked = hidden.has(player.id) || activeAccountRestriction(player) !== null;

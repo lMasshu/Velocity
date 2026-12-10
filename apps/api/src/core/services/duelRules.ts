@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Activity } from '../entities/activity.js';
 import type {
   Duel,
@@ -255,4 +256,14 @@ export function scoreDuel(
     totals[side] += meters;
   }
   return { contributions, totals };
+}
+
+/**
+ * Alias d'un participant adverse au compte privé : « user- » et 10 chiffres hexadécimaux tirés du
+ * duel et du joueur. Stable dans un duel, différent d'un duel à l'autre : on ne peut pas suivre
+ * le même compte privé de duel en duel.
+ */
+export function duelParticipantAlias(duelId: string, playerId: string): string {
+  const digest = createHash('sha256').update(`${duelId}:${playerId}`).digest('hex');
+  return `user-${digest.slice(0, 10)}`;
 }

@@ -44,7 +44,7 @@ export interface DuelReading {
   distances: DuelDistances | null;
 }
 
-/** Joueur de la sélection du côté du lecteur. */
+/** Joueur d'une sélection (du côté du lecteur, ou de l'adversaire). */
 export interface DuelLineupEntry {
   player: PublicPlayer;
   confirmedAt: Date | null;
@@ -58,6 +58,12 @@ export interface DuelDetailReading extends DuelReading {
    * adverse.
    */
   lineup: DuelLineupEntry[] | null;
+  /**
+   * Sélection adverse, aux mêmes conditions et avec les mêmes filtres que `lineup`. La route
+   * remplace un compte privé par un alias propre au duel (`duelParticipantAlias`) et ne renvoie
+   * jamais les distances adverses.
+   */
+  opponentLineup: DuelLineupEntry[] | null;
 }
 
 export interface DuelProposal {

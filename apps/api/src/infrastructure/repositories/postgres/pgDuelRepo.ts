@@ -238,7 +238,12 @@ export class PgDuelRepository implements IDuelRepository {
       );
       const [reading] = await this.readings(client, viewerId, rows);
       if (!reading) return null;
-      return { ...reading, lineup: await this.lineup(client, reading, viewerId, query.hiddenIds) };
+      const opponentSide = reading.viewerSide === 'challenger' ? 'challenged' : 'challenger';
+      return {
+        ...reading,
+        lineup: await this.lineup(client, reading, viewerId, query.hiddenIds, reading.viewerSide),
+        opponentLineup: await this.lineup(client, reading, viewerId, query.hiddenIds, opponentSide),
+      };
     });
   }
 
@@ -738,12 +743,13 @@ export class PgDuelRepository implements IDuelRepository {
     return null;
   }
 
-  /** Sélection du côté du lecteur s'il est membre de l'équipe de ce côté ; joueurs masqués écartés. */
+  /** Sélection d'un côté, si le lecteur est membre de l'équipe de son côté ; joueurs masqués écartés. */
   private async lineup(
     db: Db,
     reading: DuelReading,
     viewerId: string,
     hiddenIds: readonly string[],
+    side: DuelReading['viewerSide'],
   ): Promise<DuelLineupEntry[] | null> {
     if (reading.viewerRole === null) return null;
     const { rows } = await db.query<LineupRow>(
@@ -753,7 +759,7 @@ export class PgDuelRepository implements IDuelRepository {
         WHERE dp.duel_id = $1 AND dp.side = $2
           AND (p.id = $3 OR (${visibleAccountSql('p')} AND NOT (p.id = ANY($4::uuid[]))))
         ORDER BY lower(p.username), p.id`,
-      [reading.duel.id, reading.viewerSide, viewerId, hiddenIds.filter(isUuid)],
+      [reading.duel.id, side, viewerId, hiddenIds.filter(isUuid)],
     );
     return rows.map((row) => ({ player: toPublicPlayer(row), confirmedAt: row.lineup_confirmed_at }));
   }

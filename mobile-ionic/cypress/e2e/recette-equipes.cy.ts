@@ -457,11 +457,11 @@ describe(
       );
       cy.contains(
         '[aria-label="Équipes du duel"] > li',
-        `${BRAVO} 1 confirmé sur 2`,
+        `${BRAVO} 1/2 confirmé`,
       ).should("be.visible");
       cy.contains(
         '[aria-label="Équipes du duel"] > li',
-        `${ALPHA} 2 confirmés sur 2`,
+        `${ALPHA} 2/2 confirmés`,
       ).should("be.visible");
       actionDuDuel("Modifier la sélection").click();
       cocherCandidat(ines);
