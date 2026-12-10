@@ -24,11 +24,17 @@ export interface MutualFriendPlayer {
   viaUsername: string;
 }
 
-/** Distance cumulée d'un joueur sur une période. */
-export interface PlayerDistance {
+/** Totaux d'un joueur sur une période, pour le classement entre amis. */
+export interface PlayerPeriodStats {
   player: PublicPlayer;
+  /** Distance des sorties du sport demandé (de tous les sports sans filtre). */
   distanceMeters: number;
+  /** Nombre de ces sorties. */
   activityCount: number;
+  /** Points de progression crédités par ces sorties. */
+  progressPoints: number;
+  /** Contribution aux défis collectifs (points confirmés), tous sports confondus. */
+  contribution: number;
 }
 
 /** Sortie d'un ami, sans tracé GPS (donnée personnelle réservée à son propriétaire). */
@@ -83,16 +89,19 @@ export interface ISocialRepository {
    */
   searchPlayers(query: string, excludeId: string, limit: number): Promise<PublicPlayer[]>;
   /**
-   * Distance des sorties commencées dans [from, to[ pour le joueur et ceux qu'il suit
-   * (0 pour qui n'a pas couru), hors `excludeIds` et comptes restreints. Ordre quelconque.
+   * Totaux sur [from, to[ pour le joueur et ceux qu'il suit (0 pour qui n'a rien fait),
+   * hors `excludeIds` et comptes restreints. Ordre quelconque. Distance, sorties et points
+   * de progression comptent les sorties commencées dans la période, du seul `sport` s'il est
+   * donné ; la contribution compte les points confirmés pendant la période, tous sports.
    * Un compte privé n'y figure que s'il suit le joueur en retour (voir `canSeeActivities`).
    */
-  friendsDistanceBetween(
+  friendsStatsBetween(
     playerId: string,
     excludeIds: string[],
     from: Date,
     to: Date,
-  ): Promise<PlayerDistance[]>;
+    sport?: ActivityType,
+  ): Promise<PlayerPeriodStats[]>;
   /**
    * Sorties des joueurs suivis, hors `excludeIds` et comptes restreints, la plus récente
    * (date de départ) en premier. Un compte privé n'y figure que s'il suit le joueur en retour

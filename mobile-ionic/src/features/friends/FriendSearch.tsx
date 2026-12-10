@@ -36,8 +36,7 @@ import TopBar from "../../components/TopBar";
 import FriendSuggestions from "./FriendSuggestions";
 import FriendsSectionHeading from "../../components/FriendsSectionHeading";
 import TeamsPanel from "../teams/TeamsPanel";
-import { periodRange } from "../../services/activityStats";
-import { formatDistanceKm } from "../../services/friendActivityFormat";
+import { periodRange, SPORTS } from "../../services/activityStats";
 import {
   apiClient,
   FriendActivityDto,
@@ -49,6 +48,15 @@ import {
 import { practicedSportDisplay } from "../../services/practicedSports";
 import { formatProgressPoints } from "../../services/progressPoints";
 import { TEAMS_TAB_PATH } from "../../services/teamsDto";
+import { readLastSport } from "../../services/workoutSport";
+import {
+  isLeaderboardChoice,
+  type LeaderboardChoice,
+  leaderboardFilter,
+  leaderboardScore,
+  leaderboardSubtitle,
+  OTHER_LEADERBOARDS,
+} from "./leaderboardChoice";
 import "./FriendSearch.css";
 
 /** Délai avant d'interroger l'API pendant la frappe. */
@@ -256,6 +264,12 @@ const FriendSearch: React.FC = () => {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntryDto[] | null>(
     null,
   );
+  /** Classement affiché : la distance du dernier sport enregistré sur l'appareil au départ. */
+  const [leaderboardChoice, setLeaderboardChoice] =
+    useState<LeaderboardChoice>(readLastSport);
+  // Lu par `loadLeaderboard` (stable) ; le numéro écarte une réponse arrivée après un autre choix.
+  const leaderboardChoiceRef = useRef(leaderboardChoice);
+  const leaderboardRequest = useRef(0);
   const [feed, setFeed] = useState<FriendActivityDto[] | null>(null);
   /** Joueurs en cours de (dé)suivi : bouton désactivé le temps de la requête. */
   const [pending, setPending] = useState<Set<string>>(new Set());
@@ -331,13 +345,27 @@ const FriendSearch: React.FC = () => {
   // Semaine en cours (lundi 00:00 → lundi suivant, heure du téléphone).
   const loadLeaderboard = useCallback(async () => {
     const week = periodRange("week", new Date());
+    const request = ++leaderboardRequest.current;
     try {
-      setLeaderboard(await apiClient.getFriendsLeaderboard(week.from, week.to));
+      const entries = await apiClient.getFriendsLeaderboard(
+        week.from,
+        week.to,
+        leaderboardFilter(leaderboardChoiceRef.current),
+      );
+      if (request === leaderboardRequest.current) setLeaderboard(entries);
     } catch {
+      if (request !== leaderboardRequest.current) return;
       setLeaderboard([]);
       setError("Impossible de charger le classement entre amis.");
     }
   }, []);
+
+  const changeLeaderboardChoice = (choice: LeaderboardChoice) => {
+    leaderboardChoiceRef.current = choice;
+    setLeaderboardChoice(choice);
+    setLeaderboard(null);
+    void loadLeaderboard();
+  };
 
   const loadSuggestions = useCallback(async () => {
     suggestionsRequest.current?.abort();
@@ -459,7 +487,7 @@ const FriendSearch: React.FC = () => {
         key={entry.id}
         className={`guild-podium-step ${style.className}${entry.isMe ? " is-me" : ""}`}
         role="listitem"
-        aria-label={`Rang ${entry.rank} : ${entry.isMe ? "toi" : entry.username}, ${formatDistanceKm(entry.distanceMeters)}`}
+        aria-label={`Rang ${entry.rank} : ${entry.isMe ? "toi" : entry.username}, ${leaderboardScore(entry, leaderboardChoice)}`}
       >
         <div className="guild-podium-medal" aria-hidden="true">
           {style.medal}
@@ -477,7 +505,7 @@ const FriendSearch: React.FC = () => {
           {entry.isMe ? "Toi" : entry.username}
         </span>
         <span className="guild-podium-score" aria-hidden="true">
-          {formatDistanceKm(entry.distanceMeters)}
+          {leaderboardScore(entry, leaderboardChoice, "short")}
         </span>
         <span className="guild-podium-level" aria-hidden="true">
           Niv. {entry.level}
@@ -704,7 +732,7 @@ const FriendSearch: React.FC = () => {
 
           {activeTab === "activities" && (
             <div {...panelProps("activities")}>
-              {/* Classement entre amis : moi + mes amis, distance de la semaine */}
+              {/* Classement entre amis : moi + mes amis, par sport, points ou contribution */}
               <section
                 className="sq-card guild-leaderboard-card"
                 aria-labelledby="guild-leaderboard-title"
@@ -721,10 +749,40 @@ const FriendSearch: React.FC = () => {
                       Classement entre amis
                     </h2>
                     <p className="guild-leaderboard-subtitle">
-                      Toi et tes amis · distance de la semaine
+                      {leaderboardSubtitle(leaderboardChoice)}
                     </p>
                   </div>
                 </div>
+
+                <label className="guild-leaderboard-filter">
+                  <span className="guild-leaderboard-filter-label">
+                    Classer par
+                  </span>
+                  <select
+                    value={leaderboardChoice}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (isLeaderboardChoice(value)) {
+                        changeLeaderboardChoice(value);
+                      }
+                    }}
+                  >
+                    <optgroup label="Distance par sport">
+                      {SPORTS.map((sport) => (
+                        <option key={sport.id} value={sport.id}>
+                          {sport.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Tous sports">
+                      {OTHER_LEADERBOARDS.map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </label>
 
                 {leaderboard === null ? (
                   <div className="friends-search-status" role="status">
@@ -747,7 +805,7 @@ const FriendSearch: React.FC = () => {
                       <p className="guild-my-rank">
                         Ta place : <strong>#{me.rank}</strong> sur{" "}
                         {leaderboard.length} ·{" "}
-                        {formatDistanceKm(me.distanceMeters)}
+                        {leaderboardScore(me, leaderboardChoice)}
                       </p>
                     )}
                     {friends.length === 0 && (

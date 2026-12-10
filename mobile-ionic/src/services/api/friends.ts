@@ -1,3 +1,4 @@
+import type { SportType } from "../activityStats";
 import type { ReportReason } from "../reportReasons";
 import {
   type FeaturedAchievement,
@@ -197,11 +198,25 @@ export interface FriendSuggestionsDto {
 
 /** Ligne du classement de la guilde (moi + les joueurs que je suis). */
 export interface LeaderboardEntryDto extends PublicPlayerDto {
+  /** Distance des sorties du sport demandé (de tous les sports sans filtre). */
   distanceMeters: number;
   activityCount: number;
-  /** 1 = premier ; à distance égale, même rang. */
+  /** Points de progression crédités par ces sorties. */
+  progressPoints: number;
+  /** Contribution aux défis collectifs, tous sports confondus. */
+  contribution: number;
+  /** 1 = premier ; à valeur égale du critère, même rang. */
   rank: number;
   isMe: boolean;
+}
+
+/** Critère du classement entre amis (`metric` de l'API). */
+export type LeaderboardMetric = "distance" | "points" | "contribution";
+
+export interface LeaderboardFilter {
+  metric?: LeaderboardMetric;
+  /** Ne compte que les sorties de ce sport. */
+  sport?: SportType;
 }
 
 export class FriendsApi extends RaidsApi {
@@ -350,15 +365,18 @@ export class FriendsApi extends RaidsApi {
     };
   }
 
-  /** Classement par distance entre moi et mes amis, sorties commencées dans [from, to[. */
+  /** Classement entre moi et mes amis sur [from, to[, par critère et par sport. */
   async getFriendsLeaderboard(
     from: Date,
     to: Date,
+    { metric, sport }: LeaderboardFilter = {},
   ): Promise<LeaderboardEntryDto[]> {
     const params = new URLSearchParams({
       from: from.toISOString(),
       to: to.toISOString(),
     });
+    if (metric) params.set("metric", metric);
+    if (sport) params.set("sport", sport);
     const res = await this.authorizedFetch(
       `/api/friends/leaderboard?${params}`,
       { method: "GET" },
