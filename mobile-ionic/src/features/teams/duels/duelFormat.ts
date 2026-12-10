@@ -86,12 +86,13 @@ export function formatConfirmedParticipants(count: number): string {
   return formatCount(count, "participant confirmé", "participants confirmés");
 }
 
-/** Confirmations d'un côté : « 1 confirmé sur 2 », « 2 confirmés sur 2 ». */
+/** Confirmations d'un côté : « 1/2 confirmé », « 2/2 confirmés ». */
 export function formatConfirmations(
   confirmed: number,
   participantCount: number,
 ): string {
-  return `${formatCount(confirmed, "confirmé", "confirmés")} sur ${formatMetricNumber(participantCount)}`;
+  const label = confirmed > 1 ? "confirmés" : "confirmé";
+  return `${formatMetricNumber(confirmed)}/${formatMetricNumber(participantCount)}\u00a0${label}`;
 }
 
 /** Joueurs d'une sélection : « 1 joueur sur 2 », « 2 joueurs sur 2 ». */
@@ -103,9 +104,10 @@ export function formatSelectionCount(
 }
 
 /**
- * Temps restant en toutes lettres, lisible tel quel par un lecteur d'écran : « 3 jours et
- * 4 heures », « 2 heures et 5 minutes », « 12 minutes », « moins d'une minute ». Les
- * secondes sont ignorées : l'affichage se rafraîchit toutes les 30 s.
+ * Temps restant en notation compacte, de la plus grande unité utile à la minute :
+ * « 2j:23h:05m », « 2h:05m », « 12m », « moins d'une minute ». Les unités qui suivent la
+ * première sont sur deux chiffres. Les secondes sont ignorées : l'affichage se rafraîchit
+ * toutes les 30 s.
  */
 export function formatDuelRemaining(milliseconds: number): string {
   if (!Number.isFinite(milliseconds) || milliseconds < MINUTE_MS) {
@@ -116,13 +118,11 @@ export function formatDuelRemaining(milliseconds: number): string {
   const days = Math.floor(totalMinutes / (24 * 60));
   const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
   const minutes = totalMinutes % 60;
-  const day = formatCount(days, "jour", "jours");
-  const hour = formatCount(hours, "heure", "heures");
-  const minute = formatCount(minutes, "minute", "minutes");
+  const pad = (value: number) => String(value).padStart(2, "0");
 
-  if (days > 0) return hours > 0 ? `${day} et ${hour}` : day;
-  if (hours > 0) return minutes > 0 ? `${hour} et ${minute}` : hour;
-  return minute;
+  if (days > 0) return `${days}j:${pad(hours)}h:${pad(minutes)}m`;
+  if (hours > 0) return `${hours}h:${pad(minutes)}m`;
+  return `${minutes}m`;
 }
 
 const dayWithYear = new Intl.DateTimeFormat("fr-FR", {
@@ -244,44 +244,69 @@ export function startsOnMyConfirmation(duel: DuelDto): boolean {
   );
 }
 
-/** Échéance ou date clé, sur la carte d'un duel : « Réponse attendue avant le … ». */
-export function duelCardMoment(duel: DuelDto, now: number): string {
+/** Échéance ou date clé d'une carte de duel : libellé, valeur, et délai restant s'il y a lieu. */
+export interface DuelCardMoment {
+  label: string;
+  value: string;
+  /** « dans 2j:23h:05m » sous la date d'une échéance à venir ; sinon `null`. */
+  remaining: string | null;
+}
+
+/** Échéance ou date clé, sur la carte d'un duel : « Réponse attendue avant le » / date. */
+export function duelCardMoment(duel: DuelDto, now: number): DuelCardMoment {
+  const at = (label: string, date: string): DuelCardMoment => ({
+    label,
+    value: formatDuelMoment(date, now),
+    remaining: null,
+  });
+  const until = (label: string, date: string): DuelCardMoment => ({
+    ...at(label, date),
+    remaining: `dans ${formatDuelRemaining(Date.parse(date) - now)}`,
+  });
+
   switch (duel.status) {
     case "proposed":
-      return `Réponse attendue avant le ${formatDuelMoment(duel.pendingUntil, now)}`;
+      return until("Réponse attendue avant le", duel.pendingUntil);
     case "preparing":
-      return `Départ au plus tard le ${formatDuelMoment(duel.pendingUntil, now)}`;
+      return until("Départ au plus tard le", duel.pendingUntil);
     case "active":
-      return `Fin de la compétition dans ${formatDuelRemaining(Date.parse(duel.competitionEndsAt) - now)}`;
+      return {
+        label: "Fin de la compétition",
+        value: `dans ${formatDuelRemaining(Date.parse(duel.competitionEndsAt) - now)}`,
+        remaining: null,
+      };
     case "syncing":
-      return `Synchronisation jusqu’au ${formatDuelMoment(duel.syncEndsAt, now)}`;
+      return at("Synchronisation jusqu’au", duel.syncEndsAt);
     case "closed":
-      return `Terminé le ${formatDuelMoment(duel.finishedAt, now)}`;
+      return at("Terminé le", duel.finishedAt);
     case "declined":
-      return `Refusé le ${formatDuelMoment(duel.finishedAt, now)}`;
+      return at("Refusé le", duel.finishedAt);
     case "cancelled":
-      return `Annulé le ${formatDuelMoment(duel.finishedAt, now)}`;
+      return at("Annulé le", duel.finishedAt);
   }
 }
 
-/** Action attendue de moi, mise en avant sur la carte ; `null` s'il n'y en a pas. */
-export function duelTodo(duel: DuelDto): string | null {
+/**
+ * Libellé du bouton d'une carte : l'action attendue de moi (répondre, confirmer, sélectionner),
+ * sinon « Voir le duel ». Le bouton ouvre le détail, où se trouve l'action.
+ */
+export function duelCardAction(duel: DuelDto): string {
   if (duel.status === "proposed") {
     return duel.myTeam.side === "challenged" && duel.me.role === "captain"
-      ? "À toi de répondre."
-      : null;
+      ? "Répondre au duel"
+      : "Voir le duel";
   }
-  if (duel.status !== "preparing") return null;
+  if (duel.status !== "preparing") return "Voir le duel";
   if (duel.me.selected && !duel.me.confirmed) {
-    return "Ta confirmation est attendue.";
+    return "Confirmer ma participation";
   }
   if (
     duel.me.role === "captain" &&
     duel.myTeam.selectedCount < duel.participantCount
   ) {
-    return `Sélection à compléter : ${formatSelectionCount(duel.myTeam.selectedCount, duel.participantCount)}.`;
+    return "Compléter la sélection";
   }
-  return null;
+  return "Voir le duel";
 }
 
 /** Ma situation, sur la carte : confirmation donnée, puis contribution individuelle. */

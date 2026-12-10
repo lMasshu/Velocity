@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fasti
 import { z } from 'zod';
 import { ACTIVITY_TYPES } from '../../core/entities/activity.js';
 import { DUEL_MAX_PARTICIPANTS, DUEL_MIN_PARTICIPANTS } from '../../core/entities/duel.js';
-import { duelWinnerTeamId, opposingSide } from '../../core/services/duelRules.js';
+import { duelParticipantAlias, duelWinnerTeamId, opposingSide } from '../../core/services/duelRules.js';
 import {
   DuelActionError,
   type DuelDetailView,
@@ -54,9 +54,13 @@ export const DUEL_REFUSAL_REPLIES: Readonly<Record<DuelRefusal, TeamErrorReply>>
       error: 'Ton équipe n’a pas assez de membres pour ce nombre de participants.',
     },
   },
-  'already-open': {
+  'team-duel-open': {
     status: 409,
-    body: { code: 'DUEL_ALREADY_OPEN', error: 'Un duel est déjà ouvert avec cette équipe.' },
+    body: { code: 'TEAM_DUEL_ALREADY_OPEN', error: 'Ton équipe a déjà un duel en cours.' },
+  },
+  'opponent-duel-open': {
+    status: 409,
+    body: { code: 'OPPONENT_DUEL_ALREADY_OPEN', error: 'Cette équipe a déjà un duel en cours.' },
   },
   // Identifiant inconnu ou duel inaccessible au joueur : même réponse.
   'not-found': { status: 404, body: { error: 'Duel introuvable.' } },
@@ -116,6 +120,7 @@ function duelResponse(view: DuelView) {
     opponent: {
       id: teams[opponentSide].id,
       name: teams[opponentSide].name,
+      avatarUrl: teams[opponentSide].avatarUrl,
       confirmedCount: counts[opponentSide].confirmed,
       distanceMeters: distances ? distances[opponentSide] : null,
     },
@@ -127,7 +132,15 @@ function duelResponse(view: DuelView) {
     },
     result:
       state.status === 'closed' && duel.result !== null
-        ? { winnerTeamId: duelWinnerTeamId(duel), draw: duel.result.outcome === 'draw' }
+        ? {
+            winnerTeamId: duelWinnerTeamId(duel),
+            draw: duel.result.outcome === 'draw',
+            // Points d'équipe (#199) ; `null` pour un duel démarré avant leur mise en place.
+            points: duel.result.points && {
+              myTeam: duel.result.points[viewerSide],
+              opponent: duel.result.points[opponentSide],
+            },
+          }
         : null,
   };
 }
@@ -143,6 +156,16 @@ function duelDetailResponse(view: DuelDetailView) {
             player: teamPlayerResponse(entry.player),
             confirmed: entry.confirmedAt !== null,
           })),
+    // Sélection adverse : un compte public avec son profil, un compte privé sous un alias.
+    opponentLineup:
+      view.opponentLineup === null
+        ? null
+        : view.opponentLineup.map((entry) => {
+            const confirmed = entry.confirmedAt !== null;
+            return entry.player.accountVisibility === 'private'
+              ? { player: null, alias: duelParticipantAlias(view.duel.id, entry.player.id), confirmed }
+              : { player: teamPlayerResponse(entry.player), alias: null, confirmed };
+          }),
   };
 }
 

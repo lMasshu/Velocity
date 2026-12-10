@@ -1,6 +1,8 @@
 import { IonAlert, IonIcon } from "@ionic/react";
 import {
   arrowBackOutline,
+  calendarOutline,
+  checkmarkCircle,
   peopleOutline,
   refreshOutline,
 } from "ionicons/icons";
@@ -32,6 +34,7 @@ import {
   formatSelectionCount,
   nextDuelDeadline,
 } from "./duelFormat";
+import DuelPanelTitle from "./DuelPanelTitle";
 import DuelParticipants from "./DuelParticipants";
 import DuelScoreboard from "./DuelScoreboard";
 import DuelSelectionEditor from "./DuelSelectionEditor";
@@ -46,7 +49,20 @@ export interface DuelDetailProps {
   active: boolean;
   /** Heure de l'appareil (`useDuelClock`), pour le temps restant. */
   now: number;
-  onBack: () => void;
+  /** Absent quand le détail est déplié dans sa carte : la carte se replie elle-même. */
+  onBack?: () => void;
+  /**
+   * Détail déplié dans la carte du duel : sans barre de retour ni en-tête (la carte les
+   * montre déjà), et le focus reste sur le bouton qui l'a déplié.
+   */
+  embedded?: boolean;
+  /**
+   * Mon équipe a déjà un duel en préparation ou en cours : une demande reçue reste lisible
+   * et refusable, mais ne peut pas être acceptée (l'API répondrait `TEAM_DUEL_ALREADY_OPEN`).
+   */
+  teamBusy?: boolean;
+  /** Équipe à qui mon équipe a proposé un duel : cette proposition tombe si j'en accepte un. */
+  sentProposalTo?: string | null;
   /** Le duel a changé (action, échéance, duel disparu) : la liste des duels est relue. */
   onDuelChanged: () => void;
   /** Rôle perdu ou membres changés entre-temps : l'onglet relit mon équipe. */
@@ -102,11 +118,16 @@ export default function DuelDetail({
   active,
   now,
   onBack,
+  embedded = false,
+  teamBusy = false,
+  sentProposalTo = null,
   onDuelChanged,
   onTeamChanged,
 }: DuelDetailProps) {
   const titleId = useId();
   const participationTitleId = useId();
+  const calendarTitleId = useId();
+  const busyHintId = useId();
   const selectionId = useId();
   const detailRef = useRef<HTMLElement>(null);
   const participationButton = useRef<HTMLButtonElement>(null);
@@ -141,9 +162,10 @@ export default function DuelDetail({
   useDeadlineRefresh(deadline === null ? [] : [deadline], now, active, refresh);
 
   // À l'ouverture, le focus entre dans le détail : le bouton « Voir le duel » a disparu.
+  // Déplié dans sa carte, il ne prend pas le focus : le bouton « Répondre au duel » reste.
   useLayoutEffect(() => {
-    detailRef.current?.focus();
-  }, []);
+    if (!embedded) detailRef.current?.focus();
+  }, [embedded]);
 
   useLayoutEffect(() => {
     if (focusRequest === null) return;
@@ -297,19 +319,30 @@ export default function DuelDetail({
     const confirmed = current.me.confirmed;
     return (
       <section className="sq-duel-block" aria-labelledby={participationTitleId}>
-        <h4 id={participationTitleId} className="sq-duel-block-title">
+        <h5 id={participationTitleId} className="sq-duel-block-title">
           Ta participation
-        </h4>
-        <p className="sq-duel-text">
-          {confirmed
-            ? "Tu as confirmé ta participation. Tu peux la retirer tant que le duel n’a pas commencé."
-            : "Tu fais partie de la sélection : confirme ta participation pour que le duel puisse commencer."}
-        </p>
+        </h5>
+        {confirmed ? (
+          <>
+            <p className="sq-duel-state is-done">
+              <IonIcon icon={checkmarkCircle} aria-hidden="true" />
+              Tu as confirmé ta participation.
+            </p>
+            <p className="sq-team-hint">
+              Tu peux la retirer tant que le duel n’a pas commencé.
+            </p>
+          </>
+        ) : (
+          <p className="sq-duel-text">
+            Tu fais partie de la sélection : confirme ta participation pour que
+            le duel puisse commencer.
+          </p>
+        )}
         {/* Même bouton avant et après la confirmation : le focus y reste. */}
         <button
           ref={participationButton}
           type="button"
-          className={`sq-team-button ${confirmed ? "sq-button-secondary" : "sq-button-primary"}`}
+          className={`sq-team-button ${confirmed ? "sq-button-secondary is-compact" : "sq-button-primary"}`}
           aria-disabled={pending !== null}
           onClick={() => {
             if (pending) return;
@@ -336,6 +369,8 @@ export default function DuelDetail({
       return null;
     }
     if (current.me.role !== "captain") return null;
+    // Un duel d'une ancienne équipe ne dépend pas des duels de l'équipe actuelle.
+    const busy = teamBusy && current.myTeam.id === team.id;
 
     return (
       <div className="sq-duel-block">
@@ -343,9 +378,10 @@ export default function DuelDetail({
           <button
             type="button"
             className="sq-button-primary sq-team-button"
-            aria-disabled={pending !== null}
+            aria-disabled={pending !== null || busy}
+            aria-describedby={busy ? busyHintId : undefined}
             onClick={() => {
-              if (!pending) void accept();
+              if (!pending && !busy) void accept();
             }}
           >
             {pending === "accept" ? "Acceptation…" : "Accepter le duel"}
@@ -361,10 +397,19 @@ export default function DuelDetail({
             {pending === "decline" ? "Refus…" : "Refuser le duel"}
           </button>
         </div>
-        <p className="sq-team-hint">
-          En acceptant, chaque équipe aura {DUEL_PREPARATION_DURATION} pour
-          sélectionner et confirmer ses participants.
-        </p>
+        {busy ? (
+          <p id={busyHintId} className="sq-team-hint">
+            Ton équipe a déjà un duel en préparation ou en cours : tu pourras
+            accepter celui-ci une fois l’autre terminé ou annulé.
+          </p>
+        ) : (
+          <p className="sq-team-hint">
+            En acceptant, chaque équipe aura {DUEL_PREPARATION_DURATION} pour
+            sélectionner et confirmer ses participants.
+            {sentProposalTo &&
+              ` Ta proposition à l’équipe ${sentProposalTo} sera annulée.`}
+          </p>
+        )}
       </div>
     );
   };
@@ -383,7 +428,7 @@ export default function DuelDetail({
         <button
           ref={selectionButton}
           type="button"
-          className="sq-button-secondary sq-team-button"
+          className={`sq-team-button ${current.lineup.length === 0 ? "sq-button-primary" : "sq-button-secondary"}`}
           aria-expanded={editingSelection}
           aria-controls={selectionId}
           onClick={() => {
@@ -423,7 +468,7 @@ export default function DuelDetail({
       <div className="sq-duel-block">
         <button
           type="button"
-          className="sq-button-secondary sq-team-button is-danger"
+          className="sq-button-secondary sq-team-button sq-duel-cancel"
           aria-disabled={pending !== null}
           onClick={() => {
             if (!pending) setAsking("cancel");
@@ -436,6 +481,9 @@ export default function DuelDetail({
   };
 
   const shownName = duel?.opponent.name ?? opponentName;
+  const participation = duel && renderParticipation(duel);
+  const answer = duel && renderAnswer(duel);
+  const selection = duel && renderSelection(duel);
   const scoresShown =
     duel !== null && (duel.status === "active" || duel.status === "syncing");
 
@@ -443,41 +491,72 @@ export default function DuelDetail({
     <section
       ref={detailRef}
       tabIndex={-1}
-      className="sq-duel-detail"
-      aria-labelledby={titleId}
+      className={`sq-duel-detail${embedded ? " is-embedded" : ""}`}
+      aria-labelledby={embedded ? undefined : titleId}
+      aria-label={embedded ? `Duel contre ${shownName}` : undefined}
     >
-      <div className="sq-duel-detail-bar">
-        <button
-          type="button"
-          className="sq-button-secondary sq-team-button"
-          onClick={onBack}
-        >
-          <IonIcon icon={arrowBackOutline} aria-hidden="true" />
-          Retour aux duels
-        </button>
-        {scoresShown && !gone && (
+      {!embedded && (
+        <div className="sq-duel-detail-bar">
           <button
             type="button"
             className="sq-button-secondary sq-team-button"
-            aria-disabled={reloading}
-            onClick={() => {
-              if (!reloading) refresh();
-            }}
+            onClick={onBack}
           >
-            <IonIcon icon={refreshOutline} aria-hidden="true" />
-            {reloading ? "Actualisation…" : "Actualiser"}
+            <IonIcon icon={arrowBackOutline} aria-hidden="true" />
+            Retour aux duels
           </button>
-        )}
-      </div>
+          {scoresShown && !gone && (
+            <button
+              type="button"
+              className="sq-button-secondary sq-team-button"
+              aria-disabled={reloading}
+              onClick={() => {
+                if (!reloading) refresh();
+              }}
+            >
+              <IonIcon icon={refreshOutline} aria-hidden="true" />
+              {reloading ? "Actualisation…" : "Actualiser"}
+            </button>
+          )}
+        </div>
+      )}
 
-      <div className="sq-duel-head">
-        <h3 id={titleId} className="sq-duel-title">
-          Duel contre {shownName}
-        </h3>
-        {duel !== null && !gone && (
-          <span className={`sq-duel-badge is-${duelStatusTone(duel.status)}`}>
-            {duelStatusLabel(duel.status)}
-          </span>
+      {/* En-tête : titre, statut, faits et situation se lisent d'un bloc, sans carte. */}
+      <div className="sq-duel-intro">
+        {!embedded && (
+          <div className="sq-duel-head">
+            <h3 id={titleId} className="sq-duel-title">
+              Duel contre {shownName}
+            </h3>
+            {duel !== null && !gone && (
+              <span
+                className={`sq-duel-badge is-${duelStatusTone(duel.status)}`}
+              >
+                {duelStatusLabel(duel.status)}
+              </span>
+            )}
+          </div>
+        )}
+        {duel && !gone && (
+          <>
+            {!embedded && (
+              <ul className="sq-team-facts" role="list">
+                <li className="sq-team-fact">
+                  <IonIcon icon={sportIcon(duel.sport)} aria-hidden="true" />
+                  {teamSportLabel(duel.sport)}
+                </li>
+                <li className="sq-team-fact">
+                  {formatDuelFormat(duel.participantCount)}
+                </li>
+              </ul>
+            )}
+            {duel.myTeam.id !== team.id && (
+              <p className="sq-team-hint">
+                Tu participes avec ton ancienne équipe {duel.myTeam.name}.
+              </p>
+            )}
+            <p className="sq-duel-lead">{duelSummary(duel)}</p>
+          </>
         )}
       </div>
 
@@ -511,40 +590,56 @@ export default function DuelDetail({
 
       {duel && !gone && (
         <>
-          <ul className="sq-team-facts" role="list">
-            <li className="sq-team-fact">
-              <IonIcon icon={sportIcon(duel.sport)} aria-hidden="true" />
-              {teamSportLabel(duel.sport)}
-            </li>
-            <li className="sq-team-fact">
-              {formatDuelFormat(duel.participantCount)}
-            </li>
-          </ul>
-
-          {duel.myTeam.id !== team.id && (
-            <p className="sq-team-hint">
-              Tu participes avec ton ancienne équipe {duel.myTeam.name}.
-            </p>
-          )}
-
-          <p className="sq-duel-text">{duelSummary(duel)}</p>
-
-          <dl className="sq-duel-timeline">
-            {duelTimeline(duel, now).map((row) => (
-              <div key={row.label} className="sq-duel-timeline-row">
-                <dt>{row.label}</dt>
-                <dd>{row.value}</dd>
-              </div>
-            ))}
-          </dl>
+          {/* Réponse à une demande : en tête, c'est la seule chose à faire. */}
+          {answer && <div className="sq-duel-actions">{answer}</div>}
 
           <DuelScoreboard duel={duel} />
-          <div className="sq-duel-zone">
-            {renderParticipation(duel)}
-            {renderAnswer(duel)}
-            {renderSelection(duel)}
-          </div>
-          <DuelParticipants duel={duel} myId={myId} />
+
+          <section className="sq-duel-panel" aria-labelledby={calendarTitleId}>
+            <DuelPanelTitle
+              id={calendarTitleId}
+              icon={calendarOutline}
+              title="Calendrier"
+            />
+            <dl className="sq-duel-timeline">
+              {duelTimeline(duel, now).map((row) => {
+                // « date (dans 2j:…) » : le délai passe sous la date, sans parenthèses.
+                const split = row.value.match(/^(.*) \((dans .+)\)$/);
+                return (
+                  <div key={row.label} className="sq-duel-timeline-row">
+                    <dt>{row.label}</dt>
+                    <dd>
+                      {split ? (
+                        <>
+                          {split[1]}{" "}
+                          <span className="sq-duel-timeline-rel">
+                            {split[2]}
+                          </span>
+                        </>
+                      ) : (
+                        row.value
+                      )}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+          </section>
+
+          {/* Confirmer sa place, choisir les participants : entre le titre
+              « Participants » et les listes qu'ils modifient. */}
+          <DuelParticipants
+            duel={duel}
+            myId={myId}
+            actions={
+              participation || selection ? (
+                <div className="sq-duel-actions">
+                  {participation}
+                  {selection}
+                </div>
+              ) : null
+            }
+          />
           <div className="sq-duel-danger">{renderCancel(duel)}</div>
 
           {message && (

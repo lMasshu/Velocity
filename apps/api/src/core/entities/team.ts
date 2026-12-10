@@ -34,6 +34,9 @@ export const TEAM_SEARCH_MIN_LENGTH = 2;
 export const TEAM_SEARCH_MAX_LENGTH = 40;
 export const TEAM_SEARCH_LIMIT = 10;
 
+/** Classement général des équipes (#199) : lignes au plus, et valeur par défaut. */
+export const TEAM_RANKING_MAX_LIMIT = 50;
+
 /** États d'une invitation : seule `pending` attend une réponse. */
 export const TEAM_INVITATION_STATUSES = ['pending', 'accepted', 'declined', 'cancelled'] as const;
 export type TeamInvitationStatus = (typeof TEAM_INVITATION_STATUSES)[number];

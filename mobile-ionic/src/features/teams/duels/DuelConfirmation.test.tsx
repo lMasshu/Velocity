@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { DuelDetailDto } from "../../../services/teamsDto";
 import { localIso } from "../teamTestData";
@@ -27,7 +27,7 @@ function renderConfirmation(duel: DuelDetailDto, pending = false) {
 }
 
 describe("confirmation individuelle d'un duel", () => {
-  it("annonce la durée, les dates en heure locale et ce que l'adversaire verra", () => {
+  it("annonce qui compte sur moi, le départ et la durée du duel", () => {
     renderConfirmation(waitingDuel());
 
     const screenRegion = screen.getByRole("region", {
@@ -35,36 +35,24 @@ describe("confirmation individuelle d'un duel", () => {
     });
     expect(screenRegion).toHaveFocus();
     expect(screenRegion).toHaveTextContent(
-      "Ton équipe Les Foulées affronte l’équipe Club des Rapides en course.",
+      "Les Foulées compte sur toi pour le duel contre Club des Rapides.",
     );
-    expect(screenRegion).toHaveTextContent(
-      "7 jours de compétition : seules tes sorties de course commencées pendant ces 7 jours comptent.",
-    );
-    expect(screenRegion).toHaveTextContent(
-      "Puis 24 h de synchronisation : une sortie faite hors ligne pendant la compétition compte encore si elle est envoyée avant la fin.",
-    );
-    expect(screenRegion).toHaveTextContent(
-      "Le duel commencera quand chaque équipe comptera 2 participants confirmés, au plus tard le mercredi 9 décembre à 06:30 : sinon, il sera annulé.",
-    );
-    expect(screenRegion).toHaveTextContent(
-      "S’il commençait maintenant : compétition jusqu’au dimanche 13 décembre à 18:30, synchronisation jusqu’au lundi 14 décembre à 18:30 (heure locale).",
-    );
-    expect(screenRegion).toHaveTextContent(
-      "Ta distance alimentera le total de ton équipe, visible par l’équipe adverse. Ni tes sorties ni leur tracé ne lui sont montrés.",
-    );
-    expect(screen.queryByText(/En un contre un/)).not.toBeInTheDocument();
-  });
-
-  it("prévient qu'en un contre un, le total visible est la distance du joueur", () => {
-    renderConfirmation(
-      waitingDuel({ participantCount: 1, myTeam: { selectedCount: 1 } }),
-    );
-
+    const steps = within(
+      screen.getByRole("list", { name: "Déroulé du duel" }),
+    ).getAllByRole("listitem");
     expect(
-      screen.getByText(
-        "En un contre un, ce total est ta distance : l’équipe Club des Rapides verra donc exactement la distance de tes sorties de course.",
+      steps.map((step) =>
+        Array.from(step.querySelectorAll("p"), (line) =>
+          line.textContent?.replace(/\u00a0/g, " "),
+        ),
       ),
-    ).toBeInTheDocument();
+    ).toEqual([
+      [
+        "Départ",
+        "Le duel démarre dès que chaque équipe a 2 participants confirmés.",
+      ],
+      ["7 j de compétition", "Le duel dure 7 j à partir du départ."],
+    ]);
   });
 
   it("annonce le départ immédiat quand ma confirmation est la dernière attendue", () => {
@@ -79,9 +67,8 @@ describe("confirmation individuelle d'un duel", () => {
     expect(
       screen.getByRole("region", { name: "Confirmer ta participation" }),
     ).toHaveTextContent(
-      "Tu es le dernier participant attendu : le duel commencera dès ta confirmation. Compétition jusqu’au dimanche 13 décembre à 18:30, synchronisation jusqu’au lundi 14 décembre à 18:30 (heure locale).",
+      "Le duel démarre dès ta confirmation : tu es le dernier attendu.",
     );
-    expect(screen.queryByText(/S’il commençait/)).not.toBeInTheDocument();
   });
 
   it("confirme ou revient en arrière", () => {

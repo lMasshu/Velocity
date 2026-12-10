@@ -8,7 +8,7 @@ import {
   duelResultLabel,
   duelSummary,
   duelTimeline,
-  duelTodo,
+  duelCardAction,
   formatConfirmations,
   formatDuelFormat,
   formatDuelMoment,
@@ -51,27 +51,24 @@ describe("textes des duels", () => {
   });
 
   it("accorde les compteurs de sélection et de confirmation", () => {
-    expect(plain(formatConfirmations(0, 1))).toBe("0 confirmé sur 1");
-    expect(plain(formatConfirmations(2, 2))).toBe("2 confirmés sur 2");
+    expect(plain(formatConfirmations(0, 1))).toBe("0/1 confirmé");
+    expect(plain(formatConfirmations(1, 2))).toBe("1/2 confirmé");
+    expect(plain(formatConfirmations(2, 2))).toBe("2/2 confirmés");
     expect(plain(formatSelectionCount(1, 3))).toBe("1 joueur sur 3");
     expect(plain(formatSelectionCount(3, 3))).toBe("3 joueurs sur 3");
   });
 
-  it("écrit le temps restant en toutes lettres, à la minute inférieure", () => {
+  it("écrit le temps restant en notation compacte, à la minute inférieure", () => {
     expect(formatDuelRemaining(59_000)).toBe("moins d’une minute");
     expect(formatDuelRemaining(-5_000)).toBe("moins d’une minute");
-    expect(plain(formatDuelRemaining(MINUTE_MS))).toBe("1 minute");
-    expect(plain(formatDuelRemaining(12 * MINUTE_MS + 59_000))).toBe(
-      "12 minutes",
+    expect(formatDuelRemaining(MINUTE_MS)).toBe("1m");
+    expect(formatDuelRemaining(12 * MINUTE_MS + 59_000)).toBe("12m");
+    expect(formatDuelRemaining(HOUR_MS)).toBe("1h:00m");
+    expect(formatDuelRemaining(2 * HOUR_MS + 5 * MINUTE_MS)).toBe("2h:05m");
+    expect(formatDuelRemaining(DAY_MS + 30 * MINUTE_MS)).toBe("1j:00h:30m");
+    expect(formatDuelRemaining(3 * DAY_MS + 4 * HOUR_MS + 59 * MINUTE_MS)).toBe(
+      "3j:04h:59m",
     );
-    expect(plain(formatDuelRemaining(HOUR_MS))).toBe("1 heure");
-    expect(plain(formatDuelRemaining(2 * HOUR_MS + 5 * MINUTE_MS))).toBe(
-      "2 heures et 5 minutes",
-    );
-    expect(plain(formatDuelRemaining(DAY_MS + 30 * MINUTE_MS))).toBe("1 jour");
-    expect(
-      plain(formatDuelRemaining(3 * DAY_MS + 4 * HOUR_MS + 59 * MINUTE_MS)),
-    ).toBe("3 jours et 4 heures");
   });
 
   it("affiche les dates en heure locale, avec l'année si elle diffère", () => {
@@ -173,29 +170,29 @@ describe("textes des duels", () => {
     ).toBe(false);
   });
 
-  it("met en avant ce que le joueur doit faire", () => {
-    expect(duelTodo(proposedDuel({ myTeam: { side: "challenged" } }))).toBe(
-      "À toi de répondre.",
-    );
+  it("nomme le bouton de la carte d'après l'action attendue", () => {
     expect(
-      duelTodo(
+      duelCardAction(proposedDuel({ myTeam: { side: "challenged" } })),
+    ).toBe("Répondre au duel");
+    expect(
+      duelCardAction(
         proposedDuel({
           myTeam: { side: "challenged" },
           me: { role: "member" },
         }),
       ),
-    ).toBeNull();
-    expect(duelTodo(proposedDuel())).toBeNull();
+    ).toBe("Voir le duel");
+    expect(duelCardAction(proposedDuel())).toBe("Voir le duel");
     expect(
-      duelTodo(preparingDuel({ me: { role: "member", selected: true } })),
-    ).toBe("Ta confirmation est attendue.");
+      duelCardAction(preparingDuel({ me: { role: "member", selected: true } })),
+    ).toBe("Confirmer ma participation");
     expect(
-      plain(duelTodo(preparingDuel({ myTeam: { selectedCount: 1 } }))),
-    ).toBe("Sélection à compléter : 1 joueur sur 2.");
+      duelCardAction(preparingDuel({ myTeam: { selectedCount: 1 } })),
+    ).toBe("Compléter la sélection");
     expect(
-      duelTodo(preparingDuel({ myTeam: { selectedCount: 2 } })),
-    ).toBeNull();
-    expect(duelTodo(activeDuel())).toBeNull();
+      duelCardAction(preparingDuel({ myTeam: { selectedCount: 2 } })),
+    ).toBe("Voir le duel");
+    expect(duelCardAction(activeDuel())).toBe("Voir le duel");
   });
 
   it("note la confirmation donnée, puis la contribution individuelle", () => {
@@ -283,12 +280,12 @@ describe("textes des duels", () => {
       "Temps restant",
       "Fin de la synchronisation",
     ]);
-    expect(plain(active[2].value)).toBe("4 jours et 23 heures");
+    expect(plain(active[2].value)).toMatch(/^4j:23h:\d{2}m$/);
     expect(labels(syncing)).toEqual([
       "Fin de la compétition",
       "Date limite de synchronisation",
     ]);
-    expect(plain(syncing[1].value)).toMatch(/ \(dans 12 heures\)$/);
+    expect(plain(syncing[1].value)).toMatch(/ \(dans 12h:00m\)$/);
     expect(labels(duelTimeline(closedDuel(), now))).toEqual([
       "Compétition",
       "Terminé le",
@@ -300,20 +297,25 @@ describe("textes des duels", () => {
   it("écrit l'échéance ou la date clé de chaque carte", () => {
     const now = Date.now();
 
-    expect(duelCardMoment(proposedDuel(), now)).toMatch(
-      /^Réponse attendue avant le /,
-    );
-    expect(duelCardMoment(preparingDuel(), now)).toMatch(
-      /^Départ au plus tard le /,
-    );
-    expect(duelCardMoment(activeDuel(), now)).toMatch(
-      /^Fin de la compétition dans \d/,
-    );
-    expect(duelCardMoment(syncingDuel(), now)).toMatch(
-      /^Synchronisation jusqu’au /,
-    );
-    expect(duelCardMoment(closedDuel(), now)).toMatch(/^Terminé le /);
-    expect(duelCardMoment(declinedDuel(), now)).toMatch(/^Refusé le /);
-    expect(duelCardMoment(cancelledDuel(), now)).toMatch(/^Annulé le /);
+    expect(duelCardMoment(proposedDuel(), now)).toMatchObject({
+      label: "Réponse attendue avant le",
+      remaining: expect.stringMatching(/^dans \d/),
+    });
+    expect(duelCardMoment(preparingDuel(), now)).toMatchObject({
+      label: "Départ au plus tard le",
+      remaining: expect.stringMatching(/^dans \d/),
+    });
+    expect(duelCardMoment(activeDuel(), now)).toMatchObject({
+      label: "Fin de la compétition",
+      value: expect.stringMatching(/^dans \d/),
+      remaining: null,
+    });
+    expect(duelCardMoment(syncingDuel(), now)).toMatchObject({
+      label: "Synchronisation jusqu’au",
+      remaining: null,
+    });
+    expect(duelCardMoment(closedDuel(), now).label).toBe("Terminé le");
+    expect(duelCardMoment(declinedDuel(), now).label).toBe("Refusé le");
+    expect(duelCardMoment(cancelledDuel(), now).label).toBe("Annulé le");
   });
 });

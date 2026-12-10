@@ -223,6 +223,8 @@ describe('TeamService', () => {
     teams.useDuelHooks({
       memberLeft: (teamId, playerId, at) => events.push(`départ ${teamId} ${playerId} ${at.toISOString()}`),
       teamClosed: (teamId, at) => events.push(`fermeture ${teamId} ${at.toISOString()}`),
+      pointsAwarded: () => [],
+      hasOpenDuel: () => false,
     });
     const [lea, hugo, ines] = [await newPlayer('lea'), await newPlayer('hugo'), await newPlayer('ines')];
     const { team } = await service.create(lea, 'Les Foulées', 'run');

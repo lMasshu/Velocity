@@ -617,3 +617,34 @@ a.sq-team-player .sq-team-player-username {
   align-items: flex-start;
   gap: 8px;
 }
+
+/* --------------------------------------------------------------------------
+   Classement des équipes (#199) : un nom trop long s'estompe avant les points.
+   Le lien se rétrécit avec la ligne (sinon il garde la largeur du nom et le
+   texte passe sous les points) ; le fondu remplace les points de suspension.
+   -------------------------------------------------------------------------- */
+
+.sq-team-ranking .sq-team-player-text {
+  flex: 1;
+}
+
+.sq-team-ranking .sq-team-player-name > .sq-team-profile-link {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: normal;
+}
+
+.sq-team-ranking .sq-team-player-username {
+  display: block;
+  text-overflow: clip;
+}
+
+.sq-team-ranking .sq-team-player-username.is-overflowing {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 calc(100% - 32px),
+    transparent
+  );
+  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+}

@@ -1,7 +1,7 @@
 import type { ClientBase, Pool, PoolClient } from 'pg';
 import type { ActivityType } from '../../../core/entities/activity.js';
 import type { Duel, DuelOutcome, DuelParticipant, DuelSide, DuelStatus } from '../../../core/entities/duel.js';
-import type { TeamRole } from '../../../core/entities/team.js';
+import { teamAvatarPath, type TeamRole } from '../../../core/entities/team.js';
 import type {
   DuelAnswer,
   DuelAnswerRefusal,
@@ -30,6 +30,7 @@ import {
   duelClosingCutoff,
   opposingSide,
 } from '../../../core/services/duelRules.js';
+import { duelPoints } from '../../../core/services/duelPoints.js';
 import { visibleAccountSql } from './accountRestriction.js';
 import { isUuid } from './pgErrors.js';
 import { PUBLIC_COLUMNS, toPublicPlayer, type PublicPlayerRow } from './pgSocialRepo.js';
@@ -54,15 +55,28 @@ const DISTANCE_MAX_SQL = '2147483647';
  */
 export const DUEL_ELIGIBLE_ACTIVITY_SQL = `a.player_id = p.player_id AND p.duel_id = d.id AND p.confirmed_at IS NOT NULL
          AND a.activity_type = d.sport AND a.started_at >= d.starts_at
-         AND a.started_at < d.competition_ends_at AND a.created_at < d.sync_ends_at`;
+         AND a.started_at < d.competition_ends_at AND a.created_at < d.sync_ends_at
+         AND NOT a.is_simulated`;
 
 /** Statuts enregistrés d'un duel ouvert ; les autres sont terminés. */
 const OPEN_STATUSES_SQL = `('proposed', 'preparing', 'active')`;
+
+/**
+ * Le duel `duel` engage l'équipe `teamId` (#199) : préparé, en cours, ou proposé par elle. Une
+ * proposition reçue n'engage pas. Même règle que `engagesTeam` (mémoire) et `has_open_duel`
+ * (`PgTeamRepository.standing`).
+ */
+function engagesTeamSql(duel: string, teamId: string): string {
+  return `(${duel}.status IN ('preparing', 'active')
+           OR (${duel}.status = 'proposed' AND ${duel}.challenger_team_id = ${teamId}))`;
+}
 const FINISHED_STATUSES_SQL = `('closed', 'declined', 'cancelled')`;
 
 const DUEL_COLUMNS = `d.id, d.challenger_team_id, d.challenged_team_id, d.sport, d.participant_count, d.status,
        d.created_at, d.pending_until, d.answered_at, d.starts_at, d.competition_ends_at, d.sync_ends_at,
-       d.finished_at, d.challenger_distance_meters, d.challenged_distance_meters, d.outcome`;
+       d.finished_at, d.challenger_distance_meters, d.challenged_distance_meters, d.outcome, d.awards_points,
+       (SELECT tp.points FROM team_duel_points tp WHERE tp.duel_id = d.id AND tp.side = 'challenger') AS challenger_points,
+       (SELECT tp.points FROM team_duel_points tp WHERE tp.duel_id = d.id AND tp.side = 'challenged') AS challenged_points`;
 
 interface DuelRow {
   id: string;
@@ -81,12 +95,17 @@ interface DuelRow {
   challenger_distance_meters: number | null;
   challenged_distance_meters: number | null;
   outcome: DuelOutcome | null;
+  awards_points: boolean;
+  challenger_points: number | null;
+  challenged_points: number | null;
 }
 
 /** Duel lu par un joueur : noms des équipes, sa participation (`vp`) et son appartenance (`vm`). */
 interface ReadingRow extends DuelRow {
   challenger_name: string;
   challenged_name: string;
+  challenger_avatar_updated_at: Date | null;
+  challenged_avatar_updated_at: Date | null;
   viewer_side: DuelSide | null;
   viewer_selected_at: Date | null;
   viewer_confirmed_at: Date | null;
@@ -101,6 +120,8 @@ interface ReadingRow extends DuelRow {
  */
 const READING_SQL = `SELECT ${DUEL_COLUMNS},
        ct.name AS challenger_name, dt.name AS challenged_name,
+       ct.avatar_updated_at AS challenger_avatar_updated_at,
+       dt.avatar_updated_at AS challenged_avatar_updated_at,
        vp.side AS viewer_side, vp.selected_at AS viewer_selected_at,
        vp.confirmed_at AS viewer_confirmed_at, vp.distance_meters AS viewer_distance_meters,
        vm.team_id AS viewer_team_id, vm.role AS viewer_role
@@ -119,6 +140,18 @@ interface CountRow {
   side: DuelSide;
   selected: number;
   confirmed: number;
+}
+
+/** Duel que `close` vient de clore : de quoi calculer ses points d'équipe. */
+interface ClosedDuelRow {
+  id: string;
+  challenger_team_id: string;
+  challenged_team_id: string;
+  participant_count: number;
+  outcome: DuelOutcome;
+  challenger_distance_meters: number;
+  challenged_distance_meters: number;
+  awards_points: boolean;
 }
 
 interface ScoreRow {
@@ -171,8 +204,17 @@ function toDuel(row: DuelRow): Duel {
     finishedAt: row.finished_at,
     result:
       outcome !== null && challenger !== null && challenged !== null
-        ? { challengerDistanceMeters: challenger, challengedDistanceMeters: challenged, outcome }
+        ? {
+            challengerDistanceMeters: challenger,
+            challengedDistanceMeters: challenged,
+            outcome,
+            points:
+              row.challenger_points !== null && row.challenged_points !== null
+                ? { challenger: row.challenger_points, challenged: row.challenged_points }
+                : null,
+          }
         : null,
+    awardsPoints: row.awards_points,
   };
 }
 
@@ -210,7 +252,12 @@ export class PgDuelRepository implements IDuelRepository {
       );
       const [reading] = await this.readings(client, viewerId, rows);
       if (!reading) return null;
-      return { ...reading, lineup: await this.lineup(client, reading, viewerId, query.hiddenIds) };
+      const opponentSide = reading.viewerSide === 'challenger' ? 'challenged' : 'challenger';
+      return {
+        ...reading,
+        lineup: await this.lineup(client, reading, viewerId, query.hiddenIds, reading.viewerSide),
+        opponentLineup: await this.lineup(client, reading, viewerId, query.hiddenIds, opponentSide),
+      };
     });
   }
 
@@ -280,15 +327,30 @@ export class PgDuelRepository implements IDuelRepository {
       const visible = await this.visibleMemberIds(client, myTeamId, captainId, proposal.hiddenIds);
       if (visible.length < proposal.participantCount) return { rollback: 'not-enough-members' };
 
-      // Duels hors délai de la paire : annulés à leur échéance, comme `settle`. L'index unique
-      // partiel `duels_open_pair_uniq` refuse ensuite tout autre duel ouvert de la paire.
+      // Un seul duel engagé par équipe (#199) : une proposition reçue n'engage pas, l'équipe
+      // défiée peut en recevoir plusieurs tant qu'elle n'en accepte aucune. Duels hors délai de
+      // l'une ou l'autre équipe : annulés à leur échéance, comme `settle`. Toute proposition qui
+      // concerne une équipe prend son verrou (ci-dessus) : la vérification qui suit ne peut pas
+      // être devancée.
       await client.query(
         `UPDATE duels SET status = 'cancelled', finished_at = pending_until
-          WHERE LEAST(challenger_team_id, challenged_team_id) = LEAST($1::uuid, $2::uuid)
-            AND GREATEST(challenger_team_id, challenged_team_id) = GREATEST($1::uuid, $2::uuid)
+          WHERE (challenger_team_id IN ($1::uuid, $2::uuid) OR challenged_team_id IN ($1::uuid, $2::uuid))
             AND status IN ('proposed', 'preparing') AND pending_until <= $3`,
         [myTeamId, opponent.id, at],
       );
+      const { rows: open } = await client.query<{ team_id: string }>(
+        `SELECT DISTINCT t.team_id
+           FROM duels d
+          CROSS JOIN LATERAL (VALUES (d.challenger_team_id), (d.challenged_team_id)) AS t(team_id)
+          WHERE (d.challenger_team_id IN ($1::uuid, $2::uuid) OR d.challenged_team_id IN ($1::uuid, $2::uuid))
+            AND ${engagesTeamSql('d', 't.team_id')}
+            AND t.team_id IN ($1::uuid, $2::uuid)`,
+        [myTeamId, opponent.id],
+      );
+      const busy = new Set(open.map((row) => row.team_id));
+      // Les annulations hors délai restent valables même si un autre duel est encore ouvert.
+      if (busy.has(myTeamId)) return { commit: 'team-duel-open' };
+      if (busy.has(opponent.id)) return { commit: 'opponent-duel-open' };
       const { rows: created } = await client.query<{ id: string }>(
         `INSERT INTO duels (challenger_team_id, challenged_team_id, sport, participant_count, status,
                             created_at, pending_until)
@@ -298,8 +360,8 @@ export class PgDuelRepository implements IDuelRepository {
         [myTeamId, opponent.id, proposal.sport, proposal.participantCount, at, proposal.pendingUntil],
       );
       const [duel] = created;
-      // Les annulations hors délai restent valables même si un autre duel est encore ouvert.
-      if (!duel) return { commit: 'already-open' };
+      // Filet de sécurité `duels_open_pair_uniq` : inatteignable sous les verrous ci-dessus.
+      if (!duel) return { commit: 'team-duel-open' };
       return { commit: { duelId: duel.id, challengerTeamName: myTeam.name, challengedCaptainId } };
     });
   }
@@ -327,9 +389,29 @@ export class PgDuelRepository implements IDuelRepository {
       const visible = await this.visibleMemberIds(client, duel.challengedTeamId, answer.captainId, answer.hiddenIds);
       if (visible.length < duel.participantCount) return { rollback: 'not-enough-members' };
 
+      // Plusieurs demandes reçues restent ouvertes (#199) : une seule peut être acceptée à la
+      // fois. Toute acceptation verrouille l'équipe défiée, donc deux acceptations simultanées
+      // se succèdent et la seconde voit la première. Un duel hors délai n'engage plus.
+      const { rowCount: engaged } = await client.query(
+        `SELECT 1 FROM duels
+          WHERE id <> $1 AND (challenger_team_id = $2 OR challenged_team_id = $2)
+            AND (status = 'active' OR (status = 'preparing' AND pending_until > $3))
+          LIMIT 1`,
+        [duel.id, duel.challengedTeamId, answer.at],
+      );
+      if (engaged) return { rollback: 'team-duel-open' };
+
       await client.query(
         `UPDATE duels SET status = 'preparing', answered_at = $2, pending_until = $3 WHERE id = $1`,
         [duel.id, answer.at, answer.pendingUntil],
+      );
+      // Seules les propositions ENVOYÉES par l'une des deux équipes sont annulées : elles
+      // l'engageraient dans un second duel. Les demandes reçues restent en attente (sans
+      // pouvoir être acceptées pendant ce duel) : annuler ce duel ne fait rien perdre d'autre.
+      await client.query(
+        `UPDATE duels SET status = 'cancelled', finished_at = LEAST(pending_until, $4)
+          WHERE id <> $1 AND status = 'proposed' AND challenger_team_id IN ($2::uuid, $3::uuid)`,
+        [duel.id, duel.challengerTeamId, duel.challengedTeamId, answer.at],
       );
       return { commit: 'accepted' };
     });
@@ -391,7 +473,8 @@ export class PgDuelRepository implements IDuelRepository {
       const { schedule } = confirmation;
       const { rowCount } = await client.query(
         `UPDATE duels d
-            SET status = 'active', starts_at = $2, competition_ends_at = $3, sync_ends_at = $4
+            SET status = 'active', starts_at = $2, competition_ends_at = $3, sync_ends_at = $4,
+                awards_points = TRUE
           WHERE d.id = $1 AND d.status = 'preparing'
             AND (SELECT count(*) FROM duel_participants p
                   WHERE p.duel_id = d.id AND p.side = 'challenger' AND p.confirmed_at IS NOT NULL) = d.participant_count
@@ -484,7 +567,7 @@ export class PgDuelRepository implements IDuelRepository {
       [duelIds],
     );
     // Issue : miroir de `duelOutcome`, égalité au mètre près (0 contre 0 compris).
-    await client.query(
+    const { rows: closed } = await client.query<ClosedDuelRow>(
       `UPDATE duels d
           SET status = 'closed', finished_at = $2,
               challenger_distance_meters = t.challenger,
@@ -499,9 +582,40 @@ export class PgDuelRepository implements IDuelRepository {
                  LEFT JOIN duel_participants p ON p.duel_id = totals.id AND p.confirmed_at IS NOT NULL
                 WHERE totals.id = ANY($1::uuid[])
                 GROUP BY totals.id) t
-        WHERE d.id = t.id AND d.status = 'active'`,
+        WHERE d.id = t.id AND d.status = 'active'
+        RETURNING d.id, d.challenger_team_id, d.challenged_team_id, d.participant_count, d.outcome,
+                  d.challenger_distance_meters, d.challenged_distance_meters, d.awards_points`,
       [duelIds, at],
     );
+    // Points d'équipe (#199) : calculés par le core depuis l'issue figée, une ligne par côté.
+    const awards = closed
+      .filter((row) => row.awards_points)
+      .flatMap((row) => {
+        const points = duelPoints(
+          row.outcome,
+          { challenger: row.challenger_distance_meters, challenged: row.challenged_distance_meters },
+          row.participant_count,
+        );
+        return [
+          { duelId: row.id, teamId: row.challenger_team_id, side: 'challenger', points: points.challenger },
+          { duelId: row.id, teamId: row.challenged_team_id, side: 'challenged', points: points.challenged },
+        ];
+      });
+    if (awards.length > 0) {
+      await client.query(
+        `INSERT INTO team_duel_points (duel_id, team_id, side, points, awarded_at)
+         SELECT duel_id, team_id, side, points, $5
+           FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::int[]) AS t(duel_id, team_id, side, points)
+         ON CONFLICT DO NOTHING`,
+        [
+          awards.map((award) => award.duelId),
+          awards.map((award) => award.teamId),
+          awards.map((award) => award.side),
+          awards.map((award) => award.points),
+          at,
+        ],
+      );
+    }
     await client.query(
       `INSERT INTO notifications (player_id, type, dedupe_key, payload)
        SELECT p.player_id, 'duel_closed', p.duel_id::text, jsonb_build_object('duelId', p.duel_id)
@@ -628,8 +742,16 @@ export class PgDuelRepository implements IDuelRepository {
     return {
       duel,
       teams: {
-        challenger: { id: row.challenger_team_id, name: row.challenger_name },
-        challenged: { id: row.challenged_team_id, name: row.challenged_name },
+        challenger: {
+          id: row.challenger_team_id,
+          name: row.challenger_name,
+          avatarUrl: teamAvatarPath(row.challenger_team_id, row.challenger_avatar_updated_at),
+        },
+        challenged: {
+          id: row.challenged_team_id,
+          name: row.challenged_name,
+          avatarUrl: teamAvatarPath(row.challenged_team_id, row.challenged_avatar_updated_at),
+        },
       },
       viewerSide,
       viewerRole: memberSide === viewerSide ? row.viewer_role : null,
@@ -665,12 +787,13 @@ export class PgDuelRepository implements IDuelRepository {
     return null;
   }
 
-  /** Sélection du côté du lecteur s'il est membre de l'équipe de ce côté ; joueurs masqués écartés. */
+  /** Sélection d'un côté, si le lecteur est membre de l'équipe de son côté ; joueurs masqués écartés. */
   private async lineup(
     db: Db,
     reading: DuelReading,
     viewerId: string,
     hiddenIds: readonly string[],
+    side: DuelReading['viewerSide'],
   ): Promise<DuelLineupEntry[] | null> {
     if (reading.viewerRole === null) return null;
     const { rows } = await db.query<LineupRow>(
@@ -680,7 +803,7 @@ export class PgDuelRepository implements IDuelRepository {
         WHERE dp.duel_id = $1 AND dp.side = $2
           AND (p.id = $3 OR (${visibleAccountSql('p')} AND NOT (p.id = ANY($4::uuid[]))))
         ORDER BY lower(p.username), p.id`,
-      [reading.duel.id, reading.viewerSide, viewerId, hiddenIds.filter(isUuid)],
+      [reading.duel.id, side, viewerId, hiddenIds.filter(isUuid)],
     );
     return rows.map((row) => ({ player: toPublicPlayer(row), confirmedAt: row.lineup_confirmed_at }));
   }
@@ -699,7 +822,7 @@ export class PgDuelRepository implements IDuelRepository {
     if (!pair) return null;
 
     const teams = await this.lockTeams(client, [pair.challenger_team_id, pair.challenged_team_id]);
-    const { rows } = await client.query<DuelRow>(`SELECT ${DUEL_COLUMNS} FROM duels d WHERE d.id = $1 FOR UPDATE`, [
+    const { rows } = await client.query<DuelRow>(`SELECT ${DUEL_COLUMNS} FROM duels d WHERE d.id = $1 FOR UPDATE OF d`, [
       duelId,
     ]);
     const [row] = rows;

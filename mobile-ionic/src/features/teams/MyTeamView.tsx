@@ -17,7 +17,11 @@ import {
 } from "../../services/teamsDto";
 import ProfileTabs, { type ProfileTab } from "../../components/ProfileTabs";
 import { panelId, tabId } from "../../components/profileTabIds";
-import { formatMemberCount } from "./teamFormat";
+import {
+  formatMemberCount,
+  formatTeamPoints,
+  formatTeamRank,
+} from "./teamFormat";
 import TeamAvatar from "./TeamAvatar";
 import TeamDuels from "./TeamDuels";
 import TeamInvitePlayers from "./TeamInvitePlayers";
@@ -25,6 +29,7 @@ import TeamLeaderboard from "./TeamLeaderboard";
 import TeamMembers from "./TeamMembers";
 import TeamProfileEditor from "./TeamProfileEditor";
 import TeamProfileLink from "./TeamProfileLink";
+import TeamRanking from "./TeamRanking";
 import TeamSportSchedule from "./TeamSportSchedule";
 
 export interface MyTeamViewProps {
@@ -174,6 +179,10 @@ export default function MyTeamView({
               <li className="sq-team-fact">
                 {formatMemberCount(team.members.length)}
               </li>
+              <li className="sq-team-fact">
+                {formatTeamPoints(team.points)}
+                {team.rank !== null && ` · ${formatTeamRank(team.rank)}`}
+              </li>
             </ul>
           </div>
         </div>
@@ -220,6 +229,10 @@ export default function MyTeamView({
           active={active && section === "classement"}
           refreshKey={rosterVersion}
           onTeamChanged={onTeamChanged}
+        />
+        <TeamRanking
+          active={active && section === "classement"}
+          myTeamId={team.id}
         />
       </div>
       <div {...sectionPanel("duels")}>

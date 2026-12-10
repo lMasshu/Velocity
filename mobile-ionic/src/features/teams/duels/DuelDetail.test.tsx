@@ -133,7 +133,7 @@ describe("détail d'un duel", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Proposé")).toBeInTheDocument();
     expect(timelineValue("Réponse attendue avant le")).toHaveTextContent(
-      /\(dans 1 jour et 16 heures\)$/,
+      /dans 1j:16h:\d{2}m$/,
     );
     expect(
       screen.getByText(
@@ -293,8 +293,8 @@ describe("détail d'un duel", () => {
       screen.getByRole("list", { name: "Sélection de ton équipe" }),
     ).toHaveTextContent("Confirmation attendue");
     expect(
-      screen.getByRole("list", { name: "Confirmations" }),
-    ).toHaveTextContent("Les Foulées 0 confirmé sur 2");
+      screen.getByRole("list", { name: "Équipes du duel" }),
+    ).toHaveTextContent("Les Foulées 0/2 confirmé");
     expect(
       screen.getByRole("button", { name: "Confirmer ma participation" }),
     ).toBeInTheDocument();
@@ -424,9 +424,7 @@ describe("détail d'un duel", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Confirmer ma participation" }),
     );
-    expect(
-      screen.getByText(/^Tu es le dernier participant attendu/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/tu es le dernier attendu\.$/)).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: "Je confirme ma participation" }),
     );
@@ -462,18 +460,14 @@ describe("détail d'un duel", () => {
     expect(scoreboard).toHaveTextContent(
       "Ta contribution individuelle 12,0 km",
     );
-    expect(timelineValue("Temps restant")).toHaveTextContent(
-      /^4 jours et 23 heures$/,
-    );
+    expect(timelineValue("Temps restant")).toHaveTextContent(/^4j:23h:\d{2}m$/);
 
     const players = screen.getByRole("list", {
       name: "Participants de ton équipe",
     });
     expect(within(players).getAllByRole("listitem")).toHaveLength(2);
     expect(
-      screen.getByText(
-        "Seul le total de l’équipe adverse est affiché, jamais ses participants ni leurs distances.",
-      ),
+      screen.getByText("Les distances de l’équipe adverse restent masquées."),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Annuler le duel" }),
@@ -496,7 +490,7 @@ describe("détail d'un duel", () => {
       ),
     ).toBeInTheDocument();
     expect(timelineValue("Date limite de synchronisation")).toHaveTextContent(
-      /\(dans 1[12] heures/,
+      /dans 1[12]h:\d{2}m/,
     );
   });
 

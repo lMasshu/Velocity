@@ -62,6 +62,9 @@ const MY_TEAM = {
   avatarEditableAt: null,
   maxMembers: 20,
   sport: { current: "run", next: null },
+  points: 0,
+  rank: 1,
+  hasOpenDuel: false,
   members: [
     {
       player: LEA,
@@ -87,6 +90,9 @@ const TEAM_PROFILE = {
   createdAt: "2026-11-02T18:04:11.532Z",
   memberCount: 7,
   sport: "bike",
+  points: 58,
+  rank: 2,
+  hasOpenDuel: false,
 };
 
 const PREPARING_DUEL = {

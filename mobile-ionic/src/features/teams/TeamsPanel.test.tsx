@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient, ApiError } from "../../services/apiClient";
 import type { MyTeamDto } from "../../services/teamsDto";
 import TeamsPanel from "./TeamsPanel";
@@ -51,6 +51,13 @@ function myTeamHeading() {
 
 describe("onglet Équipes", () => {
   afterEach(() => vi.restoreAllMocks());
+  // Classement général des équipes (#199), affiché avec ou sans équipe.
+  beforeEach(() => {
+    vi.spyOn(apiClient, "getTeamRanking").mockResolvedValue({
+      teams: [],
+      me: null,
+    });
+  });
 
   it("ne lit mon équipe que lorsque la page est affichée", async () => {
     mockSectionReads();

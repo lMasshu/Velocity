@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { Activity } from '../../../core/entities/activity.js';
-import type { Duel, DuelParticipant, DuelSide, DuelStatus } from '../../../core/entities/duel.js';
+import { isSimulatedRecording } from '../../../core/entities/activityRecording.js';
+import { DUEL_SIDES, type Duel, type DuelParticipant, type DuelSide, type DuelStatus } from '../../../core/entities/duel.js';
 import { activeAccountRestriction, toPublicPlayer, type Player } from '../../../core/entities/player.js';
-import type { TeamRole } from '../../../core/entities/team.js';
+import { teamAvatarPath, type TeamRole } from '../../../core/entities/team.js';
 import type {
   DuelAnswer,
+  DuelTeam,
   DuelAnswerRefusal,
   DuelCancelRefusal,
   DuelCaptainRequest,
@@ -34,12 +35,14 @@ import {
   duelOutcome,
   opposingSide,
   scoreDuel,
+  type DuelActivity,
 } from '../../../core/services/duelRules.js';
+import { duelPoints } from '../../../core/services/duelPoints.js';
 import type { InMemoryActivityRepository } from './inMemoryActivityRepo.js';
 import type { InMemoryPlayerRepository } from './inMemoryPlayerRepo.js';
-import type { InMemoryTeamRepository } from './inMemoryTeamRepo.js';
+import type { InMemoryTeamPoints, InMemoryTeamRepository } from './inMemoryTeamRepo.js';
 
-/** Statuts enregistrés d'un duel ouvert : un seul par paire d'équipes (`duels_open_pair_uniq`). */
+/** Statuts enregistrés d'un duel ouvert : un seul par équipe (#199). */
 const OPEN_STATUSES: readonly DuelStatus[] = ['proposed', 'preparing', 'active'];
 
 /** Joueur qui agit sur un duel ou le lit : son équipe actuelle et sa participation. */
@@ -76,7 +79,7 @@ const copyDuel = (duel: Duel): Duel => ({
     syncEndsAt: new Date(duel.schedule.syncEndsAt),
   },
   finishedAt: duel.finishedAt && new Date(duel.finishedAt),
-  result: duel.result && { ...duel.result },
+  result: duel.result && { ...duel.result, points: duel.result.points && { ...duel.result.points } },
 });
 
 const copyParticipant = (participant: DuelParticipant): DuelParticipant => ({
@@ -88,9 +91,15 @@ const copyParticipant = (participant: DuelParticipant): DuelParticipant => ({
 const teamIdOf = (duel: Duel, side: DuelSide) =>
   side === 'challenger' ? duel.challengerTeamId : duel.challengedTeamId;
 
-const isPair = (duel: Duel, teamA: string, teamB: string) =>
-  (duel.challengerTeamId === teamA && duel.challengedTeamId === teamB) ||
-  (duel.challengerTeamId === teamB && duel.challengedTeamId === teamA);
+const involves = (duel: Duel, teamId: string) =>
+  duel.challengerTeamId === teamId || duel.challengedTeamId === teamId;
+
+/** Préparé, en cours, ou proposé par l'équipe : une proposition reçue n'engage pas (#199). */
+const engagesTeam = (duel: Duel, teamId: string) =>
+  involves(duel, teamId) &&
+  (duel.status === 'preparing' ||
+    duel.status === 'active' ||
+    (duel.status === 'proposed' && duel.challengerTeamId === teamId));
 
 /**
  * Duels en mémoire (tests et développement sans PostgreSQL), mêmes règles que
@@ -118,6 +127,8 @@ export class InMemoryDuelRepository implements IDuelRepository {
     teams.useDuelHooks({
       memberLeft: (teamId, playerId) => this.releaseSelection(teamId, playerId),
       teamClosed: (teamId, at) => this.cancelNotStarted(teamId, at),
+      pointsAwarded: () => this.pointsAwarded(),
+      hasOpenDuel: (teamId, at) => this.hasOpenDuel(teamId, at),
     });
   }
 
@@ -129,7 +140,12 @@ export class InMemoryDuelRepository implements IDuelRepository {
     const duel = this.duels.get(query.duelId);
     const reading = duel && this.reading(duel, query.viewerId);
     if (!reading) return null;
-    return { ...reading, lineup: this.lineup(reading, query.viewerId, query.hiddenIds) };
+    const opponentSide = reading.viewerSide === 'challenger' ? 'challenged' : 'challenger';
+    return {
+      ...reading,
+      lineup: this.lineup(reading, query.viewerId, query.hiddenIds, reading.viewerSide),
+      opponentLineup: this.lineup(reading, query.viewerId, query.hiddenIds, opponentSide),
+    };
   }
 
   async listForViewer(query: {
@@ -166,12 +182,21 @@ export class InMemoryDuelRepository implements IDuelRepository {
       const visible = this.visibleMemberIds(team.id, proposal.captainId, proposal.hiddenIds);
       if (visible.size < proposal.participantCount) return 'not-enough-members';
 
-      // Duels hors délai de la paire : annulés à leur échéance, comme `settle`.
-      const pair = [...this.duels.values()].filter((duel) => isPair(duel, team.id, opponent.id));
-      for (const duel of pair) {
+      // Un seul duel engagé par équipe (#199) : une proposition reçue n'engage pas. Duels hors
+      // délai de l'une ou l'autre équipe : annulés à leur échéance, comme `settle`.
+      const concerned = [...this.duels.values()].filter(
+        (duel) => involves(duel, team.id) || involves(duel, opponent.id),
+      );
+      for (const duel of concerned) {
         if (this.isOverdue(duel, proposal.at)) this.cancelAt(duel, duel.pendingUntil);
       }
-      if (pair.some((duel) => OPEN_STATUSES.includes(duel.status))) return 'already-open';
+      if (concerned.some((duel) => engagesTeam(duel, team.id))) return 'team-duel-open';
+      if (concerned.some((duel) => engagesTeam(duel, opponent.id))) return 'opponent-duel-open';
+      // Filet de l'index `duels_open_pair_uniq` : un seul duel ouvert par paire.
+      const pairOpen = concerned.some(
+        (duel) => OPEN_STATUSES.includes(duel.status) && involves(duel, team.id) && involves(duel, opponent.id),
+      );
+      if (pairOpen) return 'team-duel-open';
 
       const duel: Duel = {
         id: randomUUID(),
@@ -186,6 +211,7 @@ export class InMemoryDuelRepository implements IDuelRepository {
         schedule: null,
         finishedAt: null,
         result: null,
+        awardsPoints: false,
       };
       this.duels.set(duel.id, duel);
       return { duelId: duel.id, challengerTeamName: team.name, challengedCaptainId };
@@ -211,9 +237,28 @@ export class InMemoryDuelRepository implements IDuelRepository {
       const visible = this.visibleMemberIds(duel.challengedTeamId, answer.captainId, answer.hiddenIds);
       if (visible.size < duel.participantCount) return 'not-enough-members';
 
+      // Une seule demande reçue acceptée à la fois (même règle que PostgreSQL).
+      const busy = [...this.duels.values()].some(
+        (other) =>
+          other.id !== duel.id &&
+          involves(other, duel.challengedTeamId) &&
+          (other.status === 'active' ||
+            (other.status === 'preparing' && other.pendingUntil.getTime() > answer.at.getTime())),
+      );
+      if (busy) return 'team-duel-open';
+
       duel.status = 'preparing';
       duel.answeredAt = new Date(answer.at);
       duel.pendingUntil = new Date(answer.pendingUntil);
+      // Seules les propositions envoyées par l'une des deux équipes sont annulées ; les
+      // demandes reçues restent en attente.
+      for (const other of this.duels.values()) {
+        const sentByPair =
+          other.challengerTeamId === duel.challengerTeamId || other.challengerTeamId === duel.challengedTeamId;
+        if (other.id !== duel.id && other.status === 'proposed' && sentByPair) {
+          this.cancelAt(other, new Date(Math.min(other.pendingUntil.getTime(), answer.at.getTime())));
+        }
+      }
       return 'accepted';
     });
   }
@@ -251,7 +296,7 @@ export class InMemoryDuelRepository implements IDuelRepository {
         });
         addedPlayerIds.push(playerId);
       }
-      return { addedPlayerIds, opponentTeamName: this.teamName(teamIdOf(duel, opposingSide(side))) };
+      return { addedPlayerIds, opponentTeamName: this.duelTeam(teamIdOf(duel, opposingSide(side))).name };
     });
   }
 
@@ -265,6 +310,7 @@ export class InMemoryDuelRepository implements IDuelRepository {
       if (!this.bothSidesConfirmed(duel)) return 'confirmed';
 
       duel.status = 'active';
+      duel.awardsPoints = true;
       duel.schedule = {
         startsAt: new Date(confirmation.schedule.startsAt),
         competitionEndsAt: new Date(confirmation.schedule.competitionEndsAt),
@@ -328,7 +374,7 @@ export class InMemoryDuelRepository implements IDuelRepository {
       }
 
       for (const duel of toCancel) this.cancelAt(duel, duel.pendingUntil);
-      const activities = this.activities.all();
+      const activities = this.duelActivities();
       for (const duel of toClose) this.close(duel, activities, at);
 
       return { cancelledIds: toCancel.map((duel) => duel.id), closedIds: toClose.map((duel) => duel.id) };
@@ -353,8 +399,8 @@ export class InMemoryDuelRepository implements IDuelRepository {
     return {
       duel: copyDuel(duel),
       teams: {
-        challenger: { id: duel.challengerTeamId, name: this.teamName(duel.challengerTeamId) },
-        challenged: { id: duel.challengedTeamId, name: this.teamName(duel.challengedTeamId) },
+        challenger: this.duelTeam(duel.challengerTeamId),
+        challenged: this.duelTeam(duel.challengedTeamId),
       },
       viewerSide: actor.viewerSide,
       viewerRole: actor.memberSide === actor.viewerSide ? actor.role : null,
@@ -372,7 +418,7 @@ export class InMemoryDuelRepository implements IDuelRepository {
   ): DuelDistances | null {
     const confirmedViewer = viewer !== null && viewer.confirmedAt !== null ? viewer : null;
     if (duel.status === 'active') {
-      const score = scoreDuel(duel, participants, this.activities.all());
+      const score = scoreDuel(duel, participants, this.duelActivities());
       return {
         challenger: score.totals.challenger,
         challenged: score.totals.challenged,
@@ -389,14 +435,19 @@ export class InMemoryDuelRepository implements IDuelRepository {
     return null;
   }
 
-  /** Sélection du côté du lecteur s'il est membre de l'équipe de ce côté ; joueurs masqués écartés. */
-  private lineup(reading: DuelReading, viewerId: string, hiddenIds: readonly string[]): DuelLineupEntry[] | null {
+  /** Sélection d'un côté, si le lecteur est membre de l'équipe de son côté ; joueurs masqués écartés. */
+  private lineup(
+    reading: DuelReading,
+    viewerId: string,
+    hiddenIds: readonly string[],
+    side: DuelReading['viewerSide'],
+  ): DuelLineupEntry[] | null {
     if (reading.viewerRole === null) return null;
     const hidden = new Set(hiddenIds);
     const players = this.playersById();
     const entries: DuelLineupEntry[] = [];
     for (const participant of this.participantsOf(reading.duel.id).values()) {
-      if (participant.side !== reading.viewerSide) continue;
+      if (participant.side !== side) continue;
       const player = players.get(participant.playerId);
       if (!player) continue;
       const masked = hidden.has(player.id) || activeAccountRestriction(player) !== null;
@@ -450,7 +501,7 @@ export class InMemoryDuelRepository implements IDuelRepository {
   }
 
   /** Clôture : contributions, totaux et issue figés, comme la transaction PostgreSQL. */
-  private close(duel: Duel, activities: readonly Activity[], at: Date): void {
+  private close(duel: Duel, activities: readonly DuelActivity[], at: Date): void {
     const participants = [...this.participantsOf(duel.id).values()];
     const score = scoreDuel(duel, participants, activities);
     for (const participant of participants) {
@@ -460,11 +511,42 @@ export class InMemoryDuelRepository implements IDuelRepository {
     }
     duel.status = 'closed';
     duel.finishedAt = new Date(at);
+    const outcome = duelOutcome(score.totals.challenger, score.totals.challenged);
     duel.result = {
       challengerDistanceMeters: score.totals.challenger,
       challengedDistanceMeters: score.totals.challenged,
-      outcome: duelOutcome(score.totals.challenger, score.totals.challenged),
+      outcome,
+      points: duel.awardsPoints ? duelPoints(outcome, score.totals, duel.participantCount) : null,
     };
+  }
+
+  /** Sorties du dépôt mémoire, marquées comme la colonne `activities.is_simulated`. */
+  private duelActivities(): DuelActivity[] {
+    return this.activities.all().map((activity) => ({
+      ...activity,
+      isSimulated: isSimulatedRecording(activity.recording),
+    }));
+  }
+
+  /** Points d'équipe de chaque côté des duels clos qui en rapportent (`team_duel_points`). */
+  private pointsAwarded(): InMemoryTeamPoints[] {
+    return [...this.duels.values()].flatMap((duel): InMemoryTeamPoints[] => {
+      const { result, finishedAt } = duel;
+      if (!result?.points || finishedAt === null) return [];
+      return DUEL_SIDES.map((side) => ({
+        teamId: teamIdOf(duel, side),
+        points: result.points?.[side] ?? 0,
+        awardedAt: new Date(finishedAt),
+        result: result.outcome === 'draw' ? 'draw' : result.outcome === side ? 'win' : 'loss',
+      }));
+    });
+  }
+
+  /** Duel qui engage l'équipe et n'est pas échu à `at` (`ITeamRepository.standing`). */
+  private hasOpenDuel(teamId: string, at: Date): boolean {
+    return [...this.duels.values()].some(
+      (duel) => engagesTeam(duel, teamId) && (duel.status === 'active' || duel.pendingUntil.getTime() > at.getTime()),
+    );
   }
 
   /** Proposition ou préparation dont l'échéance est passée à `at`. */
@@ -531,10 +613,10 @@ export class InMemoryDuelRepository implements IDuelRepository {
     return captainId ?? null;
   }
 
-  private teamName(teamId: string): string {
+  private duelTeam(teamId: string): DuelTeam {
     const team = this.teams.teamById(teamId);
     if (!team) throw new Error(`Équipe ${teamId} introuvable pour un duel`);
-    return team.name;
+    return { id: team.id, name: team.name, avatarUrl: teamAvatarPath(team.id, team.avatarUpdatedAt) };
   }
 
   private participantsOf(duelId: string): Map<string, DuelParticipant> {

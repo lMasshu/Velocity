@@ -4,6 +4,7 @@ import type { MyTeamDto } from "../../services/teamsDto";
 import MyTeamView from "./MyTeamView";
 import ReceivedTeamInvitations from "./ReceivedTeamInvitations";
 import TeamCreateForm from "./TeamCreateForm";
+import TeamRanking from "./TeamRanking";
 import { useTeamResource } from "./useTeamResource";
 import "./Teams.css";
 
@@ -126,6 +127,7 @@ export default function TeamsPanel({ active }: TeamsPanelProps) {
             }
             onAlreadyInTeam={refreshTeam}
           />
+          <TeamRanking active={active} myTeamId={null} />
         </>
       )}
 

@@ -124,10 +124,12 @@ function inviterParLaRecherche(compte: Compte) {
 
 function ouvrirDuel(adversaire: string) {
   ouvrirSectionEquipe("Duels");
-  cy.get(`button[aria-label="Voir le duel contre ${adversaire}"]`).click();
-  cy.contains(".sq-duel-detail h3", `Duel contre ${adversaire}`).should(
-    "be.visible",
-  );
+  // Le bouton de la carte nomme l'action attendue (« Répondre au duel »…) ou « Voir le duel ».
+  cy.contains(".sq-duel-card", `Contre ${adversaire}`)
+    .find(".sq-duel-card-open")
+    .click();
+  // Duel proposé : déplié dans sa carte, sans titre ; les autres ouvrent le détail.
+  cy.contains(".sq-duel-detail", adversaire).should("be.visible");
 }
 
 function cocherCandidat(compte: Compte) {
@@ -387,7 +389,7 @@ describe(
       visiter(hugo, "/amis?onglet=equipes&section=duels");
       cy.contains(".sq-duel-card", `Contre ${ALPHA}`).should(
         "contain.text",
-        "À toi de répondre.",
+        "Répondre au duel",
       );
       ouvrirDuel(ALPHA);
       actionDuDuel("Accepter le duel").click();
@@ -395,10 +397,9 @@ describe(
         '[role="status"]',
         "Duel accepté : chaque équipe a jusqu’au",
       ).should("be.visible");
-      cy.get(".sq-duel-detail .sq-duel-badge").should(
-        "have.text",
-        "En préparation",
-      );
+      cy.contains(".sq-duel-card", `Contre ${ALPHA}`)
+        .find(".sq-duel-badge")
+        .should("have.text", "En préparation");
     });
 
     it("le duel reste en préparation tant qu’il manque une confirmation, puis commence à la dernière", () => {
@@ -456,12 +457,12 @@ describe(
         "En préparation",
       );
       cy.contains(
-        '[aria-label="Confirmations"] > li',
-        `${BRAVO} 1 confirmé sur 2`,
+        '[aria-label="Équipes du duel"] > li',
+        `${BRAVO} 1/2 confirmé`,
       ).should("be.visible");
       cy.contains(
-        '[aria-label="Confirmations"] > li',
-        `${ALPHA} 2 confirmés sur 2`,
+        '[aria-label="Équipes du duel"] > li',
+        `${ALPHA} 2/2 confirmés`,
       ).should("be.visible");
       actionDuDuel("Modifier la sélection").click();
       cocherCandidat(ines);
@@ -482,13 +483,13 @@ describe(
       visiter(ines, "/amis?onglet=equipes&section=duels");
       cy.contains(".sq-duel-card", `Contre ${ALPHA}`).should(
         "contain.text",
-        "Ta confirmation est attendue.",
+        "Confirmer ma participation",
       );
       ouvrirDuel(ALPHA);
       actionDuDuel("Confirmer ma participation").click();
       cy.contains(
         ".sq-duel-confirm",
-        "Tu es le dernier participant attendu : le duel commencera dès ta confirmation.",
+        "Le duel démarre dès ta confirmation : tu es le dernier attendu.",
       ).should("be.visible");
       cy.contains(
         ".sq-duel-confirm button",
@@ -565,10 +566,18 @@ describe(
         expect(body.duel.myTeam.distanceMeters).to.eq(2500);
         expect(body.duel.opponent.distanceMeters).to.eq(4000);
         expect(body.duel.me.contributionMeters).to.eq(0);
-        // Jamais la liste ni les contributions de l'équipe adverse, ni aucun tracé.
+        // Les participants adverses sont listés (#199), jamais leurs contributions ni aucun
+        // tracé ; les non-participants n'apparaissent pas.
         const reponse = JSON.stringify(body);
-        for (const adverse of [alice, bob, chloe, dan]) {
-          expect(reponse).not.to.contain(adverse.id);
+        for (const entry of body.duel.opponentLineup) {
+          expect(Object.keys(entry)).to.have.members([
+            "player",
+            "alias",
+            "confirmed",
+          ]);
+        }
+        for (const absent of [chloe, dan]) {
+          expect(reponse).not.to.contain(absent.id);
         }
         expect(reponse).not.to.contain("coordinates");
       });
@@ -646,6 +655,9 @@ describe(
               "createdAt",
               "memberCount",
               "sport",
+              "points",
+              "rank",
+              "hasOpenDuel",
             );
           });
           visiter(dan, "/amis?onglet=equipes");

@@ -16,6 +16,7 @@ import {
   TEAM_MAX_PENDING_INVITATIONS,
   TEAM_NAME_MAX_LENGTH,
   TEAM_NAME_MIN_LENGTH,
+  TEAM_RANKING_MAX_LIMIT,
   TEAM_SEARCH_MAX_LENGTH,
   TEAM_SEARCH_MIN_LENGTH,
   type TeamSportSchedule,
@@ -23,7 +24,7 @@ import {
 import type {
   ReceivedTeamInvitation,
   SentTeamInvitation,
-  TeamProfileView,
+  TeamStanding,
   TeamSummary,
 } from '../../core/ports/teamRepository.js';
 import { AVATAR_MAX_BYTES, InvalidAvatarError } from '../../core/services/avatarService.js';
@@ -32,6 +33,8 @@ import {
   TeamProfileCooldownError,
   type MyTeamView,
   type TeamLeaderboardView,
+  type TeamPublicProfile,
+  type TeamRankingView,
   type TeamRefusal,
   type TeamService,
 } from '../../core/services/teamService.js';
@@ -55,6 +58,9 @@ const teamSearchQuery = z.object({
   search: z.string().trim().min(TEAM_SEARCH_MIN_LENGTH).max(TEAM_SEARCH_MAX_LENGTH).optional(),
   sort: z.enum(['name', 'members']).default('name'),
   page: z.coerce.number().int().min(1).max(100_000).default(1),
+});
+const teamRankingQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(TEAM_RANKING_MAX_LIMIT).default(TEAM_RANKING_MAX_LIMIT),
 });
 
 const INVALID_TEAM = `Nom d’équipe (${TEAM_NAME_MIN_LENGTH} à ${TEAM_NAME_MAX_LENGTH} caractères) ou sport invalide.`;
@@ -159,7 +165,12 @@ export function teamSummaryResponse(team: TeamSummary) {
   return { id: team.id, name: team.name, avatarUrl: team.avatarUrl, memberCount: team.memberCount, sport: team.sport };
 }
 
-function teamProfileResponse(team: TeamProfileView) {
+/** Points d'équipe (#199), recopiés champ par champ. */
+function standingFields(standing: TeamStanding) {
+  return { points: standing.points, rank: standing.rank, hasOpenDuel: standing.hasOpenDuel };
+}
+
+function teamProfileResponse(team: TeamPublicProfile) {
   return {
     id: team.id,
     name: team.name,
@@ -167,6 +178,21 @@ function teamProfileResponse(team: TeamProfileView) {
     createdAt: team.createdAt.toISOString(),
     memberCount: team.memberCount,
     sport: team.sport,
+    ...standingFields(team.standing),
+  };
+}
+
+function teamRankingResponse(view: TeamRankingView) {
+  return {
+    teams: view.teams.map((entry) => ({
+      rank: entry.rank,
+      team: teamSummaryResponse(entry.team),
+      points: entry.points,
+      wins: entry.wins,
+      draws: entry.draws,
+      losses: entry.losses,
+    })),
+    me: view.me && { rank: view.me.rank, points: view.me.points },
   };
 }
 
@@ -190,6 +216,7 @@ function myTeamResponse(view: MyTeamView) {
     avatarEditableAt: view.avatarEditableAt?.toISOString() ?? null,
     maxMembers: TEAM_MAX_MEMBERS,
     sport: sportScheduleResponse(view.sport),
+    ...standingFields(view.standing),
     members: view.members.map((member) => ({
       player: teamPlayerResponse(member.player),
       role: member.role,
@@ -270,6 +297,14 @@ export function registerTeamRoutes(
   app.get('/api/teams/me', readOptions, async (req) => {
     const team = await teams.myTeam(req.user.sub);
     return { team: team ? myTeamResponse(team) : null };
+  });
+
+  // Classement général par points d'équipe (#199) : avant `/api/teams/:teamId` pour la lecture,
+  // Fastify préférant de toute façon la route statique.
+  app.get('/api/teams/leaderboard', limitedOptions(30, '1 minute'), async (req, reply) => {
+    const query = teamRankingQuery.safeParse(req.query);
+    if (!query.success) return reply.code(400).send({ error: 'Limite invalide.' });
+    return teamRankingResponse(await teams.teamRanking(req.user.sub, query.data.limit));
   });
 
   app.get('/api/teams/:teamId', readOptions, async (req, reply) => {

@@ -25,7 +25,11 @@ const NOT_ENOUGH_MEMBERS = {
   code: 'NOT_ENOUGH_MEMBERS',
   error: 'Ton équipe n’a pas assez de membres pour ce nombre de participants.',
 };
-const DUEL_ALREADY_OPEN = { code: 'DUEL_ALREADY_OPEN', error: 'Un duel est déjà ouvert avec cette équipe.' };
+const TEAM_DUEL_ALREADY_OPEN = { code: 'TEAM_DUEL_ALREADY_OPEN', error: 'Ton équipe a déjà un duel en cours.' };
+const OPPONENT_DUEL_ALREADY_OPEN = {
+  code: 'OPPONENT_DUEL_ALREADY_OPEN',
+  error: 'Cette équipe a déjà un duel en cours.',
+};
 const DUEL_NOT_PROPOSED = { code: 'DUEL_NOT_PROPOSED', error: 'Ce duel n’attend plus de réponse.' };
 const DUEL_NOT_PREPARING = { code: 'DUEL_NOT_PREPARING', error: 'Ce duel n’est pas en préparation.' };
 const SELECTION_TOO_LARGE = {
@@ -69,10 +73,17 @@ interface DuelBody {
     confirmedCount: number;
     distanceMeters: number | null;
   };
-  opponent: { id: string; name: string; confirmedCount: number; distanceMeters: number | null };
+  opponent: {
+    id: string;
+    name: string;
+    avatarUrl: string | null;
+    confirmedCount: number;
+    distanceMeters: number | null;
+  };
   me: { role: string | null; selected: boolean; confirmed: boolean; contributionMeters: number | null };
   result: { winnerTeamId: string | null; draw: boolean } | null;
   lineup?: { player: PlayerBody; confirmed: boolean }[] | null;
+  opponentLineup?: { player: PlayerBody | null; alias: string | null; confirmed: boolean }[] | null;
 }
 
 interface NotificationBody {
@@ -351,20 +362,31 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
           confirmedCount: 0,
           distanceMeters: null,
         },
-        opponent: { id: a.rapides, name: 'Club des Rapides', confirmedCount: 0, distanceMeters: null },
+        opponent: { id: a.rapides, name: 'Club des Rapides', avatarUrl: null, confirmedCount: 0, distanceMeters: null },
         me: { role: 'captain', selected: false, confirmed: false, contributionMeters: null },
         result: null,
         lineup: [],
+        opponentLineup: [],
       },
     });
 
-    // Un seul duel ouvert par paire, dans un sens comme dans l'autre.
-    expectReply(await propose(a.lea, a.rapides, 1), 409, DUEL_ALREADY_OPEN);
-    expectReply(await propose(a.max, a.foulees, 1), 409, DUEL_ALREADY_OPEN);
+    // Un seul duel engagé par équipe (#199) : Les Foulées, qui ont proposé, ne peuvent ni
+    // proposer ni être défiées ; une proposition reçue n'engage pas Le Club des Rapides.
+    expectReply(await propose(a.lea, a.rapides, 1), 409, TEAM_DUEL_ALREADY_OPEN);
+    expectReply(await propose(a.max, a.foulees, 1), 409, OPPONENT_DUEL_ALREADY_OPEN);
+    const nord = await newTeam('Nord', sam);
+    expectReply(await propose(sam, a.foulees, 1), 409, OPPONENT_DUEL_ALREADY_OPEN);
+    expectReply(await propose(a.lea, nord, 1), 409, TEAM_DUEL_ALREADY_OPEN);
+    const fromNord = await proposed(sam, a.rapides, 1);
 
     const received = await notificationsOf(a.max, 'duel_received');
-    expect(received).toHaveLength(1);
-    expect(received[0]?.data).toEqual({ duelId: duel.id, teamName: 'Les Foulées' });
+    expect(received.map((entry) => entry.data)).toEqual(
+      expect.arrayContaining([
+        { duelId: duel.id, teamName: 'Les Foulées' },
+        { duelId: fromNord.id, teamName: 'Nord' },
+      ]),
+    );
+    expect(received).toHaveLength(2);
     expect(await notificationsOf(a.zoe, 'duel_received')).toEqual([]);
   });
 
@@ -444,8 +466,9 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
 
   it('répond au duel : refus, acceptation à effectif suffisant, échéances dépassées', async () => {
     const a = await arena();
-    const sam = await newPlayer('sam');
+    const [sam, tom] = [await newPlayer('sam'), await newPlayer('tom')];
     const nord = await newTeam('Nord', sam);
+    await newTeam('Sud', tom);
 
     const first = await proposed(a.lea, a.rapides);
     clock = later(HOUR_MS);
@@ -475,8 +498,9 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
     });
     expect(accepted.myTeam).toMatchObject({ id: a.foulees, side: 'challenged' });
 
-    // Préparation hors délai : présentée annulée à son échéance, sans action possible.
-    const third = await proposed(a.lea, nord, 1);
+    // Préparation hors délai : présentée annulée à son échéance, sans action possible. Les
+    // Foulées sont occupées par ce duel : Sud propose à Nord.
+    const third = await proposed(tom, nord, 1);
     clock = later(74 * HOUR_MS);
     expectReply(await select(a.lea, second.id, [a.lea]), 409, DUEL_NOT_PREPARING);
     expectReply(await confirm(a.hugo, second.id), 409, DUEL_NOT_PREPARING);
@@ -490,7 +514,7 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
     // proposition l'annule d'abord.
     expect(third.pendingUntil).toBe(iso(50 * HOUR_MS));
     expectReply(await answer(sam, third.id, true), 409, DUEL_NOT_PROPOSED);
-    const again = await proposed(a.lea, nord, 1);
+    const again = await proposed(tom, nord, 1);
     expect(again.id).not.toBe(third.id);
     expect(await seen(sam, third.id)).toMatchObject({
       status: 'cancelled',
@@ -530,12 +554,29 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
     expect((await seen(a.hugo, duel.id)).me.confirmed).toBe(false);
     expect(duelOf(await confirm(a.hugo, duel.id)).myTeam.confirmedCount).toBe(2);
 
-    // L'adversaire voit les effectifs, jamais la sélection ni les joueurs de l'autre côté.
+    // L'adversaire voit qui participe : un compte public par son profil, un compte privé sous un
+    // alias propre au duel, sans identifiant ni distance.
+    const hugoPrivate = await app.inject({
+      method: 'PUT',
+      url: '/api/players/me/visibility',
+      headers: a.hugo.headers,
+      payload: { accountVisibility: 'private' },
+    });
+    expect(hugoPrivate.statusCode, hugoPrivate.body).toBe(200);
     const fromMax = await read(a.max, duel.id);
     expect(duelOf(fromMax).opponent.confirmedCount).toBe(2);
     expect(duelOf(fromMax).lineup).toEqual([]);
-    expect(fromMax.body).not.toContain(a.lea.playerId);
+    const opponents = duelOf(fromMax).opponentLineup ?? [];
+    expect(opponents.map((entry) => [entry.player?.username ?? null, entry.confirmed])).toEqual([
+      [null, true],
+      ['lea', true],
+    ]);
+    expect(opponents[0]?.alias).toMatch(/^user-[0-9a-f]{10}$/);
+    expect(opponents[1]?.alias).toBeNull();
     expect(fromMax.body).not.toContain(a.hugo.playerId);
+    expect(fromMax.body).not.toContain('"hugo"');
+    expect((await seen(a.max, duel.id)).opponentLineup?.[0]?.alias).toBe(opponents[0]?.alias);
+    expect((await seen(a.lea, duel.id)).opponentLineup).toEqual([]);
 
     // Retiré : il perd sa confirmation ; gardé : il garde la sienne ; repris : il doit reconfirmer.
     expect(lineupOf(duelOf(await select(a.lea, duel.id, [a.lea, a.ines])))).toEqual([
@@ -628,8 +669,9 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
 
   it('départ, retrait ou fermeture d’équipe pendant la préparation ; liste figée après le départ', async () => {
     const a = await arena();
-    const [sam, tom] = [await newPlayer('sam'), await newPlayer('tom')];
+    const [sam, tom, eve] = [await newPlayer('sam'), await newPlayer('tom'), await newPlayer('eve')];
     await newTeam('Nord', sam);
+    const sud = await newTeam('Sud', eve);
 
     const duel = await proposed(a.lea, a.rapides);
     expectReply(await answer(a.max, duel.id, true), 200);
@@ -648,11 +690,11 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
     expectReply(await read(a.bob, duel.id), 404, DUEL_NOT_FOUND);
 
     // Fermeture d'une équipe : ses duels qui n'ont pas démarré sont annulés.
-    const closing = await proposed(sam, a.foulees, 1);
-    expectReply(await answer(a.lea, closing.id, true), 200);
+    const closing = await proposed(sam, sud, 1);
+    expectReply(await answer(eve, closing.id, true), 200);
     clock = later(HOUR_MS);
     await leave(sam);
-    expect(await seen(a.lea, closing.id)).toMatchObject({ status: 'cancelled', finishedAt: iso(HOUR_MS) });
+    expect(await seen(eve, closing.id)).toMatchObject({ status: 'cancelled', finishedAt: iso(HOUR_MS) });
     expectReply(await read(sam, closing.id), 404, DUEL_NOT_FOUND);
 
     // Départ du duel, puis changements d'équipe : la liste ne bouge plus.
@@ -735,16 +777,18 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
       me: { contributionMeters: 7_002 },
       result: null,
     });
-    expect(fromLea.body).not.toContain(a.max.playerId);
-    expect(fromLea.body).not.toContain(a.zoe.playerId);
+    // Participants adverses listés (#199), jamais leurs distances.
+    const noDistances = (body: DuelBody) =>
+      (body.opponentLineup ?? []).every((entry) => Object.keys(entry).sort().join() === 'alias,confirmed,player');
+    expect(noDistances(duelOf(fromLea))).toBe(true);
     const fromMax = await read(a.max, duel.id);
     expect(duelOf(fromMax)).toMatchObject({
       myTeam: { distanceMeters: 4_000 },
       opponent: { distanceMeters: 10_002 },
       me: { contributionMeters: 4_000 },
     });
-    expect(fromMax.body).not.toContain(a.lea.playerId);
-    expect(fromMax.body).not.toContain(a.hugo.playerId);
+    expect(noDistances(duelOf(fromMax))).toBe(true);
+    expect(fromMax.body).not.toContain('7002');
     expect((await seen(a.hugo, duel.id)).me.contributionMeters).toBe(3_000);
     expect((await seen(a.ines, duel.id)).me).toEqual({
       role: 'member',
@@ -773,10 +817,12 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
       myTeam: { distanceMeters: 10_002 },
       opponent: { distanceMeters: 6_500 },
       me: { contributionMeters: 7_002 },
-      result: { winnerTeamId: a.foulees, draw: false },
+      // Points d'équipe (#199) : 100 + 2 pour le second participant ; l'effort du perdant,
+      // 6 500 m sur 10 002 m, lui vaut 80 % × 102 × 0,65, arrondi à l'inférieur.
+      result: { winnerTeamId: a.foulees, draw: false, points: { myTeam: 102, opponent: 53 } },
     });
     const closedForMax = await seen(a.max, duel.id);
-    expect(closedForMax.result).toEqual(closedForLea.result);
+    expect(closedForMax.result).toEqual({ winnerTeamId: a.foulees, draw: false, points: { myTeam: 53, opponent: 102 } });
     expect(closedForMax).toMatchObject({ myTeam: { distanceMeters: 6_500 }, opponent: { distanceMeters: 10_002 } });
 
     // Figé : une sortie ajoutée après la clôture, même datée dans les bornes, ne change plus rien.
@@ -787,7 +833,7 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
     });
     const frozen = await seen(a.zoe, duel.id);
     expect(frozen).toMatchObject({ myTeam: { distanceMeters: 6_500 }, me: { contributionMeters: 2_500 } });
-    expect(frozen.result).toEqual(closedForLea.result);
+    expect(frozen.result).toEqual(closedForMax.result);
 
     for (const participant of [a.lea, a.hugo, a.max, a.zoe]) {
       expect((await notificationsOf(participant, 'duel_closed')).map((n) => n.data)).toEqual([{ duelId: duel.id }]);
@@ -807,7 +853,8 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
     await addActivity(a.max, { startedAt: later(2 * HOUR_MS), distanceMeters: 4_199.6 });
 
     clock = later(8 * DAY_MS + MINUTE_MS);
-    const draw = { winnerTeamId: null, draw: true };
+    // Égalité : chacun la moitié des 100 points de la victoire (#199).
+    const draw = { winnerTeamId: null, draw: true, points: { myTeam: 50, opponent: 50 } };
     expect(await seen(a.lea, first.id)).toMatchObject({
       status: 'closed',
       myTeam: { distanceMeters: 4_200 },
@@ -824,9 +871,64 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
         myTeam: { distanceMeters: 0 },
         opponent: { distanceMeters: 0 },
         me: { contributionMeters: 0 },
-        result: draw,
+        // 0 contre 0 : aucun effort, aucun point.
+        result: { winnerTeamId: null, draw: true, points: { myTeam: 0, opponent: 0 } },
       });
     }
+  });
+
+  it('classement des équipes : points d’un duel clos, rang, duel en cours et blocages (#199)', async () => {
+    interface RankingBody {
+      teams: { rank: number; team: { id: string }; points: number; wins: number; draws: number; losses: number }[];
+      me: { rank: number; points: number } | null;
+    }
+    const ranking = async (player: TestSession, query = '') => {
+      const response = await send(player, 'GET', `/api/teams/leaderboard${query}`);
+      expectReply(response, 200);
+      return response.json<RankingBody>();
+    };
+    const standing = async (player: TestSession) => {
+      const { team } = (await send(player, 'GET', '/api/teams/me')).json<{
+        team: { points: number; rank: number | null; hasOpenDuel: boolean };
+      }>();
+      return { points: team.points, rank: team.rank, hasOpenDuel: team.hasOpenDuel };
+    };
+    const a = await arena();
+    const [sam, solo] = [await newPlayer('sam'), await newPlayer('solo')];
+    const nord = await newTeam('Nord', sam);
+
+    expectReply(await send(null, 'GET', '/api/teams/leaderboard'), 401, UNAUTHENTICATED);
+    for (const query of ['?limit=0', '?limit=51', '?limit=abc']) {
+      expectReply(await send(a.lea, 'GET', `/api/teams/leaderboard${query}`), 400, { error: 'Limite invalide.' });
+    }
+
+    const duel = await startedDuel(a, 1);
+    expect(await standing(a.lea)).toEqual({ points: 0, rank: 1, hasOpenDuel: true });
+    await addActivity(a.lea, { startedAt: later(HOUR_MS), distanceMeters: 5_000 });
+    await addActivity(a.max, { startedAt: later(2 * HOUR_MS), distanceMeters: 2_500 });
+    clock = later(8 * DAY_MS + MINUTE_MS);
+    expect((await seen(a.lea, duel.id)).result).toMatchObject({ points: { myTeam: 100, opponent: 40 } });
+
+    // Le perdant marque selon son effort ; une équipe sans duel reste à 0, derrière.
+    expect(await standing(a.lea)).toEqual({ points: 100, rank: 1, hasOpenDuel: false });
+    expect(await standing(a.max)).toEqual({ points: 40, rank: 2, hasOpenDuel: false });
+    expect(await ranking(solo)).toEqual({
+      teams: [
+        { rank: 1, team: expect.objectContaining({ id: a.foulees }), points: 100, wins: 1, draws: 0, losses: 0 },
+        { rank: 2, team: expect.objectContaining({ id: a.rapides }), points: 40, wins: 0, draws: 0, losses: 1 },
+        { rank: 3, team: expect.objectContaining({ id: nord }), points: 0, wins: 0, draws: 0, losses: 0 },
+      ],
+      me: null,
+    });
+    expect((await ranking(sam, '?limit=1')).teams.map((entry) => entry.rank)).toEqual([1]);
+    expect((await ranking(sam, '?limit=1')).me).toEqual({ rank: 3, points: 0 });
+
+    // Une équipe cachée par un blocage disparaît des lignes sans changer les rangs des autres.
+    await moderation.block(sam.playerId, a.lea.playerId);
+    expect((await ranking(sam)).teams.map((entry) => [entry.rank, entry.team.id])).toEqual([
+      [2, a.rapides],
+      [3, nord],
+    ]);
   });
 
   it('une sortie envoyée deux fois par l’API pendant la synchronisation compte une seule fois', async () => {
