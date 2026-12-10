@@ -1452,13 +1452,13 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
     cy.contains(".sq-duel-detail button", "Retour aux duels").click();
 
     // Un contre un, dernier participant attendu : le duel commencerait à la confirmation.
+    // Le bouton de la carte ouvre directement l'écran de confirmation.
     cy.get(
       'button[aria-label="Confirmer ma participation contre Les Éclairs"]',
     ).click();
     cy.contains(".sq-duel-detail .sq-team-fact", "1 contre 1").should(
       "be.visible",
     );
-    actionDuDuel("Confirmer ma participation").click();
     cy.get(".sq-duel-confirm")
       .should("have.focus")
       .within(() => {

@@ -241,6 +241,48 @@ describe("duels de l'équipe", () => {
     ).toHaveFocus();
   });
 
+  it("ouvre le détail directement sur la confirmation attendue d'un participant", async () => {
+    const duel = preparingDuel({
+      me: { role: "member", selected: true },
+      myTeam: { selectedCount: 2 },
+    });
+    vi.spyOn(apiClient, "getDuels").mockResolvedValue([listed(duel)]);
+    vi.spyOn(apiClient, "getDuel").mockResolvedValue(duel);
+    renderDuels(memberTeam());
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Confirmer ma participation contre Club des Rapides",
+      }),
+    );
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Je confirme ma participation",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("ouvre le détail directement sur la sélection quand elle est à compléter", async () => {
+    const duel = preparingDuel();
+    vi.spyOn(apiClient, "getDuels").mockResolvedValue([listed(duel)]);
+    vi.spyOn(apiClient, "getDuel").mockResolvedValue(duel);
+    renderDuels(captainTeam());
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Compléter la sélection contre Club des Rapides",
+      }),
+    );
+
+    expect(
+      await screen.findByRole("group", { name: "Participants de ton équipe" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Sélectionner les participants" }),
+    ).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("déplie la carte d'un duel proposé pour y répondre, puis relit la liste", async () => {
     const proposed = proposedDuel({ myTeam: { side: "challenged" } });
     const accepted = preparingDuel({ myTeam: { side: "challenged" } });
