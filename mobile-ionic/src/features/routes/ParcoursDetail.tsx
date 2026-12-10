@@ -2,17 +2,17 @@ import { useEffect, useState } from "react";
 import { IonContent, IonFooter, IonIcon, IonPage } from "@ionic/react";
 import { navigateCircle } from "ionicons/icons";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import ActivityTrace from "../components/ActivityTrace";
-import DifficultyStars from "../components/DifficultyStars";
-import TopBar from "../components/TopBar";
+import ActivityTrace from "../../components/ActivityTrace";
+import DifficultyStars from "../../components/DifficultyStars";
+import TopBar from "../../components/TopBar";
 import {
   RECORDING_PATH,
   useWorkoutInProgress,
-} from "../hooks/useWorkoutInProgress";
-import { formatActiveDuration } from "../services/activityStats";
-import { ApiError, apiClient } from "../services/apiClient";
-import { formatMetricNumber } from "../services/formatMetricNumber";
-import { sportLabel } from "../services/friendActivityFormat";
+} from "../../hooks/useWorkoutInProgress";
+import { formatActiveDuration } from "../../services/activityStats";
+import { ApiError, apiClient } from "../../services/apiClient";
+import { formatMetricNumber } from "../../services/formatMetricNumber";
+import { sportLabel } from "../../services/friendActivityFormat";
 import {
   DIFFICULTY_LABELS,
   distanceFromMeLabel,
@@ -21,10 +21,10 @@ import {
   peopleLabel,
   routeDisplayTitle,
   type LibraryRouteDto,
-} from "../services/libraryRoutes";
-import { reversePlaceName } from "../services/mapboxGeocoding";
+} from "../../services/libraryRoutes";
+import { reversePlaceName } from "../../services/mapboxGeocoding";
 import type { RouteLinkState } from "./Parcours";
-import type { WorkoutLaunchState } from "../features/recording/SportSelection";
+import type { WorkoutLaunchState } from "../recording/SportSelection";
 import "./Parcours.css";
 import "./ParcoursDetail.css";
 

@@ -2,10 +2,10 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ParcoursDetail from "./ParcoursDetail";
-import { ApiError, apiClient } from "../services/apiClient";
-import * as geocoding from "../services/mapboxGeocoding";
-import { setWorkoutInProgress } from "../hooks/useWorkoutInProgress";
-import type { LibraryRouteDto } from "../services/libraryRoutes";
+import { ApiError, apiClient } from "../../services/apiClient";
+import * as geocoding from "../../services/mapboxGeocoding";
+import { setWorkoutInProgress } from "../../hooks/useWorkoutInProgress";
+import type { LibraryRouteDto } from "../../services/libraryRoutes";
 
 const ID = "8b7f6a2e-0000-4000-8000-000000000001";
 const ROUTE: LibraryRouteDto = {

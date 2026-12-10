@@ -12,13 +12,13 @@ import {
   peopleOutline,
   swapVerticalOutline,
 } from "ionicons/icons";
-import TopBar from "../components/TopBar";
-import ActivityTrace from "../components/ActivityTrace";
-import DifficultyStars from "../components/DifficultyStars";
-import { useGeolocationTracker } from "../hooks/useGeolocationTracker";
-import { apiClient } from "../services/apiClient";
-import type { SportType } from "../services/activityStats";
-import { sportLabel } from "../services/friendActivityFormat";
+import TopBar from "../../components/TopBar";
+import ActivityTrace from "../../components/ActivityTrace";
+import DifficultyStars from "../../components/DifficultyStars";
+import { useGeolocationTracker } from "../../hooks/useGeolocationTracker";
+import { apiClient } from "../../services/apiClient";
+import type { SportType } from "../../services/activityStats";
+import { sportLabel } from "../../services/friendActivityFormat";
 import {
   DEFAULT_ROUTE_RADIUS_KM,
   DEFAULT_ROUTE_SORT,
@@ -35,9 +35,9 @@ import {
   type NearbyLibraryRouteDto,
   type RouteRadiusKm,
   type RouteSort,
-} from "../services/libraryRoutes";
-import { formatMetricNumber } from "../services/formatMetricNumber";
-import { isRecordableSport, RECORDABLE_SPORTS } from "../services/workoutSport";
+} from "../../services/libraryRoutes";
+import { formatMetricNumber } from "../../services/formatMetricNumber";
+import { isRecordableSport, RECORDABLE_SPORTS } from "../../services/workoutSport";
 import "./Parcours.css";
 
 type Origin = { latitude: number; longitude: number };

@@ -8,11 +8,11 @@ import {
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Parcours from "./Parcours";
-import { apiClient } from "../services/apiClient";
-import * as geolocation from "../hooks/useGeolocationTracker";
-import type { NearbyLibraryRouteDto } from "../services/libraryRoutes";
+import { apiClient } from "../../services/apiClient";
+import * as geolocation from "../../hooks/useGeolocationTracker";
+import type { NearbyLibraryRouteDto } from "../../services/libraryRoutes";
 
-vi.mock("../hooks/useGeolocationTracker", () => ({
+vi.mock("../../hooks/useGeolocationTracker", () => ({
   useGeolocationTracker: vi.fn(),
 }));
 
