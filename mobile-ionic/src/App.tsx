@@ -56,7 +56,7 @@ const Rewards = lazy(loadRewards);
 import { PRIVACY_PATH, PRIVACY_RETURN_KEY } from "./services/privacyRequests";
 import { REWARDS_PATH } from "./services/rewardPaths";
 import SportSelection from "./features/recording/SportSelection";
-import AuthPage from "./pages/AuthPage";
+import AuthPage from "./features/auth/AuthPage";
 import AuthProvider from "./auth/AuthProvider";
 import { useAuth } from "./auth/authContext";
 

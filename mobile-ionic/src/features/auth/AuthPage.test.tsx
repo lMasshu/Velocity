@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { eyeOffOutline, eyeOutline } from "ionicons/icons";
 import AuthPage from "./AuthPage";
-import { ApiError } from "../services/apiClient";
-import { fakeAuth, withAuth } from "../test/authTestUtils";
+import { ApiError } from "../../services/apiClient";
+import { fakeAuth, withAuth } from "../../test/authTestUtils";
 
 function renderPage(auth = fakeAuth({ status: "anonymous", player: null })) {
   render(withAuth(<AuthPage />, auth));

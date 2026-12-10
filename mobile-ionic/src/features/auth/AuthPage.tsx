@@ -6,7 +6,7 @@ import {
   eyeOutline,
   mailOutline,
 } from "ionicons/icons";
-import { authErrorMessage, useAuth } from "../auth/authContext";
+import { authErrorMessage, useAuth } from "../../auth/authContext";
 import {
   AuthFormValues as FormValues,
   AuthMode as Mode,
@@ -14,8 +14,8 @@ import {
   evaluatePassword,
   validateAuthForm,
   validateAuthField,
-} from "../auth/authForm";
-import { LegalConsent } from "../components/LegalLinks";
+} from "./authForm";
+import { LegalConsent } from "../../components/LegalLinks";
 import "./AuthPage.css";
 
 const GoogleLogo: React.FC = () => (
