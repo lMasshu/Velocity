@@ -26,7 +26,12 @@ function loop(east = 0): CoordinatePair[] {
   return points;
 }
 
-async function saveRun(app: FastifyInstance, session: TestSession, coordinates: CoordinatePair[]) {
+async function saveRun(
+  app: FastifyInstance,
+  session: TestSession,
+  coordinates: CoordinatePair[],
+  overrides: Partial<{ activityType: string; distanceMeters: number }> = {},
+): Promise<string> {
   const response = await app.inject({
     method: 'POST',
     url: '/api/activities',
@@ -39,9 +44,11 @@ async function saveRun(app: FastifyInstance, session: TestSession, coordinates: 
       distanceMeters: 2000,
       elevationGainMeters: 25,
       coordinates,
+      ...overrides,
     },
   });
   expect(response.statusCode).toBe(201);
+  return response.json().activityId;
 }
 
 const listUrl = `/api/routes?lat=${LAT}&lng=${LNG}&radiusKm=5`;
@@ -93,6 +100,7 @@ describe('bibliothèque de parcours (HTTP)', () => {
         playerCount: 3,
         completionCount: 4,
         difficulty: 'easy',
+        mine: false,
         distanceFromOriginMeters: expect.any(Number),
       });
       expect(JSON.stringify(route)).not.toMatch(/runner_|playerId|username/);
@@ -146,6 +154,7 @@ describe('bibliothèque de parcours (HTTP)', () => {
           playerCount: 0,
           completionCount: 0,
           difficulty: 'easy',
+          mine: false,
           distanceFromOriginMeters: expect.any(Number),
         },
       ]);
@@ -255,6 +264,99 @@ describe('bibliothèque de parcours (HTTP)', () => {
         (await app.inject({ url: '/api/routes/7d0f3c1e-1b2a-4c5d-8e9f-0a1b2c3d4e5f', headers: lea.headers }))
           .statusCode,
       ).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('publication d\'un parcours par son auteur (HTTP, #203)', () => {
+  const publish = (app: FastifyInstance, session: TestSession, payload: object) =>
+    app.inject({ method: 'POST', url: '/api/routes', headers: session.headers, payload });
+  const publicationOf = async (app: FastifyInstance, session: TestSession, activityId: string) =>
+    (await app.inject({ url: `/api/activities/${activityId}`, headers: session.headers })).json().libraryPublication;
+
+  it('montre l\'aperçu, publie tout de suite sans nommer l\'auteur, puis le laisse retirer', async () => {
+    const app = await buildTestApp();
+    try {
+      const [lea, hugo] = [await registerPlayer(app), await registerPlayer(app)];
+      const activityId = await saveRun(app, lea, loop());
+      expect(await publicationOf(app, lea, activityId)).toEqual({ state: 'available' });
+
+      const preview = await app.inject({ url: `/api/activities/${activityId}/route-preview`, headers: lea.headers });
+      expect(preview.statusCode).toBe(200);
+      expect(preview.headers['cache-control']).toBe('no-store');
+      const { trace } = preview.json();
+      expect(trace.length).toBeGreaterThan(0);
+
+      // La sortie d'un autre joueur est introuvable, à l'aperçu comme à la publication.
+      expect((await app.inject({ url: `/api/activities/${activityId}/route-preview`, headers: hugo.headers })).statusCode).toBe(404);
+      expect((await publish(app, hugo, { activityId, name: 'Pas la mienne' })).statusCode).toBe(404);
+
+      const badName = await publish(app, lea, { activityId, name: 'ab' });
+      expect(badName.statusCode).toBe(400);
+      expect(badName.json().code).toBe('INVALID_ROUTE_NAME');
+      expect((await publish(app, lea, { name: 'Sans sortie' })).statusCode).toBe(400);
+
+      const published = await publish(app, lea, { activityId, name: '  Tour   du parc ' });
+      expect(published.statusCode).toBe(201);
+      const routeId = published.json().id;
+
+      const [route] = (await app.inject({ url: listUrl, headers: hugo.headers })).json().routes;
+      expect(route).toMatchObject({
+        id: routeId,
+        name: 'Tour du parc',
+        source: 'published',
+        trace,
+        playerCount: 0,
+        completionCount: 0,
+        mine: false,
+      });
+      expect(JSON.stringify(route)).not.toContain(lea.playerId);
+      expect((await app.inject({ url: `/api/routes/${routeId}`, headers: lea.headers })).json().mine).toBe(true);
+      expect(await publicationOf(app, lea, activityId)).toEqual({
+        state: 'published',
+        routeId,
+        name: 'Tour du parc',
+        shown: true,
+      });
+
+      const twice = await publish(app, lea, { activityId, name: 'Encore' });
+      expect(twice.statusCode).toBe(409);
+      expect(twice.json()).toMatchObject({ code: 'ROUTE_ALREADY_PUBLISHED', routeId });
+
+      // Seul l'auteur retire son parcours ; pour les autres, il est introuvable.
+      expect((await app.inject({ method: 'DELETE', url: `/api/routes/${routeId}`, headers: hugo.headers })).statusCode).toBe(404);
+      expect((await app.inject({ method: 'DELETE', url: `/api/routes/${routeId}`, headers: lea.headers })).statusCode).toBe(204);
+      expect((await app.inject({ url: `/api/routes/${routeId}`, headers: hugo.headers })).statusCode).toBe(404);
+      expect(await publicationOf(app, lea, activityId)).toEqual({ state: 'available' });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuse une sortie non éligible ou dont il resterait moins de 200 m visibles', async () => {
+    const app = await buildTestApp();
+    try {
+      const lea = await registerPlayer(app);
+      const short = await saveRun(app, lea, loop().slice(0, 40), { distanceMeters: 400 });
+      expect(await publicationOf(app, lea, short)).toEqual({ state: 'unavailable' });
+      const notEligible = await app.inject({ url: `/api/activities/${short}/route-preview`, headers: lea.headers });
+      expect(notEligible.statusCode).toBe(422);
+      expect(notEligible.json().code).toBe('ROUTE_NOT_ELIGIBLE');
+
+      // Boucle de 2 km : avec 1 km masqué, un disque de 2 km de rayon la couvre.
+      await setTrackPrivacy(app, lea, 1000);
+      const activityId = await saveRun(app, lea, loop());
+      const tooShort = await app.inject({ url: `/api/activities/${activityId}/route-preview`, headers: lea.headers });
+      expect(tooShort.statusCode).toBe(422);
+      expect(tooShort.json().code).toBe('ROUTE_TOO_SHORT_VISIBLE');
+      const refused = await publish(app, lea, { activityId, name: 'Tour du quartier' });
+      expect(refused.statusCode).toBe(422);
+      expect(refused.json().code).toBe('ROUTE_TOO_SHORT_VISIBLE');
+
+      const unknown = '00000000-0000-4000-8000-000000000000';
+      expect((await publish(app, lea, { activityId: unknown, name: 'Inconnue' })).statusCode).toBe(404);
     } finally {
       await app.close();
     }

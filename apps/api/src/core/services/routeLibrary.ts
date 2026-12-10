@@ -8,6 +8,10 @@
  * Le tracé d'un parcours communautaire est celui de la sortie qui l'a créé : souvent partie
  * de chez son auteur. Les joueurs n'en voient que le tracé public (#120), sans son départ ni
  * son arrivée, calculé à la création puis à chaque changement de rayon de l'auteur.
+ *
+ * Un joueur peut aussi publier une de ses sorties sous un nom, sans attendre trois personnes
+ * (#203) : même masquage, mais aucune sortie ne s'y rattache, pour que des passages fabriqués
+ * ne renseignent pas sur son départ (#202). L'auteur n'est jamais nommé.
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -22,10 +26,13 @@ import type {
   RouteDifficulty,
 } from '../entities/libraryRoute.js';
 import type {
+  ActivityPublication,
   FounderMask,
   ImportedRouteInput,
+  NewLibraryRoute,
   PublicRouteTrace,
   PublicTraceRefreshResult,
+  PublishRouteResult,
   RouteActivity,
   RouteAssignment,
   RouteLibraryRepository,
@@ -62,6 +69,11 @@ export const ROUTE_DEFAULT_SORT: RouteSort = 'nearest';
 export const ROUTE_MAX_POINTS = 400;
 /** Points comparés au plus par tracé : au-delà, le calcul coûte sans gagner en précision. */
 const COMPARED_POINTS = 500;
+/** Parcours qu'un joueur peut publier (#203) : la bibliothèque ne se remplit pas d'un seul compte. */
+export const ROUTE_PUBLISH_MAX_PER_PLAYER = 20;
+/** Longueur du nom d'un parcours publié, en caractères. */
+export const ROUTE_NAME_MIN_LENGTH = 3;
+export const ROUTE_NAME_MAX_LENGTH = 60;
 
 export function isLibrarySport(type: ActivityType): type is LibrarySport {
   return type !== 'swim';
@@ -139,7 +151,7 @@ export function isPublishedRoute(
   route: Pick<LibraryRoute, 'playerCount' | 'source'>,
   minPlayers: number,
 ): boolean {
-  return route.source === 'imported' || route.playerCount >= minPlayers;
+  return route.source !== 'community' || route.playerCount >= minPlayers;
 }
 
 /**
@@ -187,6 +199,97 @@ export function chooseRoute(activity: RoutableActivity, candidates: RouteCandida
   }
   return best?.id ?? null;
 }
+
+// ---------------------------------------------------------------------------
+// Publication d'une sortie par son auteur (#203)
+// ---------------------------------------------------------------------------
+
+/**
+ * Caractères refusés dans un nom : contrôles et marques de sens d'écriture, qui feraient lire
+ * un nom à l'envers. Retours à la ligne et tabulations sont déjà devenus des espaces.
+ */
+/**
+ * Caractères de contrôle et de format (marques de direction du texte, espaces de largeur
+ * nulle, étiquettes) : un nom qui n'en contiendrait que s'afficherait vide, ou masquerait du
+ * texte. Seul U+200D reste permis, qui compose les émojis (famille, métiers).
+ */
+const FORBIDDEN_NAME_CHARACTERS = /(?!\u200D)[\p{Cc}\p{Cf}]/u;
+/** Un nom lisible : au moins une lettre ou un chiffre, pas seulement des symboles. */
+const READABLE_NAME = /[\p{L}\p{N}]/u;
+
+/**
+ * Nom d'un parcours publié : espaces de début et de fin retirés et espaces intérieurs
+ * réduits à un seul, de `ROUTE_NAME_MIN_LENGTH` à `ROUTE_NAME_MAX_LENGTH` caractères.
+ * `null` si le nom ne convient pas.
+ */
+export function normalizeRouteName(raw: string): string | null {
+  const name = raw.replace(/\s+/gu, ' ').trim();
+  const length = [...name].length;
+  if (length < ROUTE_NAME_MIN_LENGTH || length > ROUTE_NAME_MAX_LENGTH) return null;
+  if (FORBIDDEN_NAME_CHARACTERS.test(name) || !READABLE_NAME.test(name)) return null;
+  return name;
+}
+
+/**
+ * Pas d'arrondi des mesures d'un parcours publié. À l'unité près, sa distance, son dénivelé
+ * et sa durée sont ceux de la sortie que voient les abonnés de l'auteur dans leur fil : ils
+ * suffiraient à reconnaître l'auteur d'un parcours anonyme (#203).
+ */
+export const PUBLISHED_DISTANCE_STEP_METERS = 100;
+export const PUBLISHED_ELEVATION_STEP_METERS = 10;
+export const PUBLISHED_DURATION_STEP_SECONDS = 300;
+
+export interface PublishedRouteMeasures {
+  distanceMeters: number;
+  elevationGainMeters: number;
+  durationSeconds: number;
+}
+
+/** Mesures arrondies d'un parcours publié ; une durée ne descend pas sous un pas, jamais 0. */
+export function publishedRouteMeasures(
+  activity: Pick<RouteActivity, 'distanceMeters' | 'elevationGainMeters' | 'durationSeconds'>,
+): PublishedRouteMeasures {
+  const round = (value: number, step: number) => Math.round(value / step) * step;
+  return {
+    distanceMeters: round(activity.distanceMeters, PUBLISHED_DISTANCE_STEP_METERS),
+    elevationGainMeters: round(activity.elevationGainMeters, PUBLISHED_ELEVATION_STEP_METERS),
+    durationSeconds: Math.max(
+      PUBLISHED_DURATION_STEP_SECONDS,
+      round(activity.durationSeconds, PUBLISHED_DURATION_STEP_SECONDS),
+    ),
+  };
+}
+
+/**
+ * Parcours tiré d'une sortie avec le réglage de son auteur, masqué comme un parcours
+ * communautaire ; `null` s'il reste moins de 200 m visibles.
+ */
+export function publishedRouteDraft(
+  activity: Pick<RouteActivity, 'coordinates'>,
+  founder: FounderMask,
+): NewLibraryRoute | null {
+  const coordinates = simplifyTrack(activity.coordinates);
+  const publicTrace = publicRouteTrace(coordinates, founder);
+  if (publicTrace.pieces.length === 0) return null;
+  return { coordinates, isLoop: isLoop(activity.coordinates), publicTrace };
+}
+
+/** Ce que le détail d'une sortie montre à son auteur. */
+export type LibraryPublication =
+  | { state: 'unavailable' }
+  | { state: 'available' }
+  | ({ state: 'published' } & ActivityPublication);
+
+export type PublicationPreview =
+  | { status: 'ready'; trace: CoordinatePair[][] }
+  | { status: 'not-eligible' }
+  | { status: 'already-published'; routeId: string }
+  | { status: 'too-short' };
+
+export type PublishOutcome =
+  | PublishRouteResult
+  | { status: 'not-eligible' }
+  | { status: 'invalid-name' };
 
 // ---------------------------------------------------------------------------
 // Difficulté
@@ -289,6 +392,44 @@ export class RouteLibraryService {
   async getRoute(id: string): Promise<PublishedRoute | null> {
     const route = await this.repo.findPublished(id, ROUTE_LIBRARY_MIN_PLAYERS);
     return route ? withDifficulty(route) : null;
+  }
+
+  /** Publication de la sortie, vue par son auteur dans le détail de la sortie. */
+  async publicationOf(activity: RouteActivity): Promise<LibraryPublication> {
+    const published = await this.repo.findPublication(activity.id);
+    if (published) return { state: 'published', ...published };
+    return isRouteEligible(activity) ? { state: 'available' } : { state: 'unavailable' };
+  }
+
+  /**
+   * Tracé que verront les autres joueurs si l'auteur publie la sortie, calculé avec son
+   * réglage actuel par la même fonction que la publication.
+   */
+  async previewPublication(activity: RouteActivity, founder: FounderMask): Promise<PublicationPreview> {
+    if (!isRouteEligible(activity)) return { status: 'not-eligible' };
+    const published = await this.repo.findPublication(activity.id);
+    if (published) return { status: 'already-published', routeId: published.routeId };
+    const draft = publishedRouteDraft(activity, founder);
+    return draft ? { status: 'ready', trace: draft.publicTrace.pieces } : { status: 'too-short' };
+  }
+
+  /** Publie la sortie de son auteur sous un nom, immédiatement (#203). */
+  async publish(activity: RouteActivity, rawName: string): Promise<PublishOutcome> {
+    if (!isRouteEligible(activity)) return { status: 'not-eligible' };
+    const name = normalizeRouteName(rawName);
+    if (!name) return { status: 'invalid-name' };
+    return this.repo.publishRoute({
+      activity,
+      name,
+      measures: publishedRouteMeasures(activity),
+      maxPerPlayer: ROUTE_PUBLISH_MAX_PER_PLAYER,
+      build: (founder) => publishedRouteDraft(activity, founder),
+    });
+  }
+
+  /** Retire un parcours publié par ce joueur ; faux s'il n'existe pas ou n'est pas le sien. */
+  removePublishedRoute(routeId: string, playerId: string): Promise<boolean> {
+    return this.repo.removePublishedRoute(routeId, playerId);
   }
 
   /**

@@ -10,7 +10,11 @@ import {
   isLoop,
   isRouteEligible,
   metersBetween,
+  normalizeRouteName,
+  publishedRouteMeasures,
   ROUTE_MAX_POINTS,
+  ROUTE_NAME_MAX_LENGTH,
+  ROUTE_PUBLISH_MAX_PER_PLAYER,
   routeDifficulty,
   RouteLibraryService,
   simplifyTrack,
@@ -326,6 +330,15 @@ describe('RouteLibraryService', () => {
         return { refreshed: 0, failures: [] };
       },
       async completeLegacyRoutes() {},
+      async publishRoute() {
+        return { status: 'limit-reached' };
+      },
+      async findPublication() {
+        return null;
+      },
+      async removePublishedRoute() {
+        return false;
+      },
     };
     expect(await new RouteLibraryService(repo).backfill(2)).toEqual({ processed: 4, failed: 1 });
     expect(assigned).toEqual(['p0', 'p1', 'p3', 'p4']);
@@ -440,5 +453,226 @@ describe('RouteLibraryService : tracé public (#120)', () => {
     expect(result.failures).toEqual([{ routeId: expect.any(String), error: new Error('tracé invalide') }]);
     // Le parcours en échec reste périmé : le recalcul suivant le reprend.
     expect((await service.refreshPublicTraces(author)).refreshed).toBe(1);
+  });
+});
+
+describe('nom d\'un parcours publié (#203)', () => {
+  it('retire les espaces superflus et borne la longueur en caractères', () => {
+    expect(normalizeRouteName('  Boucle   des\tétangs \n')).toBe('Boucle des étangs');
+    expect(normalizeRouteName('ab')).toBeNull();
+    expect(normalizeRouteName('   a b   ')).toBe('a b');
+    expect(normalizeRouteName('x'.repeat(ROUTE_NAME_MAX_LENGTH))).toHaveLength(ROUTE_NAME_MAX_LENGTH);
+    expect(normalizeRouteName('x'.repeat(ROUTE_NAME_MAX_LENGTH + 1))).toBeNull();
+    // Un émoji compte pour un caractère, pas pour ses deux unités UTF-16.
+    const sprint = `Tour ${'🏃'.repeat(ROUTE_NAME_MAX_LENGTH - 5)}`;
+    expect(normalizeRouteName(sprint)).toBe(sprint);
+    expect(normalizeRouteName(`${sprint}🏃`)).toBeNull();
+  });
+
+  it('exige une lettre ou un chiffre et garde les émojis composés', () => {
+    expect(normalizeRouteName('🏃🏃🏃')).toBeNull();
+    expect(normalizeRouteName('---')).toBeNull();
+    expect(normalizeRouteName('10 km')).toBe('10 km');
+    // U+200D compose la famille : c'est le seul caractère de format permis.
+    const family = 'Famille \u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+    expect(normalizeRouteName(family)).toBe(family);
+  });
+
+  it('refuse les caractères de contrôle et les marques de sens d\'écriture', () => {
+    expect(normalizeRouteName('Boucle\u0000nulle')).toBeNull();
+    expect(normalizeRouteName('Boucle \u202Esnetsé\u202C')).toBeNull();
+    expect(normalizeRouteName('Boucle \u2066isolée\u2069')).toBeNull();
+  });
+
+  it('refuse les caractères invisibles, qui afficheraient un nom vide', () => {
+    expect(normalizeRouteName('\u200B\u200B\u200B')).toBeNull();
+    expect(normalizeRouteName('Bou\u200Bcle')).toBeNull();
+    expect(normalizeRouteName('Boucle\u2060')).toBeNull();
+    // U+FEFF compte comme une espace en JavaScript : retiré ou réduit, jamais invisible.
+    expect(normalizeRouteName('\uFEFFBou\uFEFFcle')).toBe('Bou cle');
+    expect(normalizeRouteName('Boucle \u061Cnord')).toBeNull();
+    expect(normalizeRouteName('Boucle\u{E0041}')).toBeNull();
+    expect(normalizeRouteName('Bou\u00ADcle')).toBeNull();
+  });
+});
+
+describe('mesures d\'un parcours publié (#203)', () => {
+  it('arrondit distance, dénivelé et durée, que le fil des abonnés montre à l\'unité', () => {
+    expect(publishedRouteMeasures({ distanceMeters: 7342, elevationGainMeters: 38, durationSeconds: 2487 })).toEqual({
+      distanceMeters: 7300,
+      elevationGainMeters: 40,
+      durationSeconds: 2400,
+    });
+    expect(publishedRouteMeasures({ distanceMeters: 1049.6, elevationGainMeters: 4, durationSeconds: 100 })).toEqual({
+      distanceMeters: 1000,
+      elevationGainMeters: 0,
+      // Une durée n'est jamais 0 : la fiche afficherait un tiret.
+      durationSeconds: 300,
+    });
+  });
+});
+
+describe('RouteLibraryService : publication par l\'auteur (#203)', () => {
+  const ORIGIN_POINT: CoordinatePair = [ORIGIN.longitude, ORIGIN.latitude];
+  const LONG_LINE: [number, number][] = [[0, 0], [6000, 0]];
+
+  async function setup(players = new InMemoryPlayerRepository()) {
+    const create = async (username: string) =>
+      (await players.create({ username, email: `${username}@test.dev`, passwordHash: 'x', auth0Sub: null })).id;
+    const author = await create('auteur');
+    const other = await create('voisin');
+    return { players, author, other, create };
+  }
+
+  const serviceFor = (players: Pick<InMemoryPlayerRepository, 'findById'>) =>
+    new RouteLibraryService(new InMemoryRouteLibraryRepository(players));
+
+  /** Plus petite distance entre un point du tracé public et `point`, en mètres. */
+  const closestTo = (trace: CoordinatePair[][], point: CoordinatePair) =>
+    Math.min(...trace.flat().map((visible) => metersBetween(visible, point)));
+
+  it('publie tout de suite, sous son nom, masqué à 200 m au moins et sans compteur', async () => {
+    const { players, author } = await setup();
+    const service = serviceFor(players);
+    const sortie = outing(author, track(LONG_LINE));
+
+    const outcome = await service.publish(sortie, '  Le long du Rhône ');
+    expect(outcome).toEqual({ status: 'published', routeId: expect.any(String) });
+    const [route] = await service.listNearby({ ...NEAR, radiusKm: 10 });
+    expect(route).toMatchObject({
+      name: 'Le long du Rhône',
+      source: 'published',
+      publisherId: author,
+      playerCount: 0,
+      completionCount: 0,
+      // Mesures arrondies, jamais celles de la sortie à l'unité.
+      distanceMeters: Math.round(sortie.distanceMeters / 100) * 100,
+      elevationGainMeters: 30,
+      medianDurationSeconds: 600,
+    });
+    expect(route.distanceMeters).not.toBe(sortie.distanceMeters);
+    expect(closestTo(route.trace, ORIGIN_POINT)).toBeGreaterThanOrEqual(LIBRARY_MIN_MASK_METERS - 1);
+    expect(closestTo(route.trace, sortie.coordinates.at(-1)!)).toBeGreaterThanOrEqual(LIBRARY_MIN_MASK_METERS - 1);
+    expect(await service.getRoute(route.id)).toMatchObject({ id: route.id, source: 'published' });
+  });
+
+  it('montre à l\'aperçu exactement le tracé publié', async () => {
+    const { players, author } = await setup();
+    await players.updateTrackPrivacy(author, { visibility: 'owner', maskMeters: 500 });
+    const service = serviceFor(players);
+    const sortie = outing(author, track(LONG_LINE));
+    const privacy = (await players.findById(author))!.trackPrivacy!;
+
+    const preview = await service.previewPublication(sortie, privacy);
+    expect(preview.status).toBe('ready');
+    await service.publish(sortie, 'Aperçu fidèle');
+    const [route] = await service.listNearby({ ...NEAR, radiusKm: 10 });
+    expect(preview).toEqual({ status: 'ready', trace: route.trace });
+  });
+
+  it('dit à l\'auteur si sa sortie est publiable, publiée ou non', async () => {
+    const { players, author } = await setup();
+    const service = serviceFor(players);
+    const sortie = outing(author, track(LONG_LINE));
+    const tooShort = outing(author, track([[0, 0], [600, 0]]));
+    const swim = outing(author, track(LONG_LINE), 'swim');
+
+    expect(await service.publicationOf(sortie)).toEqual({ state: 'available' });
+    expect(await service.publicationOf(tooShort)).toEqual({ state: 'unavailable' });
+    expect(await service.publicationOf(swim)).toEqual({ state: 'unavailable' });
+    expect(await service.publish(tooShort, 'Trop court')).toEqual({ status: 'not-eligible' });
+
+    const outcome = await service.publish(sortie, 'Ligne droite');
+    const routeId = outcome.status === 'published' ? outcome.routeId : '';
+    expect(await service.publicationOf(sortie)).toEqual({ state: 'published', routeId, name: 'Ligne droite', shown: true });
+    // Une seule publication par sortie.
+    expect(await service.publish(sortie, 'Deuxième fois')).toEqual({ status: 'already-published', routeId });
+    expect(await service.previewPublication(sortie, (await players.findById(author))!.trackPrivacy!)).toEqual({
+      status: 'already-published',
+      routeId,
+    });
+  });
+
+  it('refuse un nom invalide et une sortie dont il resterait moins de 200 m visibles', async () => {
+    const { players, author } = await setup();
+    await players.updateTrackPrivacy(author, { visibility: 'owner', maskMeters: 1000 });
+    const service = serviceFor(players);
+    // Boucle de 2 km : un disque de 2 km de rayon, décalé de 1 km au plus, la couvre.
+    const loop = outing(author, track(SQUARE));
+
+    expect(await service.publish(loop, 'a')).toEqual({ status: 'invalid-name' });
+    expect(await service.previewPublication(loop, (await players.findById(author))!.trackPrivacy!)).toEqual({
+      status: 'too-short',
+    });
+    expect(await service.publish(loop, 'Tour du quartier')).toEqual({ status: 'too-short' });
+    expect(await service.listNearby(NEAR)).toEqual([]);
+  });
+
+  it('ne rattache aucune sortie à un parcours publié', async () => {
+    const { players, author, other } = await setup();
+    const service = serviceFor(players);
+    const sortie = outing(author, track(LONG_LINE));
+    await service.recordActivity(sortie);
+    await service.publish(sortie, 'Parcours partagé');
+
+    expect(await service.recordActivity(outing(other, track(LONG_LINE)))).toBe('joined');
+    const published = (await service.listNearby({ ...NEAR, radiusKm: 10 })).find((route) => route.source === 'published');
+    expect(published).toMatchObject({ playerCount: 0, completionCount: 0 });
+  });
+
+  it(`limite chaque joueur à ${ROUTE_PUBLISH_MAX_PER_PLAYER} parcours publiés`, async () => {
+    const { players, author, other } = await setup();
+    const service = serviceFor(players);
+    for (let i = 0; i < ROUTE_PUBLISH_MAX_PER_PLAYER; i++) {
+      expect((await service.publish(outing(author, track(LONG_LINE)), `Parcours ${i}`)).status).toBe('published');
+    }
+    expect(await service.publish(outing(author, track(LONG_LINE)), 'Un de trop')).toEqual({ status: 'limit-reached' });
+    // Le plafond est propre à chaque auteur.
+    expect((await service.publish(outing(other, track(LONG_LINE)), 'Celui du voisin')).status).toBe('published');
+  });
+
+  it('retire le parcours pour son auteur seulement', async () => {
+    const { players, author, other } = await setup();
+    const service = serviceFor(players);
+    const sortie = outing(author, track(LONG_LINE));
+    const outcome = await service.publish(sortie, 'À retirer');
+    const routeId = outcome.status === 'published' ? outcome.routeId : '';
+
+    expect(await service.removePublishedRoute(routeId, other)).toBe(false);
+    expect(await service.getRoute(routeId)).not.toBeNull();
+    expect(await service.removePublishedRoute(routeId, author)).toBe(true);
+    expect(await service.getRoute(routeId)).toBeNull();
+    expect(await service.publicationOf(sortie)).toEqual({ state: 'available' });
+  });
+
+  it('cache le parcours d\'un auteur sanctionné, qui réapparaît à la levée', async () => {
+    const { players, author } = await setup();
+    let banned = false;
+    const moderated = {
+      findById: async (id: string) => {
+        const player = await players.findById(id);
+        return player && banned && id === author ? { ...player, accountStatus: 'banned' as const } : player;
+      },
+    };
+    const service = serviceFor(moderated);
+    const outcome = await service.publish(outing(author, track(LONG_LINE)), 'Parcours modéré');
+    const routeId = outcome.status === 'published' ? outcome.routeId : '';
+
+    banned = true;
+    expect(await service.listNearby({ ...NEAR, radiusKm: 10 })).toEqual([]);
+    expect(await service.getRoute(routeId)).toBeNull();
+    banned = false;
+    expect(await service.getRoute(routeId)).not.toBeNull();
+  });
+
+  it('suit le changement de rayon de l\'auteur', async () => {
+    const { players, author } = await setup();
+    const service = serviceFor(players);
+    await service.publish(outing(author, track(LONG_LINE)), 'Rayon suivi');
+
+    await players.updateTrackPrivacy(author, { visibility: 'owner', maskMeters: 1000 });
+    expect(await service.refreshPublicTraces(author)).toEqual({ refreshed: 1, failures: [] });
+    const [route] = await service.listNearby({ ...NEAR, radiusKm: 10 });
+    expect(closestTo(route.trace, ORIGIN_POINT)).toBeGreaterThanOrEqual(999);
   });
 });
