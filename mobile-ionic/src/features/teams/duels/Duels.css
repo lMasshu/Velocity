@@ -515,22 +515,78 @@
   color: var(--sq-accent-text);
 }
 
-.sq-duel-counts {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+/* Participants : deux colonnes séparées par un filet, « mon équipe | adversaire ». */
+.sq-duel-sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.sq-duel-counts li {
+.sq-duel-side {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 12px;
-  font-size: 0.85rem;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding-right: 12px;
+}
+
+.sq-duel-side + .sq-duel-side {
+  padding: 0 0 0 12px;
+  border-left: 1px solid var(--sq-border);
+}
+
+.sq-duel-side-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  min-width: 0;
+}
+
+.sq-duel-side-name {
+  overflow-wrap: anywhere;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.2;
   color: var(--sq-text-main);
+}
+
+.sq-duel-side-count {
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--sq-text-secondary);
+}
+
+/* Dans une demi-colonne, un participant tient sur deux lignes, sans carte autour. */
+.sq-duel-side .sq-team-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 0;
+  padding: 8px;
+}
+
+.sq-duel-side .sq-team-row .sq-team-player {
+  width: 100%;
+}
+
+.sq-duel-side-hidden {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--sq-text-secondary);
+}
+
+.sq-duel-side-hidden ion-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  font-size: 1rem;
 }
 
 .sq-duel-lineup-state {

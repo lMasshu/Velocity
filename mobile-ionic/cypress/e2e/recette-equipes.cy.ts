@@ -456,11 +456,11 @@ describe(
         "En préparation",
       );
       cy.contains(
-        '[aria-label="Confirmations"] > li',
+        '[aria-label="Équipes du duel"] > li',
         `${BRAVO} 1 confirmé sur 2`,
       ).should("be.visible");
       cy.contains(
-        '[aria-label="Confirmations"] > li',
+        '[aria-label="Équipes du duel"] > li',
         `${ALPHA} 2 confirmés sur 2`,
       ).should("be.visible");
       actionDuDuel("Modifier la sélection").click();

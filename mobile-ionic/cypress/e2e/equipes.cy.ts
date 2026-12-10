@@ -1147,11 +1147,11 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
       "En préparation",
     );
     cy.contains(
-      '[aria-label="Confirmations"] > li',
+      '[aria-label="Équipes du duel"] > li',
       "Les Foulées 0 confirmé sur 2",
     );
     cy.contains(
-      '[aria-label="Confirmations"] > li',
+      '[aria-label="Équipes du duel"] > li',
       "Club des Rapides 0 confirmé sur 2",
     );
     cy.contains("Aucun participant sélectionné pour le moment.").should(

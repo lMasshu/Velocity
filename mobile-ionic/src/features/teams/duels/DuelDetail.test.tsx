@@ -293,7 +293,7 @@ describe("détail d'un duel", () => {
       screen.getByRole("list", { name: "Sélection de ton équipe" }),
     ).toHaveTextContent("Confirmation attendue");
     expect(
-      screen.getByRole("list", { name: "Confirmations" }),
+      screen.getByRole("list", { name: "Équipes du duel" }),
     ).toHaveTextContent("Les Foulées 0 confirmé sur 2");
     expect(
       screen.getByRole("button", { name: "Confirmer ma participation" }),
