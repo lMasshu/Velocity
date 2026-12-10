@@ -35,7 +35,7 @@ describe("confirmation individuelle d'un duel", () => {
     });
     expect(screenRegion).toHaveFocus();
     expect(screenRegion).toHaveTextContent(
-      "Ton équipe Les Foulées affronte l’équipe Club des Rapides en course.",
+      "Les Foulées contre Club des Rapides, en course. Tu fais partie de la sélection : confirme pour participer.",
     );
     const steps = within(
       screen.getByRole("list", { name: "Déroulé du duel" }),
@@ -49,23 +49,23 @@ describe("confirmation individuelle d'un duel", () => {
     ).toEqual([
       [
         "Départ",
-        "Quand chaque équipe comptera 2 participants confirmés.",
-        "Au plus tard le mercredi 9 décembre à 06:30, sinon il sera annulé.",
+        "Dès que chaque équipe a 2 participants confirmés.",
+        "Au plus tard le mercredi 9 décembre à 06:30, sinon annulé.",
       ],
       [
         "7 jours de compétition",
-        "Seules tes sorties de course commencées pendant ces 7 jours comptent.",
-        "Jusqu’au dimanche 13 décembre à 18:30, s’il commençait maintenant.",
+        "Seules tes sorties de course commencées dans cette période comptent.",
+        "Jusqu’au dimanche 13 décembre à 18:30 si le duel commençait maintenant.",
       ],
       [
         "24 h de synchronisation",
-        "Une sortie faite hors ligne pendant la compétition compte encore si elle est envoyée avant la fin.",
+        "Une sortie faite hors ligne pendant la compétition compte si elle est envoyée d’ici là.",
         "Jusqu’au lundi 14 décembre à 18:30.",
       ],
     ]);
     expect(screenRegion).toHaveTextContent("Dates en heure locale.");
     expect(screenRegion).toHaveTextContent(
-      "Ta distance alimentera le total de ton équipe, visible par l’équipe adverse. Ni tes sorties ni leur tracé ne lui sont montrés.",
+      "Le total de distance de ton équipe, auquel la tienne s’ajoute. Jamais tes sorties ni leur tracé.",
     );
     expect(screen.queryByText(/En un contre un/)).not.toBeInTheDocument();
   });
@@ -76,9 +76,7 @@ describe("confirmation individuelle d'un duel", () => {
     );
 
     expect(
-      screen.getByText(
-        "En un contre un, ce total est ta distance : l’équipe Club des Rapides verra donc exactement la distance de tes sorties de course.",
-      ),
+      screen.getByText("En un contre un, ce total est exactement ta distance."),
     ).toBeInTheDocument();
   });
 
@@ -94,12 +92,12 @@ describe("confirmation individuelle d'un duel", () => {
     expect(
       screen.getByRole("region", { name: "Confirmer ta participation" }),
     ).toHaveTextContent(
-      "Tu es le dernier participant attendu : le duel commencera dès ta confirmation.",
+      "Dès ta confirmation : tu es le dernier participant attendu.",
     );
     expect(
       screen.getByRole("region", { name: "Confirmer ta participation" }),
     ).toHaveTextContent("Jusqu’au dimanche 13 décembre à 18:30.");
-    expect(screen.queryByText(/S’il commençait/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/si le duel commençait/)).not.toBeInTheDocument();
   });
 
   it("confirme ou revient en arrière", () => {

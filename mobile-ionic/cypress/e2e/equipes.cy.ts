@@ -1207,9 +1207,9 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
       cy.contains("7 jours de compétition").should("be.visible");
       cy.contains("24 h de synchronisation").should("be.visible");
       cy.contains(
-        "Ta distance alimentera le total de ton équipe, visible par l’équipe adverse.",
+        "Le total de distance de ton équipe, auquel la tienne s’ajoute.",
       ).should("be.visible");
-      cy.contains("Tu es le dernier participant attendu").should("not.exist");
+      cy.contains("tu es le dernier participant attendu").should("not.exist");
       cy.contains("En un contre un").should("not.exist");
       cy.contains("button", "Je confirme ma participation").click();
     });
@@ -1459,10 +1459,10 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
       .should("have.focus")
       .within(() => {
         cy.contains(
-          "Tu es le dernier participant attendu : le duel commencera dès ta confirmation.",
+          "Dès ta confirmation : tu es le dernier participant attendu.",
         ).should("be.visible");
         cy.contains(
-          "En un contre un, ce total est ta distance : l’équipe Les Éclairs verra donc exactement la distance de tes sorties de course.",
+          "En un contre un, ce total est exactement ta distance.",
         ).should("be.visible");
         cy.contains("button", "Annuler").click();
       });
