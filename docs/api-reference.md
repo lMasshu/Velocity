@@ -879,7 +879,7 @@ interface Duel {
 
 ### `PUT /api/duels/:id/confirmation`
 
-- Joueur sélectionné, pour lui-même, pendant `preparing`. Sans corps. Avant l’appel, l’application annonce 7 jours de compétition puis 24 h de synchronisation, les dates dans le fuseau de l’appareil, que sa distance alimentera le total visible par l’adversaire et qu’en un contre un ce total est sa distance.
+- Joueur sélectionné, pour lui-même, pendant `preparing`. Sans corps. Avant l’appel, l’application annonce quand le duel démarre et qu’il dure 7 jours ; le calendrier complet (synchronisation comprise) reste affiché dans le détail du duel.
 - `200` `{ "duel": Duel }`. Une confirmation répétée ne change rien. Si chaque côté compte alors `participantCount` confirmations, le duel démarre dans la même transaction : la réponse est `active`, avec ses bornes.
 - Erreurs : `400` « Identifiant du duel invalide. » ; `404` « Duel introuvable. » ; `409` `DUEL_NOT_PREPARING` ; `409` `NOT_SELECTED`.
 - Débit : 30 par minute.

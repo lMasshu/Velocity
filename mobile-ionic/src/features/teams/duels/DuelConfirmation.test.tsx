@@ -27,7 +27,7 @@ function renderConfirmation(duel: DuelDetailDto, pending = false) {
 }
 
 describe("confirmation individuelle d'un duel", () => {
-  it("annonce la durée, les dates en heure locale et ce que l'adversaire verra", () => {
+  it("annonce qui compte sur moi, le départ et la durée du duel", () => {
     renderConfirmation(waitingDuel());
 
     const screenRegion = screen.getByRole("region", {
@@ -35,7 +35,7 @@ describe("confirmation individuelle d'un duel", () => {
     });
     expect(screenRegion).toHaveFocus();
     expect(screenRegion).toHaveTextContent(
-      "Les Foulées contre Club des Rapides, en course. Tu fais partie de la sélection : confirme pour participer.",
+      "Les Foulées compte sur toi pour le duel contre Club des Rapides.",
     );
     const steps = within(
       screen.getByRole("list", { name: "Déroulé du duel" }),
@@ -50,34 +50,9 @@ describe("confirmation individuelle d'un duel", () => {
       [
         "Départ",
         "Le duel démarre dès que chaque équipe a 2 participants confirmés.",
-        "Sinon, il est annulé dans 2j:12h:00m (mercredi 9 décembre à 06:30).",
       ],
-      [
-        "7 j de compétition",
-        "Le duel dure 7 j à partir du départ. Seules tes sorties de course faites pendant ces 7 j comptent.",
-        "Fin le dimanche 13 décembre à 18:30 s’il démarre maintenant.",
-      ],
-      [
-        "24 h de synchronisation",
-        "Ensuite, tu as 24 h pour envoyer les sorties faites hors ligne pendant la compétition.",
-        "Fin le lundi 14 décembre à 18:30.",
-      ],
+      ["7 j de compétition", "Le duel dure 7 j à partir du départ."],
     ]);
-    expect(screenRegion).toHaveTextContent("Dates en heure locale.");
-    expect(screenRegion).toHaveTextContent(
-      "Le total de distance de ton équipe, pas tes sorties ni tes tracés.",
-    );
-    expect(screen.queryByText(/En un contre un/)).not.toBeInTheDocument();
-  });
-
-  it("prévient qu'en un contre un, le total visible est la distance du joueur", () => {
-    renderConfirmation(
-      waitingDuel({ participantCount: 1, myTeam: { selectedCount: 1 } }),
-    );
-
-    expect(
-      screen.getByText("En un contre un, ce total est ta distance exacte."),
-    ).toBeInTheDocument();
   });
 
   it("annonce le départ immédiat quand ma confirmation est la dernière attendue", () => {
@@ -94,12 +69,6 @@ describe("confirmation individuelle d'un duel", () => {
     ).toHaveTextContent(
       "Le duel démarre dès ta confirmation : tu es le dernier attendu.",
     );
-    expect(
-      screen.getByRole("region", { name: "Confirmer ta participation" }),
-    ).toHaveTextContent("Fin le dimanche 13 décembre à 18:30.");
-    expect(
-      screen.queryByText(/s’il démarre maintenant/),
-    ).not.toBeInTheDocument();
   });
 
   it("confirme ou revient en arrière", () => {
