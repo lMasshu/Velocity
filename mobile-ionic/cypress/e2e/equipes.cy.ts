@@ -1203,7 +1203,7 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
     actionDuDuel("Confirmer ma participation").click();
     cy.focused().should("have.class", "sq-duel-confirm");
     cy.get(".sq-duel-confirm").within(() => {
-      cy.contains("h4", "Confirmer ta participation").should("be.visible");
+      cy.contains("h5", "Confirmer ta participation").should("be.visible");
       cy.contains("7 jours de compétition").should("be.visible");
       cy.contains("Puis 24 h de synchronisation").should("be.visible");
       cy.contains(

@@ -565,10 +565,18 @@ describe(
         expect(body.duel.myTeam.distanceMeters).to.eq(2500);
         expect(body.duel.opponent.distanceMeters).to.eq(4000);
         expect(body.duel.me.contributionMeters).to.eq(0);
-        // Jamais la liste ni les contributions de l'équipe adverse, ni aucun tracé.
+        // Les participants adverses sont listés (#199), jamais leurs contributions ni aucun
+        // tracé ; les non-participants n'apparaissent pas.
         const reponse = JSON.stringify(body);
-        for (const adverse of [alice, bob, chloe, dan]) {
-          expect(reponse).not.to.contain(adverse.id);
+        for (const entry of body.duel.opponentLineup) {
+          expect(Object.keys(entry)).to.have.members([
+            "player",
+            "alias",
+            "confirmed",
+          ]);
+        }
+        for (const absent of [chloe, dan]) {
+          expect(reponse).not.to.contain(absent.id);
         }
         expect(reponse).not.to.contain("coordinates");
       });

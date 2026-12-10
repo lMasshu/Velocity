@@ -765,16 +765,18 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
       me: { contributionMeters: 7_002 },
       result: null,
     });
-    expect(fromLea.body).not.toContain(a.max.playerId);
-    expect(fromLea.body).not.toContain(a.zoe.playerId);
+    // Participants adverses listés (#199), jamais leurs distances.
+    const noDistances = (body: DuelBody) =>
+      (body.opponentLineup ?? []).every((entry) => Object.keys(entry).sort().join() === 'alias,confirmed,player');
+    expect(noDistances(duelOf(fromLea))).toBe(true);
     const fromMax = await read(a.max, duel.id);
     expect(duelOf(fromMax)).toMatchObject({
       myTeam: { distanceMeters: 4_000 },
       opponent: { distanceMeters: 10_002 },
       me: { contributionMeters: 4_000 },
     });
-    expect(fromMax.body).not.toContain(a.lea.playerId);
-    expect(fromMax.body).not.toContain(a.hugo.playerId);
+    expect(noDistances(duelOf(fromMax))).toBe(true);
+    expect(fromMax.body).not.toContain('7002');
     expect((await seen(a.hugo, duel.id)).me.contributionMeters).toBe(3_000);
     expect((await seen(a.ines, duel.id)).me).toEqual({
       role: 'member',
