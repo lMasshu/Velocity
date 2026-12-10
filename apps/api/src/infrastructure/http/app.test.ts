@@ -981,6 +981,27 @@ describe('amis', () => {
       rank: 1,
     });
     expect(board[0]).not.toHaveProperty('email');
+    expect(board.find((e: { isMe: boolean }) => e.isMe)).toMatchObject({
+      progressPoints: 0,
+      contribution: 0,
+    });
+  });
+
+  it('classement entre amis : critère et sport validés', async () => {
+    const moi = await registerPlayer(app);
+    const week = 'from=2026-11-16T00:00:00.000Z&to=2026-11-23T00:00:00.000Z';
+    const get = (query: string) =>
+      app.inject({ method: 'GET', url: `/api/friends/leaderboard?${week}&${query}`, headers: moi.headers });
+
+    expect((await get('sport=bike')).statusCode).toBe(200);
+    expect((await get('metric=contribution')).statusCode).toBe(200);
+    expect((await get('metric=points')).statusCode).toBe(200);
+    const badSport = await get('sport=parapente');
+    expect(badSport.statusCode).toBe(400);
+    expect(badSport.json()).toEqual({ error: 'Sport inconnu' });
+    const badMetric = await get('metric=vitesse');
+    expect(badMetric.statusCode).toBe(400);
+    expect(badMetric.json()).toEqual({ error: 'Critère de classement inconnu' });
   });
 
   it("fil d'activités : jamais de tracé brut, et une vignette seulement si la carte est montrée", async () => {

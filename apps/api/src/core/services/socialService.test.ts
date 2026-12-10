@@ -228,6 +228,55 @@ describe('SocialService', () => {
       ]);
     });
 
+    /** Sortie de la semaine du sport et des points de progression donnés. */
+    const sortie = (who: Player, activityType: 'run' | 'bike', km: number, xpEarned: number) =>
+      activities.create({
+        id: randomUUID(),
+        playerId: who.id,
+        activityType,
+        startedAt: new Date(Date.UTC(2026, 10, 17, 8)),
+        endedAt: new Date(Date.UTC(2026, 10, 17, 9)),
+        durationSeconds: 3600,
+        distanceMeters: km * 1000,
+        elevationGainMeters: 0,
+        coordinates: [],
+        privacyRadiusMeters: 200,
+        createdAt: new Date(),
+        xpEarned,
+      });
+
+    it('par sport : les kilomètres à vélo ne comptent pas dans le classement de course', async () => {
+      const lea = await player('Lea');
+      await service.follow(me.id, lea.id);
+      await sortie(me, 'run', 10, 60);
+      await sortie(lea, 'bike', 40, 60);
+
+      const course = await service.leaderboard(me.id, WEEK_FROM, WEEK_TO, { sport: 'run' });
+      expect(course.map((e) => [e.player.username, e.distanceMeters, e.rank])).toEqual([
+        ['moi', 10_000, 1],
+        ['Lea', 0, 2],
+      ]);
+
+      const velo = await service.leaderboard(me.id, WEEK_FROM, WEEK_TO, { sport: 'bike' });
+      expect(velo.map((e) => [e.player.username, e.distanceMeters, e.rank])).toEqual([
+        ['Lea', 40_000, 1],
+        ['moi', 0, 2],
+      ]);
+    });
+
+    it('par points de progression, tous sports confondus', async () => {
+      const lea = await player('Lea');
+      await service.follow(me.id, lea.id);
+      await sortie(me, 'run', 10, 90);
+      await sortie(lea, 'bike', 40, 60);
+
+      const board = await service.leaderboard(me.id, WEEK_FROM, WEEK_TO, { metric: 'points' });
+      expect(board.map((e) => [e.player.username, e.progressPoints, e.rank])).toEqual([
+        ['moi', 90, 1],
+        ['Lea', 60, 2],
+      ]);
+    });
+
     it('sans ami : je suis seul au classement', async () => {
       const board = await service.leaderboard(me.id, WEEK_FROM, WEEK_TO);
       expect(board).toEqual([

@@ -1,9 +1,11 @@
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
 import { z } from 'zod';
+import { ACTIVITY_TYPES } from '../../core/entities/activity.js';
 import {
   CannotFollowSelfError,
   FEED_DEFAULT_LIMIT,
   FEED_MAX_LIMIT,
+  LEADERBOARD_METRICS,
   PlayerNotFoundError,
   SEARCH_DEFAULT_LIMIT,
   SEARCH_MAX_LIMIT,
@@ -31,6 +33,12 @@ const feedQuerySchema = z.object({
     .max(FEED_MAX_LIMIT, `limit vaut au plus ${FEED_MAX_LIMIT}`)
     .optional()
     .default(FEED_DEFAULT_LIMIT),
+});
+
+/** Critère et sport du classement entre amis ; la période passe par `summaryQuerySchema`. */
+const leaderboardFilterSchema = z.object({
+  metric: z.enum(LEADERBOARD_METRICS, { error: 'Critère de classement inconnu' }).optional(),
+  sport: z.enum(ACTIVITY_TYPES, { error: 'Sport inconnu' }).optional(),
 });
 
 /**
@@ -84,26 +92,35 @@ export function registerSocialRoutes(
     return { activities: await socialService.friendsFeed(req.user.sub, parsed.data.limit) };
   });
 
-  // Classement de la guilde : moi + les joueurs que je suis, sur la période envoyée par l'appli
-  // (« semaine en cours » dépend du fuseau du téléphone).
+  // Classement entre amis : moi + les joueurs que je suis, sur la période envoyée par l'appli
+  // (« semaine en cours » dépend du fuseau du téléphone), par critère et par sport.
   app.get('/api/friends/leaderboard', { preHandler: authenticate }, async (req, reply) => {
-    const parsed = summaryQuerySchema.safeParse(req.query);
-    if (!parsed.success) {
-      return reply.status(400).send({ error: firstIssue(parsed.error) });
+    const period = summaryQuerySchema.safeParse(req.query);
+    if (!period.success) {
+      return reply.status(400).send({ error: firstIssue(period.error) });
+    }
+    const filter = leaderboardFilterSchema.safeParse(req.query);
+    if (!filter.success) {
+      return reply.status(400).send({ error: firstIssue(filter.error) });
     }
     const entries = await socialService.leaderboard(
       req.user.sub,
-      new Date(parsed.data.from),
-      new Date(parsed.data.to),
+      new Date(period.data.from),
+      new Date(period.data.to),
+      filter.data,
     );
     return {
-      leaderboard: entries.map(({ player, distanceMeters, activityCount, rank, isMe }) => ({
-        ...player,
-        distanceMeters,
-        activityCount,
-        rank,
-        isMe,
-      })),
+      leaderboard: entries.map(
+        ({ player, distanceMeters, activityCount, progressPoints, contribution, rank, isMe }) => ({
+          ...player,
+          distanceMeters,
+          activityCount,
+          progressPoints,
+          contribution,
+          rank,
+          isMe,
+        }),
+      ),
     };
   });
 

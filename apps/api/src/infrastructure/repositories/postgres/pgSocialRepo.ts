@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import type { ActivityType } from '../../../core/entities/activity.js';
 import {
   avatarPath,
   type AccountVisibility,
@@ -14,7 +15,7 @@ import type {
   ISocialRepository,
   MutualFriendPlayer,
   NearbyPlayer,
-  PlayerDistance,
+  PlayerPeriodStats,
   SocialProfileDetails,
 } from '../../../core/ports/socialRepository.js';
 import { restrictedAccountSql, visibleAccountSql } from './accountRestriction.js';
@@ -180,15 +181,21 @@ export class PgSocialRepository implements ISocialRepository {
     return rows.map(toPublicPlayer);
   }
 
-  async friendsDistanceBetween(
+  async friendsStatsBetween(
     playerId: string,
     excludeIds: string[],
     from: Date,
     to: Date,
-  ): Promise<PlayerDistance[]> {
+    sport?: ActivityType,
+  ): Promise<PlayerPeriodStats[]> {
     if (!isUuid(playerId)) return [];
     const { rows } = await this.pool.query<
-      PublicPlayerRow & { distance_meters: string; activity_count: string }
+      PublicPlayerRow & {
+        distance_meters: string;
+        activity_count: string;
+        progress_points: string;
+        contribution: string;
+      }
     >(
       `WITH members AS (
          SELECT $1::uuid AS id
@@ -200,21 +207,43 @@ export class PgSocialRepository implements ISocialRepository {
             AND NOT (f.followed_id = ANY($4::uuid[]))
             AND ${visibleActivitiesOfFollowed('f', 'fp')}
             AND ${visibleAccountSql('fp')}
+       ),
+       activity_totals AS (
+         SELECT a.player_id,
+                SUM(a.distance_meters) AS distance_meters,
+                COUNT(*) AS activity_count,
+                SUM(a.xp_earned) AS progress_points
+           FROM activities a
+           JOIN members m ON m.id = a.player_id
+          WHERE a.started_at >= $2 AND a.started_at < $3
+            AND ($5::text IS NULL OR a.activity_type = $5)
+          GROUP BY a.player_id
+       ),
+       -- Une contribution sans date (antérieure à la migration 038) ne compte dans aucune période.
+       contribution_totals AS (
+         SELECT c.player_id, SUM(c.confirmed_damage) AS contribution
+           FROM raid_contributions c
+           JOIN members m ON m.id = c.player_id
+          WHERE c.created_at >= $2 AND c.created_at < $3
+          GROUP BY c.player_id
        )
        SELECT ${PUBLIC_COLUMNS},
-              COALESCE(SUM(a.distance_meters), 0) AS distance_meters,
-              COUNT(a.id) AS activity_count
+              COALESCE(t.distance_meters, 0) AS distance_meters,
+              COALESCE(t.activity_count, 0) AS activity_count,
+              COALESCE(t.progress_points, 0) AS progress_points,
+              COALESCE(c.contribution, 0) AS contribution
          FROM members m
          JOIN players p ON p.id = m.id
-         LEFT JOIN activities a
-                ON a.player_id = p.id AND a.started_at >= $2 AND a.started_at < $3
-        GROUP BY p.id`,
-      [playerId, from, to, excludeIds.filter(isUuid)],
+         LEFT JOIN activity_totals t ON t.player_id = p.id
+         LEFT JOIN contribution_totals c ON c.player_id = p.id`,
+      [playerId, from, to, excludeIds.filter(isUuid), sport ?? null],
     );
     return rows.map((row) => ({
       player: toPublicPlayer(row),
       distanceMeters: Number(row.distance_meters),
       activityCount: Number(row.activity_count),
+      progressPoints: Number(row.progress_points),
+      contribution: Number(row.contribution),
     }));
   }
 

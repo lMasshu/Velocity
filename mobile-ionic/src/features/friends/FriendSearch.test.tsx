@@ -46,6 +46,8 @@ const entry = (
   ...who,
   distanceMeters: km * 1000,
   activityCount: km > 0 ? 1 : 0,
+  progressPoints: 0,
+  contribution: 0,
   rank,
   isMe,
 });
@@ -741,6 +743,57 @@ describe("FriendSearch : amis, communauté et recherche", () => {
       expect(
         screen.getByText(/Suis des coureurs pour te mesurer à eux/),
       ).toBeInTheDocument();
+    });
+
+    it("classe par défaut sur la distance d'un seul sport", async () => {
+      renderPage();
+      await waitFor(() => expect(leaderboard).toHaveBeenCalled());
+      expect(leaderboard.mock.calls[0][2]).toEqual({
+        metric: "distance",
+        sport: "run",
+      });
+    });
+
+    it("le sélecteur change de sport, puis passe à la contribution", async () => {
+      friends = [HUGO];
+      renderPage();
+      openActivitiesTab();
+      const select = await screen.findByLabelText("Classer par");
+      await waitFor(() => expect(leaderboard).toHaveBeenCalledTimes(1));
+
+      fireEvent.change(select, { target: { value: "bike" } });
+      await waitFor(() => expect(leaderboard).toHaveBeenCalledTimes(2));
+      expect(leaderboard.mock.calls[1][2]).toEqual({
+        metric: "distance",
+        sport: "bike",
+      });
+      expect(
+        await screen.findByText(
+          "Toi et tes amis · Vélo, distance de la semaine",
+        ),
+      ).toBeInTheDocument();
+
+      leaderboard.mockResolvedValue([
+        { ...entry(HUGO, 0, 1), contribution: 1234 },
+        { ...entry(ME, 0, 2, true), contribution: 10 },
+      ]);
+      fireEvent.change(select, { target: { value: "contribution" } });
+      await waitFor(() => expect(leaderboard).toHaveBeenCalledTimes(3));
+      expect(leaderboard.mock.calls[2][2]).toEqual({ metric: "contribution" });
+
+      const podium = await screen.findByRole("list", {
+        name: "Podium de la semaine",
+      });
+      await waitFor(() =>
+        expect(
+          within(podium)
+            .getAllByRole("listitem")
+            .map((item) => item.getAttribute("aria-label")),
+        ).toEqual([
+          "Rang 1 : Hugo_Bike, 1\u202f234\u00a0points",
+          "Rang 2 : toi, 10\u00a0points",
+        ]),
+      );
     });
 
     it("se met à jour quand je suis quelqu'un", async () => {

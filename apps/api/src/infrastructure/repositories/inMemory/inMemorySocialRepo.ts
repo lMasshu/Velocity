@@ -1,3 +1,4 @@
+import type { ActivityType } from '../../../core/entities/activity.js';
 import {
   activeAccountRestriction,
   toPublicPlayer,
@@ -10,7 +11,7 @@ import type {
   ISocialRepository,
   MutualFriendPlayer,
   NearbyPlayer,
-  PlayerDistance,
+  PlayerPeriodStats,
   SocialProfileDetails,
 } from '../../../core/ports/socialRepository.js';
 import { distanceMeters } from '../../../core/services/homeZone.js';
@@ -137,29 +138,31 @@ export class InMemorySocialRepository implements ISocialRepository {
     return new Set(visible);
   }
 
-  async friendsDistanceBetween(
+  /** Pas de défi collectif en mémoire : la contribution vaut toujours 0. */
+  async friendsStatsBetween(
     playerId: string,
     excludeIds: string[],
     from: Date,
     to: Date,
-  ): Promise<PlayerDistance[]> {
+    sport?: ActivityType,
+  ): Promise<PlayerPeriodStats[]> {
     const members = new Set([playerId, ...this.followedWithVisibleActivities(playerId, excludeIds)]);
-    const totals = new Map<string, { distanceMeters: number; activityCount: number }>();
+    const empty = () => ({ distanceMeters: 0, activityCount: 0, progressPoints: 0, contribution: 0 });
+    const totals = new Map<string, ReturnType<typeof empty>>();
     for (const a of this.activities.all()) {
       const t = a.startedAt.getTime();
       if (!members.has(a.playerId) || t < from.getTime() || t >= to.getTime()) continue;
-      const total = totals.get(a.playerId) ?? { distanceMeters: 0, activityCount: 0 };
+      if (sport && a.activityType !== sport) continue;
+      const total = totals.get(a.playerId) ?? empty();
       total.distanceMeters += a.distanceMeters;
       total.activityCount += 1;
+      total.progressPoints += a.xpEarned ?? 0;
       totals.set(a.playerId, total);
     }
     return this.players
       .all()
       .filter((p) => members.has(p.id))
-      .map((p) => ({
-        player: toPublicPlayer(p),
-        ...(totals.get(p.id) ?? { distanceMeters: 0, activityCount: 0 }),
-      }));
+      .map((p) => ({ player: toPublicPlayer(p), ...(totals.get(p.id) ?? empty()) }));
   }
 
   async friendsActivities(playerId: string, excludeIds: string[], limit: number): Promise<FriendActivityRecord[]> {
