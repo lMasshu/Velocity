@@ -16,19 +16,26 @@ import { isSportType } from "../../services/workoutSport";
 export type LeaderboardChoice = SportType | "points" | "contribution";
 
 /** Classements qui ne dépendent pas du sport, proposés après la liste des sports. */
-export const OTHER_LEADERBOARDS: { id: "points" | "contribution"; label: string }[] =
-  [
-    { id: "points", label: "Points de progression" },
-    { id: "contribution", label: "Contribution aux défis collectifs" },
-  ];
+export const OTHER_LEADERBOARDS: {
+  id: "points" | "contribution";
+  label: string;
+}[] = [
+  { id: "points", label: "Points de progression" },
+  { id: "contribution", label: "Contribution aux défis collectifs" },
+];
 
-export function isLeaderboardChoice(value: unknown): value is LeaderboardChoice {
+export function isLeaderboardChoice(
+  value: unknown,
+): value is LeaderboardChoice {
   return value === "points" || value === "contribution" || isSportType(value);
 }
 
 /** Paramètres envoyés à `GET /api/friends/leaderboard`. */
-export function leaderboardFilter(choice: LeaderboardChoice): LeaderboardFilter {
-  if (choice === "points" || choice === "contribution") return { metric: choice };
+export function leaderboardFilter(
+  choice: LeaderboardChoice,
+): LeaderboardFilter {
+  if (choice === "points" || choice === "contribution")
+    return { metric: choice };
   return { metric: "distance", sport: choice };
 }
 
@@ -41,14 +48,17 @@ export function leaderboardScore(
   choice: LeaderboardChoice,
   form: "long" | "short" = "long",
 ): string {
-  if (choice === "points") return formatProgressPoints(entry.progressPoints, { form });
-  if (choice === "contribution") return formatChallengePoints(entry.contribution);
+  if (choice === "points")
+    return formatProgressPoints(entry.progressPoints, { form });
+  if (choice === "contribution")
+    return formatChallengePoints(entry.contribution);
   return formatDistanceKm(entry.distanceMeters);
 }
 
 /** Sous-titre de la carte : « Toi et tes amis · Vélo, distance de la semaine ». */
 export function leaderboardSubtitle(choice: LeaderboardChoice): string {
-  if (choice === "points") return "Toi et tes amis · points de progression de la semaine";
+  if (choice === "points")
+    return "Toi et tes amis · points de progression de la semaine";
   if (choice === "contribution") {
     return "Toi et tes amis · contribution aux défis collectifs de la semaine";
   }

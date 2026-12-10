@@ -15,9 +15,14 @@ const entry = {
 
 describe("leaderboardChoice", () => {
   it("un sport classe sur la distance de ce sport, le reste tous sports confondus", () => {
-    expect(leaderboardFilter("bike")).toEqual({ metric: "distance", sport: "bike" });
+    expect(leaderboardFilter("bike")).toEqual({
+      metric: "distance",
+      sport: "bike",
+    });
     expect(leaderboardFilter("points")).toEqual({ metric: "points" });
-    expect(leaderboardFilter("contribution")).toEqual({ metric: "contribution" });
+    expect(leaderboardFilter("contribution")).toEqual({
+      metric: "contribution",
+    });
   });
 
   it("n'accepte que les sports connus, les points et la contribution", () => {
@@ -28,7 +33,9 @@ describe("leaderboardChoice", () => {
 
   it("affiche la valeur classée selon le choix", () => {
     expect(leaderboardScore(entry, "run")).toBe("42,0 km");
-    expect(leaderboardScore(entry, "contribution")).toBe("1\u202f234\u00a0points");
+    expect(leaderboardScore(entry, "contribution")).toBe(
+      "1\u202f234\u00a0points",
+    );
     expect(leaderboardScore(entry, "points", "short")).toMatch(/pts$/);
   });
 

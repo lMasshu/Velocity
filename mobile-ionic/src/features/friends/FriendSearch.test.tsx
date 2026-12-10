@@ -767,7 +767,9 @@ describe("FriendSearch : amis, communauté et recherche", () => {
         sport: "bike",
       });
       expect(
-        await screen.findByText("Toi et tes amis · Vélo, distance de la semaine"),
+        await screen.findByText(
+          "Toi et tes amis · Vélo, distance de la semaine",
+        ),
       ).toBeInTheDocument();
 
       leaderboard.mockResolvedValue([
