@@ -20,7 +20,7 @@ const RADIUS_LABELS: Record<TrackMaskMeters, string> = {
 };
 
 const HELP =
-  "Tes abonnés ne voient pas le tracé à moins de cette distance de ton départ et de ton arrivée, même quand tu y repasses. La zone cachée est décalée pour ne pas indiquer son centre. Tes totaux restent complets.";
+  "Tes abonnés ne voient pas le tracé à moins de cette distance de ton départ et de ton arrivée, même quand tu y repasses. La zone cachée est décalée : son centre ne désigne pas ton départ. Tes totaux restent complets.";
 
 const NO_MASK_WARNING =
   "Sans masquage, tes abonnés voient aussi ton départ et ton arrivée, souvent ton domicile.";

@@ -2,17 +2,22 @@
  * Carte des sorties vue par les abonnés (#120) : le départ et l'arrivée disparaissent dans
  * un disque masqué, calculé par le serveur avant tout envoi.
  *
- * Pourquoi un disque décalé, d'un décalage qui varie continûment :
- * - centré sur le départ, il le laisse retrouver : les extrémités visibles sont toutes à la
- *   même distance du centre, et deux ou trois sorties suffisent à le situer ;
+ * Les bouts visibles du tracé sont tous sur le bord du disque : deux ou trois sorties
+ * suffisent à retrouver ce cercle et son centre. D'où un disque décalé, d'un décalage qui
+ * varie continûment :
+ * - centré sur le départ, il le désignerait ;
  * - décalé au hasard à chaque sortie, il se moyenne : vingt sorties parties du même endroit
- *   font retomber la moyenne sur cet endroit ;
+ *   font retomber la moyenne des centres sur cet endroit ;
  * - décalé par zones, il saute à leur frontière : un départ à quelques mètres d'une frontière
- *   connue donnerait deux centres selon la sortie, et le départ serait sur cette frontière.
- * Le décalage, d'au plus R/2, vient donc d'un champ continu propre au joueur et au rayon
+ *   connue donnerait deux centres selon la sortie, et le départ serait sur cette frontière ;
+ * - décalé de 0 à R/2, il tombe parfois à quelques mètres du départ, et son centre retrouvé
+ *   désigne alors presque la porte.
+ * Le décalage, entre R/2 et R, vient donc d'un champ continu propre au joueur et au rayon
  * (`centerOffset`) : deux départs voisins ont presque le même, d'une sortie à l'autre.
- * Moyenner ses sorties ne rend que le centre du disque, à R/2 au plus du départ. Le disque
- * mesure 1,5 R : aucun point visible n'est à moins de R du départ.
+ * Retrouver le cercle ne rend que son centre : le départ est sur un anneau de R/2 à R autour
+ * de lui, dans une direction inconnue. Le disque mesure 2 R, rayon fixe (un rayon qui
+ * suivrait le décalage en donnerait la longueur) : aucun point visible n'est à moins de R du
+ * départ.
  *
  * Limites, notées dans docs/dossier-rgpd.md : la distance totale moins la partie visible
  * donne la longueur cachée, et un départ connu de tous tout près (une course officielle)
@@ -26,10 +31,12 @@ import { simplifyTrack } from './routeLibrary.js';
 
 /** Points gardés au plus dans la vignette d'une sortie, avant découpage. */
 export const THUMBNAIL_MAX_POINTS = 200;
-/** Rayon du disque masqué, en multiple du rayon choisi par le joueur. */
-export const MASK_RADIUS_RATIO = 1.5;
+/** Rayon du disque masqué, en multiple du rayon choisi : décalage maximal plus ce rayon. */
+export const MASK_RADIUS_RATIO = 2;
 /** Décalage maximal du centre, en multiple du rayon choisi. */
-export const MASK_OFFSET_RATIO = 0.5;
+export const MASK_OFFSET_RATIO = 1;
+/** Décalage minimal du centre : le cercle retrouvé ne désigne jamais les abords du départ. */
+export const MASK_MIN_OFFSET_RATIO = 0.5;
 /** En dessous de cette longueur visible, l'abonné ne reçoit aucune carte. */
 export const MIN_VISIBLE_METERS = 200;
 /**
@@ -109,8 +116,8 @@ const fraction = (value: number) => value - Math.floor(value);
 const triangle = (value: number) => 1 - Math.abs(2 * fraction(value) - 1);
 
 /**
- * Décalage du centre, en mètres vers l'est et vers le nord : réparti uniformément dans un
- * disque de rayon R/2 pour une graine inconnue, et continu d'un point au suivant. L'angle
+ * Décalage du centre, en mètres vers l'est et vers le nord : réparti uniformément dans
+ * l'anneau de R/2 à R pour une graine inconnue, et continu d'un point au suivant. L'angle
  * fait des tours entiers sans saut ; la distance passe par `triangle`, qui ne saute pas
  * non plus. Un autre rayon donne un autre champ : comparer deux réglages ne révèle pas le
  * départ.
@@ -118,7 +125,9 @@ const triangle = (value: number) => 1 - Math.abs(2 * fraction(value) - 1);
 function centerOffset(seed: string, end: CoordinatePair, maskMeters: number): [east: number, north: number] {
   const [angleTurns, distanceTurns] = fieldTurns(seed, maskMeters, end);
   const angle = fraction(angleTurns) * 2 * Math.PI;
-  const distance = MASK_OFFSET_RATIO * maskMeters * Math.sqrt(triangle(distanceTurns));
+  // Uniforme en surface entre les deux rayons : r² suit linéairement `triangle`.
+  const inner = (MASK_MIN_OFFSET_RATIO / MASK_OFFSET_RATIO) ** 2;
+  const distance = MASK_OFFSET_RATIO * maskMeters * Math.sqrt(inner + (1 - inner) * triangle(distanceTurns));
   return [distance * Math.cos(angle), distance * Math.sin(angle)];
 }
 

@@ -56,6 +56,19 @@ function offsetOf(disc: { center: CoordinatePair }, end: CoordinatePair): [east:
   ];
 }
 
+/** Centre du cercle qui passe par trois points (calcul plan, à quelques kilomètres de HOME). */
+function circumcenter(points: CoordinatePair[]): CoordinatePair {
+  const scale = EARTH_RADIUS_METERS * RAD;
+  const [[ax, ay], [bx, by], [cx, cy]] = points.map(([longitude, latitude]) => [
+    (longitude - HOME[0]) * scale * Math.cos(HOME[1] * RAD),
+    (latitude - HOME[1]) * scale,
+  ]);
+  const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+  const x = ((ax ** 2 + ay ** 2) * (by - cy) + (bx ** 2 + by ** 2) * (cy - ay) + (cx ** 2 + cy ** 2) * (ay - by)) / d;
+  const y = ((ax ** 2 + ay ** 2) * (cx - bx) + (bx ** 2 + by ** 2) * (ax - cx) + (cx ** 2 + cy ** 2) * (bx - ax)) / d;
+  return moved(HOME, x, y);
+}
+
 const privacy = (maskMeters: TrackPrivacy['maskMeters'], seed = randomUUID()): TrackPrivacy => ({
   visibility: 'followers',
   maskMeters,
@@ -76,11 +89,12 @@ describe('maskDisc', () => {
     expect(maskDiscs([HOME, HOME], privacy(0))).toEqual([]);
   });
 
-  it('agrandit le disque de moitié et en décale le centre de R/2 au plus', () => {
+  it('double le disque et en décale le centre de R/2 à R', () => {
     for (const maskMeters of [100, 200, 500, 1000] as const) {
       for (let i = 0; i < 50; i++) {
         const disc = maskDisc(HOME, privacy(maskMeters))!;
         expect(disc.radiusMeters).toBe(MASK_RADIUS_RATIO * maskMeters);
+        expect(meters(disc.center, HOME)).toBeGreaterThanOrEqual(maskMeters / 2 - 0.01);
         expect(meters(disc.center, HOME)).toBeLessThanOrEqual(MASK_OFFSET_RATIO * maskMeters + 0.01);
       }
     }
@@ -95,13 +109,13 @@ describe('maskDisc', () => {
       const settings = privacy(200);
       const offsets = starts.map((start) => offsetOf(maskDisc(start, settings)!, start));
       for (const offset of offsets) {
-        // Des zones fixes donneraient jusqu'à 200 m d'écart (deux décalages de R/2 opposés).
-        expect(Math.hypot(offset[0] - offsets[0][0], offset[1] - offsets[0][1])).toBeLessThan(5);
+        // Des zones fixes donneraient jusqu'à 400 m d'écart (deux décalages de R opposés).
+        expect(Math.hypot(offset[0] - offsets[0][0], offset[1] - offsets[0][1])).toBeLessThan(10);
       }
     }
   });
 
-  it('répartit le décalage uniformément dans le disque de R/2, pour une graine inconnue', () => {
+  it("répartit le décalage uniformément dans l'anneau de R/2 à R, pour une graine inconnue", () => {
     const start = moved([2.355, 48.87], 0, 0);
     const samples = 3000;
     let squaredRadius = 0;
@@ -115,8 +129,9 @@ describe('maskDisc', () => {
       sine += north / Math.hypot(east, north);
     }
 
-    // Uniforme dans un disque : r² moyen de 1/2, et aucune direction privilégiée.
-    expect(squaredRadius / samples).toBeCloseTo(0.5, 1);
+    // Uniforme dans l'anneau : r² uniforme entre 1/4 et 1, de moyenne 5/8, et aucune
+    // direction privilégiée.
+    expect(squaredRadius / samples).toBeCloseTo(0.625, 1);
     expect(Math.abs(cosine / samples)).toBeLessThan(0.06);
     expect(Math.abs(sine / samples)).toBeLessThan(0.06);
   });
@@ -150,6 +165,25 @@ describe('clipTrack', () => {
           const closest = Math.min(...clipTrack([track], discs).flat().map((point) => meters(point, HOME)));
           expect(closest).toBeGreaterThanOrEqual(maskMeters - 0.5);
         }
+      }
+    }
+  });
+
+  it('laisse retrouver le cercle par trois sorties, jamais les abords du départ', () => {
+    // L'attaque : les bouts visibles de trois allers-retours partis du même endroit sont sur
+    // le bord du disque, et le cercle qui passe par eux en donne le centre.
+    for (const maskMeters of [100, 200, 500, 1000] as const) {
+      for (let i = 0; i < 20; i++) {
+        const settings = privacy(maskMeters);
+        const exits = [0.3, 2.4, 4.4].map((angle) => {
+          const track = outAndBack(HOME, angle, 3 * maskMeters + 500);
+          return clipTrack([track], maskDiscs([track[0], track[track.length - 1]], settings))[0][0];
+        });
+        const center = circumcenter(exits);
+
+        expect(meters(center, exits[0])).toBeCloseTo(MASK_RADIUS_RATIO * maskMeters, -1);
+        // Garantie, pas paramètre : le centre retrouvé reste à R/2 au moins du départ.
+        expect(meters(center, HOME)).toBeGreaterThanOrEqual(maskMeters / 2 - 1);
       }
     }
   });

@@ -9,7 +9,7 @@ import type { TrackMaskMeters } from "../../services/trackPrivacy";
 
 const LEGEND = "Masquer le départ et l'arrivée";
 const HELP =
-  "Tes abonnés ne voient pas le tracé à moins de cette distance de ton départ et de ton arrivée, même quand tu y repasses. La zone cachée est décalée pour ne pas indiquer son centre. Tes totaux restent complets.";
+  "Tes abonnés ne voient pas le tracé à moins de cette distance de ton départ et de ton arrivée, même quand tu y repasses. La zone cachée est décalée : son centre ne désigne pas ton départ. Tes totaux restent complets.";
 const WARNING =
   "Sans masquage, tes abonnés voient aussi ton départ et ton arrivée, souvent ton domicile.";
 const LABELS = ["Aucun", "100 m", "200 m", "500 m", "1 km"];
