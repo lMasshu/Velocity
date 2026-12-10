@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import {
   calculateLevel,
+  DEFAULT_TRACK_MASK_METERS,
+  DEFAULT_TRACK_VISIBILITY,
   type AccountVisibility,
   type CoachGoal,
   type NewPlayer,
   type Player,
   type PracticedSport,
+  type TrackPrivacy,
 } from '../../../core/entities/player.js';
 import {
   type IPlayerRepository,
@@ -49,6 +52,12 @@ export class InMemoryPlayerRepository implements IPlayerRepository {
       coachEnabled: input.coachEnabled ?? false,
       coachGoal: input.coachGoal ?? { text: null, raceDate: null },
       createdAt: new Date(),
+      // Comme la base : carte cachée, 200 m, et une graine propre au compte.
+      trackPrivacy: {
+        visibility: DEFAULT_TRACK_VISIBILITY,
+        maskMeters: DEFAULT_TRACK_MASK_METERS,
+        seed: randomUUID(),
+      },
     };
     this.players.set(player.id, player);
     return { ...player };
@@ -77,6 +86,16 @@ export class InMemoryPlayerRepository implements IPlayerRepository {
 
   async updateAccountVisibility(id: string, visibility: AccountVisibility): Promise<Player> {
     return this.update(id, (p) => ({ ...p, accountVisibility: visibility }));
+  }
+
+  async updateTrackPrivacy(
+    id: string,
+    settings: Pick<TrackPrivacy, 'visibility' | 'maskMeters'>,
+  ): Promise<Player> {
+    return this.update(id, (p) => ({
+      ...p,
+      trackPrivacy: { seed: p.trackPrivacy?.seed ?? randomUUID(), ...settings },
+    }));
   }
 
   async updateCoachSettings(

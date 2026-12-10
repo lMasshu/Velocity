@@ -15,6 +15,7 @@ import {
   sanctionFor,
   type SanctionKey,
 } from '../../test/accountSanctions.js';
+import { distanceMeters } from '../../core/services/homeZone.js';
 import { buildTestApp, registerPlayer, type TestSession } from '../../test/testApp.js';
 
 describe('Fastify REST API', () => {
@@ -625,7 +626,7 @@ describe('Fastify REST API', () => {
     });
   });
 
-  describe('rayon de confidentialité d’une sortie', () => {
+  describe('carte des sorties du joueur (#120)', () => {
     const run = {
       activityType: 'run',
       startedAt: '2026-11-18T07:00:00.000Z',
@@ -638,93 +639,77 @@ describe('Fastify REST API', () => {
       ],
     };
 
-    const createRun = async (session: TestSession): Promise<string> => {
-      const response = await app.inject({
-        method: 'POST',
-        url: '/api/activities',
-        headers: session.headers,
-        payload: run,
-      });
-      expect(response.statusCode).toBe(201);
-      return response.json().activityId;
-    };
+    const setTrackPrivacy = (session: TestSession | null, payload: object) =>
+      app.inject({ method: 'PUT', url: '/api/players/me/track-privacy', headers: session?.headers, payload });
 
-    const setPrivacy = (session: TestSession | null, id: string, payload: object) =>
-      app.inject({ method: 'PUT', url: `/api/activities/${id}/privacy`, headers: session?.headers, payload });
-
-    const readRadius = async (session: TestSession, id: string) => {
-      const response = await app.inject({ method: 'GET', url: `/api/activities/${id}`, headers: session.headers });
+    const readProfile = async (session: TestSession) => {
+      const response = await app.inject({ method: 'GET', url: '/api/players/me', headers: session.headers });
       expect(response.statusCode).toBe(200);
-      return response.json().privacyRadiusMeters;
+      return response.json();
     };
 
-    it('vaut 200 m à la création, dans le détail et l’historique du propriétaire', async () => {
+    it('cachée par défaut, avec 200 m proposés, sans jamais renvoyer la graine', async () => {
       const owner = await registerPlayer(app);
-      const id = await createRun(owner);
+      const profile = await readProfile(owner);
 
-      expect(await readRadius(owner, id)).toBe(200);
-      const list = await app.inject({ method: 'GET', url: '/api/activities/me', headers: owner.headers });
-      expect(list.json().activities[0]).toMatchObject({ id, privacyRadiusMeters: 200 });
+      expect(profile).toMatchObject({ trackVisibility: 'owner', trackMaskMeters: 200 });
+      expect(JSON.stringify(profile).toLowerCase()).not.toContain('seed');
     });
 
     it('exige une session', async () => {
-      const owner = await registerPlayer(app);
-      const id = await createRun(owner);
-      expect((await setPrivacy(null, id, { privacyRadiusMeters: 500 })).statusCode).toBe(401);
+      expect((await setTrackPrivacy(null, { visibility: 'followers', maskMeters: 200 })).statusCode).toBe(401);
     });
 
-    it('400 : identifiant invalide, corps invalide, valeur hors liste ou champ en trop', async () => {
+    it('400 : champ manquant, valeur hors liste ou champ en trop, sans rien changer', async () => {
       const owner = await registerPlayer(app);
-      const id = await createRun(owner);
-
-      const invalidId = await setPrivacy(owner, 'pas-un-uuid', { privacyRadiusMeters: 500 });
-      expect(invalidId.statusCode).toBe(400);
       for (const payload of [
         {},
-        { privacyRadiusMeters: '500' },
-        { privacyRadiusMeters: null },
-        { privacyRadiusMeters: 150 },
-        { privacyRadiusMeters: -100 },
-        { privacyRadiusMeters: 2000 },
-        { privacyRadiusMeters: 500, playerId: owner.playerId },
+        { visibility: 'followers' },
+        { maskMeters: 200 },
+        { visibility: 'public', maskMeters: 200 },
+        { visibility: 'followers', maskMeters: '200' },
+        { visibility: 'followers', maskMeters: null },
+        { visibility: 'followers', maskMeters: 150 },
+        { visibility: 'followers', maskMeters: 2000 },
+        { visibility: 'followers', maskMeters: 200, seed: 'choisie' },
       ]) {
-        const response = await setPrivacy(owner, id, payload);
+        const response = await setTrackPrivacy(owner, payload);
         expect(response.statusCode, JSON.stringify(payload)).toBe(400);
         expect(response.json().error).toEqual(expect.any(String));
       }
-      expect(await readRadius(owner, id)).toBe(200);
+      expect(await readProfile(owner)).toMatchObject({ trackVisibility: 'owner', trackMaskMeters: 200 });
     });
 
-    it('404 : sortie d’un autre joueur ou inconnue, sans la modifier', async () => {
+    it('200 : enregistre chaque réglage proposé, relu par le profil', async () => {
       const owner = await registerPlayer(app);
-      const intruder = await registerPlayer(app);
-      const id = await createRun(owner);
-
-      for (const response of [
-        await setPrivacy(intruder, id, { privacyRadiusMeters: 0 }),
-        await setPrivacy(owner, randomUUID(), { privacyRadiusMeters: 0 }),
-      ]) {
-        expect(response.statusCode).toBe(404);
-        expect(response.json()).toEqual({ error: 'Sortie introuvable.' });
-      }
-      expect(await readRadius(owner, id)).toBe(200);
-    });
-
-    it('200 : enregistre chaque rayon proposé, relu par le détail et l’historique', async () => {
-      const owner = await registerPlayer(app);
-      const id = await createRun(owner);
-
-      for (const privacyRadiusMeters of [0, 100, 500, 1000, 200]) {
-        const response = await setPrivacy(owner, id, { privacyRadiusMeters });
+      for (const maskMeters of [0, 100, 500, 1000, 200]) {
+        const response = await setTrackPrivacy(owner, { visibility: 'followers', maskMeters });
         expect(response.statusCode).toBe(200);
         expect(response.headers['cache-control']).toBe('no-store');
-        expect(response.json()).toEqual({ privacyRadiusMeters });
-        expect(await readRadius(owner, id)).toBe(privacyRadiusMeters);
+        expect(response.json()).toMatchObject({ trackVisibility: 'followers', trackMaskMeters: maskMeters });
+        expect(await readProfile(owner)).toMatchObject({ trackVisibility: 'followers', trackMaskMeters: maskMeters });
       }
+      expect((await setTrackPrivacy(owner, { visibility: 'owner', maskMeters: 500 })).statusCode).toBe(200);
+      expect(await readProfile(owner)).toMatchObject({ trackVisibility: 'owner', trackMaskMeters: 500 });
+    });
 
-      expect((await setPrivacy(owner, id.toUpperCase(), { privacyRadiusMeters: 1000 })).statusCode).toBe(200);
-      const list = await app.inject({ method: 'GET', url: '/api/activities/me', headers: owner.headers });
-      expect(list.json().activities[0].privacyRadiusMeters).toBe(1000);
+    it('le détail du propriétaire montre ce que voient ses abonnés', async () => {
+      const owner = await registerPlayer(app);
+      const created = await app.inject({ method: 'POST', url: '/api/activities', headers: owner.headers, payload: run });
+      expect(created.statusCode).toBe(201);
+      const id = created.json().activityId;
+      const followerTrace = async () => {
+        const response = await app.inject({ method: 'GET', url: `/api/activities/${id}`, headers: owner.headers });
+        expect(response.statusCode).toBe(200);
+        return response.json().followerTrace;
+      };
+
+      // Carte cachée : null. Montrée sans masque : tout le tracé. Montrée avec 1 km : rien.
+      expect(await followerTrace()).toBeNull();
+      await setTrackPrivacy(owner, { visibility: 'followers', maskMeters: 0 });
+      expect(await followerTrace()).toEqual([run.coordinates]);
+      await setTrackPrivacy(owner, { visibility: 'followers', maskMeters: 1000 });
+      expect(await followerTrace()).toEqual([]);
     });
   });
 });
@@ -871,7 +856,7 @@ describe('amis', () => {
       ['GET', '/api/friends/leaderboard'],
       ['GET', '/api/friends/activities'],
       ['GET', `/api/friends/${randomUUID()}/activities/${randomUUID()}`],
-      ['PUT', `/api/activities/${randomUUID()}/privacy`],
+      ['PUT', '/api/players/me/track-privacy'],
       ['PUT', '/api/friends/x'],
       ['DELETE', '/api/friends/x'],
     ] as const) {
@@ -1019,7 +1004,7 @@ describe('amis', () => {
     expect(badMetric.json()).toEqual({ error: 'Critère de classement inconnu' });
   });
 
-  it("fil d'activités : une sortie GPS arrive sans tracé ni vignette", async () => {
+  it("fil d'activités : jamais de tracé brut, et une vignette seulement si la carte est montrée", async () => {
     const moi = await registerPlayer(app);
     const ami = await registerPlayer(app);
     await app.inject({ method: 'PUT', url: `/api/friends/${ami.playerId}`, headers: moi.headers });
@@ -1045,8 +1030,29 @@ describe('amis', () => {
     expect(response.statusCode).toBe(200);
     const [activity] = response.json().activities;
     expect(activity.id).toBe(created.json().activityId);
-    expect(activity).not.toHaveProperty('trace');
+    expect(activity.trace).toBeNull();
     expect(activity).not.toHaveProperty('coordinates');
+
+    // Carte montrée avec 200 m : le tracé arrive allégé, coupé loin du départ et de l'arrivée.
+    const shared = await app.inject({
+      method: 'PUT',
+      url: '/api/players/me/track-privacy',
+      headers: ami.headers,
+      payload: { visibility: 'followers', maskMeters: 200 },
+    });
+    expect(shared.statusCode).toBe(200);
+    const [withTrace] = (
+      await app.inject({ method: 'GET', url: '/api/friends/activities', headers: moi.headers })
+    ).json().activities;
+    expect(withTrace).not.toHaveProperty('coordinates');
+    const visible: [number, number][] = withTrace.trace.flat();
+    expect(visible.length).toBeGreaterThanOrEqual(2);
+    const [first, last] = [coordinates[0], coordinates[coordinates.length - 1]];
+    for (const [longitude, latitude] of visible) {
+      for (const [lng, lat] of [first, last]) {
+        expect(distanceMeters({ longitude, latitude }, { longitude: lng, latitude: lat })).toBeGreaterThanOrEqual(199.5);
+      }
+    }
   });
 
   it("fil d'activités : sorties de mes amis, sans tracé, limite bornée", async () => {

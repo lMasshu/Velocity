@@ -55,6 +55,7 @@ const AccountVisibilitySection = lazy(
   () => import("./AccountVisibilitySection"),
 );
 const BlockedPlayersSection = lazy(() => import("./BlockedPlayersSection"));
+const TrackPrivacySection = lazy(() => import("./TrackPrivacySection"));
 const CoachSettingsSection = lazy(() => import("./CoachSettingsSection"));
 const WatchLinkSection = lazy(() => import("./WatchLinkSection"));
 
@@ -217,6 +218,7 @@ function SettingsSection({ section }: { section: string }) {
       return (
         <div className="settings-section-stack" key={player?.id}>
           <AccountVisibilitySection player={player} onChanged={refreshPlayer} />
+          <TrackPrivacySection player={player} onChanged={refreshPlayer} />
           <BlockedPlayersSection />
           <section
             aria-labelledby="privacy-settings-heading"

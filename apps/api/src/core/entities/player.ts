@@ -36,6 +36,29 @@ export type PracticedSport = (typeof PRACTICED_SPORTS)[number];
 export const ACCOUNT_VISIBILITIES = ['public', 'private'] as const;
 export type AccountVisibility = (typeof ACCOUNT_VISIBILITIES)[number];
 
+/**
+ * Qui voit la carte des sorties du joueur (#120) : lui seul, ou aussi ses abonnés (amis
+ * réciproques pour un compte privé, comme le fil). Cachée par défaut.
+ */
+export const TRACK_VISIBILITIES = ['owner', 'followers'] as const;
+export type TrackVisibility = (typeof TRACK_VISIBILITIES)[number];
+export const DEFAULT_TRACK_VISIBILITY: TrackVisibility = 'owner';
+
+/** Rayons proposés pour masquer le départ et l'arrivée aux abonnés (0 : rien de masqué). */
+export const TRACK_MASK_METERS = [0, 100, 200, 500, 1000] as const;
+export type TrackMaskMeters = (typeof TRACK_MASK_METERS)[number];
+export const DEFAULT_TRACK_MASK_METERS: TrackMaskMeters = 200;
+
+/**
+ * Réglage de la carte, pour toutes les sorties du joueur. La graine tire le décalage du
+ * disque masqué (`trackPrivacy.ts`) : elle ne quitte jamais le serveur.
+ */
+export interface TrackPrivacy {
+  visibility: TrackVisibility;
+  maskMeters: TrackMaskMeters;
+  seed: string;
+}
+
 /** Joueur = compte utilisateur. Contient des données sensibles : ne jamais le renvoyer tel quel. */
 export interface Player {
   id: string;
@@ -65,6 +88,8 @@ export interface Player {
   moderationNote?: string | null;
   /** Cadre d'avatar équipé (catalogue des récompenses) ; absent ou `null` : aucun. */
   equippedFrame?: string | null;
+  /** Carte des sorties ; absente : cachée aux abonnés. */
+  trackPrivacy?: TrackPrivacy;
 }
 
 /** Données nécessaires à la création d'un compte (l'identifiant est généré par le dépôt). */
@@ -83,6 +108,7 @@ export type NewPlayer = Omit<
   | 'suspendedUntil'
   | 'moderationNote'
   | 'equippedFrame'
+  | 'trackPrivacy'
 > & {
   coachEnabled?: boolean;
   coachGoal?: CoachGoal;
@@ -105,6 +131,9 @@ export interface PlayerProfile {
   practicedSport: PracticedSport | null;
   accountVisibility: AccountVisibility;
   equippedFrame: string | null;
+  /** Réglage de la carte des sorties, sans sa graine. */
+  trackVisibility: TrackVisibility;
+  trackMaskMeters: TrackMaskMeters;
 }
 
 /** Vue publique (consultée par d'autres joueurs) : sans e-mail ni secrets. */
@@ -148,6 +177,8 @@ export function toPlayerProfile(player: Player): PlayerProfile {
     practicedSport: player.practicedSport ?? null,
     accountVisibility: player.accountVisibility ?? 'public',
     equippedFrame: player.equippedFrame ?? null,
+    trackVisibility: player.trackPrivacy?.visibility ?? DEFAULT_TRACK_VISIBILITY,
+    trackMaskMeters: player.trackPrivacy?.maskMeters ?? DEFAULT_TRACK_MASK_METERS,
   };
 }
 

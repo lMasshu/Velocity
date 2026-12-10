@@ -106,6 +106,20 @@
   }
 }
 
+/* Ce que les abonnés voient de la carte du propriétaire (#120), collé sous la carte. */
+.sq-activity-detail-map-caption {
+  margin: calc(-1 * var(--sq-space-1)) 0 0;
+  color: var(--sq-text-muted);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.sq-activity-detail-map-caption a {
+  color: var(--sq-accent-text);
+  font-weight: 600;
+  text-underline-offset: 2px;
+}
+
 .sq-activity-preview.sq-activity-detail-trace {
   border-radius: var(--sq-radius-lg);
   outline: 1px solid var(--sq-border);

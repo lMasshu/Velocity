@@ -1,8 +1,10 @@
 import {
   isLibraryRoute,
   isNearbyLibraryRoute,
+  isPreviewTrace,
   type LibraryRouteDto,
   type NearbyLibraryRouteDto,
+  type RoutePosition,
   type RouteRadiusKm,
   type RouteSort,
 } from "../libraryRoutes";
@@ -60,5 +62,52 @@ export class RoutesApi extends ActivitiesApi {
     if (!isLibraryRoute(data) || data.id !== id)
       throw new Error("Données de parcours invalides.");
     return data;
+  }
+
+  /**
+   * Tracé que verront les autres joueurs si je publie cette sortie (#203), masqué par le
+   * serveur avec mon réglage. Un refus (sortie non éligible, trop peu de tracé visible,
+   * déjà publiée) arrive en `ApiError` avec son code.
+   */
+  async getRoutePreview(
+    activityId: string,
+    signal?: AbortSignal,
+  ): Promise<RoutePosition[][]> {
+    const res = await this.authorizedFetch(
+      `/api/activities/${encodeURIComponent(activityId)}/route-preview`,
+      { method: "GET", signal },
+    );
+    const data: unknown = await res.json();
+    const trace =
+      typeof data === "object" && data !== null && "trace" in data
+        ? data.trace
+        : null;
+    if (!isPreviewTrace(trace)) throw new Error("Aperçu du parcours invalide.");
+    return trace;
+  }
+
+  /** Publie ma sortie dans la bibliothèque sous ce nom ; renvoie l'identifiant du parcours. */
+  async publishRoute(activityId: string, name: string): Promise<string> {
+    const res = await this.authorizedFetch("/api/routes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ activityId, name }),
+    });
+    const data: unknown = await res.json();
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("id" in data) ||
+      typeof data.id !== "string"
+    )
+      throw new Error("Réponse de publication invalide.");
+    return data.id;
+  }
+
+  /** Retire de la bibliothèque un parcours que j'ai publié. */
+  async removeLibraryRoute(id: string): Promise<void> {
+    await this.authorizedFetch(`/api/routes/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
   }
 }

@@ -3,9 +3,11 @@ import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
 import type { CoordinatePair } from '../../../core/entities/activity.js';
-import { RouteLibraryService } from '../../../core/services/routeLibrary.js';
+import { metersBetween, RouteLibraryService } from '../../../core/services/routeLibrary.js';
+import { libraryRouteTrace } from '../../../core/services/trackPrivacy.js';
 import { toLineStringGeoJson } from './pgActivityRepo.js';
-import { PgRouteLibraryRepository } from './pgRouteLibraryRepo.js';
+import { PgAdminRepository } from './pgAdminRepo.js';
+import { LIBRARY_ROUTE_ASSIGN_LOCK, PgRouteLibraryRepository } from './pgRouteLibraryRepo.js';
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -104,8 +106,10 @@ describe.skipIf(!url)('bibliothèque de parcours PostGIS', () => {
         medianDurationSeconds: 720,
         difficulty: 'easy',
       });
-      expect(route.distanceFromOriginMeters).toBeLessThan(5);
-      expect(route.coordinates.length).toBeLessThan(20);
+      // Départ de Léa, qui a créé le parcours : masqué, et la distance part du départ visible.
+      expect(route.distanceFromOriginMeters).toBeGreaterThanOrEqual(199);
+      expect(Math.min(...route.trace.flat().map((point) => metersBetween(point, [LNG, LAT])))).toBeGreaterThanOrEqual(199);
+      expect(route.trace.flat().length).toBeLessThan(30);
       expect(await service.getRoute(route.id)).toMatchObject({ id: route.id, completionCount: 4 });
       expect(await service.listNearby({ ...near, sport: 'bike' })).toEqual([]);
       expect(await repo.findPublished('pas-un-uuid', 3)).toBeNull();
@@ -130,6 +134,7 @@ describe.skipIf(!url)('bibliothèque de parcours PostGIS', () => {
         difficulty: 'easy',
       });
       expect((await service.getRoute(importedRoute!.id))?.source).toBe('imported');
+      expect(importedRoute!.distanceFromOriginMeters).toBeLessThan(10);
       const importedCount = await pool.query(
         `SELECT count(*)::int AS count FROM library_routes WHERE import_ref IS NOT NULL`,
       );
@@ -147,6 +152,305 @@ describe.skipIf(!url)('bibliothèque de parcours PostGIS', () => {
         durationSeconds: 720,
       });
       expect(replay).toBe('already-assigned');
+    } finally {
+      await pool.end();
+      await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+      await admin.end();
+    }
+  }, 30_000);
+
+  it('calcule le tracé public des parcours existants et suit le rayon de leur auteur (#120)', async () => {
+    const schema = `route_library_${randomUUID().replaceAll('-', '')}`;
+    const admin = new pg.Pool({ connectionString: url });
+    const pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema},public` });
+    try {
+      await admin.query(`CREATE SCHEMA ${schema}`);
+      await pool.query(await readFile(new URL('../../../../../../database/init.sql', import.meta.url), 'utf8'));
+      const seed = '8c1d7a0e-3f4b-4c2a-9d6e-5b7a1c3e9f20';
+      const { rows: players } = await pool.query<{ id: string }>(
+        `INSERT INTO players (username, email, password_hash, track_mask_seed)
+         VALUES ('lea', 'lea@example.com', 'x', $1), ('hugo', 'hugo@example.com', 'x', DEFAULT),
+                ('sarah', 'sarah@example.com', 'x', DEFAULT)
+         RETURNING id`,
+        [seed],
+      );
+      const lea = players[0].id;
+
+      // Parcours d'avant #120, sans tracé public ni auteur, créé avec le passage de Léa.
+      const created = new Date(Date.UTC(2026, 10, 1, 7));
+      const { rows: [community] } = await pool.query<{ id: string }>(
+        `WITH line AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($1), 4326) AS track)
+         INSERT INTO library_routes (activity_type, track, start_point, end_point, is_loop, distance_meters,
+           median_duration_seconds, player_count, completion_count, created_at)
+         SELECT 'run', track, ST_StartPoint(track)::geography, ST_EndPoint(track)::geography, true, 2000,
+                720, 3, 3, $2
+           FROM line
+         RETURNING id`,
+        [toLineStringGeoJson(loop()), created],
+      );
+      for (const [index, player] of players.entries()) {
+        const { rows: [activity] } = await pool.query<{ id: string }>(
+          `INSERT INTO activities (player_id, activity_type, started_at, ended_at, distance_meters,
+             duration_seconds, track)
+           VALUES ($1, 'run', $2, $2::timestamptz + interval '12 minutes', 2000, 720,
+             ST_SetSRID(ST_GeomFromGeoJSON($3), 4326))
+           RETURNING id`,
+          [player.id, created, toLineStringGeoJson(loop(index * 10))],
+        );
+        await pool.query(
+          'INSERT INTO library_route_completions (activity_id, route_id, created_at) VALUES ($1, $2, $3)',
+          [activity.id, community.id, new Date(created.getTime() + index * 86_400_000)],
+        );
+      }
+      // Parcours d'avant #120 dont la sortie fondatrice a disparu : auteur introuvable.
+      const { rows: [orphan] } = await pool.query<{ id: string }>(
+        `WITH line AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($1), 4326) AS track)
+         INSERT INTO library_routes (activity_type, track, start_point, end_point, is_loop, distance_meters,
+           player_count, completion_count)
+         SELECT 'run', track, ST_StartPoint(track)::geography, ST_EndPoint(track)::geography, true, 2000, 3, 3
+           FROM line
+         RETURNING id`,
+        [toLineStringGeoJson(loop(3000))],
+      );
+      // Itinéraire importé par une API antérieure, lui aussi sans tracé public.
+      await pool.query(
+        `WITH line AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($1), 4326) AS track)
+         INSERT INTO library_routes (activity_type, name, import_ref, track, start_point, end_point, is_loop)
+         SELECT 'run', 'Importé', 'osm:relation/1', track, ST_StartPoint(track)::geography,
+                ST_EndPoint(track)::geography, true
+           FROM line`,
+        [toLineStringGeoJson(loop(5))],
+      );
+
+      const migration = new URL('../../../../../../database/migrations/039_bibliotheque_masquee.sql', import.meta.url);
+      await pool.query(await readFile(migration, 'utf8'));
+      await pool.query(await readFile(migration, 'utf8'));
+
+      const repo = new PgRouteLibraryRepository(pool);
+      const service = new RouteLibraryService(repo);
+      const near = { origin: { longitude: LNG, latitude: LAT }, radiusKm: 2, sport: null } as const;
+      const sources = async () => (await service.listNearby(near)).map((route) => route.source).sort();
+      // Avant le démarrage de la nouvelle API, rien n'est montré.
+      expect(await sources()).toEqual([]);
+      expect(await service.getRoute(community.id)).toBeNull();
+
+      // Démarrage : auteur retrouvé par le premier rattachement, importé rendu entier.
+      expect(await service.refreshPublicTraces()).toEqual({ refreshed: 2, failures: [] });
+      expect(await service.refreshPublicTraces()).toEqual({ refreshed: 0, failures: [] });
+      const founders = await pool.query<{ id: string; founder_id: string | null; public_mask_meters: number | null }>(
+        'SELECT id, founder_id, public_mask_meters FROM library_routes WHERE import_ref IS NULL ORDER BY created_at',
+      );
+      expect(founders.rows).toEqual([
+        { id: community.id, founder_id: lea, public_mask_meters: 200 },
+        // Auteur introuvable : rayon minimal, et jamais recalculé ensuite.
+        { id: orphan.id, founder_id: null, public_mask_meters: 200 },
+      ]);
+      expect(await sources()).toEqual(['community', 'imported']);
+      const shown = (await service.listNearby(near)).find((route) => route.id === community.id)!;
+      const expected = libraryRouteTrace(loop(), { maskMeters: 200, seed });
+      expect(shown.trace).toHaveLength(expected.length);
+      expect(metersBetween(shown.trace[0][0], expected[0][0])).toBeLessThan(1);
+      expect(Math.min(...shown.trace.flat().map((point) => metersBetween(point, [LNG, LAT])))).toBeGreaterThanOrEqual(199);
+
+      // Le rayon de recherche et la distance se mesurent depuis le départ visible.
+      const visibleStart = shown.distanceFromOriginMeters;
+      expect(visibleStart).toBeCloseTo(metersBetween(expected[0][0], [LNG, LAT]), -1);
+      const within = (radiusMeters: number) =>
+        repo.findNearby({ origin: near.origin, radiusMeters, sports: ['run'], minPlayers: 3, sort: 'nearest', limit: 10 });
+      expect((await within(visibleStart - 5)).map((route) => route.id)).not.toContain(community.id);
+      expect((await within(visibleStart + 5)).map((route) => route.id)).toContain(community.id);
+
+      // Léa cache 1 km : au démarrage suivant, sa boucle de 2 km n'est plus montrée.
+      await pool.query('UPDATE players SET track_mask_meters = 1000 WHERE id = $1', [lea]);
+      expect(await service.refreshPublicTraces(players[1].id)).toEqual({ refreshed: 0, failures: [] });
+      expect(await service.refreshPublicTraces()).toEqual({ refreshed: 1, failures: [] });
+      expect(await sources()).toEqual(['imported']);
+      expect(await service.getRoute(community.id)).toBeNull();
+
+      // Retour à 200 m : même graine, même tracé.
+      await pool.query('UPDATE players SET track_mask_meters = 200 WHERE id = $1', [lea]);
+      expect(await service.refreshPublicTraces(lea)).toEqual({ refreshed: 1, failures: [] });
+      expect((await service.listNearby(near)).find((route) => route.id === community.id)).toEqual(shown);
+
+      // Un parcours créé avec l'ancien rayon pendant le changement de réglage : le recalcul
+      // attend la fin du rattachement (même verrou) et le voit.
+      const holder = await pool.connect();
+      let racing: { id: string };
+      try {
+        await holder.query('BEGIN');
+        await holder.query(`SELECT pg_advisory_xact_lock(${LIBRARY_ROUTE_ASSIGN_LOCK})`);
+        await pool.query('UPDATE players SET track_mask_meters = 500 WHERE id = $1', [lea]);
+        const pending = service.refreshPublicTraces(lea);
+        for (let attempt = 0; attempt < 50; attempt++) {
+          const { rows: [waiting] } = await pool.query<{ count: number }>(
+            "SELECT count(*)::int AS count FROM pg_locks WHERE locktype = 'advisory' AND NOT granted",
+          );
+          if (waiting.count > 0) break;
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        ({ rows: [racing] } = await holder.query<{ id: string }>(
+          `WITH line AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($1), 4326) AS track)
+           INSERT INTO library_routes (activity_type, track, start_point, end_point, is_loop, founder_id,
+             public_track, public_start, public_mask_meters, player_count, completion_count)
+           SELECT 'run', track, ST_StartPoint(track)::geography, ST_EndPoint(track)::geography, true, $2,
+                  ST_Multi(track), ST_StartPoint(track)::geography, 200, 3, 3
+             FROM line
+           RETURNING id`,
+          [toLineStringGeoJson(loop(6000)), lea],
+        ));
+        await holder.query('COMMIT');
+        expect((await pending).refreshed).toBe(2);
+      } finally {
+        holder.release();
+      }
+      const { rows: [raced] } = await pool.query('SELECT public_mask_meters FROM library_routes WHERE id = $1', [
+        racing.id,
+      ]);
+      expect(raced.public_mask_meters).toBe(500);
+
+      // Compte supprimé : le parcours garde son tracé public, plus jamais recalculé.
+      await pool.query('DELETE FROM library_route_completions WHERE route_id = $1', [community.id]);
+      await pool.query('DELETE FROM activities WHERE player_id = $1', [lea]);
+      await pool.query('DELETE FROM players WHERE id = $1', [lea]);
+      expect(await service.refreshPublicTraces()).toEqual({ refreshed: 0, failures: [] });
+    } finally {
+      await pool.end();
+      await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+      await admin.end();
+    }
+  }, 30_000);
+
+  it('publie la sortie d\'un auteur hors rattachement, la cache s\'il est sanctionné et la retire (#203)', async () => {
+    const schema = `route_library_${randomUUID().replaceAll('-', '')}`;
+    const admin = new pg.Pool({ connectionString: url });
+    const pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema},public` });
+    try {
+      await admin.query(`CREATE SCHEMA ${schema}`);
+      await pool.query(await readFile(new URL('../../../../../../database/init.sql', import.meta.url), 'utf8'));
+      const migration = new URL('../../../../../../database/migrations/040_parcours_publies.sql', import.meta.url);
+      await pool.query(await readFile(migration, 'utf8'));
+      await pool.query(await readFile(migration, 'utf8'));
+
+      const { rows: players } = await pool.query<{ id: string }>(
+        `INSERT INTO players (username, email, password_hash, role)
+         VALUES ('lea', 'lea@example.com', 'x', 'player'), ('hugo', 'hugo@example.com', 'x', 'player'),
+                ('chef', 'chef@example.com', 'x', 'admin')
+         RETURNING id`,
+      );
+      const [lea, hugo, chef] = players.map((player) => player.id);
+      const outing = async (playerId: string, east = 0) => {
+        const coordinates = loop(east);
+        const startedAt = new Date(Date.UTC(2026, 11, 1, 7));
+        const { rows: [activity] } = await pool.query<{ id: string }>(
+          `INSERT INTO activities (player_id, activity_type, started_at, ended_at, distance_meters,
+             duration_seconds, elevation_gain_meters, track)
+           VALUES ($1, 'run', $2, $2::timestamptz + interval '12 minutes', 2000, 720, 20,
+             ST_SetSRID(ST_GeomFromGeoJSON($3), 4326))
+           RETURNING id`,
+          [playerId, startedAt, toLineStringGeoJson(coordinates)],
+        );
+        return {
+          id: activity.id,
+          playerId,
+          activityType: 'run' as const,
+          startedAt,
+          coordinates,
+          distanceMeters: 2000,
+          elevationGainMeters: 20,
+          durationSeconds: 720,
+        };
+      };
+
+      const repo = new PgRouteLibraryRepository(pool);
+      const service = new RouteLibraryService(repo);
+      const near = { origin: { longitude: LNG, latitude: LAT }, radiusKm: 2, sport: null } as const;
+      const sortie = await outing(lea);
+      const published = await service.publish(sortie, 'Tour du parc');
+      expect(published).toEqual({ status: 'published', routeId: expect.any(String) });
+      const routeId = published.status === 'published' ? published.routeId : '';
+      expect(await service.publish(sortie, 'Encore')).toEqual({ status: 'already-published', routeId });
+
+      // Publié sans attendre trois personnes, masqué à 200 m au moins, sans compteur.
+      const [route] = await service.listNearby(near);
+      expect(route).toMatchObject({
+        id: routeId,
+        name: 'Tour du parc',
+        source: 'published',
+        publisherId: lea,
+        playerCount: 0,
+        completionCount: 0,
+        // Mesures arrondies (100 m, 10 m, 5 min) : la sortie de 12 min donne 10 min.
+        distanceMeters: 2000,
+        elevationGainMeters: 20,
+        medianDurationSeconds: 600,
+      });
+      const visible = route.trace.flat();
+      expect(Math.min(...visible.map((point) => metersBetween(point, [LNG, LAT])))).toBeGreaterThanOrEqual(199);
+      expect(await repo.findPublication(sortie.id)).toEqual({ routeId, name: 'Tour du parc', shown: true });
+
+      // Aucune sortie ne s'y rattache : celle de Hugo, sur le même tracé, crée son propre parcours.
+      expect(await service.recordActivity(await outing(hugo, 10))).toBe('created');
+      expect((await service.getRoute(routeId))?.completionCount).toBe(0);
+
+      // Auteur sanctionné : caché, puis montré à la levée.
+      await pool.query(`UPDATE players SET account_status = 'banned' WHERE id = $1`, [lea]);
+      expect(await service.listNearby(near)).toEqual([]);
+      expect(await service.getRoute(routeId)).toBeNull();
+      await pool.query(`UPDATE players SET account_status = 'active' WHERE id = $1`, [lea]);
+      expect(await service.getRoute(routeId)).not.toBeNull();
+
+      // Changement de rayon : la boucle de 2 km disparaît à 1 km masqué, puis revient.
+      await pool.query('UPDATE players SET track_mask_meters = 1000 WHERE id = $1', [lea]);
+      expect(await service.refreshPublicTraces(lea)).toEqual({ refreshed: 1, failures: [] });
+      expect(await repo.findPublication(sortie.id)).toEqual({ routeId, name: 'Tour du parc', shown: false });
+      expect(await service.getRoute(routeId)).toBeNull();
+      await pool.query('UPDATE players SET track_mask_meters = 200 WHERE id = $1', [lea]);
+      expect(await service.refreshPublicTraces(lea)).toEqual({ refreshed: 1, failures: [] });
+      expect((await service.getRoute(routeId))?.trace).toEqual(route.trace);
+
+      // Retrait par l'auteur seulement.
+      const second = await service.publish(await outing(lea, 3000), 'Deuxième boucle');
+      const secondId = second.status === 'published' ? second.routeId : '';
+      expect(await service.removePublishedRoute(secondId, hugo)).toBe(false);
+      expect(await service.removePublishedRoute(secondId, lea)).toBe(true);
+      expect(await service.getRoute(secondId)).toBeNull();
+
+      // Retrait par l'administration, inscrit au journal. Une suspension échue ne cache plus
+      // rien : l'administration lit la même règle que les joueurs.
+      const adminRepo = new PgAdminRepository(pool);
+      await pool.query(
+        `UPDATE players SET account_status = 'suspended', suspended_until = now() - interval '1 hour' WHERE id = $1`,
+        [lea],
+      );
+      expect(await service.getRoute(routeId)).not.toBeNull();
+      expect(await adminRepo.listPublishedRoutes(10)).toEqual([
+        expect.objectContaining({
+          id: routeId,
+          name: 'Tour du parc',
+          shown: true,
+          publisher: { id: lea, username: 'lea', accountStatus: 'suspended', restricted: false },
+        }),
+      ]);
+      await pool.query(`UPDATE players SET suspended_until = now() + interval '1 hour' WHERE id = $1`, [lea]);
+      expect(await service.getRoute(routeId)).toBeNull();
+      expect((await adminRepo.listPublishedRoutes(10))[0]?.publisher.restricted).toBe(true);
+      await pool.query(`UPDATE players SET account_status = 'active', suspended_until = NULL WHERE id = $1`, [lea]);
+      expect(await adminRepo.removePublishedRoute(routeId, chef)).toBe(true);
+      expect(await adminRepo.removePublishedRoute(routeId, chef)).toBe(false);
+      const [log] = await adminRepo.listAuditLogs(1);
+      expect(log).toMatchObject({
+        action: 'route.removed',
+        targetType: 'route',
+        targetId: routeId,
+        details: { name: 'Tour du parc', publisherId: lea },
+      });
+
+      // Compte supprimé : ses parcours publiés partent avec lui.
+      const third = await service.publish(await outing(lea, 6000), 'Troisième boucle');
+      const thirdId = third.status === 'published' ? third.routeId : '';
+      await pool.query('DELETE FROM players WHERE id = $1', [lea]);
+      const { rowCount } = await pool.query('SELECT 1 FROM library_routes WHERE id = $1', [thirdId]);
+      expect(rowCount).toBe(0);
     } finally {
       await pool.end();
       await admin.query(`DROP SCHEMA ${schema} CASCADE`);

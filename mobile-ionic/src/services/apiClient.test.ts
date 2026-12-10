@@ -313,6 +313,14 @@ describe("ApiClient", () => {
       activityType: "run",
       name: null,
       source: "community",
+      // Réponse de l'API depuis #120 : morceaux visibles, et plus long morceau pour les
+      // versions antérieures de l'application.
+      trace: [
+        [
+          [4.83, 45.75],
+          [4.84, 45.76],
+        ],
+      ],
       coordinates: [
         [4.83, 45.75],
         [4.84, 45.76],
@@ -371,6 +379,52 @@ describe("ApiClient", () => {
       await expect(client.getLibraryRoute(route.id)).rejects.toMatchObject({
         status: 404,
       });
+    });
+
+    it("demande l'aperçu, publie et retire un parcours (#203)", async () => {
+      client.setAuthToken("jwt");
+      const activityId = "55555555-5555-4555-8555-555555555555";
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse(200, { trace: route.trace }),
+      );
+      expect(await client.getRoutePreview(activityId)).toEqual(route.trace);
+      expect(fetchMock.mock.calls[0][0]).toMatch(
+        new RegExp(`/api/activities/${activityId}/route-preview$`),
+      );
+
+      fetchMock.mockResolvedValueOnce(jsonResponse(200, { trace: [] }));
+      await expect(client.getRoutePreview(activityId)).rejects.toThrow(
+        "Aperçu du parcours invalide.",
+      );
+
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse(422, {
+          error: "Il resterait moins de 200 m visibles.",
+          code: "ROUTE_TOO_SHORT_VISIBLE",
+        }),
+      );
+      await expect(client.getRoutePreview(activityId)).rejects.toMatchObject({
+        status: 422,
+        message: "Il resterait moins de 200 m visibles.",
+      });
+
+      fetchMock.mockResolvedValueOnce(jsonResponse(201, { id: route.id }));
+      expect(await client.publishRoute(activityId, "Boucle du parc")).toBe(
+        route.id,
+      );
+      const [url, init] = fetchMock.mock.calls[3];
+      expect(url).toMatch(/\/api\/routes$/);
+      expect(init.method).toBe("POST");
+      expect(JSON.parse(init.body)).toEqual({
+        activityId,
+        name: "Boucle du parc",
+      });
+
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+      await client.removeLibraryRoute(route.id);
+      const [removeUrl, removeInit] = fetchMock.mock.calls[4];
+      expect(removeUrl).toMatch(new RegExp(`/api/routes/${route.id}$`));
+      expect(removeInit.method).toBe("DELETE");
     });
   });
 
@@ -527,7 +581,7 @@ describe("ApiClient", () => {
       elevationGainMeters: 40,
     };
 
-    it("garde les sorties lisibles, sans recopier de tracé", async () => {
+    it("garde les sorties lisibles, avec leur vignette si elle est valide", async () => {
       client.setAuthToken("jwt");
       fetchMock.mockResolvedValue(
         jsonResponse(200, {
@@ -543,6 +597,7 @@ describe("ApiClient", () => {
                 ],
               ],
             },
+            { ...sortie, id: "vignette-illisible", trace: [[["2.3", 49]]] },
             { ...sortie, id: "sport-inconnu", activityType: "row" },
             { ...sortie, id: "sans-joueur", player: null },
             { ...sortie, id: "duree-texte", durationSeconds: "1" },
@@ -556,7 +611,20 @@ describe("ApiClient", () => {
       expect(fetchMock.mock.calls[0][0]).toBe(
         "http://test-api:3000/api/friends/activities?limit=10",
       );
-      expect(feed).toEqual([sortie, { ...sortie, id: "avec-vignette" }]);
+      expect(feed).toEqual([
+        { ...sortie, trace: null },
+        {
+          ...sortie,
+          id: "avec-vignette",
+          trace: [
+            [
+              [2.29, 49.89],
+              [2.3, 49.9],
+            ],
+          ],
+        },
+        { ...sortie, id: "vignette-illisible", trace: null },
+      ]);
     });
 
     it("refuse un fil illisible", async () => {
@@ -734,18 +802,26 @@ describe("ApiClient", () => {
     });
   });
 
-  describe("masquage du départ et de l’arrivée", () => {
-    it("envoie le rayon choisi et renvoie celui enregistré", async () => {
+  describe("carte des sorties (#120)", () => {
+    it("envoie le réglage choisi et renvoie celui enregistré", async () => {
       client.setAuthToken("jwt");
       fetchMock.mockResolvedValue(
-        jsonResponse(200, { privacyRadiusMeters: 500 }),
+        jsonResponse(200, {
+          id: "joueur-1",
+          username: "Lucas_Run",
+          trackVisibility: "followers",
+          trackMaskMeters: 1000,
+        }),
       );
 
-      expect(await client.updateActivityPrivacy("act 1", 500)).toEqual({
-        privacyRadiusMeters: 500,
-      });
+      expect(
+        await client.updateTrackPrivacy({
+          visibility: "followers",
+          maskMeters: 500,
+        }),
+      ).toEqual({ visibility: "followers", maskMeters: 1000 });
       const [url, init] = fetchMock.mock.calls[0];
-      expect(url).toBe("http://test-api:3000/api/activities/act%201/privacy");
+      expect(url).toBe("http://test-api:3000/api/players/me/track-privacy");
       expect(init).toMatchObject({
         method: "PUT",
         headers: {
@@ -753,29 +829,36 @@ describe("ApiClient", () => {
           Authorization: "Bearer jwt",
         },
       });
-      expect(JSON.parse(init.body)).toEqual({ privacyRadiusMeters: 500 });
+      expect(JSON.parse(init.body)).toEqual({
+        visibility: "followers",
+        maskMeters: 500,
+      });
     });
 
     it("refuse une réponse illisible", async () => {
       client.setAuthToken("jwt");
-      fetchMock.mockResolvedValue(
-        jsonResponse(200, { privacyRadiusMeters: "500" }),
-      );
+      for (const body of [
+        { trackVisibility: "followers", trackMaskMeters: 300 },
+        { trackVisibility: "friends", trackMaskMeters: 200 },
+        { trackMaskMeters: 200 },
+      ]) {
+        fetchMock.mockResolvedValueOnce(jsonResponse(200, body));
 
-      await expect(client.updateActivityPrivacy("act-1", 500)).rejects.toThrow(
-        "Réglage de masquage invalide.",
-      );
+        await expect(
+          client.updateTrackPrivacy({ visibility: "owner", maskMeters: 200 }),
+        ).rejects.toThrow("Réglage de la carte invalide.");
+      }
     });
 
     it("transmet le refus de l’API", async () => {
       client.setAuthToken("jwt");
       fetchMock.mockResolvedValue(
-        jsonResponse(404, { error: "Sortie introuvable." }),
+        jsonResponse(400, { error: "Réglage de la carte invalide." }),
       );
 
-      await expect(client.updateActivityPrivacy("act-1", 200)).rejects.toEqual(
-        new ApiError("Sortie introuvable.", 404),
-      );
+      await expect(
+        client.updateTrackPrivacy({ visibility: "owner", maskMeters: 200 }),
+      ).rejects.toEqual(new ApiError("Réglage de la carte invalide.", 400));
     });
   });
 });

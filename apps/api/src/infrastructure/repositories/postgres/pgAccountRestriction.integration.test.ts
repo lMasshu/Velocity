@@ -106,7 +106,6 @@ describe.skipIf(!url)('comptes sanctionnés masqués des autres joueurs (Postgre
       distanceMeters: km * 1000,
       elevationGainMeters: 0,
       coordinates: from ? [from, [from[0] + 0.01, from[1]]] : [],
-      privacyRadiusMeters: 200,
       createdAt: new Date(),
     });
 

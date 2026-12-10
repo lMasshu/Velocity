@@ -1,5 +1,7 @@
 import type { ActivitySeries, SeriesPoint } from "../activitySeries";
 import type { SportType } from "../activityStats";
+import type { TracePoint } from "../traceProjection";
+import { toTracePieces } from "../trackPrivacy";
 import { isSportType } from "../workoutSport";
 import type { PublicPlayerDto } from "./players";
 import {
@@ -13,7 +15,7 @@ import {
 } from "./validation";
 import { FriendsApi } from "./friends";
 
-/** Sortie d'un ami dans le fil, sans tracé : la carte reste à son propriétaire (#120). */
+/** Sortie d'un joueur dans le fil. */
 export interface FriendActivityDto {
   id: string;
   player: PublicPlayerDto;
@@ -22,6 +24,11 @@ export interface FriendActivityDto {
   durationSeconds: number;
   distanceMeters: number;
   elevationGainMeters: number;
+  /**
+   * Vignette du tracé (#120) : morceaux allégés, départ et arrivée masqués par l'API.
+   * `null` si le joueur ne montre pas sa carte, sans GPS ou si rien ne reste visible.
+   */
+  trace: TracePoint[][] | null;
 }
 
 /** Provenance d'une sortie : téléphone, montre connectée ou simulation GPS. */
@@ -33,7 +40,11 @@ const ACTIVITY_ORIGINS: readonly ActivityOrigin[] = [
   "simulation",
 ];
 
-/** Détail d'une sortie d'ami : ni tracé ni enregistrement, seulement la série, sans positions. */
+/**
+ * Détail d'une sortie d'ami : ni tracé ni enregistrement, seulement la série. Elle porte
+ * les positions de la partie visible si le joueur montre sa carte (départ et arrivée
+ * masqués par l'API), aucune sinon.
+ */
 export interface FriendActivityDetailDto {
   player: PublicPlayerDto;
   activity: {
@@ -51,7 +62,7 @@ export interface FriendActivityDetailDto {
     /** Marque de la montre, null hors montre ou si elle n'est pas reconnue. */
     deviceName: string | null;
     xpEarned: number | null;
-    /** Série arrondie par l'API, sans positions ; [] sans GPS. */
+    /** Série arrondie par l'API, masquée ou sans positions ; [] sans GPS. */
     series: ActivitySeries;
   };
 }
@@ -78,6 +89,9 @@ function toFriendActivity(value: unknown): FriendActivityDto | null {
   ) {
     return null;
   }
+
+  // Une vignette illisible ne prive pas le fil de la sortie : elle s'affiche sans carte.
+  const trace = "trace" in value ? toTracePieces(value.trace) : null;
   return {
     id: value.id,
     player: value.player,
@@ -86,6 +100,7 @@ function toFriendActivity(value: unknown): FriendActivityDto | null {
     durationSeconds: value.durationSeconds,
     distanceMeters: value.distanceMeters,
     elevationGainMeters: value.elevationGainMeters,
+    trace: trace && trace.length > 0 ? trace : null,
   };
 }
 
@@ -182,8 +197,8 @@ function isFriendActivityDetail(
 
 export class FriendActivityApi extends FriendsApi {
   /**
-   * Détail d'une sortie d'un joueur dont je peux voir les activités, avec une série sans
-   * aucune position (#120). L'API répond 404 dans tous les autres cas.
+   * Détail d'une sortie d'un joueur dont je peux voir les activités, avec sa série
+   * masquée (#120). L'API répond 404 dans tous les autres cas.
    */
   async getFriendActivity(
     playerId: string,

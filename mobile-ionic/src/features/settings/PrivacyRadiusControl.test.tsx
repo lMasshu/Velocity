@@ -5,37 +5,33 @@ import { describe, expect, it, vi } from "vitest";
 import PrivacyRadiusControl, {
   type PrivacyRadiusControlProps,
 } from "./PrivacyRadiusControl";
-import type { PrivacyRadiusMeters } from "../services/activitySeries";
+import type { TrackMaskMeters } from "../../services/trackPrivacy";
 
 const LEGEND = "Masquer le départ et l'arrivée";
 const HELP =
-  "Tes abonnés voient ta sortie sans le début ni la fin du tracé dans ce rayon. Les statistiques restent complètes.";
+  "Tes abonnés ne voient pas le tracé à moins de cette distance de ton départ et de ton arrivée, même quand tu y repasses. La zone cachée est décalée : son centre ne désigne pas ton départ. Tes totaux restent complets.";
+const WARNING =
+  "Sans masquage, tes abonnés voient aussi ton départ et ton arrivée, souvent ton domicile.";
 const LABELS = ["Aucun", "100 m", "200 m", "500 m", "1 km"];
 
 function renderControl(props: Partial<PrivacyRadiusControlProps> = {}) {
   const onSelect = vi.fn();
   const view = render(
-    <PrivacyRadiusControl
-      value={200}
-      status="idle"
-      onSelect={onSelect}
-      {...props}
-    />,
+    <PrivacyRadiusControl value={200} onSelect={onSelect} {...props} />,
   );
   return { onSelect, ...view };
 }
 
-/** Réglage tenu par un état local, comme sur la page : la valeur suit le choix. */
+/** Réglage tenu par un état local, comme dans la section : la valeur suit le choix. */
 function StatefulControl({
   onSelect,
 }: {
-  onSelect: (value: PrivacyRadiusMeters) => void;
+  onSelect: (value: TrackMaskMeters) => void;
 }) {
   const [value, setValue] = useState<number>(200);
   return (
     <PrivacyRadiusControl
       value={value}
-      status="idle"
       onSelect={(next) => {
         onSelect(next);
         setValue(next);
@@ -47,20 +43,11 @@ function StatefulControl({
 const group = () => screen.getByRole("group", { name: LEGEND });
 
 describe("PrivacyRadiusControl", () => {
-  it("présente le réglage dans sa propre carte, titrée « Confidentialité de la carte »", () => {
+  it("décrit le masquage sous un groupe légendé", () => {
     renderControl();
 
-    const region = screen.getByRole("region", {
-      name: "Confidentialité de la carte",
-    });
-    expect(region).toHaveClass("sq-card", "sq-detail-section");
-    expect(
-      within(region).getByRole("heading", {
-        level: 2,
-        name: "Confidentialité de la carte",
-      }),
-    ).toBeInTheDocument();
     expect(group()).toHaveAccessibleDescription(HELP);
+    expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
   });
 
   it("propose cinq boutons radio natifs d'un même groupe, la valeur cochée", () => {
@@ -86,7 +73,7 @@ describe("PrivacyRadiusControl", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("transmet le rayon choisi, mais pas un nouveau clic sur l'option cochée", async () => {
+  it("transmet la distance choisie, mais pas un nouveau clic sur l'option cochée", async () => {
     const user = userEvent.setup();
     const { onSelect } = renderControl();
 
@@ -111,51 +98,10 @@ describe("PrivacyRadiusControl", () => {
     expect(screen.getByRole("radio", { name: "Aucun" })).toBeChecked();
   });
 
-  it("garde une zone de statut polie, vide au repos", () => {
-    renderControl();
+  it("avertit que le départ et l'arrivée sont visibles sans masquage", () => {
+    renderControl({ value: 0 });
 
-    const status = screen.getByRole("status");
-    expect(status).toHaveAttribute("aria-live", "polite");
-    expect(status).toBeEmptyDOMElement();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  });
-
-  it("annonce l'enregistrement sans désactiver les options", () => {
-    renderControl({ status: "saving" });
-
-    expect(screen.getByRole("status")).toHaveTextContent("Enregistrement…");
-    expect(group()).toBeEnabled();
-    for (const radio of screen.getAllByRole("radio")) {
-      expect(radio).toBeEnabled();
-    }
-  });
-
-  it("confirme le réglage enregistré", () => {
-    renderControl({ status: "saved" });
-
-    expect(screen.getByRole("status")).toHaveTextContent("Réglage enregistré.");
-  });
-
-  it("signale un échec par une alerte", () => {
-    renderControl({ status: "error" });
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Le réglage n'a pas pu être enregistré. Réessaie.",
-    );
-    expect(screen.getByRole("status")).toBeEmptyDOMElement();
-  });
-
-  it("se désactive avec sa raison, affichée sous la légende", () => {
-    const reason = "Disponible une fois la sortie synchronisée.";
-    renderControl({ disabledReason: reason });
-
-    expect(group()).toBeDisabled();
-    for (const radio of screen.getAllByRole("radio")) {
-      expect(radio).toBeDisabled();
-    }
-    expect(
-      group().querySelector("legend")?.nextElementSibling,
-    ).toHaveTextContent(reason);
-    expect(group()).toHaveAccessibleDescription(`${reason} ${HELP}`);
+    expect(screen.getByText(WARNING)).toBeInTheDocument();
+    expect(group()).toHaveAccessibleDescription(`${HELP} ${WARNING}`);
   });
 });

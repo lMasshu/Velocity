@@ -3,6 +3,8 @@ import { z } from 'zod';
 import {
   PRACTICED_SPORTS,
   ACCOUNT_VISIBILITIES,
+  TRACK_MASK_METERS,
+  TRACK_VISIBILITIES,
   activeAccountRestriction,
   toPlayerProfile,
   toPublicPlayer,
@@ -16,6 +18,12 @@ import { firstIssue } from './commonSchemas.js';
 /** Visibilité du compte pour les autres joueurs. */
 const accountVisibilitySchema = z.object({
   accountVisibility: z.enum(ACCOUNT_VISIBILITIES),
+});
+
+/** Carte des sorties : qui la voit, et rayon masqué autour du départ et de l'arrivée. */
+const trackPrivacySchema = z.strictObject({
+  visibility: z.enum(TRACK_VISIBILITIES),
+  maskMeters: z.literal(TRACK_MASK_METERS),
 });
 
 const practicedSportSchema = z.object({
@@ -34,6 +42,8 @@ export function registerPlayerRoutes(
   playerRepo: IPlayerRepository,
   teamRepo: ITeamRepository,
   avatarService: AvatarService,
+  /** Appelé après chaque réglage de la carte enregistré ; ne doit pas échouer. */
+  onTrackPrivacyChanged: (playerId: string) => Promise<void>,
 ): void {
   // 3. Player routes
   app.get('/api/players/me', { preHandler: authenticate }, async (req, reply) => {
@@ -63,6 +73,23 @@ export function registerPlayerRoutes(
       req.user.sub,
       parsed.data.accountVisibility,
     );
+    return toPlayerProfile(player);
+  });
+
+  app.put('/api/players/me/track-privacy', { preHandler: authenticate }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const parsed = trackPrivacySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: `Réglage de la carte invalide : visibilité owner ou followers, rayon parmi ${TRACK_MASK_METERS.join(', ')} m.`,
+      });
+    }
+    if (!(await playerRepo.findById(req.user.sub))) {
+      return reply.status(401).send({ error: 'Authentification requise' });
+    }
+    const player = await playerRepo.updateTrackPrivacy(req.user.sub, parsed.data);
+    // Les parcours de la bibliothèque créés par ce joueur suivent son nouveau rayon.
+    await onTrackPrivacyChanged(req.user.sub);
     return toPlayerProfile(player);
   });
 

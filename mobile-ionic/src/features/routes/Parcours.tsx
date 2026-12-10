@@ -27,11 +27,13 @@ import {
   formatKm,
   isRouteRadius,
   isRouteSort,
+  LIBRARY_ROUTES_CHANGED_EVENT,
   peopleLabel,
   ROUTE_RADIUS_KM,
   ROUTE_SORTS,
   routeCountLabel,
   routeDisplayTitle,
+  SHARED_ROUTE_LABEL,
   type NearbyLibraryRouteDto,
   type RouteRadiusKm,
   type RouteSort,
@@ -115,6 +117,14 @@ const Parcours: React.FC = () => {
       );
     return () => controller.abort();
   }, [origin, radiusKm, sport, sort, attempt]);
+
+  // Un parcours publié ou retiré depuis une sortie ou sa fiche : la liste se relit.
+  useEffect(() => {
+    const reload = () => setAttempt((n) => n + 1);
+    window.addEventListener(LIBRARY_ROUTES_CHANGED_EVENT, reload);
+    return () =>
+      window.removeEventListener(LIBRARY_ROUTES_CHANGED_EVENT, reload);
+  }, []);
 
   const linkState = (route: NearbyLibraryRouteDto): RouteLinkState => ({
     from: location.pathname + location.search,
@@ -323,7 +333,7 @@ const Parcours: React.FC = () => {
                   onClick={(event) => handleSelectRoute(event, route)}
                 >
                   <ActivityTrace
-                    coordinates={route.coordinates}
+                    portions={route.trace.map((points) => ({ points }))}
                     label={`Tracé : ${routeDisplayTitle(route)}`}
                     className="sq-parcours-trace"
                   />
@@ -350,6 +360,12 @@ const Parcours: React.FC = () => {
                       <span className="sq-parcours-people">
                         {route.source === "imported" ? (
                           "Itinéraire importé"
+                        ) : route.source === "published" ? (
+                          route.mine ? (
+                            "Partagé par vous"
+                          ) : (
+                            SHARED_ROUTE_LABEL
+                          )
                         ) : (
                           <>
                             <IonIcon icon={peopleOutline} aria-hidden="true" />
@@ -378,8 +394,8 @@ const Parcours: React.FC = () => {
                   </p>
                   <p className="sq-parcours-empty-hint">
                     Un parcours apparaît ici dès que 3 personnes différentes
-                    l’ont fait ; les itinéraires balisés d’OpenStreetMap y
-                    figurent déjà.
+                    l’ont fait, ou quand un membre publie une de ses sorties ;
+                    les itinéraires balisés d’OpenStreetMap y figurent déjà.
                   </p>
                   {nextRadius && (
                     <button

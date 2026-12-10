@@ -1,12 +1,13 @@
 /* ==========================================================================
-   Confidentialité de la carte : le rayon de masquage en contrôle segmenté.
-   Carte, marges et titre viennent de .sq-card et .sq-detail-section (page du détail).
+   Distance masquée autour du départ et de l'arrivée, en contrôle segmenté.
    Les boutons radio natifs couvrent chaque segment, transparents : le clic, le
    toucher et les flèches du clavier restent ceux du navigateur.
    ========================================================================== */
 
 /* Un fieldset prend par défaut la largeur de son contenu : il déborderait à 320 px. */
-.sq-privacy-radius .sq-privacy-radius-fieldset {
+.sq-privacy-radius {
+  display: grid;
+  gap: 8px;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -19,13 +20,6 @@
   color: var(--sq-text-main);
   font-size: 0.95rem;
   font-weight: 600;
-}
-
-.sq-privacy-radius .sq-privacy-radius-reason {
-  margin: -4px 0 8px;
-  color: var(--sq-text-muted);
-  font-size: 0.85rem;
-  line-height: 1.4;
 }
 
 /* Piste du contrôle segmenté, comme le choix du sport. */
@@ -103,28 +97,12 @@
   outline-offset: 2px;
 }
 
-.sq-privacy-radius
-  .sq-privacy-radius-fieldset:disabled
-  .sq-privacy-radius-option {
-  cursor: not-allowed;
-}
-
-.sq-privacy-radius .sq-privacy-radius-input:disabled + .sq-privacy-radius-text {
-  opacity: 0.55;
-}
-
 @media (hover: hover) {
   .sq-privacy-radius
-    .sq-privacy-radius-input:not(:checked):not(:disabled):hover
+    .sq-privacy-radius-input:not(:checked):hover
     + .sq-privacy-radius-text {
     background: var(--sq-surface-card-hover);
   }
-}
-
-/* Aide, statut et alerte, sous le contrôle. */
-.sq-privacy-radius .sq-privacy-radius-footer {
-  display: grid;
-  gap: 8px;
 }
 
 .sq-privacy-radius .sq-privacy-radius-help {
@@ -135,24 +113,8 @@
   line-height: 1.45;
 }
 
-.sq-privacy-radius .sq-privacy-radius-feedback {
-  min-height: 1.3rem;
-}
-
-.sq-privacy-radius .sq-privacy-radius-status {
-  margin: 0;
-  color: var(--sq-text-muted);
-  font-size: 0.85rem;
-  line-height: 1.3rem;
-}
-
-.sq-privacy-radius .sq-privacy-radius-status-text.is-saved {
-  color: var(--sq-accent-text);
-  font-weight: 600;
-}
-
-/* Échec : liseré et teinte de danger, texte principal pour le contraste. */
-.sq-privacy-radius .sq-privacy-radius-error {
+/* Sans masquage : avertissement en liseré d'attention, texte principal pour le contraste. */
+.sq-privacy-radius .sq-privacy-radius-warning {
   margin: 0;
   padding: 8px 12px;
   border-left: 3px solid var(--sq-danger-raid);
@@ -168,14 +130,11 @@
     transition: transform 150ms ease-out;
   }
 
-  .sq-privacy-radius
-    .sq-privacy-radius-input:active:not(:disabled)
-    + .sq-privacy-radius-text {
+  .sq-privacy-radius .sq-privacy-radius-input:active + .sq-privacy-radius-text {
     transform: scale(0.96);
   }
 
-  .sq-privacy-radius .sq-privacy-radius-status-text,
-  .sq-privacy-radius .sq-privacy-radius-error {
+  .sq-privacy-radius .sq-privacy-radius-warning {
     animation: sq-privacy-radius-fade-in 180ms ease-out both;
   }
 }

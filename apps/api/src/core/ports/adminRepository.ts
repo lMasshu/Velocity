@@ -70,12 +70,31 @@ export interface UpdateAdminRaidInput {
   status?: AdminRaidStatus;
 }
 
+/** Cibles du journal d'audit : même liste que la contrainte de `admin_audit_logs.target_type`. */
+export type AdminAuditTargetType = 'player' | 'report' | 'activity' | 'raid' | 'route';
+
+/** Parcours publié par un joueur (#203), vu par l'administration pour le retirer. */
+export interface AdminLibraryRouteItem {
+  id: string;
+  name: string;
+  activityType: ActivityType;
+  distanceMeters: number;
+  publishedAt: string;
+  /** Faux quand il reste moins de 200 m visibles avec le rayon actuel de l'auteur. */
+  shown: boolean;
+  /**
+   * `restricted` : compte banni, ou suspendu sans fin ou jusqu'à une date future
+   * (`activeAccountRestriction`) ; le parcours est alors caché aux joueurs.
+   */
+  publisher: { id: string; username: string; accountStatus: AccountStatus; restricted: boolean };
+}
+
 export interface AdminAuditLogItem {
   id: string;
   adminId: string;
   adminUsername: string;
   action: string;
-  targetType: 'player' | 'report' | 'activity' | 'raid';
+  targetType: AdminAuditTargetType;
   targetId: string;
   details: Record<string, unknown>;
   createdAt: string;
@@ -324,4 +343,8 @@ export interface AdminRepository extends IActivityRejectionLogger {
   listRaidCycles?(): Promise<Array<{ code: string; name: string; maxHealth: number; rewardXp: number }>>;
   updateRaidCycle?(code: string, maxHealth: number, rewardXp: number, image?: RaidBossImage): Promise<boolean>;
   listAuditLogs(limit: number): Promise<AdminAuditLogItem[]>;
+  /** Parcours publiés par des joueurs, les plus récents d'abord. */
+  listPublishedRoutes(limit: number): Promise<AdminLibraryRouteItem[]>;
+  /** Retire un parcours publié et l'inscrit au journal ; faux s'il n'existe pas. */
+  removePublishedRoute(routeId: string, adminId: string): Promise<boolean>;
 }

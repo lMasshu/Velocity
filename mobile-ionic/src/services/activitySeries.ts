@@ -34,14 +34,6 @@ export type SeriesPoint = [
 /** Une portion par segment continu : une pause ou une coupure GPS sépare deux portions. */
 export type ActivitySeries = SeriesPoint[][];
 
-/**
- * Rayons proposés au joueur pour masquer le départ et l'arrivée d'une sortie. Le choix est
- * enregistré, mais rien ne l'applique encore : aucune position n'est partagée (#120).
- */
-export const PRIVACY_RADII_METERS = [0, 100, 200, 500, 1000] as const;
-export type PrivacyRadiusMeters = (typeof PRIVACY_RADII_METERS)[number];
-export const DEFAULT_PRIVACY_RADIUS_METERS: PrivacyRadiusMeters = 200;
-
 const EARTH_RADIUS_METERS = 6_371_000;
 
 /**

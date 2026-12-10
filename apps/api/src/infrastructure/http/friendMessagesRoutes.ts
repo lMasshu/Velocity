@@ -201,8 +201,8 @@ export function registerFriendMessagesRoutes(
     return achievementShowcase(facts, claims);
   });
 
-  // Détail d'une sortie d'un ami : mêmes droits que le fil (canSeeActivities). Statistiques
-  // de toute la sortie, sans aucune position : la carte reste au propriétaire (#120).
+  // Détail d'une sortie d'un ami : mêmes droits que le fil (canSeeActivities). Les positions
+  // n'y figurent que si le joueur montre sa carte, hors des disques masqués (#120).
   app.get(activityUrl, { preHandler: authenticate }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
     const params = friendActivityParamsSchema.safeParse(req.params);
@@ -214,7 +214,10 @@ export function registerFriendMessagesRoutes(
     const visible = await findVisibleFriendActivity(req.user.sub, peerId, activityId);
     if (!visible) return reply.code(404).send(activityNotFound);
 
-    return { player: toPublicPlayer(visible.player), activity: friendActivityView(visible.activity) };
+    return {
+      player: toPublicPlayer(visible.player),
+      activity: friendActivityView(visible.activity, visible.player.trackPrivacy),
+    };
   });
 
   app.get(messagesUrl, { preHandler: authenticate }, async (req, reply) => {

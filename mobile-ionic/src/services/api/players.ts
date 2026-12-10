@@ -1,4 +1,9 @@
 import type { PracticedSport } from "../practicedSports";
+import {
+  isTrackMaskMeters,
+  type TrackPrivacySettings,
+  type TrackVisibility,
+} from "../trackPrivacy";
 import { StravaApi } from "./strava";
 
 /**
@@ -25,6 +30,10 @@ export interface PlayerProfileDto {
   accountVisibility?: AccountVisibility;
   /** Cadre d'avatar équipé (#168) ; `null` ou absent : aucun. */
   equippedFrame?: string | null;
+  /** Carte de mes sorties (#120) : à moi seul ou aussi à mes abonnés ; cachée si absent. */
+  trackVisibility?: TrackVisibility;
+  /** Rayon (m) masqué pour mes abonnés autour du départ et de l'arrivée ; 200 si absent. */
+  trackMaskMeters?: number;
 }
 
 /** Privé : hors amis, les autres joueurs ne voient que l'en-tête du profil. */
@@ -92,6 +101,43 @@ export class PlayersApi extends StravaApi {
       body: JSON.stringify({ accountVisibility }),
     });
     return res.json();
+  }
+
+  /**
+   * Montre ou cache la carte de mes sorties à mes abonnés et règle la distance masquée
+   * autour du départ et de l'arrivée (#120), pour toutes mes sorties. Renvoie le réglage
+   * enregistré par l'API.
+   */
+  async updateTrackPrivacy(
+    settings: TrackPrivacySettings,
+  ): Promise<TrackPrivacySettings> {
+    const response = await this.authorizedFetch(
+      "/api/players/me/track-privacy",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          visibility: settings.visibility,
+          maskMeters: settings.maskMeters,
+        }),
+      },
+    );
+    const data: unknown = await response.json();
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("trackVisibility" in data) ||
+      (data.trackVisibility !== "owner" &&
+        data.trackVisibility !== "followers") ||
+      !("trackMaskMeters" in data) ||
+      !isTrackMaskMeters(data.trackMaskMeters)
+    ) {
+      throw new Error("Réglage de la carte invalide.");
+    }
+    return {
+      visibility: data.trackVisibility,
+      maskMeters: data.trackMaskMeters,
+    };
   }
 
   /** Change le sport pratiqué affiché sur le profil (`null` l'efface). */

@@ -1,4 +1,5 @@
-import type { Activity, ActivityType } from '../entities/activity.js';
+import type { Activity, ActivityType, CoordinatePair } from '../entities/activity.js';
+import type { TrackPrivacy } from '../entities/player.js';
 import {
   roundSeries,
   seriesFromCoordinates,
@@ -6,15 +7,23 @@ import {
   type ActivitySeries,
   type SeriesPoint,
 } from './activitySeries.js';
+import {
+  maskDiscs,
+  maskSeries,
+  MIN_VISIBLE_METERS,
+  seriesPositions,
+  seriesVisibleMeters,
+  sharesTrack,
+} from './trackPrivacy.js';
 
 /** Provenance d'une sortie : téléphone, montre importée, ou trajet simulé (recette). */
 export type ActivityOrigin = 'phone' | 'watch' | 'simulation';
 
 /**
- * Sortie d'un ami telle que l'API la renvoie. Liste blanche : ni tracé, ni enregistrement,
- * ni identifiant de la séance de montre, ni détail du barème d'XP. La série garde le temps,
- * la distance, l'altitude et la vitesse de toute la sortie, mais aucune position : la carte
- * reste réservée au propriétaire tant que le départ et l'arrivée ne sont pas protégés (#120).
+ * Sortie d'un ami telle que l'API la renvoie. Liste blanche : ni tracé brut, ni
+ * enregistrement, ni identifiant de la séance de montre, ni détail du barème d'XP, ni
+ * réglage de la carte. La série vient de {@link followerSeries} : les positions n'y
+ * figurent que si le joueur montre sa carte, hors des disques masqués (#120).
  */
 export interface FriendActivityDetail {
   id: string;
@@ -33,8 +42,11 @@ export interface FriendActivityDetail {
   series: ActivitySeries;
 }
 
-/** Construit la vue d'une sortie pour un ami, champ par champ. */
-export function friendActivityView(activity: Activity): FriendActivityDetail {
+/**
+ * Construit la vue d'une sortie pour un ami, champ par champ. `privacy` est le réglage de
+ * la carte du propriétaire de la sortie ; sans lui, la carte reste cachée.
+ */
+export function friendActivityView(activity: Activity, privacy?: TrackPrivacy): FriendActivityDetail {
   return {
     id: activity.id,
     activityType: activity.activityType,
@@ -47,7 +59,7 @@ export function friendActivityView(activity: Activity): FriendActivityDetail {
     origin: activityOrigin(activity),
     deviceName: deviceBrand(activity.external?.deviceName),
     xpEarned: activity.xpEarned ?? null,
-    series: seriesWithoutPositions(activity),
+    series: followerSeries(activity, privacy),
   };
 }
 
@@ -94,16 +106,53 @@ export function deviceBrand(deviceName: string | undefined): string | null {
   return DEVICE_BRANDS.find(([pattern]) => pattern.test(deviceName))?.[1] ?? null;
 }
 
-/**
- * Série de l'enregistrement, ou du tracé à défaut, arrondie pour l'envoi puis privée de
- * toutes ses positions : un ami lit les chiffres et les graphiques, pas la carte.
- */
-function seriesWithoutPositions(activity: Activity): ActivitySeries {
-  const series = activity.recording
-    ? seriesFromRecording(activity.recording)
-    : seriesFromCoordinates(activity.coordinates);
+/** Série de l'enregistrement, ou du tracé à défaut, arrondie pour l'envoi. */
+function roundedSeries(activity: Activity): ActivitySeries {
+  return roundSeries(
+    activity.recording ? seriesFromRecording(activity.recording) : seriesFromCoordinates(activity.coordinates),
+  );
+}
 
-  return roundSeries(series).map((portion) =>
+const withoutPositions = (series: ActivitySeries): ActivitySeries =>
+  series.map((portion) =>
     portion.map(([seconds, meters, altitude, speed]): SeriesPoint => [seconds, meters, altitude, speed, null, null]),
   );
+
+/** Départ et arrivée de la sortie : ceux du tracé, sinon ceux de la série. */
+/**
+ * Extrémités à masquer : celles du tracé et celles de la série, tirée de l'enregistrement
+ * quand il existe. L'application les fait coïncider, mais rien ne le garantit pour un autre
+ * client : masquer les deux ne coûte que deux disques de plus.
+ */
+function trackEnds(activity: Activity, series: ActivitySeries): CoordinatePair[] {
+  const { coordinates } = activity;
+  const positions = seriesPositions(series).flat();
+  return [
+    ...(coordinates.length >= 2 ? [coordinates[0], coordinates[coordinates.length - 1]] : []),
+    ...(positions.length >= 2 ? [positions[0], positions[positions.length - 1]] : []),
+  ];
+}
+
+/**
+ * Série vue par un abonné. Carte montrée : seule la partie hors des disques masqués, avec
+ * ses positions, le temps et la distance repartant de zéro (`maskSeries`). Carte cachée,
+ * ou partie visible trop courte : toute la sortie, sans aucune position.
+ */
+export function followerSeries(activity: Activity, privacy: TrackPrivacy | undefined): ActivitySeries {
+  const series = roundedSeries(activity);
+  const ends = sharesTrack(privacy) ? trackEnds(activity, series) : [];
+  if (privacy && ends.length > 0) {
+    const masked = roundSeries(maskSeries(series, maskDiscs(ends, privacy)));
+    if (seriesVisibleMeters(masked) >= MIN_VISIBLE_METERS) return masked;
+  }
+  return withoutPositions(series);
+}
+
+/**
+ * Ce que les abonnés voient de la carte, pour l'aperçu du propriétaire : `null` si la carte
+ * leur est cachée, une liste vide si rien n'en reste de visible.
+ */
+export function followerTrace(activity: Activity, privacy: TrackPrivacy | undefined): CoordinatePair[][] | null {
+  if (!sharesTrack(privacy)) return null;
+  return seriesPositions(followerSeries(activity, privacy));
 }
