@@ -18,7 +18,7 @@ import {
   speedOverWindow,
   useGeolocationTracker,
 } from "./useGeolocationTracker";
-import { useActiveWorkout } from "./useActiveWorkout";
+import { useActiveWorkout } from "../features/recording/useActiveWorkout";
 import {
   LOCATION_NOTICE_EVENT,
   LOCATION_NOTICE_KEY,

@@ -35,7 +35,7 @@ import PlayerAvatar from "../components/PlayerAvatar";
 import TopBar from "../components/TopBar";
 import FriendSuggestions from "../components/FriendSuggestions";
 import FriendsSectionHeading from "../components/FriendsSectionHeading";
-import TeamsPanel from "../components/teams/TeamsPanel";
+import TeamsPanel from "../features/teams/TeamsPanel";
 import { periodRange } from "../services/activityStats";
 import { formatDistanceKm } from "../services/friendActivityFormat";
 import {

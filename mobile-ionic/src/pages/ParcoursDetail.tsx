@@ -24,7 +24,7 @@ import {
 } from "../services/libraryRoutes";
 import { reversePlaceName } from "../services/mapboxGeocoding";
 import type { RouteLinkState } from "./Parcours";
-import type { WorkoutLaunchState } from "./SportSelection";
+import type { WorkoutLaunchState } from "../features/recording/SportSelection";
 import "./Parcours.css";
 import "./ParcoursDetail.css";
 
