@@ -33,6 +33,7 @@ import {
   formatDuelMoment,
   formatSelectionCount,
   nextDuelDeadline,
+  type DuelExpectedAction,
 } from "./duelFormat";
 import DuelPanelTitle from "./DuelPanelTitle";
 import DuelParticipants from "./DuelParticipants";
@@ -49,6 +50,11 @@ export interface DuelDetailProps {
   active: boolean;
   /** Heure de l'appareil (`useDuelClock`), pour le temps restant. */
   now: number;
+  /**
+   * Action attendue de moi, lue sur la carte : le détail s'ouvre directement sur l'écran de
+   * confirmation (`confirm`) ou sur la sélection des participants (`select`).
+   */
+  intent?: DuelExpectedAction | null;
   /** Absent quand le détail est déplié dans sa carte : la carte se replie elle-même. */
   onBack?: () => void;
   /**
@@ -117,6 +123,7 @@ export default function DuelDetail({
   team,
   active,
   now,
+  intent = null,
   onBack,
   embedded = false,
   teamBusy = false,
@@ -139,8 +146,8 @@ export default function DuelDetail({
   const { resource, reload, setData } = useTeamResource(load, active);
   const [pending, setPending] = useState<DuelAction | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [editingSelection, setEditingSelection] = useState(false);
+  const [confirming, setConfirming] = useState(intent === "confirm");
+  const [editingSelection, setEditingSelection] = useState(intent === "select");
   const [asking, setAsking] = useState<ConfirmedAction | null>(null);
   const [focusRequest, setFocusRequest] = useState<{
     target: FocusTarget;
@@ -482,6 +489,10 @@ export default function DuelDetail({
 
   const shownName = duel?.opponent.name ?? opponentName;
   const participation = duel && renderParticipation(duel);
+  // Ma confirmation attendue passe en tête, comme la réponse : c'est ce que j'ai à faire.
+  // Une fois donnée, elle rejoint les participants.
+  const participationExpected =
+    duel !== null && participation !== null && !duel.me.confirmed;
   const answer = duel && renderAnswer(duel);
   const selection = duel && renderSelection(duel);
   const scoresShown =
@@ -592,6 +603,9 @@ export default function DuelDetail({
         <>
           {/* Réponse à une demande : en tête, c'est la seule chose à faire. */}
           {answer && <div className="sq-duel-actions">{answer}</div>}
+          {participationExpected && (
+            <div className="sq-duel-actions">{participation}</div>
+          )}
 
           <DuelScoreboard duel={duel} />
 
@@ -626,15 +640,15 @@ export default function DuelDetail({
             </dl>
           </section>
 
-          {/* Confirmer sa place, choisir les participants : entre le titre
+          {/* Retirer sa confirmation, choisir les participants : entre le titre
               « Participants » et les listes qu'ils modifient. */}
           <DuelParticipants
             duel={duel}
             myId={myId}
             actions={
-              participation || selection ? (
+              (participation && !participationExpected) || selection ? (
                 <div className="sq-duel-actions">
-                  {participation}
+                  {!participationExpected && participation}
                   {selection}
                 </div>
               ) : null

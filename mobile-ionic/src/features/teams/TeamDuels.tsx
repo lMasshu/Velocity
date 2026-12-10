@@ -22,7 +22,12 @@ import DuelDetail from "./duels/DuelDetail";
 import DuelList from "./duels/DuelList";
 import DuelProposalForm from "./duels/DuelProposalForm";
 import { useDeadlineRefresh, useDuelClock } from "./duels/duelClock";
-import { formatDuelMoment, nextDuelDeadline } from "./duels/duelFormat";
+import {
+  duelExpectedAction,
+  formatDuelMoment,
+  nextDuelDeadline,
+  type DuelExpectedAction,
+} from "./duels/duelFormat";
 import { useTeamResource } from "./useTeamResource";
 import "./duels/Duels.css";
 
@@ -47,6 +52,8 @@ export interface TeamDuelsProps {
 interface OpenedDuel {
   id: string;
   opponentName: string;
+  /** Action attendue de moi à l'ouverture : le détail s'ouvre directement dessus. */
+  intent: DuelExpectedAction | null;
 }
 
 /** Annonce d'un duel proposé, avec le délai de réponse en heure locale. */
@@ -143,7 +150,11 @@ export default function TeamDuels({
   const openDuel = (duel: DuelDto) => {
     setNotice(null);
     setProposing(false);
-    setOpened({ id: duel.id, opponentName: duel.opponent.name });
+    setOpened({
+      id: duel.id,
+      opponentName: duel.opponent.name,
+      intent: duelExpectedAction(duel),
+    });
   };
 
   const closeDuel = () => {
@@ -190,6 +201,7 @@ export default function TeamDuels({
             team={team}
             active={active}
             now={now}
+            intent={opened.intent}
             onBack={closeDuel}
             teamBusy={inDuel}
             sentProposalTo={sentProposalTo}

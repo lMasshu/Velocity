@@ -286,27 +286,39 @@ export function duelCardMoment(duel: DuelDto, now: number): DuelCardMoment {
   }
 }
 
-/**
- * Libellé du bouton d'une carte : l'action attendue de moi (répondre, confirmer, sélectionner),
- * sinon « Voir le duel ». Le bouton ouvre le détail, où se trouve l'action.
- */
-export function duelCardAction(duel: DuelDto): string {
+/** Ce que le duel attend de moi : répondre, confirmer ma place ou compléter la sélection. */
+export type DuelExpectedAction = "answer" | "confirm" | "select";
+
+export function duelExpectedAction(duel: DuelDto): DuelExpectedAction | null {
   if (duel.status === "proposed") {
     return duel.myTeam.side === "challenged" && duel.me.role === "captain"
-      ? "Répondre au duel"
-      : "Voir le duel";
+      ? "answer"
+      : null;
   }
-  if (duel.status !== "preparing") return "Voir le duel";
-  if (duel.me.selected && !duel.me.confirmed) {
-    return "Confirmer ma participation";
-  }
+  if (duel.status !== "preparing") return null;
+  if (duel.me.selected && !duel.me.confirmed) return "confirm";
   if (
     duel.me.role === "captain" &&
     duel.myTeam.selectedCount < duel.participantCount
   ) {
-    return "Compléter la sélection";
+    return "select";
   }
-  return "Voir le duel";
+  return null;
+}
+
+const CARD_ACTION_LABELS: Record<DuelExpectedAction, string> = {
+  answer: "Répondre au duel",
+  confirm: "Confirmer ma participation",
+  select: "Compléter la sélection",
+};
+
+/**
+ * Libellé du bouton d'une carte : l'action attendue de moi (répondre, confirmer, sélectionner),
+ * sinon « Voir le duel ». Le bouton ouvre le détail directement sur cette action.
+ */
+export function duelCardAction(duel: DuelDto): string {
+  const expected = duelExpectedAction(duel);
+  return expected === null ? "Voir le duel" : CARD_ACTION_LABELS[expected];
 }
 
 /** Ma situation, sur la carte : confirmation donnée, puis contribution individuelle. */

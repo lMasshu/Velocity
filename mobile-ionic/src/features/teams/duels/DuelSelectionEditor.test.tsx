@@ -86,6 +86,27 @@ describe("sélection des participants d'un duel", () => {
     expect(screen.getAllByRole("checkbox")).toHaveLength(4);
   });
 
+  it("coche toute l'équipe d'emblée quand elle tient entière dans le duel", () => {
+    const { onSave } = renderEditor(preparingDuel({ participantCount: 3 }));
+
+    expect(player(/^Alex/)).toBeChecked();
+    expect(player(/^Léa/)).toBeChecked();
+    expect(player(/^Noé/)).toBeChecked();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enregistrer la sélection" }),
+    );
+
+    expect(onSave).toHaveBeenCalledWith(["alex", "lea", "noe"]);
+  });
+
+  it("ne coche personne d'emblée quand l'équipe dépasse le format du duel", () => {
+    renderEditor(preparingDuel());
+
+    for (const box of screen.getAllByRole("checkbox")) {
+      expect(box).not.toBeChecked();
+    }
+  });
+
   it("ne change rien pendant l'enregistrement", () => {
     const { onSave, onCancel } = renderEditor(fullSelection(), true);
 

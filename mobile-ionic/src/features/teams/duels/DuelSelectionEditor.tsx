@@ -86,10 +86,14 @@ export default function DuelSelectionEditor({
     () => (duel.lineup ?? []).map((entry) => entry.player.id),
     [duel.lineup],
   );
-  const [selected, setSelected] = useState<ReadonlySet<string>>(
-    () => new Set(initial),
-  );
   const limit = duel.participantCount;
+  // Première sélection d'une équipe qui tient entière dans le duel : tout le monde est coché,
+  // le capitaine n'a plus qu'à enregistrer (ou à décocher un absent).
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() =>
+    initial.length === 0 && candidates.length <= limit
+      ? new Set(candidates.map((candidate) => candidate.player.id))
+      : new Set(initial),
+  );
   const full = selected.size >= limit;
   const unchanged =
     selected.size === initial.length &&
