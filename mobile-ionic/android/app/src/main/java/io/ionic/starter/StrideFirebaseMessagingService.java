@@ -11,6 +11,8 @@ import android.os.Build;
 import android.service.notification.StatusBarNotification;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.app.Person;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
@@ -118,6 +120,7 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             var notification = new NotificationCompat.Builder(this, category)
                 .setSmallIcon(R.drawable.ic_stride_push)
+                .setColor(ContextCompat.getColor(this, R.color.velocity_notification_accent))
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
@@ -126,11 +129,20 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
                 .setContentIntent(tap)
                 .setPriority(NotificationCompat.PRIORITY_HIGH);
             String senderName = data.get("senderName");
+            if ("messages".equals(category)) notification.setCategory(NotificationCompat.CATEGORY_MESSAGE);
             if ("messages".equals(category) && senderName != null && !senderName.trim().isEmpty()) {
                 var publicVersion = notification.build();
+                // Style conversation (nom de l'expéditeur en titre, comme les messageries).
+                // Le texte du message n'est jamais envoyé par FCM : phrase générique.
+                Person sender = new Person.Builder().setName(senderName).setKey(peer).build();
+                var conversation = new NotificationCompat.MessagingStyle(
+                        new Person.Builder().setName("Vous").build())
+                    .addMessage("Vous a envoyé un message.", System.currentTimeMillis(), sender);
                 notification.setPublicVersion(publicVersion)
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                    .setContentTitle("Nouveau message de " + senderName);
+                    .setContentTitle(senderName)
+                    .setContentText("Vous a envoyé un message.")
+                    .setStyle(conversation);
             }
             try {
                 // Une alerte par conversation ou par type de défi : la nouvelle remplace

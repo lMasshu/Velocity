@@ -1,3 +1,6 @@
 <resources>
     <color name="velocity_launcher_background">#0F172A</color>
+    <!-- Vert officiel (jeton sq-green-athletic, palette Lime Frost). Jusqu'à Android 11,
+         il teinte le V de la notification ; depuis Android 12, il remplit le rond derrière le V. -->
+    <color name="velocity_notification_accent">#AFF33E</color>
 </resources>
