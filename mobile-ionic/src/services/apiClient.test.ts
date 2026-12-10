@@ -47,7 +47,7 @@ describe("ApiClient", () => {
 
   it("checks server health", async () => {
     fetchMock.mockResolvedValue(
-      jsonResponse(200, { status: "ok", service: "stride-quest-api" }),
+      jsonResponse(200, { status: "ok", service: "velocity-api" }),
     );
 
     const health = await client.checkHealth();
