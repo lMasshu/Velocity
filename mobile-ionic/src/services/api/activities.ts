@@ -1,6 +1,5 @@
 import type { ActivityRecording } from "../../data/activityRecording";
-import { isActivityDetail, isPrivacyRadius } from "../activityDetail";
-import type { PrivacyRadiusMeters } from "../activitySeries";
+import { isActivityDetail } from "../activityDetail";
 import type { SportType } from "../activityStats";
 import { CoachApi } from "./coach";
 
@@ -78,10 +77,12 @@ export interface ActivityDto {
   /** XP créditée par le serveur ; absente tant que la sortie n'est pas envoyée. */
   xpEarned?: number;
   /**
-   * Rayon (m) à masquer pour les amis autour du départ et de l'arrivée, enregistré mais
-   * pas encore appliqué (#120) ; absent tant que la sortie attend l'envoi.
+   * Ce que mes abonnés voient de la carte de cette sortie (#120) : les morceaux du tracé
+   * hors des zones masquées autour du départ et de l'arrivée. `null` si ma carte leur est
+   * cachée, `[]` si rien ne reste visible. Renvoyé par le détail seulement, absent tant
+   * que la sortie attend l'envoi.
    */
-  privacyRadiusMeters?: number;
+  followerTrace?: [longitude: number, latitude: number][][] | null;
   createdAt: string;
 }
 
@@ -129,34 +130,6 @@ export class ActivitiesApi extends CoachApi {
     if (!isActivityDetail(data) || data.id !== id)
       throw new Error("Données de sortie invalides.");
     return data;
-  }
-
-  /**
-   * Enregistre le rayon à masquer pour mes amis autour du départ et de l'arrivée d'une de
-   * mes sorties, en vue de leur carte (#120). Renvoie le rayon enregistré par l'API.
-   */
-  async updateActivityPrivacy(
-    activityId: string,
-    privacyRadiusMeters: PrivacyRadiusMeters,
-  ): Promise<{ privacyRadiusMeters: number }> {
-    const response = await this.authorizedFetch(
-      `/api/activities/${encodeURIComponent(activityId)}/privacy`,
-      {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ privacyRadiusMeters }),
-      },
-    );
-    const data: unknown = await response.json();
-    if (
-      typeof data !== "object" ||
-      data === null ||
-      !("privacyRadiusMeters" in data) ||
-      !isPrivacyRadius(data.privacyRadiusMeters)
-    ) {
-      throw new Error("Réglage de masquage invalide.");
-    }
-    return { privacyRadiusMeters: data.privacyRadiusMeters };
   }
 
   /**

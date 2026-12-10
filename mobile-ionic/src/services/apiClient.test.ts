@@ -527,7 +527,7 @@ describe("ApiClient", () => {
       elevationGainMeters: 40,
     };
 
-    it("garde les sorties lisibles, sans recopier de tracé", async () => {
+    it("garde les sorties lisibles, avec leur vignette si elle est valide", async () => {
       client.setAuthToken("jwt");
       fetchMock.mockResolvedValue(
         jsonResponse(200, {
@@ -543,6 +543,7 @@ describe("ApiClient", () => {
                 ],
               ],
             },
+            { ...sortie, id: "vignette-illisible", trace: [[["2.3", 49]]] },
             { ...sortie, id: "sport-inconnu", activityType: "row" },
             { ...sortie, id: "sans-joueur", player: null },
             { ...sortie, id: "duree-texte", durationSeconds: "1" },
@@ -556,7 +557,20 @@ describe("ApiClient", () => {
       expect(fetchMock.mock.calls[0][0]).toBe(
         "http://test-api:3000/api/friends/activities?limit=10",
       );
-      expect(feed).toEqual([sortie, { ...sortie, id: "avec-vignette" }]);
+      expect(feed).toEqual([
+        { ...sortie, trace: null },
+        {
+          ...sortie,
+          id: "avec-vignette",
+          trace: [
+            [
+              [2.29, 49.89],
+              [2.3, 49.9],
+            ],
+          ],
+        },
+        { ...sortie, id: "vignette-illisible", trace: null },
+      ]);
     });
 
     it("refuse un fil illisible", async () => {
@@ -734,18 +748,26 @@ describe("ApiClient", () => {
     });
   });
 
-  describe("masquage du départ et de l’arrivée", () => {
-    it("envoie le rayon choisi et renvoie celui enregistré", async () => {
+  describe("carte des sorties (#120)", () => {
+    it("envoie le réglage choisi et renvoie celui enregistré", async () => {
       client.setAuthToken("jwt");
       fetchMock.mockResolvedValue(
-        jsonResponse(200, { privacyRadiusMeters: 500 }),
+        jsonResponse(200, {
+          id: "joueur-1",
+          username: "Lucas_Run",
+          trackVisibility: "followers",
+          trackMaskMeters: 1000,
+        }),
       );
 
-      expect(await client.updateActivityPrivacy("act 1", 500)).toEqual({
-        privacyRadiusMeters: 500,
-      });
+      expect(
+        await client.updateTrackPrivacy({
+          visibility: "followers",
+          maskMeters: 500,
+        }),
+      ).toEqual({ visibility: "followers", maskMeters: 1000 });
       const [url, init] = fetchMock.mock.calls[0];
-      expect(url).toBe("http://test-api:3000/api/activities/act%201/privacy");
+      expect(url).toBe("http://test-api:3000/api/players/me/track-privacy");
       expect(init).toMatchObject({
         method: "PUT",
         headers: {
@@ -753,29 +775,36 @@ describe("ApiClient", () => {
           Authorization: "Bearer jwt",
         },
       });
-      expect(JSON.parse(init.body)).toEqual({ privacyRadiusMeters: 500 });
+      expect(JSON.parse(init.body)).toEqual({
+        visibility: "followers",
+        maskMeters: 500,
+      });
     });
 
     it("refuse une réponse illisible", async () => {
       client.setAuthToken("jwt");
-      fetchMock.mockResolvedValue(
-        jsonResponse(200, { privacyRadiusMeters: "500" }),
-      );
+      for (const body of [
+        { trackVisibility: "followers", trackMaskMeters: 300 },
+        { trackVisibility: "friends", trackMaskMeters: 200 },
+        { trackMaskMeters: 200 },
+      ]) {
+        fetchMock.mockResolvedValueOnce(jsonResponse(200, body));
 
-      await expect(client.updateActivityPrivacy("act-1", 500)).rejects.toThrow(
-        "Réglage de masquage invalide.",
-      );
+        await expect(
+          client.updateTrackPrivacy({ visibility: "owner", maskMeters: 200 }),
+        ).rejects.toThrow("Réglage de la carte invalide.");
+      }
     });
 
     it("transmet le refus de l’API", async () => {
       client.setAuthToken("jwt");
       fetchMock.mockResolvedValue(
-        jsonResponse(404, { error: "Sortie introuvable." }),
+        jsonResponse(400, { error: "Réglage de la carte invalide." }),
       );
 
-      await expect(client.updateActivityPrivacy("act-1", 200)).rejects.toEqual(
-        new ApiError("Sortie introuvable.", 404),
-      );
+      await expect(
+        client.updateTrackPrivacy({ visibility: "owner", maskMeters: 200 }),
+      ).rejects.toEqual(new ApiError("Réglage de la carte invalide.", 400));
     });
   });
 });

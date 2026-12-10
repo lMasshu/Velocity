@@ -26,6 +26,12 @@ CREATE TABLE IF NOT EXISTS players (
     practiced_sport VARCHAR(30) CHECK (practiced_sport IN ('run', 'trail', 'ultra-trail', 'bike', 'mtb', 'walk', 'nordic-walking', 'hike', 'swim', 'triathlon', 'duathlon', 'biathlon', 'cross-country-ski', 'orienteering')),
     -- Visibilité du compte : privé = hors amis, profil limité à l'en-tête
     account_visibility VARCHAR(10) NOT NULL DEFAULT 'public' CHECK (account_visibility IN ('public', 'private')),
+    -- Carte des sorties (#120) : 'owner' = visible du joueur seul, 'followers' = aussi de ses
+    -- abonnés, départ et arrivée masqués dans le rayon choisi (0 = rien de masqué). La graine
+    -- tire le décalage du disque masqué (core/services/trackPrivacy.ts), jamais renvoyée.
+    track_visibility VARCHAR(10) NOT NULL DEFAULT 'owner' CHECK (track_visibility IN ('owner', 'followers')),
+    track_mask_meters SMALLINT NOT NULL DEFAULT 200 CHECK (track_mask_meters IN (0, 100, 200, 500, 1000)),
+    track_mask_seed UUID NOT NULL DEFAULT gen_random_uuid(),
     -- Rôle d'administration et état de modération du compte
     role VARCHAR(20) NOT NULL DEFAULT 'player' CHECK (role IN ('player', 'admin')),
     account_status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (account_status IN ('active', 'suspended', 'banned')),
@@ -124,12 +130,15 @@ CREATE TABLE IF NOT EXISTS activities (
     xp_minutes NUMERIC(8, 2) NOT NULL DEFAULT 0 CHECK (xp_minutes >= 0),
     -- Sortie qui a déclenché le bonus de régularité de sa semaine
     xp_weekly_bonus BOOLEAN NOT NULL DEFAULT FALSE,
-    -- Rayon masqué aux amis autour du départ et de l'arrivée (0 = rien), choisi par sortie
+    -- Ancien rayon par sortie (027), plus lu depuis #120 : voir players.track_mask_meters
     privacy_radius_meters SMALLINT NOT NULL DEFAULT 200 CHECK (privacy_radius_meters BETWEEN 0 AND 1000),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CHECK (ended_at IS NULL OR ended_at >= started_at),
     CHECK ((external_source IS NULL) = (external_id IS NULL))
 );
+
+COMMENT ON COLUMN activities.privacy_radius_meters IS
+    'Ancien rayon par sortie (027), plus lu depuis #120 : voir players.track_mask_meters';
 
 COMMENT ON COLUMN activities.external_device IS
     'Montre d''origine si connue (ex. « Garmin Forerunner 255 »), affichée dans l''historique';

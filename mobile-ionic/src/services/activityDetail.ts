@@ -5,6 +5,7 @@ import type {
   TrackSegment,
 } from "../data/activityRecording";
 import { SPORTS } from "./activityStats";
+import { toTracePieces } from "./trackPrivacy";
 
 type Sample = Pick<
   RecordedSample,
@@ -31,7 +32,7 @@ export type ActivityDetailData = Pick<
   | "coordinates"
   | "pendingSync"
   | "syncRejection"
-  | "privacyRadiusMeters"
+  | "followerTrace"
 > & {
   recording?: Recording;
   external?: { deviceName?: string };
@@ -48,19 +49,6 @@ const date = (value: unknown) =>
   typeof value === "string" && Number.isFinite(Date.parse(value));
 const position = (lng: unknown, lat: unknown) =>
   finite(lng) && finite(lat) && Math.abs(lng) <= 180 && Math.abs(lat) <= 90;
-
-/** Borne de la contrainte `privacy_radius_meters` de la table `activities`. */
-const MAX_PRIVACY_RADIUS_METERS = 1000;
-
-/** Rayon de masquage lisible : un entier de 0 à 1000 m. */
-export function isPrivacyRadius(value: unknown): value is number {
-  return (
-    typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= 0 &&
-    value <= MAX_PRIVACY_RADIUS_METERS
-  );
-}
 
 function isRecording(value: unknown): value is Recording {
   if (
@@ -113,8 +101,9 @@ export function isActivityDetail(value: unknown): value is ActivityDetailData {
       typeof value.pendingSync === "boolean") &&
     (value.syncRejection === undefined ||
       typeof value.syncRejection === "string") &&
-    (value.privacyRadiusMeters === undefined ||
-      isPrivacyRadius(value.privacyRadiusMeters)) &&
+    (value.followerTrace === undefined ||
+      value.followerTrace === null ||
+      toTracePieces(value.followerTrace) !== null) &&
     Array.isArray(value.coordinates) &&
     value.coordinates.every(
       (point: unknown) => Array.isArray(point) && position(point[0], point[1]),

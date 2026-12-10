@@ -58,6 +58,16 @@
   stroke-width: var(--sq-trace-line-width);
 }
 
+/* Partie cachée aux abonnés, sur l'aperçu du propriétaire (#120) : pointillés sur un
+   liseré estompé, sous la partie qu'ils voient en trait plein. */
+.sq-activity-trace-outline.is-muted {
+  opacity: 0.45;
+}
+
+.sq-activity-trace-line.is-muted {
+  stroke-dasharray: 1 8;
+}
+
 /* Départ : point plein ; arrivée : point cerclé ; curseur des graphiques : point clair. */
 .sq-activity-trace-start,
 .sq-activity-trace-end,

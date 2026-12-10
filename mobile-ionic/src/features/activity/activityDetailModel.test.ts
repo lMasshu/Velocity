@@ -15,6 +15,7 @@ import {
   formatArrivalMoment,
   formatStartMoment,
   friendOutingFacts,
+  friendTraceDisplay,
   hasChartValues,
   hasDrawableTrace,
   measureText,
@@ -116,7 +117,7 @@ const ownerActivity: ActivityDetailData = {
   elevationGainMeters: 3,
   coordinates: [],
   xpEarned: 14,
-  privacyRadiusMeters: 200,
+  followerTrace: null,
 };
 
 const friendActivity: FriendActivityDetailDto["activity"] = {
@@ -162,7 +163,7 @@ describe("série du propriétaire", () => {
     expect(ownerRawSeries(ownerActivity)).toEqual([]);
   });
 
-  it("donne au propriétaire les mêmes chiffres qu'à ses amis", () => {
+  it("donne au propriétaire les mêmes chiffres qu'à ses amis quand sa carte leur est cachée", () => {
     const recording = recordedRun();
     const coordinates = recording.samples.map((sample): [number, number] => [
       sample.longitude,
@@ -208,9 +209,72 @@ describe("carte du propriétaire", () => {
     expect(traceDisplay([line])).toEqual({
       kind: "map",
       portions: [{ points: positions }],
+      showEndpoints: true,
     });
     expect(traceDisplay([])).toEqual({ kind: "none" });
     expect(traceDisplay([line.map(hide)])).toEqual({ kind: "none" });
+    expect(traceDisplay([line.map(hide)], null)).toEqual({ kind: "none" });
+  });
+
+  it("dit ce que voient ses abonnés, d'après la réponse de l'API", () => {
+    const whole = { kind: "map", portions: [{ points: positions }] };
+
+    expect(traceDisplay([line], null)).toEqual({
+      ...whole,
+      showEndpoints: true,
+      followerView: "owner-only",
+    });
+    for (const followerTrace of [[], [[positions[0]]]]) {
+      expect(traceDisplay([line], followerTrace)).toEqual({
+        ...whole,
+        showEndpoints: true,
+        followerView: "hidden",
+      });
+    }
+    expect(traceDisplay([line], [positions])).toEqual({
+      ...whole,
+      showEndpoints: true,
+      followerView: "full",
+    });
+  });
+
+  it("distingue une sortie trop courte pour être montrée d'une carte masquée", () => {
+    expect(traceDisplay([line.slice(0, 2)], [])).toEqual({
+      kind: "map",
+      portions: [{ points: positions.slice(0, 2) }],
+      showEndpoints: true,
+      followerView: "too-short",
+    });
+  });
+
+  it("dessine en trait plein la partie que voient ses abonnés", () => {
+    const shared = positions.slice(2, 5);
+
+    expect(traceDisplay([line], [shared])).toEqual({
+      kind: "map",
+      portions: [{ points: positions }],
+      showEndpoints: true,
+      sharedPortions: [{ points: shared }],
+      followerView: "partial",
+    });
+  });
+});
+
+describe("carte d'une sortie d'ami", () => {
+  it("dessine les positions reçues, sans pastilles de départ ni d'arrivée", () => {
+    expect(friendTraceDisplay([line.slice(1, 3), line.slice(4)])).toEqual({
+      kind: "map",
+      portions: [
+        { points: positions.slice(1, 3) },
+        { points: positions.slice(4) },
+      ],
+      showEndpoints: false,
+    });
+  });
+
+  it("n'affiche rien quand la carte n'est pas partagée", () => {
+    expect(friendTraceDisplay([line.map(hide)])).toBeNull();
+    expect(friendTraceDisplay([])).toBeNull();
   });
 });
 

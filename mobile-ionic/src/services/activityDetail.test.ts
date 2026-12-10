@@ -31,7 +31,7 @@ it("refuse les coordonnées et les index de relevés invalides reçus de l’API
   ).toBe(false);
 });
 
-it("accepte le rayon de masquage d’une sortie envoyée, absent tant qu’elle attend l’envoi", () => {
+it("accepte ce que voient les abonnés d’une sortie envoyée, absent tant qu’elle attend l’envoi", () => {
   const activity = {
     id: "id",
     playerId: "joueur",
@@ -44,11 +44,19 @@ it("accepte le rayon de masquage d’une sortie envoyée, absent tant qu’elle 
     coordinates: [],
   };
   expect(isActivityDetail(activity)).toBe(true);
-  expect(isActivityDetail({ ...activity, privacyRadiusMeters: 0 })).toBe(true);
-  expect(isActivityDetail({ ...activity, privacyRadiusMeters: 1000 })).toBe(
-    true,
-  );
-  for (const privacyRadiusMeters of [-1, 1001, 12.5, "200", null]) {
-    expect(isActivityDetail({ ...activity, privacyRadiusMeters })).toBe(false);
+  for (const followerTrace of [
+    null,
+    [],
+    [
+      [
+        [2.3, 49.9],
+        [2.31, 49.91],
+      ],
+    ],
+  ]) {
+    expect(isActivityDetail({ ...activity, followerTrace })).toBe(true);
+  }
+  for (const followerTrace of [200, "trace", [[2.3, 49.9]], [[[2.3, 95]]]]) {
+    expect(isActivityDetail({ ...activity, followerTrace })).toBe(false);
   }
 });

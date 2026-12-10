@@ -22,6 +22,7 @@ import FriendsBackButton from "../../components/FriendsBackButton";
 import type { ActivityDetailData } from "../../services/activityDetail";
 import {
   friendOutingFacts,
+  friendTraceDisplay,
   ownerOutingFacts,
   ownerRawSeries,
   traceDisplay,
@@ -162,8 +163,8 @@ function OwnerNotices({
 }
 
 /**
- * Détail du propriétaire : toute la carte, avec son départ et son arrivée. Elle lui est
- * réservée : ses amis ne reçoivent aucune position de la sortie (#120).
+ * Détail du propriétaire : toute la carte, avec son départ et son arrivée, et ce qu'en
+ * voient ses abonnés selon son réglage (#120).
  */
 function OwnerReport({
   activity,
@@ -186,8 +187,9 @@ function OwnerReport({
   // Arrondie comme celle que l'API envoie aux amis : tous lisent les mêmes chiffres.
   const series = useMemo(() => roundSeries(rawSeries), [rawSeries]);
   const trace = useMemo(
-    () => (summaryOnly ? null : traceDisplay(rawSeries)),
-    [summaryOnly, rawSeries],
+    () =>
+      summaryOnly ? null : traceDisplay(rawSeries, activity.followerTrace),
+    [summaryOnly, rawSeries, activity.followerTrace],
   );
 
   return (
@@ -364,18 +366,22 @@ function isUnavailable(error: unknown): boolean {
 }
 
 /**
- * Détail d'un ami : chiffres, graphiques et passages, sans carte (l'API n'envoie aucune
- * position, #120), ni export ni réglage.
+ * Détail d'un ami : chiffres, graphiques et passages, sans export. La carte ne paraît que
+ * s'il la montre à ses abonnés, sans son départ ni son arrivée, que l'API retire (#120).
  */
 function FriendReport({ detail }: { detail: FriendActivityDetailDto }) {
   const { player, activity } = detail;
   const facts = useMemo(() => friendOutingFacts(activity), [activity]);
+  const trace = useMemo(
+    () => friendTraceDisplay(activity.series),
+    [activity.series],
+  );
 
   return (
     <ActivityDetailReport
       facts={facts}
       series={activity.series}
-      trace={null}
+      trace={trace}
       athlete={<ActivityDetailAthlete player={player} />}
     />
   );

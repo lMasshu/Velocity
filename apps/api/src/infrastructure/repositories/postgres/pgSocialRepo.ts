@@ -4,10 +4,13 @@ import {
   type AccountVisibility,
   type PracticedSport,
   type PublicPlayer,
+  type TrackMaskMeters,
+  type TrackVisibility,
 } from '../../../core/entities/player.js';
 import type {
   ActivityStart,
   FriendActivity,
+  FriendActivityRecord,
   ISocialRepository,
   MutualFriendPlayer,
   NearbyPlayer,
@@ -16,6 +19,7 @@ import type {
 } from '../../../core/ports/socialRepository.js';
 import { restrictedAccountSql, visibleAccountSql } from './accountRestriction.js';
 import { isUuid } from './pgErrors.js';
+import { parseTrack } from './pgActivityRepo.js';
 
 export interface PublicPlayerRow {
   id: string;
@@ -214,7 +218,7 @@ export class PgSocialRepository implements ISocialRepository {
     }));
   }
 
-  async friendsActivities(playerId: string, excludeIds: string[], limit: number): Promise<FriendActivity[]> {
+  async friendsActivities(playerId: string, excludeIds: string[], limit: number): Promise<FriendActivityRecord[]> {
     if (!isUuid(playerId)) return [];
     const { rows } = await this.pool.query<
       PublicPlayerRow & {
@@ -224,10 +228,19 @@ export class PgSocialRepository implements ISocialRepository {
         duration_seconds: number;
         distance_meters: number;
         elevation_gain_meters: number;
+        track: string | null;
+        track_visibility: TrackVisibility;
+        track_mask_meters: TrackMaskMeters;
+        track_mask_seed: string;
       }
     >(
+      // Tracé allégé à ~3 m par PostGIS (extrémités gardées), et seulement pour une carte
+      // montrée aux abonnés : le service le masque avant l'envoi (followerThumbnail).
       `SELECT a.id AS activity_id, a.activity_type, a.started_at, a.duration_seconds,
-              a.distance_meters, a.elevation_gain_meters, ${PUBLIC_COLUMNS}
+              a.distance_meters, a.elevation_gain_meters, ${PUBLIC_COLUMNS},
+              CASE WHEN p.track_visibility = 'followers'
+                   THEN ST_AsGeoJSON(ST_Simplify(a.track, 0.00003, true)) END AS track,
+              p.track_visibility, p.track_mask_meters, p.track_mask_seed
          FROM follows f
          JOIN activities a ON a.player_id = f.followed_id
          JOIN players p ON p.id = a.player_id
@@ -247,6 +260,12 @@ export class PgSocialRepository implements ISocialRepository {
       durationSeconds: row.duration_seconds,
       distanceMeters: row.distance_meters,
       elevationGainMeters: row.elevation_gain_meters,
+      track: row.track ? parseTrack(row.track) : null,
+      trackPrivacy: {
+        visibility: row.track_visibility,
+        maskMeters: row.track_mask_meters,
+        seed: row.track_mask_seed,
+      },
     }));
   }
 

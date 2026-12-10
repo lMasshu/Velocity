@@ -43,11 +43,6 @@ describe('ActivityService', () => {
               a.external?.id === ref.id,
           ) ?? null,
       ),
-      updatePrivacyRadius: vi.fn(async (pId, activityId, radiusMeters) => {
-        const activity = activities.find((a) => a.id === activityId && a.playerId === pId);
-        if (activity) activity.privacyRadiusMeters = radiusMeters;
-        return activity !== undefined;
-      }),
     };
 
     const playerRepo: IPlayerRepository = {
@@ -64,6 +59,10 @@ describe('ActivityService', () => {
       }),
       updateAccountVisibility: vi.fn(async (_id, accountVisibility) => {
         player = { ...player, accountVisibility };
+        return player;
+      }),
+      updateTrackPrivacy: vi.fn(async (_id, settings) => {
+        player = { ...player, trackPrivacy: { seed: 'graine', ...settings } };
         return player;
       }),
       updatePracticedSport: vi.fn(async (_id, practicedSport) => {
@@ -152,8 +151,6 @@ describe('ActivityService', () => {
     // Verify activity persisted
     expect(activityRepo.create).toHaveBeenCalledOnce();
     expect(result.activity.id).toBeDefined();
-    // Rayon par défaut, gardé pour la future carte des amis (#120).
-    expect(result.activity.privacyRadiusMeters).toBe(200);
 
     // Verify player updated
     expect(playerRepo.addExperience).toHaveBeenCalledWith('player-1', 60);
@@ -183,7 +180,6 @@ describe('ActivityService', () => {
 
     const first = await service.recordActivity(watchInput);
     expect(first.activity.external).toEqual(watchInput.external);
-    expect(first.activity.privacyRadiusMeters).toBe(200);
 
     const duplicate = service.recordActivity(watchInput);
     await expect(duplicate).rejects.toBeInstanceOf(DuplicateActivityError);
@@ -192,23 +188,5 @@ describe('ActivityService', () => {
     });
     expect(playerRepo.addExperience).toHaveBeenCalledOnce();
     expect(eventPublisher.publish).toHaveBeenCalledOnce();
-  });
-
-  it('change le rayon de confidentialité d’une sortie du joueur, pas celle d’un autre', async () => {
-    const { service, activityRepo } = createService();
-    const { activity } = await service.recordActivity({
-      playerId: 'player-1',
-      activityType: 'walk',
-      startedAt: new Date('2026-11-18T07:00:00Z'),
-      endedAt: new Date('2026-11-18T07:30:00Z'),
-      durationSeconds: 1800,
-      distanceMeters: 2500,
-      coordinates: [],
-    });
-
-    expect(await service.updatePrivacyRadius('player-2', activity.id, 0)).toBe(false);
-    expect(await service.updatePrivacyRadius('player-1', activity.id, 500)).toBe(true);
-    expect(activityRepo.updatePrivacyRadius).toHaveBeenLastCalledWith('player-1', activity.id, 500);
-    expect((await service.getActivityById(activity.id))?.privacyRadiusMeters).toBe(500);
   });
 });

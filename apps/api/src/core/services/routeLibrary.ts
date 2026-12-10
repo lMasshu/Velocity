@@ -167,9 +167,9 @@ function douglasPeucker(
 }
 
 /** En un passage, conserve les bornes et le point le plus saillant de chaque intervalle. */
-function simplifyByIntervals(points: Point[]): number[] {
-  const intervals = Math.floor((ROUTE_MAX_POINTS - 1) / 2);
-  if (points.length <= ROUTE_MAX_POINTS) return points.map((_, i) => i);
+function simplifyByIntervals(points: Point[], maxPoints: number): number[] {
+  const intervals = Math.floor((maxPoints - 1) / 2);
+  if (points.length <= maxPoints) return points.map((_, i) => i);
 
   const kept = [0];
   const end = points.length - 1;
@@ -191,19 +191,19 @@ function simplifyByIntervals(points: Point[]): number[] {
   return kept;
 }
 
-/** Tracé allégé d'au plus ROUTE_MAX_POINTS points, avec un repli linéaire si le budget est épuisé. */
-export function simplifyTrack(coordinates: CoordinatePair[]): CoordinatePair[] {
+/** Tracé allégé d'au plus `maxPoints` points, avec un repli linéaire si le budget est épuisé. */
+export function simplifyTrack(coordinates: CoordinatePair[], maxPoints = ROUTE_MAX_POINTS): CoordinatePair[] {
   if (coordinates.length <= 2) return coordinates;
   const project = projector(coordinates[0][1]);
   const points = coordinates.map(project);
   const budget = { remaining: SIMPLIFICATION_BUDGET };
   let tolerance = 5;
   let kept = douglasPeucker(points, tolerance, budget);
-  while (kept && kept.length > ROUTE_MAX_POINTS) {
+  while (kept && kept.length > maxPoints) {
     tolerance *= 2;
     kept = douglasPeucker(points, tolerance, budget);
   }
-  return (kept ?? simplifyByIntervals(points)).map((i) => coordinates[i]);
+  return (kept ?? simplifyByIntervals(points, maxPoints)).map((i) => coordinates[i]);
 }
 
 export function isLoop(coordinates: CoordinatePair[]): boolean {

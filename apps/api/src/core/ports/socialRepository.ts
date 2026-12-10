@@ -1,5 +1,5 @@
-import type { ActivityType } from '../entities/activity.js';
-import type { PublicPlayer } from '../entities/player.js';
+import type { ActivityType, CoordinatePair } from '../entities/activity.js';
+import type { PublicPlayer, TrackPrivacy } from '../entities/player.js';
 
 /** Point de départ d'une sortie (seules les sorties avec tracé GPS en ont un). */
 export interface ActivityStart {
@@ -31,7 +31,7 @@ export interface PlayerDistance {
   activityCount: number;
 }
 
-/** Sortie d'un ami, sans tracé GPS (donnée personnelle réservée à son propriétaire). */
+/** Sortie d'un ami dans le fil, sans tracé brut ni réglage de sa carte. */
 export interface FriendActivity {
   id: string;
   player: PublicPlayer;
@@ -40,6 +40,20 @@ export interface FriendActivity {
   durationSeconds: number;
   distanceMeters: number;
   elevationGainMeters: number;
+  /**
+   * Vignette : morceaux visibles du tracé, départ et arrivée masqués (`followerThumbnail`).
+   * `null` si le joueur cache sa carte, si la sortie n'a pas de tracé ou si trop peu en reste.
+   */
+  trace: CoordinatePair[][] | null;
+}
+
+/**
+ * Sortie du fil telle que le dépôt la lit, avant masquage. Le tracé allégé (extrémités
+ * conservées) n'est lu que si le joueur montre sa carte ; le réglage ne sort jamais du serveur.
+ */
+export interface FriendActivityRecord extends Omit<FriendActivity, 'trace'> {
+  track: CoordinatePair[] | null;
+  trackPrivacy: TrackPrivacy | undefined;
 }
 
 export interface SocialProfileDetails {
@@ -98,7 +112,7 @@ export interface ISocialRepository {
    * (date de départ) en premier. Un compte privé n'y figure que s'il suit le joueur en retour
    * (voir `canSeeActivities`). Le filtre s'applique avant `limit`.
    */
-  friendsActivities(playerId: string, excludeIds: string[], limit: number): Promise<FriendActivity[]>;
+  friendsActivities(playerId: string, excludeIds: string[], limit: number): Promise<FriendActivityRecord[]>;
   /** Points de départ des sorties GPS du joueur, la plus récente en premier. */
   activityStarts(playerId: string, limit: number): Promise<ActivityStart[]>;
   /**

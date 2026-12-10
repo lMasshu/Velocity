@@ -2,8 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_PRIVACY_RADIUS_METERS,
-  PRIVACY_RADII_METERS,
   roundSeries,
   seriesFromCoordinates,
   seriesFromRecording,
@@ -99,13 +97,6 @@ describe("série d’une sortie (fixture commune avec l’API)", () => {
     expect(roundSeries(seriesFromCoordinates(coordinates))).toEqual(
       fixture.expected.coordinatesSeries,
     );
-  });
-});
-
-describe("rayons de masquage", () => {
-  it("propose les mêmes rayons que l’API, 200 m par défaut", () => {
-    expect(PRIVACY_RADII_METERS).toEqual([0, 100, 200, 500, 1000]);
-    expect(DEFAULT_PRIVACY_RADIUS_METERS).toBe(200);
   });
 });
 

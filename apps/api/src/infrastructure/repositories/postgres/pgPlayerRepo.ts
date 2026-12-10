@@ -5,6 +5,9 @@ import type {
   NewPlayer,
   Player,
   PracticedSport,
+  TrackMaskMeters,
+  TrackPrivacy,
+  TrackVisibility,
 } from '../../../core/entities/player.js';
 import {
   type IPlayerRepository,
@@ -33,10 +36,13 @@ interface PlayerRow {
   suspended_until: Date | null;
   moderation_note: string | null;
   equipped_frame: string | null;
+  track_visibility: TrackVisibility;
+  track_mask_meters: TrackMaskMeters;
+  track_mask_seed: string;
 }
 
 const COLUMNS =
-  `id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal_text, to_char(coach_race_date, 'YYYY-MM-DD') AS coach_race_date, created_at, avatar_updated_at, practiced_sport, account_visibility, account_status, suspended_until, moderation_note, equipped_frame`;
+  `id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal_text, to_char(coach_race_date, 'YYYY-MM-DD') AS coach_race_date, created_at, avatar_updated_at, practiced_sport, account_visibility, account_status, suspended_until, moderation_note, equipped_frame, track_visibility, track_mask_meters, track_mask_seed`;
 
 function toPlayer(row: PlayerRow): Player {
   return {
@@ -57,6 +63,11 @@ function toPlayer(row: PlayerRow): Player {
     suspendedUntil: row.suspended_until,
     moderationNote: row.moderation_note,
     equippedFrame: row.equipped_frame,
+    trackPrivacy: {
+      visibility: row.track_visibility,
+      maskMeters: row.track_mask_meters,
+      seed: row.track_mask_seed,
+    },
   };
 }
 
@@ -159,6 +170,17 @@ export class PgPlayerRepository implements IPlayerRepository {
     return this.required(
       `UPDATE players SET account_visibility = $2 WHERE id = $1 RETURNING ${COLUMNS}`,
       [id, visibility],
+      id,
+    );
+  }
+
+  async updateTrackPrivacy(
+    id: string,
+    settings: Pick<TrackPrivacy, 'visibility' | 'maskMeters'>,
+  ): Promise<Player> {
+    return this.required(
+      `UPDATE players SET track_visibility = $2, track_mask_meters = $3 WHERE id = $1 RETURNING ${COLUMNS}`,
+      [id, settings.visibility, settings.maskMeters],
       id,
     );
   }

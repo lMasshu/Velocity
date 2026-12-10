@@ -311,6 +311,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   registerActivityRoutes(app, authenticate, {
     activityService,
     activityRepo,
+    players: playerRepo,
     notificationService,
     questRepo,
     recordRoute,

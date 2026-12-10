@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { recordingSchema } from './recordingSchema.js';
 import { ACTIVITY_TYPES } from '../../core/entities/activity.js';
 import { activityGpx, canExportActivityGpx } from '../../core/services/activityGpx.js';
-import { PRIVACY_RADII_METERS } from '../../core/services/activitySeries.js';
 import type { StravaExports } from '../../core/ports/stravaExports.js';
 import {
   ActivityRejectedError,
@@ -11,6 +10,8 @@ import {
   DuplicateActivityError,
 } from '../../core/services/activityService.js';
 import type { IActivityRepository } from '../../core/ports/activityRepository.js';
+import type { IPlayerRepository } from '../../core/ports/playerRepository.js';
+import { followerTrace } from '../../core/services/friendActivityView.js';
 import type { RouteActivity } from '../../core/ports/routeLibraryRepository.js';
 import { confirmImportedSwim, type DailyQuestRepository } from '../../core/services/dailyQuest.js';
 import type { NotificationService } from '../../core/services/notificationService.js';
@@ -45,14 +46,11 @@ const activityParamsSchema = z.object({
   id: z.string().uuid().transform((value) => value.toLowerCase()),
 });
 
-/** Rayon à masquer autour du départ et de l'arrivée, parmi ceux proposés au joueur. */
-const activityPrivacySchema = z.strictObject({
-  privacyRadiusMeters: z.literal(PRIVACY_RADII_METERS),
-});
-
 export interface ActivityRoutesOptions {
   activityService: ActivityService;
   activityRepo: IActivityRepository;
+  /** Lit le réglage de la carte du joueur, pour l'aperçu de ce que voient ses abonnés. */
+  players: Pick<IPlayerRepository, 'findById'>;
   notificationService: NotificationService;
   questRepo: DailyQuestRepository;
   /** Rattache la sortie à la bibliothèque de parcours sans jamais échouer. */
@@ -60,11 +58,11 @@ export interface ActivityRoutesOptions {
   stravaExports?: StravaExports;
 }
 
-/** Enregistrement, lecture, confidentialité et export des sorties du joueur connecté. */
+/** Enregistrement, lecture et export des sorties du joueur connecté. */
 export function registerActivityRoutes(
   app: FastifyInstance,
   authenticate: preHandlerHookHandler,
-  { activityService, activityRepo, notificationService, questRepo, recordRoute, stravaExports }: ActivityRoutesOptions,
+  { activityService, activityRepo, players, notificationService, questRepo, recordRoute, stravaExports }: ActivityRoutesOptions,
 ): void {
   // 4. Activity routes (toujours rattachées au joueur du jeton, jamais à un identifiant envoyé par le client)
   app.post(
@@ -155,32 +153,16 @@ export function registerActivityRoutes(
 
   app.get('/api/activities/:id', { preHandler: authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const activity = await activityService.getActivityById(id);
+    const [activity, owner] = await Promise.all([
+      activityService.getActivityById(id),
+      players.findById(req.user.sub),
+    ]);
     // Le tracé est une donnée personnelle : seul son propriétaire peut le lire.
     if (!activity || activity.playerId !== req.user.sub) {
       return reply.status(404).send({ error: 'Activity not found' });
     }
-    return activity;
-  });
-
-  // Rayon à masquer aux amis autour du départ et de l'arrivée d'une sortie du joueur : enregistré,
-  // mais pas encore appliqué, car les amis ne reçoivent aucune position (#120).
-  app.put('/api/activities/:id/privacy', { preHandler: authenticate }, async (req, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const params = activityParamsSchema.safeParse(req.params);
-    if (!params.success) return reply.status(400).send({ error: 'Identifiant de sortie invalide.' });
-    const body = activityPrivacySchema.safeParse(req.body);
-    if (!body.success) {
-      return reply.status(400).send({
-        error: `Rayon de confidentialité invalide (${PRIVACY_RADII_METERS.join(', ')} m).`,
-      });
-    }
-
-    const { privacyRadiusMeters } = body.data;
-    // Le contrôle de propriété se fait dans l'écriture : une sortie d'un autre joueur reste introuvable.
-    const updated = await activityService.updatePrivacyRadius(req.user.sub, params.data.id, privacyRadiusMeters);
-    if (!updated) return reply.status(404).send({ error: 'Sortie introuvable.' });
-    return { privacyRadiusMeters };
+    // Aperçu de ce que voient ses abonnés : null si sa carte leur est cachée (#120).
+    return { ...activity, followerTrace: followerTrace(activity, owner?.trackPrivacy) };
   });
 
   app.get('/api/activities/:id/gpx', { preHandler: authenticate }, async (req, reply) => {

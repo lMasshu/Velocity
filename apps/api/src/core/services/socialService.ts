@@ -17,6 +17,7 @@ import {
   ZONE_RADIUS_METERS,
 } from './homeZone.js';
 import { mergeSuggestions, type PlayerSuggestions } from './playerSuggestions.js';
+import { followerThumbnail } from './trackPrivacy.js';
 
 export class CannotFollowSelfError extends Error {
   constructor() {
@@ -122,7 +123,12 @@ export class SocialService {
   async friendsFeed(playerId: string, limit = FEED_DEFAULT_LIMIT): Promise<FriendActivity[]> {
     const capped = Math.min(Math.max(1, Math.trunc(limit)), FEED_MAX_LIMIT);
     const hidden = await this.hiddenFrom(playerId);
-    return this.social.friendsActivities(playerId, [...hidden], capped);
+    const records = await this.social.friendsActivities(playerId, [...hidden], capped);
+    // Le masquage se fait ici, avant tout envoi : le tracé brut et le réglage restent au serveur.
+    return records.map(({ track, trackPrivacy, ...activity }) => ({
+      ...activity,
+      trace: track ? followerThumbnail(track, trackPrivacy) : null,
+    }));
   }
 
   /**

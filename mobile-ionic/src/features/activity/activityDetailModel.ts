@@ -22,7 +22,9 @@ import {
   formatElevationMeters,
   formatPaceOrSpeed,
 } from "../../services/friendActivityFormat";
+import { haversineMeters } from "../../services/geo";
 import { formatProgressPoints } from "../../services/progressPoints";
+import { MIN_FOLLOWER_TRACE_METERS } from "../../services/trackPrivacy";
 import type { TracePoint, TracePortion } from "../../services/traceProjection";
 
 /**
@@ -60,11 +62,40 @@ export function seriesEndMeters(series: ActivitySeries): number {
 // ---------------------------------------------------------------------------
 
 /**
- * Bloc de la carte : le tracé, ou son absence. Seul le propriétaire voit la carte : ses amis
- * ne reçoivent aucune position tant que le départ et l'arrivée ne sont pas protégés (#120).
+ * Ce que les abonnés du propriétaire voient de la carte d'une sortie (#120) :
+ * - `owner-only` : rien, sa carte leur est cachée ;
+ * - `too-short` : rien, la sortie fait moins de 200 m ;
+ * - `hidden` : rien, il reste moins de 200 m hors des zones masquées ;
+ * - `partial` : le tracé sans son départ ni son arrivée ;
+ * - `full` : tout le tracé, aucune distance n'étant masquée.
+ */
+export type FollowerView =
+  "owner-only" | "too-short" | "hidden" | "partial" | "full";
+
+/**
+ * Bloc de la carte : le tracé, ou son absence. Le propriétaire voit toute la carte ; un
+ * abonné ne reçoit que la partie hors des zones masquées autour du départ et de
+ * l'arrivée, si le propriétaire la lui montre (#120).
  */
 export type TraceDisplay =
-  { kind: "map"; portions: TracePortion[] } | { kind: "none" };
+  | {
+      kind: "map";
+      portions: TracePortion[];
+      /** Faux pour un abonné : son tracé ne commence pas au vrai départ. */
+      showEndpoints: boolean;
+      /** Propriétaire : la partie que voient ses abonnés, en trait plein sur le reste. */
+      sharedPortions?: TracePortion[];
+      /** Propriétaire : ce que voient ses abonnés ; absent tant que l'API ne l'a pas dit. */
+      followerView?: FollowerView;
+    }
+  | { kind: "none" };
+
+/**
+ * Écart de longueur sous lequel les abonnés voient tout le tracé. Le plus petit masquage
+ * (100 m) cache au moins 100 m autour du départ ; l'arrondi des positions envoyées par
+ * l'API ne change la longueur que de quelques mètres.
+ */
+const FULLY_SHARED_TOLERANCE_METERS = 20;
 
 function positionOf(point: SeriesPoint | undefined): TracePoint | null {
   if (!point) return null;
@@ -106,12 +137,62 @@ export function hasDrawableTrace(portions: TracePortion[]): boolean {
   );
 }
 
-/** Carte du propriétaire, avec son départ et son arrivée ; rien sans tracé dessinable. */
-export function traceDisplay(series: ActivitySeries): TraceDisplay {
+function traceLengthMeters(portions: TracePortion[]): number {
+  let meters = 0;
+  for (const { points } of portions) {
+    for (let index = 1; index < points.length; index += 1) {
+      meters += haversineMeters(points[index - 1], points[index]);
+    }
+  }
+  return meters;
+}
+
+/**
+ * Carte du propriétaire, avec son départ et son arrivée ; rien sans tracé dessinable.
+ * `followerTrace` (API) dit ce qu'en voient ses abonnés : `null` si sa carte leur est
+ * cachée, absent pour une sortie qui attend l'envoi.
+ */
+export function traceDisplay(
+  series: ActivitySeries,
+  followerTrace?: TracePoint[][] | null,
+): TraceDisplay {
+  const portions = tracePortions(series);
+  if (!hasDrawableTrace(portions)) return { kind: "none" };
+
+  const map = { kind: "map", portions, showEndpoints: true } as const;
+  if (followerTrace === undefined) return map;
+  if (followerTrace === null) return { ...map, followerView: "owner-only" };
+
+  const sharedPortions = followerTrace
+    .filter((points) => points.length >= 2)
+    .map((points) => ({ points }));
+  const totalMeters = traceLengthMeters(portions);
+  if (!hasDrawableTrace(sharedPortions)) {
+    return {
+      ...map,
+      followerView:
+        totalMeters < MIN_FOLLOWER_TRACE_METERS ? "too-short" : "hidden",
+    };
+  }
+
+  const hiddenMeters = totalMeters - traceLengthMeters(sharedPortions);
+  return hiddenMeters < FULLY_SHARED_TOLERANCE_METERS
+    ? { ...map, followerView: "full" }
+    : { ...map, sharedPortions, followerView: "partial" };
+}
+
+/**
+ * Carte d'une sortie d'ami : les positions de sa série, que l'API envoie hors des zones
+ * masquées si le joueur montre sa carte. Sans pastilles de départ ni d'arrivée, qui
+ * désigneraient le bord d'une zone masquée ; null sans tracé, pour ne rien afficher.
+ */
+export function friendTraceDisplay(
+  series: ActivitySeries,
+): TraceDisplay | null {
   const portions = tracePortions(series);
   return hasDrawableTrace(portions)
-    ? { kind: "map", portions }
-    : { kind: "none" };
+    ? { kind: "map", portions, showEndpoints: false }
+    : null;
 }
 
 /**

@@ -30,6 +30,7 @@ function sortie(overrides: Partial<FriendActivityDto> = {}): FriendActivityDto {
     durationSeconds: 3600,
     distanceMeters: 10_240,
     elevationGainMeters: 120,
+    trace: null,
     ...overrides,
   };
 }
@@ -135,13 +136,44 @@ describe("FriendActivityCard", () => {
     });
   });
 
-  it("ne dessine aucun tracé : la carte s'arrête aux mesures", () => {
+  it("sans carte partagée, ne dessine aucun tracé : la carte s'arrête aux mesures", () => {
     const { container } = renderCard();
 
     expect(
       screen.queryByRole("img", { name: /Tracé|sans tracé/ }),
     ).not.toBeInTheDocument();
     expect(container.querySelector("svg polyline")).toBeNull();
+  });
+
+  it("dessine la vignette reçue, sans pastilles de départ ni d'arrivée", () => {
+    const { container } = renderCard(
+      sortie({
+        trace: [
+          [
+            [2.3, 49.9],
+            [2.31, 49.91],
+          ],
+          [
+            [2.32, 49.92],
+            [2.33, 49.92],
+          ],
+        ],
+      }),
+    );
+
+    const trace = screen.getByRole("img", {
+      name: "Tracé de la sortie de Lea_Trail",
+    });
+    expect(trace.querySelectorAll(".sq-activity-trace-line")).toHaveLength(2);
+    expect(
+      container.querySelector(
+        ".sq-activity-trace-start, .sq-activity-trace-end",
+      ),
+    ).toBeNull();
+    // Toujours dans le lien vers le détail, sans en changer le nom.
+    expect(trace.closest("a")).toHaveAccessibleName(
+      /^Sortie de course à pied de Lea_Trail/,
+    );
   });
 
   describe("pseudo très long", () => {

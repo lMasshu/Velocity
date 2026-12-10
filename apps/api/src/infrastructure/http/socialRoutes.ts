@@ -74,8 +74,8 @@ export function registerSocialRoutes(
     return { friends: await socialService.friends(req.user.sub) };
   });
 
-  // Fil des sorties des joueurs que je suis, la plus récente en premier, sans tracé : la carte
-  // reste au propriétaire (#120).
+  // Fil des sorties des joueurs que je suis, la plus récente en premier. Vignette du tracé
+  // seulement si le joueur montre sa carte, sans son départ ni son arrivée (#120).
   app.get('/api/friends/activities', { preHandler: authenticate }, async (req, reply) => {
     const parsed = feedQuerySchema.safeParse(req.query);
     if (!parsed.success) {

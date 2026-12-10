@@ -7,7 +7,6 @@ it('isolates saved data, returned data and subsequent readers', async () => {
   const input = {
     ...recordedActivity(),
     id: 'recorded',
-    privacyRadiusMeters: 200,
     createdAt: new Date(110000),
     elevationGainMeters: 1,
   };
@@ -36,7 +35,6 @@ it('retrouve une séance importée par sa référence externe, pour ce joueur un
     ...recordedActivity(),
     id: 'imported',
     external,
-    privacyRadiusMeters: 200,
     createdAt: new Date(110000),
     elevationGainMeters: 0,
   });
@@ -52,24 +50,4 @@ it('retrouve une séance importée par sa référence externe, pour ce joueur un
     await repo.findByExternalRef(playerId, { ...external, source: 'apple-health' }),
   ).toBeNull();
   expect(await repo.findByExternalRef('someone-else', external)).toBeNull();
-});
-
-it('ne change le rayon de confidentialité que pour le propriétaire de la sortie', async () => {
-  const repo = new InMemoryActivityRepository();
-  const saved = await repo.create({
-    ...recordedActivity(),
-    id: 'private-run',
-    elevationGainMeters: 1,
-    privacyRadiusMeters: 200,
-    createdAt: new Date(110000),
-  });
-
-  expect(await repo.updatePrivacyRadius('someone-else', saved.id, 0)).toBe(false);
-  expect(await repo.updatePrivacyRadius(saved.playerId, 'unknown', 0)).toBe(false);
-  expect((await repo.findById(saved.id))?.privacyRadiusMeters).toBe(200);
-
-  expect(await repo.updatePrivacyRadius(saved.playerId, saved.id, 1000)).toBe(true);
-  expect((await repo.findById(saved.id))?.privacyRadiusMeters).toBe(1000);
-  // La copie renvoyée plus tôt n'est pas touchée.
-  expect(saved.privacyRadiusMeters).toBe(200);
 });

@@ -23,6 +23,16 @@ export interface ActivityTraceProps {
   variant?: TraceVariant;
   /** Position pointée sur les graphiques, projetée avec la même caméra que le tracé. */
   cursor?: TracePoint | null;
+  /**
+   * Pastilles de départ et d'arrivée. Faux pour une sortie vue par un abonné : le tracé
+   * reçu commence et finit hors des zones masquées, pas au vrai départ (#120).
+   */
+  showEndpoints?: boolean;
+  /**
+   * Partie du tracé que voient les abonnés, dessinée en trait plein avec la même caméra ;
+   * le reste du tracé passe alors en pointillés (aperçu du propriétaire, #120).
+   */
+  sharedPortions?: TracePortion[];
 }
 
 /** Rayons en unités du cadre (640 de large) : environ 8 et 10 px sur une carte de téléphone. */
@@ -41,27 +51,51 @@ function mapboxToken(): string | undefined {
 const toPolyline = (points: ScreenPoint[]) =>
   points.map(([x, y]) => `${x},${y}`).join(" ");
 
-/** Liserés d'abord, traits ensuite : là où le tracé se croise, le trait reste net. */
-function PortionLines({ portions }: { portions: ProjectedPortion[] }) {
+/**
+ * Liserés d'abord, traits ensuite : là où le tracé se croise, le trait reste net.
+ * `muted` : partie cachée aux abonnés, en pointillés.
+ */
+function PortionLines({
+  portions,
+  muted = false,
+}: {
+  portions: ProjectedPortion[];
+  muted?: boolean;
+}) {
   const lines = portions.map((portion) => toPolyline(portion.points));
+  const modifier = muted ? " is-muted" : "";
   return (
     <>
       {lines.map((line, index) => (
         <polyline
           key={`liseré-${index}`}
-          className="sq-activity-trace-outline"
+          className={`sq-activity-trace-outline${modifier}`}
           points={line}
         />
       ))}
       {lines.map((line, index) => (
         <polyline
           key={`trait-${index}`}
-          className="sq-activity-trace-line"
+          className={`sq-activity-trace-line${modifier}`}
           points={line}
         />
       ))}
     </>
   );
+}
+
+/** Portions projetées point par point avec la caméra du tracé entier. */
+function projectWith(
+  project: (point: TracePoint) => ScreenPoint | null,
+  portions: TracePortion[],
+): ProjectedPortion[] {
+  return portions.flatMap(({ points }) => {
+    const projected = points.flatMap((point) => {
+      const screen = project(point);
+      return screen ? [screen] : [];
+    });
+    return projected.length >= 2 ? [{ points: projected }] : [];
+  });
 }
 
 /** Tracé réel d'une sortie, dessiné à partir de ses coordonnées GPS. */
@@ -72,6 +106,8 @@ const ActivityTrace: React.FC<ActivityTraceProps> = ({
   className = "",
   variant = "card",
   cursor = null,
+  showEndpoints = true,
+  sharedPortions,
 }) => {
   const { resolvedMapTheme } = useThemeMode();
   const [failedUrl, setFailedUrl] = useState<string>();
@@ -98,6 +134,13 @@ const ActivityTrace: React.FC<ActivityTraceProps> = ({
   );
 
   const projection = showMap ? map : flat;
+  const shared = useMemo(
+    () =>
+      projection && sharedPortions
+        ? projectWith(projection.project, sharedPortions)
+        : null,
+    [projection, sharedPortions],
+  );
   if (!projection) return null;
 
   const drawn = projection.portions;
@@ -135,19 +178,24 @@ const ActivityTrace: React.FC<ActivityTraceProps> = ({
         role="img"
         aria-label={label}
       >
-        <PortionLines portions={drawn} />
-        <circle
-          className="sq-activity-trace-start"
-          cx={start[0]}
-          cy={start[1]}
-          r={MARKER_RADIUS}
-        />
-        <circle
-          className="sq-activity-trace-end"
-          cx={end[0]}
-          cy={end[1]}
-          r={MARKER_RADIUS}
-        />
+        <PortionLines portions={drawn} muted={shared !== null} />
+        {shared && <PortionLines portions={shared} />}
+        {showEndpoints && (
+          <>
+            <circle
+              className="sq-activity-trace-start"
+              cx={start[0]}
+              cy={start[1]}
+              r={MARKER_RADIUS}
+            />
+            <circle
+              className="sq-activity-trace-end"
+              cx={end[0]}
+              cy={end[1]}
+              r={MARKER_RADIUS}
+            />
+          </>
+        )}
         {cursorPoint && (
           <circle
             className="sq-activity-trace-cursor"

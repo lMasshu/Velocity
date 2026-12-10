@@ -138,18 +138,52 @@ function avecPseudo(fixture: unknown, username: string): object {
 }
 
 /** Onglet Amis : le coureur suivi et son fil de sorties, tel que l'API le renvoie. */
-function preparerFilDesSorties(username = coureur.username) {
+type Position = [longitude: number, latitude: number];
+
+/**
+ * Fil des sorties de l'ami. `vignette` : le tracé que l'API envoie quand il montre sa
+ * carte à ses abonnés, posé sur la sortie ouverte par les tests.
+ */
+function preparerFilDesSorties(
+  username = coureur.username,
+  vignette: Position[][] | null = null,
+) {
   cy.intercept("GET", "**/api/friends", {
     friends: [{ ...coureur, username }],
   });
   cy.intercept("GET", "**/api/friends/suggestions", { suggestions: [] });
-  cy.fixture<unknown>("friend-activities.json").then((fil) => {
+  cy.fixture<{ activities: { id: string; trace: Position[][] | null }[] }>(
+    "friend-activities.json",
+  ).then((fil) => {
+    const activities = fil.activities.map((sortie) =>
+      sortie.id === sortieAmiId ? { ...sortie, trace: vignette } : sortie,
+    );
     cy.intercept(
       "GET",
       "**/api/friends/activities*",
-      avecPseudo(fil, username),
+      avecPseudo({ ...fil, activities }, username),
     );
   });
+}
+
+/**
+ * Détail de la sortie de l'ami quand il montre sa carte : chaque point de la série prend
+ * une position, sur une ligne vers l'est depuis le premier point visible.
+ */
+function avecCarteMontree(detail: {
+  activity: { series: (number | null)[][][] };
+}) {
+  const series = detail.activity.series.map((portion) =>
+    portion.map(([secondes, metres, altitude, vitesse]) => [
+      secondes,
+      metres,
+      altitude,
+      vitesse,
+      2.2985 + (metres ?? 0) / 71_700,
+      49.8945,
+    ]),
+  );
+  return { ...detail, activity: { ...detail.activity, series } };
 }
 
 function carteDeLaSortie() {
@@ -777,7 +811,7 @@ describe("Découverte et conversation entre amis", () => {
   });
 
   describe("Sorties des amis", () => {
-    it("ouvre la sortie d’un ami depuis le fil, sans carte, puis revient au fil", () => {
+    it("ouvre la sortie d’un ami depuis le fil, sans carte s’il la cache, puis revient au fil", () => {
       cy.viewport(390, 844);
       preparerFilDesSorties();
       cy.intercept("GET", sortieAmiApi, {
@@ -788,8 +822,7 @@ describe("Découverte et conversation entre amis", () => {
       cy.contains('[role="tab"]', "Activités des amis").click();
       verifierOngletActivites();
 
-      // Pas de vignette : l'API ne partage aucun tracé tant que le départ et l'arrivée ne
-      // sont pas protégés (#120).
+      // Pas de vignette : l'ami ne montre pas sa carte à ses abonnés (réglage par défaut).
       carteDeLaSortie().should("be.visible").find("svg").should("not.exist");
       carteDeLaSortie().click({ scrollBehavior: "center" });
       cy.wait("@sortieAmi");
@@ -844,11 +877,60 @@ describe("Découverte et conversation entre amis", () => {
       cy.get('[aria-label="Options d’export de la sortie"]').should(
         "not.exist",
       );
-      cy.contains("h2", "Confidentialité de la carte").should("not.exist");
+      cy.contains("a", "Régler la carte de tes sorties").should("not.exist");
 
       boutonRetour("Retour aux activités des amis").click();
       verifierOngletActivites();
       carteDeLaSortie().scrollIntoView().should("be.visible");
+    });
+
+    it("montre la carte qu’un ami partage, sans pastilles de départ ni d’arrivée", () => {
+      cy.viewport(390, 844);
+      const vignette: Position[] = Array.from({ length: 12 }, (_, index) => [
+        2.2985 + index * 0.0004,
+        49.8945 + (index % 3) * 0.0001,
+      ]);
+      preparerFilDesSorties(coureur.username, [vignette]);
+      cy.fixture("friend-activity-detail.json").then((detail) => {
+        cy.intercept("GET", sortieAmiApi, avecCarteMontree(detail)).as(
+          "sortieAmi",
+        );
+      });
+
+      visit("/amis");
+      cy.contains('[role="tab"]', "Activités des amis").click();
+      verifierOngletActivites();
+
+      carteDeLaSortie()
+        .find('svg[aria-label="Tracé de la sortie de runner_1"]')
+        .should("be.visible")
+        .find("polyline.sq-activity-trace-line")
+        .should("have.length", 1);
+      carteDeLaSortie()
+        .find("circle.sq-activity-trace-start, circle.sq-activity-trace-end")
+        .should("not.exist");
+      cy.document().should((doc) => {
+        expect(doc.documentElement.scrollWidth).to.equal(390);
+      });
+
+      carteDeLaSortie().click({ scrollBehavior: "center" });
+      cy.wait("@sortieAmi");
+      cy.location("pathname").should("eq", sortieAmiPath);
+
+      cy.get('svg[aria-label="Tracé de la sortie"]:visible')
+        .should("be.visible")
+        .find("circle.sq-activity-trace-start, circle.sq-activity-trace-end")
+        .should("not.exist");
+      cy.contains("a", "Régler la carte de tes sorties").should("not.exist");
+
+      // Le curseur des graphiques se place sur la carte partagée.
+      cy.get('[role="slider"][aria-label="Position sur la sortie"]').type(
+        "{end}",
+        { scrollBehavior: "center" },
+      );
+      cy.get('svg[aria-label="Tracé de la sortie"]:visible')
+        .find("circle.sq-activity-trace-cursor")
+        .should("exist");
     });
 
     it("annonce une sortie introuvable et ramène aux activités des amis", () => {

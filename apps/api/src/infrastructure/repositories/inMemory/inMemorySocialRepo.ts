@@ -6,7 +6,7 @@ import {
 } from '../../../core/entities/player.js';
 import type {
   ActivityStart,
-  FriendActivity,
+  FriendActivityRecord,
   ISocialRepository,
   MutualFriendPlayer,
   NearbyPlayer,
@@ -15,6 +15,7 @@ import type {
 } from '../../../core/ports/socialRepository.js';
 import { distanceMeters } from '../../../core/services/homeZone.js';
 import { canSeeActivities } from '../../../core/services/profileVisibility.js';
+import { sharesTrack } from '../../../core/services/trackPrivacy.js';
 import type { InMemoryActivityRepository } from './inMemoryActivityRepo.js';
 import type { InMemoryPlayerRepository } from './inMemoryPlayerRepo.js';
 
@@ -161,14 +162,11 @@ export class InMemorySocialRepository implements ISocialRepository {
       }));
   }
 
-  async friendsActivities(playerId: string, excludeIds: string[], limit: number): Promise<FriendActivity[]> {
+  async friendsActivities(playerId: string, excludeIds: string[], limit: number): Promise<FriendActivityRecord[]> {
     const visible = this.followedWithVisibleActivities(playerId, excludeIds);
-    const players = new Map(
-      this.players
-        .all()
-        .filter((p) => visible.has(p.id))
-        .map((p) => [p.id, toPublicPlayer(p)]),
-    );
+    const followed = this.players.all().filter((p) => visible.has(p.id));
+    const players = new Map(followed.map((p) => [p.id, toPublicPlayer(p)]));
+    const privacy = new Map(followed.map((p) => [p.id, p.trackPrivacy]));
     return this.activities
       .all()
       .filter((a) => players.has(a.playerId))
@@ -186,6 +184,9 @@ export class InMemorySocialRepository implements ISocialRepository {
         durationSeconds: a.durationSeconds,
         distanceMeters: a.distanceMeters,
         elevationGainMeters: a.elevationGainMeters,
+        // Comme PostgreSQL : le tracé n'est lu que pour une carte montrée aux abonnés.
+        track: sharesTrack(privacy.get(a.playerId)) && a.coordinates.length >= 2 ? a.coordinates : null,
+        trackPrivacy: privacy.get(a.playerId),
       }));
   }
 

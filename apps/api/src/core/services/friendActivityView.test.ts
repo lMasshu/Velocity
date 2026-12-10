@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { seriesFixtureRecording } from '../../test/recordingFixture.js';
 import type { Activity, CoordinatePair } from '../entities/activity.js';
+import type { TrackPrivacy } from '../entities/player.js';
 import fixture from './__fixtures__/activity-series.json' with { type: 'json' };
-import { deviceBrand, friendActivityView } from './friendActivityView.js';
+import { deviceBrand, followerTrace, friendActivityView } from './friendActivityView.js';
+import { distanceMeters } from './homeZone.js';
 
 const recording = seriesFixtureRecording(fixture.recording);
 const coordinates = fixture.coordinates.map(([longitude, latitude]): CoordinatePair => [longitude, latitude]);
@@ -10,6 +12,9 @@ const coordinates = fixture.coordinates.map(([longitude, latitude]): CoordinateP
 /** Série attendue par un ami : celle de la fixture commune, sans aucune position. */
 const withoutPositions = (series: (number | null)[][][]) =>
   series.map((portion) => portion.map((point) => [...point.slice(0, 4), null, null]));
+
+const SEED = '0d3c5a8e-41f2-4b7a-9c1e-6f2d8b4a7e19';
+const shared = (maskMeters: TrackPrivacy['maskMeters']): TrackPrivacy => ({ visibility: 'followers', maskMeters, seed: SEED });
 
 /** Sortie enregistrée par le téléphone sur le parcours de la fixture commune. */
 const recorded: Activity = {
@@ -24,7 +29,6 @@ const recorded: Activity = {
   coordinates,
   recording,
   xpEarned: 14,
-  privacyRadiusMeters: 200,
   createdAt: new Date('2026-11-20T08:00:00Z'),
 };
 
@@ -40,7 +44,6 @@ const imported: Activity = {
   elevationGainMeters: 240,
   coordinates: [],
   external: { source: 'health-connect', id: 'hc-secret-42', deviceName: 'Garmin Forerunner 255' },
-  privacyRadiusMeters: 200,
   createdAt: new Date('2026-11-21T08:05:00Z'),
 };
 
@@ -82,12 +85,66 @@ describe('sortie vue par un ami', () => {
     expect(friendActivityView(recorded).series).toEqual(withoutPositions(fixture.expected.series));
   });
 
-  it('aucune position, quel que soit le rayon choisi pour la sortie', () => {
-    for (const privacyRadiusMeters of [0, 1000]) {
-      expect(friendActivityView({ ...recorded, privacyRadiusMeters }).series).toEqual(
-        withoutPositions(fixture.expected.series),
-      );
+  it('aucune position quand le joueur cache sa carte, quel que soit son rayon', () => {
+    for (const maskMeters of [0, 200] as const) {
+      const hidden: TrackPrivacy = { visibility: 'owner', maskMeters, seed: SEED };
+      expect(friendActivityView(recorded, hidden).series).toEqual(withoutPositions(fixture.expected.series));
     }
+  });
+
+  it('carte montrée : positions hors des disques seulement, temps et distance repartant de zéro', () => {
+    const { series } = friendActivityView(recorded, shared(100));
+    const points = series.flat();
+    const [start, end] = [coordinates[0], coordinates[coordinates.length - 1]];
+    const meters = ([longitude, latitude]: CoordinatePair, [lng, lat]: CoordinatePair) =>
+      distanceMeters({ longitude, latitude }, { longitude: lng, latitude: lat });
+
+    expect(points.length).toBeGreaterThan(0);
+    expect(points[0].slice(0, 2)).toEqual([0, 0]);
+    for (const point of points) {
+      const position: CoordinatePair = [point[4]!, point[5]!];
+      expect(meters(position, start)).toBeGreaterThanOrEqual(99.5);
+      expect(meters(position, end)).toBeGreaterThanOrEqual(99.5);
+    }
+    // Rien ne trahit le réglage ni sa graine.
+    expect(JSON.stringify(friendActivityView(recorded, shared(100)))).not.toContain(SEED);
+  });
+
+  it("carte montrée : masque aussi les extrémités de l'enregistrement quand le tracé en diffère", () => {
+    // Un client qui enverrait un tracé décalé de 3,6 km ne doit pas découvrir le vrai départ.
+    const elsewhere: Activity = {
+      ...recorded,
+      coordinates: coordinates.map(([longitude, latitude]): CoordinatePair => [longitude + 0.05, latitude]),
+    };
+    const [start, end] = [coordinates[0], coordinates[coordinates.length - 1]];
+    const meters = ([longitude, latitude]: CoordinatePair, [lng, lat]: CoordinatePair) =>
+      distanceMeters({ longitude, latitude }, { longitude: lng, latitude: lat });
+
+    const points = friendActivityView(elsewhere, shared(100)).series.flat();
+    expect(points.length).toBeGreaterThan(0);
+    for (const point of points) {
+      const position: CoordinatePair = [point[4]!, point[5]!];
+      expect(meters(position, start)).toBeGreaterThanOrEqual(99.5);
+      expect(meters(position, end)).toBeGreaterThanOrEqual(99.5);
+    }
+  });
+
+  it('carte montrée sans masque : toute la série de la fixture, positions comprises', () => {
+    expect(friendActivityView(recorded, shared(0)).series).toEqual(fixture.expected.series);
+  });
+
+  it('carte montrée mais presque tout masqué : série entière, sans aucune position', () => {
+    expect(friendActivityView(recorded, shared(1000)).series).toEqual(withoutPositions(fixture.expected.series));
+  });
+
+  it('aperçu du propriétaire : null si la carte est cachée, sinon ce que voient les abonnés', () => {
+    expect(followerTrace(recorded, undefined)).toBeNull();
+    expect(followerTrace(recorded, { ...shared(200), visibility: 'owner' })).toBeNull();
+    expect(followerTrace(recorded, shared(1000))).toEqual([]);
+
+    const trace = followerTrace(recorded, shared(100))!;
+    const positions = friendActivityView(recorded, shared(100)).series.flat().map((point) => [point[4], point[5]]);
+    expect(trace.flat()).toEqual(positions);
   });
 
   it('sans enregistrement : série du tracé, sans position non plus', () => {
