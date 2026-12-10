@@ -1,7 +1,7 @@
 {
   "name": "@stride-quest/api",
   "version": "1.0.0",
-  "description": "Stride Quest REST API",
+  "description": "Velocity REST API",
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",

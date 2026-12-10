@@ -53,7 +53,7 @@ const WORKOUT_TYPE_TO_ACTIVITY: Partial<
   crossCountrySkiing: "cross-country-ski",
 };
 
-/** Convertit un type de séance natif en type d'activité Stride Quest, `null` si non géré. */
+/** Convertit un type de séance natif en type d'activité Velocity, `null` si non géré. */
 export function mapWorkoutType(type: WorkoutType): WatchActivityType | null {
   return WORKOUT_TYPE_TO_ACTIVITY[type] ?? null;
 }

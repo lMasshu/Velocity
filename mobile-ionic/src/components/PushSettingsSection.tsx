@@ -164,7 +164,7 @@ export default function PushSettingsSection({
         <>
           <p>
             Autorise les notifications dans Paramètres Android → Applications →
-            Stride Quest → Notifications.
+            Velocity → Notifications.
           </p>
           <button
             className="sq-button-secondary"

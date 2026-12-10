@@ -185,7 +185,7 @@ const garminRun: Workout = {
 };
 
 describe("mapWorkoutType", () => {
-  it("convertit les sports d'endurance vers les types Stride Quest", () => {
+  it("convertit les sports d'endurance vers les types Velocity", () => {
     expect(mapWorkoutType("running")).toBe("run");
     expect(mapWorkoutType("walking")).toBe("walk");
     expect(mapWorkoutType("hiking")).toBe("hike");

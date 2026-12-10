@@ -312,7 +312,7 @@ describe("AuthProvider", () => {
     expect(auth0.loginWithPopup).not.toHaveBeenCalled();
   });
 
-  it("échange l'ID token Google contre une session Stride Quest", async () => {
+  it("échange l'ID token Google contre une session Velocity", async () => {
     vi.stubEnv("VITE_AUTH0_DOMAIN", "tenant.eu.auth0.com");
     vi.stubEnv("VITE_AUTH0_CLIENT_ID", "client-id");
     auth0.loginWithPopup.mockResolvedValue(undefined);

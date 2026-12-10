@@ -81,7 +81,7 @@ describe("Design System CSS tokens", () => {
     expect(cssContent).toContain("--sq-danger-raid: #ef4444;");
   });
 
-  it("should synchronize Ionic variables with Stride Quest tokens in variables.css", () => {
+  it("should synchronize Ionic variables with Velocity tokens in variables.css", () => {
     expect(fs.existsSync(variablesPath)).toBe(true);
     const varContent = fs.readFileSync(variablesPath, "utf-8");
 
