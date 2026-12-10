@@ -1,6 +1,6 @@
 import { useId, useMemo } from "react";
-import type { OutingFacts } from "../services/activityDetailModel";
-import { storyLines } from "../services/activityStory";
+import type { OutingFacts } from "./activityDetailModel";
+import { storyLines } from "./storyLines";
 import "./ActivityStory.css";
 
 /** « La sortie en chiffres » : un grand chiffre et sa phrase, à la manière d'un bilan. */

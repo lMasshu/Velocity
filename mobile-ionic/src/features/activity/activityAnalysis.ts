@@ -1,4 +1,4 @@
-import type { ActivitySeries, SeriesPoint } from "./activitySeries";
+import type { ActivitySeries, SeriesPoint } from "../../services/activitySeries";
 
 /** Longueur d'un passage complet. */
 const SPLIT_METERS = 1000;

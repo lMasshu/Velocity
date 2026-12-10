@@ -1,5 +1,5 @@
-import { usesSpeed } from "./activityStats";
-import { formatPace } from "./friendActivityFormat";
+import { usesSpeed } from "../../services/activityStats";
+import { formatPace } from "../../services/friendActivityFormat";
 
 // Réexportée pour les graphiques et le détail d'une sortie : une seule écriture de l'allure.
 export { formatPace };

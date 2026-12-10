@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OutingFacts } from "./activityDetailModel";
-import { MAX_STORY_LINES, storyCandidates, storyLines } from "./activityStory";
+import { MAX_STORY_LINES, storyCandidates, storyLines } from "./storyLines";
 
 const facts = (overrides: Partial<OutingFacts> = {}): OutingFacts => ({
   activityType: "run",

@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import ActivitySplits from "./ActivitySplits";
-import type { ActivitySplit } from "../services/activityAnalysis";
+import type { ActivitySplit } from "./activityAnalysis";
 
 /** Kilomètre complet par défaut, à plat. */
 function split(

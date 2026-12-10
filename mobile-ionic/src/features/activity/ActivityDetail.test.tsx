@@ -2,21 +2,21 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ActivityDetail from "./ActivityDetail";
-import type { ActivityRecording } from "../data/activityRecording";
+import type { ActivityRecording } from "../../data/activityRecording";
 import {
   roundSeries,
   seriesFromRecording,
   type SeriesPoint,
-} from "../services/activitySeries";
+} from "../../services/activitySeries";
 import {
   apiClient,
   ApiError,
   type ActivityDto,
   type FriendActivityDetailDto,
   type PublicPlayerDto,
-} from "../services/apiClient";
-import * as outbox from "../services/workoutOutbox";
-import { TEST_PLAYER, withAuth } from "../test/authTestUtils";
+} from "../../services/apiClient";
+import * as outbox from "../../services/workoutOutbox";
+import { TEST_PLAYER, withAuth } from "../../test/authTestUtils";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 

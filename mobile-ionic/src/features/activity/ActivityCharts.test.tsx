@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import ActivityCharts from "./ActivityCharts";
-import type { ChartPoint } from "../services/chartGeometry";
+import type { ChartPoint } from "./chartGeometry";
 
 /** Allure de 5'12"/km, exprimée en m/s. */
 const PACE_5_12 = 1000 / 312;

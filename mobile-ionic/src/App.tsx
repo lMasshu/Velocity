@@ -35,7 +35,7 @@ import {
 } from "./services/workoutOutbox";
 const loadMap = () => import("./features/map/Map");
 const loadDefis = () => import("./features/challenges/Defis");
-const loadActivityDetail = () => import("./pages/ActivityDetail");
+const loadActivityDetail = () => import("./features/activity/ActivityDetail");
 const loadSettings = () => import("./features/settings/Settings");
 const loadPrivacyRequests = () => import("./features/settings/PrivacyRequests");
 const loadRewards = () => import("./features/settings/Rewards");

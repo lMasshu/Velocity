@@ -4,8 +4,8 @@ import ActivityCharts from "./ActivityCharts";
 import ActivityDetailStats from "./ActivityDetailStats";
 import ActivitySplits from "./ActivitySplits";
 import ActivityStory from "./ActivityStory";
-import ActivityTrace from "./ActivityTrace";
-import { analyzeSeries } from "../services/activityAnalysis";
+import ActivityTrace from "../../components/ActivityTrace";
+import { analyzeSeries } from "./activityAnalysis";
 import {
   cursorPosition,
   formatArrivalMoment,
@@ -14,10 +14,10 @@ import {
   seriesEndMeters,
   type OutingFacts,
   type TraceDisplay,
-} from "../services/activityDetailModel";
-import type { ActivitySeries } from "../services/activitySeries";
-import { sportLabel } from "../services/friendActivityFormat";
-import type { TracePoint } from "../services/traceProjection";
+} from "./activityDetailModel";
+import type { ActivitySeries } from "../../services/activitySeries";
+import { sportLabel } from "../../services/friendActivityFormat";
+import type { TracePoint } from "../../services/traceProjection";
 import "./ActivityDetailReport.css";
 
 const TRACE_LABEL = "Tracé de la sortie";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyzeSeries } from "./activityAnalysis";
-import type { ActivitySeries, SeriesPoint } from "./activitySeries";
+import type { ActivitySeries, SeriesPoint } from "../../services/activitySeries";
 
 /** Point construit à la main : temps, distance et altitude, sans vitesse ni position. */
 const point = (

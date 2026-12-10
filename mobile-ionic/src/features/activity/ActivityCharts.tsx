@@ -11,7 +11,7 @@ import {
   type ChartModel,
   type ChartPoint,
   type CursorReading,
-} from "../services/chartGeometry";
+} from "./chartGeometry";
 import "./ActivityCharts.css";
 
 export interface ActivityChartsProps {

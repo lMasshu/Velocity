@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ActivityDetailData } from "./activityDetail";
+import type { ActivityDetailData } from "../../services/activityDetail";
 import { analyzeSeries, type ActivityAnalysis } from "./activityAnalysis";
 import {
   roundSeries,
@@ -7,7 +7,7 @@ import {
   seriesFromRecording,
   type ActivitySeries,
   type SeriesPoint,
-} from "./activitySeries";
+} from "../../services/activitySeries";
 import {
   cursorPosition,
   distanceParts,
@@ -27,9 +27,9 @@ import {
   tracePortions,
   type OutingFacts,
 } from "./activityDetailModel";
-import type { FriendActivityDetailDto } from "./apiClient";
-import { formatPaceOrSpeed } from "./friendActivityFormat";
-import type { TracePoint } from "./traceProjection";
+import type { FriendActivityDetailDto } from "../../services/apiClient";
+import { formatPaceOrSpeed } from "../../services/friendActivityFormat";
+import type { TracePoint } from "../../services/traceProjection";
 
 /** Espace insécable (U+00A0) entre un nombre et son unité. */
 const NBSP = "\u00a0";

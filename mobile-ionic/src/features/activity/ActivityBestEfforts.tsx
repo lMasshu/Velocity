@@ -1,7 +1,7 @@
 import { useId } from "react";
-import type { ActivityBestEffort } from "../services/activityAnalysis";
-import { formatClockDuration } from "../services/formatClockDuration";
-import { formatPaceOrSpeed } from "../services/friendActivityFormat";
+import type { ActivityBestEffort } from "./activityAnalysis";
+import { formatClockDuration } from "./formatClockDuration";
+import { formatPaceOrSpeed } from "../../services/friendActivityFormat";
 import "./ActivityBestEfforts.css";
 
 export interface ActivityBestEffortsProps {

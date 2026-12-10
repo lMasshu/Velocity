@@ -1,9 +1,9 @@
 import { useId } from "react";
-import type { ActivitySplit } from "../services/activityAnalysis";
-import { usesSpeed } from "../services/activityStats";
-import { formatClockDuration } from "../services/formatClockDuration";
-import { formatMetricNumber } from "../services/formatMetricNumber";
-import { formatPaceOrSpeed } from "../services/friendActivityFormat";
+import type { ActivitySplit } from "./activityAnalysis";
+import { usesSpeed } from "../../services/activityStats";
+import { formatClockDuration } from "./formatClockDuration";
+import { formatMetricNumber } from "../../services/formatMetricNumber";
+import { formatPaceOrSpeed } from "../../services/friendActivityFormat";
 import "./ActivitySplits.css";
 
 export interface ActivitySplitsProps {

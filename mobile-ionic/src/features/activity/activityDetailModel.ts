@@ -1,26 +1,26 @@
 import type { ActivityAnalysis } from "./activityAnalysis";
-import type { ActivityDetailData } from "./activityDetail";
+import type { ActivityDetailData } from "../../services/activityDetail";
 import {
   seriesFromCoordinates,
   seriesFromRecording,
   type ActivitySeries,
   type SeriesPoint,
-} from "./activitySeries";
-import { usesSpeed } from "./activityStats";
-import type { ActivityOrigin, FriendActivityDetailDto } from "./apiClient";
+} from "../../services/activitySeries";
+import { usesSpeed } from "../../services/activityStats";
+import type { ActivityOrigin, FriendActivityDetailDto } from "../../services/apiClient";
 import {
   chartLength,
   chartSpecs,
   nearestIndexByMeters,
   type ChartPoint,
 } from "./chartGeometry";
-import { formatMetricNumber } from "./formatMetricNumber";
+import { formatMetricNumber } from "../../services/formatMetricNumber";
 import {
   formatElevationMeters,
   formatPaceOrSpeed,
-} from "./friendActivityFormat";
-import { formatProgressPoints } from "./progressPoints";
-import type { TracePoint, TracePortion } from "./traceProjection";
+} from "../../services/friendActivityFormat";
+import { formatProgressPoints } from "../../services/progressPoints";
+import type { TracePoint, TracePortion } from "../../services/traceProjection";
 
 /**
  * Fonctions pures du détail d'une sortie, partagé par le propriétaire et ses amis :

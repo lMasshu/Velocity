@@ -1,11 +1,11 @@
 import { Fragment, useId, useMemo } from "react";
-import type { ActivityAnalysis } from "../services/activityAnalysis";
+import type { ActivityAnalysis } from "./activityAnalysis";
 import {
   primaryMeasures,
   secondaryMeasures,
   type DetailMeasure,
   type OutingFacts,
-} from "../services/activityDetailModel";
+} from "./activityDetailModel";
 import "./ActivityDetailStats.css";
 
 export interface ActivityDetailStatsProps {

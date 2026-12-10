@@ -1,8 +1,8 @@
 import { IonIcon } from "@ionic/react";
 import { chevronForward } from "ionicons/icons";
 import { Link } from "react-router-dom";
-import PlayerAvatar from "./PlayerAvatar";
-import type { PublicPlayerDto } from "../services/apiClient";
+import PlayerAvatar from "../../components/PlayerAvatar";
+import type { PublicPlayerDto } from "../../services/apiClient";
 import "./ActivityDetailAthlete.css";
 
 /** Auteur d'une sortie d'ami, en tête du détail : toute la ligne mène à son profil. */

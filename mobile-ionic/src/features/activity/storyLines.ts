@@ -1,4 +1,4 @@
-import { formatMetricNumber } from "./formatMetricNumber";
+import { formatMetricNumber } from "../../services/formatMetricNumber";
 import type { OutingFacts } from "./activityDetailModel";
 
 /**

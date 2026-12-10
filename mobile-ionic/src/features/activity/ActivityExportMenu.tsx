@@ -10,12 +10,12 @@ import {
 import { ellipsisVertical } from "ionicons/icons";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useToasts } from "../hooks/useToasts";
+import { useToasts } from "../../hooks/useToasts";
 import {
   ApiError,
   apiClient,
   type StravaExportStatus,
-} from "../services/apiClient";
+} from "../../services/apiClient";
 import "./ActivityExportMenu.css";
 
 async function saveGpx(blob: Blob): Promise<void> {

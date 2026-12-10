@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import ActivityBestEfforts from "./ActivityBestEfforts";
-import type { ActivityBestEffort } from "../services/activityAnalysis";
+import type { ActivityBestEffort } from "./activityAnalysis";
 
 const EFFORTS: ActivityBestEffort[] = [
   { meters: 400, label: "400 m", seconds: 92 },

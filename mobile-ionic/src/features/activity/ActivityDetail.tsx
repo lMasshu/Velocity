@@ -13,29 +13,29 @@ import {
   type ReactNode,
 } from "react";
 import { useLocation, useParams } from "react-router-dom";
-import { useAuth } from "../auth/authContext";
-import ActivityDetailAthlete from "../components/ActivityDetailAthlete";
-import ActivityDetailReport from "../components/ActivityDetailReport";
-import ActivityDetailSkeleton from "../components/ActivityDetailSkeleton";
-import ActivityExportMenu from "../components/ActivityExportMenu";
-import FriendsBackButton from "../components/FriendsBackButton";
-import type { ActivityDetailData } from "../services/activityDetail";
+import { useAuth } from "../../auth/authContext";
+import ActivityDetailAthlete from "./ActivityDetailAthlete";
+import ActivityDetailReport from "./ActivityDetailReport";
+import ActivityDetailSkeleton from "./ActivityDetailSkeleton";
+import ActivityExportMenu from "./ActivityExportMenu";
+import FriendsBackButton from "../../components/FriendsBackButton";
+import type { ActivityDetailData } from "../../services/activityDetail";
 import {
   friendOutingFacts,
   ownerOutingFacts,
   ownerRawSeries,
   traceDisplay,
-} from "../services/activityDetailModel";
-import { roundSeries, type ActivitySeries } from "../services/activitySeries";
+} from "./activityDetailModel";
+import { roundSeries, type ActivitySeries } from "../../services/activitySeries";
 import {
   apiClient,
   ApiError,
   type FriendActivityDetailDto,
-} from "../services/apiClient";
+} from "../../services/apiClient";
 import {
   getLocalActivity,
   WORKOUT_OUTBOX_CHANGED,
-} from "../services/workoutOutbox";
+} from "../../services/workoutOutbox";
 import "./ActivityDetail.css";
 
 const SUMMARY_NOTICE =

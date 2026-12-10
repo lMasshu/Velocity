@@ -2,8 +2,8 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import ActivityExportMenu from "./ActivityExportMenu";
-import ToastHost from "./ToastHost";
-import { ApiError, apiClient } from "../services/apiClient";
+import ToastHost from "../../components/ToastHost";
+import { ApiError, apiClient } from "../../services/apiClient";
 
 // Feuille d'actions Ionic rendue simplement dans jsdom.
 vi.mock("@ionic/react", async (importOriginal) => {
