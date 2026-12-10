@@ -13,8 +13,8 @@ Le serveur décide quels objectifs sont atteints et crédite les points de progr
 |---|---|
 | Ajouter une condition déjà mesurée, modifier la rareté ou regrouper des paliers | `apps/api/src/core/services/achievements.ts` : `achievements`, `sportTrophy`, `achievementProgress` |
 | Mesurer un nouveau fait serveur | `AchievementFacts` et `PgAchievementRepository.readFacts` dans `apps/api/src/infrastructure/repositories/postgres/pgAchievementRepo.ts` |
-| Ajouter une unité, un groupe ou une présentation | `mobile-ionic/src/services/apiClient.ts` (`AchievementDto`) et `mobile-ionic/src/components/AchievementsPanel.tsx` / `.css` ; couleurs de rareté `.sq-trophy-*` dans `mobile-ionic/src/theme/design-system.css` |
-| Adapter la vitrine du profil public (trophées acquis et records) | `apps/api/src/core/services/achievementShowcase.ts` et `mobile-ionic/src/components/FriendTrophies.tsx` |
+| Ajouter une unité, un groupe ou une présentation | `mobile-ionic/src/services/apiClient.ts` (`AchievementDto`) et `mobile-ionic/src/features/profile/AchievementsPanel.tsx` et `mobile-ionic/src/components/AchievementsPanel.css` (partagé avec la vitrine d’un ami) ; couleurs de rareté `.sq-trophy-*` dans `mobile-ionic/src/theme/design-system.css` |
+| Adapter la vitrine du profil public (trophées acquis et records) | `apps/api/src/core/services/achievementShowcase.ts` et `mobile-ionic/src/features/friends/FriendTrophies.tsx` |
 | Vérifier le contrat HTTP et le crédit unique | `apps/api/src/infrastructure/http/achievements.test.ts` et `apps/api/src/infrastructure/repositories/postgres/pgAchievementRepo.integration.test.ts` |
 
 ## Définir l’objectif
@@ -41,6 +41,6 @@ La famille `bike-speed` utilise trois critères sur une sortie vélo : **15 km �
 
 - Dans `apps/api/src/core/services/achievements.test.ts`, tester la valeur sous le seuil et au seuil, l’ordre des paliers et la lecture d’un reçu existant si pertinente.
 - Si un agrégat change, ajouter sa preuve dans `pgAchievementRepo.integration.test.ts` : compte isolé, données éligibles, bornes exactes, et critères sur la même sortie. Exécuter `npm run check -- --recette` ou cibler l’intégration avec `TEST_DATABASE_URL` pointant sur une base PostGIS jetable.
-- Si l’affichage change, couvrir la progression ou le regroupement dans `mobile-ionic/src/pages/Profile.test.tsx`. Utiliser `npm run api:test -- achievements` et `npm --prefix mobile-ionic run test.unit -- --run Profile.test.tsx` pour les vérifications ciblées.
+- Si l’affichage change, couvrir la progression ou le regroupement dans `mobile-ionic/src/features/profile/Profile.test.tsx`. Utiliser `npm run api:test -- achievements` et `npm --prefix mobile-ionic run test.unit -- --run Profile.test.tsx` pour les vérifications ciblées.
 - Le crédit existant est atomique et unique par `(player_id, achievement_id)` ; les bons chemins sont `GET /api/players/me/achievements` pour lire et `POST /api/players/me/achievements/:id/claim` pour récupérer. Un ajout au catalogue ne nécessite aucune migration ; une évolution réelle du schéma va dans `database/init.sql` et dans une migration.
 - Renommer un trophée ne demande pas de migration non plus : une notification fige le nom du trophée, mais `GET /api/notifications` relit le nom actuel du catalogue par identifiant (`withCurrentTrophyNames` et `currentAchievementName`, ancien palier du 20 km compris), et garde le nom stocké pour un identifiant sorti du catalogue. Conserver l’`id` lors d’un renommage.

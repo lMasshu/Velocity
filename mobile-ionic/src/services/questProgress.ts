@@ -5,7 +5,7 @@ import {
   createRecordingState,
   reduceRecording,
   type WorkoutRecordingState,
-} from "./workoutRecording";
+} from "../features/recording/workoutRecording";
 
 // Rayon (m) dans lequel un point de passage est considéré comme atteint.
 export const CHECKPOINT_RADIUS_METERS = 50;

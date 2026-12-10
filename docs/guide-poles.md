@@ -14,10 +14,16 @@ Ce document définit les rôles, les responsabilités, les livrables attendus et
   - Interface utilisateur athlétique (Thème sombre *Lime Frost* avec contraste accessible).
   - Interaction avec l'API REST via le client HTTP `src/services/apiClient.ts`.
 - **Fichiers clés** :
-  - `src/pages/Map.tsx` : écran d'enregistrement sportif et carte interactive.
-  - `src/hooks/useActiveWorkout.ts` : machine à états sportive (distance, chrono, allure, tracé GeoJSON).
+  - `src/features/map/Map.tsx` : écran Enregistrer (point d'entrée Ionic de la route `/enregistrer`).
+  - `src/features/map/useWorkoutMap.ts` : pilotage de Mapbox (création, styles, tracés, marqueurs, suivi du joueur).
+  - `src/features/recording/useActiveWorkout.ts` : machine à états sportive (distance, chrono, allure, tracé GeoJSON), indépendante de la carte.
   - `src/components/QuestRunHud.tsx` : affichage tête haute unifié de quête.
   - `src/services/apiClient.ts` : consommateur de l'API REST.
+- **Où ranger un fichier** (#166) : le mobile est rangé par fonctionnalité ; `components/`, `hooks/`, `services/` et `data/` ne gardent que le code commun à plusieurs fonctionnalités. Le dossier `pages/` n'existe plus.
+  - Un fichier utilisé par une seule fonctionnalité va dans `src/features/<fonctionnalité>/`, avec son style (`.css`) et ses tests (`.test.ts(x)`) juste à côté. Fonctionnalités : `features/map/` (écran Enregistrer et Mapbox), `features/recording/` (choix du sport, HUD, `useActiveWorkout`, `workoutRecording`), `features/challenges/` (onglet Défis : défis du jour, défis collectifs, aperçus de tracé), `features/teams/` (équipes, profil d'équipe et duels dans `teams/duels/`), `features/home/` (Accueil, maître de guilde), `features/profile/` (Profil et ses panneaux), `features/friends/` (Amis, profil d'un ami, Messages, signalement), `features/activity/` (détail d'une sortie, graphiques, récit, export), `features/routes/` (bibliothèque et détail des parcours), `features/settings/` (Paramètres, Mes données et la vitrine Récompenses, qui partage `Settings.css` et l'aperçu du marqueur avec Paramètres › Apparence), `features/notifications/` et `features/auth/` (écran de connexion et validation de son formulaire ; la session et Auth0 restent dans `src/auth/`).
+  - Un fichier utilisé par plusieurs fonctionnalités reste dans le dossier commun de son type. C'est le cas du GPS (`hooks/useGeolocationTracker`), de la file hors ligne (`services/workoutOutbox`, utilisée aussi par Défis) et du client d'API (`services/apiClient` et `services/api/`).
+  - Quand un fichier d'une fonctionnalité devient utile ailleurs, le remonter dans le dossier commun plutôt que de l'importer depuis une autre fonctionnalité.
+  - Deux fichiers d'un même dossier ne doivent pas différer que par la casse (comme l'étaient `ActivityStory.tsx` et `activityStory.ts`) : Windows et macOS les confondent. Nommer le service d'après ce qu'il calcule (`storyLines.ts`, `suggestionReason.ts`).
 - **Commandes quotidiennes** :
   ```bash
   npm --prefix mobile-ionic run dev         # Serveur de développement web
@@ -69,23 +75,22 @@ Ce document définit les rôles, les responsabilités, les livrables attendus et
 
 ---
 
-### ⚙️ 4. Pôle Workers & Concurrence (`apps/workers` & RabbitMQ)
-- **Périmètre** : Traitement asynchrone des raids sous RabbitMQ et Redis.
+### ⚙️ 4. Pôle Workers & Concurrence (`apps/api/src/raidWorker.mts` & RabbitMQ)
+- **Périmètre** : Traitement asynchrone des lots GPS des défis collectifs, sous RabbitMQ et PostgreSQL. Il n'existe pas de dossier `apps/workers` : le worker est un second point d'entrée de `apps/api`.
 - **Missions principales** :
-  - Consommation des messages `activity.completed` publiés par l'API REST.
-  - Conversion de l'effort physique (kilomètres, vitesse, dénivelé positif) en dégâts bruts infligés au boss.
-  - Décrément atomique des points de vie du boss dans **Redis** (`DECRBY raid:<id>:hp <degats>`) pour éviter toute *race condition*.
-  - Enregistrement des événements dans la table PostgreSQL `raid_damage_events`.
-  - Notification en temps réel du service WebSocket (`apps/ws`) via Redis Pub/Sub.
-- **Guide pour le pôle Workers** :
-  - Consultez `apps/api/src/infrastructure/events/README.md` pour le format JSON exact des messages reçus.
+  - Réclamer les lots GPS durables écrits par l'API dans PostgreSQL (`PgRaidQueue`, table `raid_jobs`) et publier leur identifiant dans la file RabbitMQ durable `raid.batches.v1` (variable `RAID_QUEUE_NAME`).
+  - Consommer cette file et confirmer chaque lot dans PostgreSQL (`PgLiveRaids.confirm`), dans une transaction : pas de `SELECT` puis `UPDATE` applicatif sur le reste à atteindre.
+  - Les clients connectés à `GET /api/raids/events` (SSE) sont prévenus par `NOTIFY raid_changed` ; aucun service WebSocket n'existe.
+  - Démarrage local : `npm --prefix apps/api run build && npm --prefix apps/api run worker:raid`, avec `AMQP_URL` et `DATABASE_URL`, et `RAID_WORKER_ENABLED=true` côté API.
+- **Prévu, pas encore écrit** : des services `ws` et `workers` dédiés, déclarés sous le profil `realtime` (dormant) de `infrastructure/deploy/vm1/compose.yml`. Redis est provisionné mais le code ne l'utilise pas.
+- **`activity.completed`** : l'API le publie après chaque sortie, mais dans un publieur en mémoire (`apps/api/src/infrastructure/events/`) ; aucun consommateur ne le lit. Le format du message est dans `apps/api/src/infrastructure/events/README.md`.
 
 ---
 
 ### 🛡️ 5. Pôle Réseau & Infrastructure (`infrastructure/`)
 - **Périmètre** : Architecture réseau 2 VM, Nginx, conteneurisation Docker et CI/CD.
 - **Missions principales** :
-  - Configuration du reverse proxy **Nginx** (routage HTTPS vers `apps/api` et WSS vers `apps/ws`).
+  - Configuration du reverse proxy **Nginx** (routage HTTPS vers `apps/api`, flux SSE compris ; un routage WSS vers un futur service `apps/ws` reste à faire).
   - Mise en place des règles de pare-feu et d'isolation réseau (la VM 2 contenant PostgreSQL et Redis ne doit jamais être exposée publiquement).
   - Maintenance du `docker-compose.yml` local pour l'équipe.
   - Surveillance du pipeline GitHub Actions (`.github/workflows/ci.yml`).
@@ -97,10 +102,10 @@ Ce document définit les rôles, les responsabilités, les livrables attendus et
 | Donnée partagée | Fournisseur | Consommateur | Format / Liaison |
 | :--- | :--- | :--- | :--- |
 | **Fin de course** | `mobile-ionic` | `apps/api` | `POST /api/activities` (JSON GeoJSON) |
-| **Événement d'effort** | `apps/api` | `apps/workers` | RabbitMQ topic `activity.completed` |
+| **Événement d'effort** | `apps/api` | aucun (publieur en mémoire) | `activity.completed`, non transporté par RabbitMQ |
+| **Lot GPS d'un défi collectif** | `apps/api` | `apps/api/src/raidWorker.mts` | Table PostgreSQL `raid_jobs`, puis file RabbitMQ `raid.batches.v1` (identifiant du lot) |
 | **Tracé spatial** | `apps/api` | `database` | `GEOMETRY(LineString, 4326)` PostGIS |
-| **Points de vie du boss** | `apps/workers` | `Redis` / `apps/ws` | Décrément atomique `DECRBY` & Pub/Sub |
-| **PV Boss en direct** | `apps/ws` | `mobile-ionic` | WebSocket WSS (événement `boss:damage`) |
+| **Reste à atteindre d'un défi** | worker (`PgLiveRaids`) | `apps/api` / `mobile-ionic` | Transaction PostgreSQL, `NOTIFY raid_changed`, puis SSE `GET /api/raids/events` |
 
 ---
 

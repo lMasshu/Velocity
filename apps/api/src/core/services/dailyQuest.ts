@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { MAX_SPEED_KMH, type Activity, type ActivityType } from '../entities/activity.js';
+import { distanceMeters } from './homeZone.js';
 
 export type QuestPoint = [number, number];
 export type QuestGoal =
@@ -51,11 +52,7 @@ export function newDailyQuest(goal: QuestGoal, seconds: number, now: number, spo
 }
 
 function metersBetween(a: QuestPoint, b: QuestPoint): number {
-  const radians = Math.PI / 180;
-  const lat = Math.sin((b[1] - a[1]) * radians / 2);
-  const lng = Math.sin((b[0] - a[0]) * radians / 2);
-  const h = lat * lat + Math.cos(a[1] * radians) * Math.cos(b[1] * radians) * lng * lng;
-  return 12_742_000 * Math.asin(Math.min(1, Math.sqrt(h)));
+  return distanceMeters({ longitude: a[0], latitude: a[1] }, { longitude: b[0], latitude: b[1] });
 }
 
 export function hasSeparatedLoopCheckpoints(checkpoints: QuestPoint[]): boolean {

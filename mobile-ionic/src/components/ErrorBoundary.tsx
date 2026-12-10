@@ -1,4 +1,4 @@
-import React, { Component, ErrorInfo, ReactNode } from "react";
+import { Component, ErrorInfo, ReactNode } from "react";
 import { IonIcon } from "@ionic/react";
 import { alertCircleOutline, refreshOutline } from "ionicons/icons";
 

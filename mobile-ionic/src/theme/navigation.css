@@ -31,7 +31,7 @@ ion-tab-button {
 
 ion-tab-button ion-icon {
   font-size: 22px;
-  margin-bottom: 2px;
+  margin-bottom: 4px;
   transition: transform 0.15s ease-out;
 }
 

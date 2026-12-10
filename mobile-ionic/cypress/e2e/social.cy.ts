@@ -49,7 +49,7 @@ function visit(path: string) {
 
 function profileButton(label: string | RegExp) {
   return cy.contains(
-    ".ion-page:not(.ion-page-hidden) .friend-detail-actions ion-button",
+    ".ion-page:not(.ion-page-hidden) .friend-profile-hero .sq-profile-action",
     label,
   );
 }
@@ -92,19 +92,17 @@ function verifierTitreCentre() {
       const retour = barre
         .querySelector('[slot="start"]')!
         .getBoundingClientRect();
-      const menu = barre
-        .querySelector('[slot="end"]')
-        ?.getBoundingClientRect();
+      const menu = barre.querySelector('[slot="end"]')?.getBoundingClientRect();
       const demi = rect.width / 2;
       let attendu = Math.max(cadre.left + cadre.width / 2, retour.right + demi);
       if (menu) attendu = Math.min(attendu, menu.left - demi);
       expect(demi, `largeur du titre à ${largeur} px`).to.be.greaterThan(0);
       expect(rect.left).to.be.at.least(retour.right - 0.5);
       if (menu) expect(rect.right).to.be.at.most(menu.left + 0.5);
-      expect(
-        rect.left + demi,
-        `centre du titre à ${largeur} px`,
-      ).to.be.closeTo(attendu, 1);
+      expect(rect.left + demi, `centre du titre à ${largeur} px`).to.be.closeTo(
+        attendu,
+        1,
+      );
     });
   }
 }
@@ -571,8 +569,13 @@ describe("Découverte et conversation entre amis", () => {
       cy.location("pathname").should("eq", peerPath);
       cy.contains("h1", peer.username).should("be.visible");
       cy.contains("Membre depuis novembre 2026").should("be.visible");
-      cy.contains("dt", "Abonnés").parent().should("contain.text", "4");
-      cy.contains("h2", "Niveau 3").should("be.visible");
+      cy.contains(".sq-profile-counter span", "Abonnés")
+        .parent()
+        .should("contain.text", "4");
+      cy.contains("h2", "Points de progression").should("be.visible");
+      cy.contains(".sq-profile-counter span", "Niveau")
+        .parent()
+        .should("contain.text", "3");
       cy.contains("7,4 km").should("be.visible");
       cy.contains(".friend-trophy", "Chèvre des montagnes")
         .scrollIntoView()
@@ -611,16 +614,12 @@ describe("Découverte et conversation entre amis", () => {
       cy.contains("h1", peer.username).should("be.visible");
     };
     const verifierProfil = (anneau: string, accent: string) => {
-      cy.get(`${pageActive} .friend-profile-avatar-ring`).should(
-        "have.css",
-        "border-top-color",
-        anneau,
-      );
-      cy.get(`${pageActive} .friend-profile-pill ion-icon`).should(
-        "have.css",
-        "color",
-        accent,
-      );
+      cy.get(
+        `${pageActive} .friend-profile-hero .sq-profile-avatar-ring`,
+      ).should("have.css", "border-top-color", anneau);
+      cy.get(
+        `${pageActive} .friend-profile-hero .sq-profile-meta-row ion-icon`,
+      ).should("have.css", "color", accent);
     };
     const ouvrirParametres = () => {
       boutonRetour("Retour aux amis").click();

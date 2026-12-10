@@ -1,5 +1,5 @@
 /**
- * Design System Stride Quest - "Strava Pro Outdoor + HUD RPG Tactile"
+ * Design System Velocity - "Strava Pro Outdoor + HUD RPG Tactile"
  * Tokens CSS bimodaux (Daylight Outdoor & Night Trail), classes utilitaires et micro-interactions.
  */
 
@@ -65,6 +65,19 @@
   --sq-radius-lg: 16px;
   --sq-radius-xl: 20px;
   --sq-radius-full: 9999px;
+
+  /* Espacements : échelle de 8 px, demi-pas de 4 px pour les petits écarts. Loi de proximité :
+     plus deux éléments sont liés, plus ils sont proches (lignes d'un même bloc 4, libellé et
+     champ 8, blocs d'une section 16, sections 24 et plus). Marges, marges intérieures et
+     écarts du projet n'utilisent que ces valeurs : 4, 8, 12, 16, 24, 32, 40, 48, 56, 64. */
+  --sq-space-half: 4px;
+  --sq-space-1: 8px;
+  --sq-space-1-half: 12px;
+  --sq-space-2: 16px;
+  --sq-space-3: 24px;
+  --sq-space-4: 32px;
+  --sq-space-5: 40px;
+  --sq-space-6: 48px;
 
   /* Ombres Douces Givrés */
   --sq-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
@@ -444,7 +457,7 @@ ion-tab-bar {
   color: var(--sq-primary-fg, #000000);
   font-weight: 700;
   font-size: 0.95rem;
-  padding: 12px 20px;
+  padding: 12px 24px;
   border-radius: var(--sq-radius-md);
   border: none;
   cursor: pointer;
@@ -482,7 +495,7 @@ ion-tab-bar {
   color: var(--sq-text-main);
   font-weight: 600;
   font-size: 0.95rem;
-  padding: 12px 20px;
+  padding: 12px 24px;
   border-radius: var(--sq-radius-md);
   border: 1px solid var(--sq-border);
   cursor: pointer;
@@ -508,7 +521,7 @@ ion-tab-bar {
   color: #ffffff;
   font-weight: 600;
   font-size: 0.95rem;
-  padding: 12px 20px;
+  padding: 12px 24px;
   border-radius: var(--sq-radius-md);
   border: none;
   cursor: pointer;
@@ -548,8 +561,8 @@ ion-tab-bar {
 .sq-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 8px;
+  padding: 4px 8px;
   border-radius: var(--sq-radius-full);
   font-size: 0.75rem;
   font-weight: 600;
@@ -586,7 +599,7 @@ ion-tab-bar {
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
-  gap: 6px;
+  gap: 8px;
   max-width: 100%;
   margin: 0;
   color: var(--sq-text-secondary);

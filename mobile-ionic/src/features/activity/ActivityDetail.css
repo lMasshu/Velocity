@@ -1,0 +1,131 @@
+/* ==========================================================================
+   Détail d'une sortie : colonne de la page, bandeaux d'état, sortie introuvable
+   ou en erreur, et cadre commun des sections (.sq-detail-section).
+   ========================================================================== */
+
+.sq-activity-detail {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px 16px calc(32px + env(safe-area-inset-bottom));
+}
+
+/* Sections de la page (profil, passages, efforts, confidentialité) : la surface et
+   l'ombre viennent de .sq-card, chaque composant stylise son propre contenu. */
+.sq-detail-section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: clamp(16px, 4.5vw, 24px);
+}
+
+.sq-detail-section h2 {
+  margin: 0;
+  color: var(--sq-text-main);
+  font-family: var(--sq-font-heading);
+  font-size: 1.1rem;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+/* Bandeaux d'état sous le titre : attente, refus, résumé hors ligne. */
+.sq-activity-detail-notice {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md);
+  background: var(--sq-surface-card-subtle);
+  color: var(--sq-text-main);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.sq-activity-detail-notice--refused {
+  border-color: transparent;
+  border-left: 3px solid var(--sq-danger-raid);
+  background: var(--sq-danger-raid-bg);
+}
+
+/* Résumé hors ligne : le texte, puis le bouton, qui passe dessous sur un écran étroit. */
+.sq-activity-detail-notice--action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.sq-activity-detail-notice--action p {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+/* Sortie introuvable ou chargement en échec. */
+.sq-activity-detail-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding-top: 8px;
+}
+
+.sq-activity-detail-state h1 {
+  margin: 0;
+  color: var(--sq-text-main);
+  font-family: var(--sq-font-heading);
+  font-size: clamp(1.6rem, 6.4vw, 2.1rem);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+.sq-activity-detail-state p {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--sq-text-muted);
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+/* Erreur de chargement : le constat d'abord, l'explication en retrait. */
+.sq-activity-detail-state .sq-activity-detail-state-title {
+  color: var(--sq-text-main);
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.sq-activity-detail-retry {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding-block: 8px;
+}
+
+/* Dans un bandeau, le bouton prend la surface des cartes pour s'en détacher. */
+.sq-activity-detail-notice .sq-activity-detail-retry {
+  background-color: var(--sq-surface-card);
+}
+
+/* Même anneau que les autres commandes du détail, lisible dans les deux modes. */
+.sq-activity-detail-retry:focus-visible {
+  outline: 2px solid var(--sq-accent-text);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .sq-activity-detail-retry:hover {
+    background-color: var(--sq-surface-card-hover);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-activity-detail-retry {
+    transition: none;
+  }
+
+  .sq-activity-detail-retry:active {
+    transform: none;
+  }
+}

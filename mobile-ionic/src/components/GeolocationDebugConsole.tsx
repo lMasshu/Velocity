@@ -3,7 +3,7 @@ import type {
   TrackedPosition,
   GeolocationStatus,
 } from "../hooks/useGeolocationTracker";
-import type { ActiveWorkoutMetrics } from "../hooks/useActiveWorkout";
+import type { ActiveWorkoutMetrics } from "../features/recording/useActiveWorkout";
 import type { GeneratedQuest } from "../services/questGenerator";
 import "./GeolocationDebugConsole.css";
 

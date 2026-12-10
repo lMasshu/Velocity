@@ -84,6 +84,9 @@ jobs:
       - name: Initialize PostGIS schema
         run: docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U stride -d stride_test < ../../database/init.sql
 
+      - name: Check init.sql and migrations describe the same schema
+        run: sh ../../scripts/check-schema-drift.sh ${{ job.services.postgres.id }} stride
+
       - name: Run API unit and integration tests
         run: npm run test
 

@@ -1,7 +1,6 @@
 import { MAX_SPEED_KMH, type ActivityType } from '../entities/activity.js';
 import type {
   RejectionBurstSignal,
-  SuspectActivitySignal,
   SuspectCandidates,
   SuspectPlayerSignal,
 } from '../ports/adminRepository.js';

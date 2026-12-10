@@ -131,6 +131,9 @@ CREATE TABLE IF NOT EXISTS activities (
     CHECK ((external_source IS NULL) = (external_id IS NULL))
 );
 
+COMMENT ON COLUMN activities.external_device IS
+    'Montre d''origine si connue (ex. « Garmin Forerunner 255 »), affichée dans l''historique';
+
 CREATE INDEX IF NOT EXISTS activities_player_id_idx ON activities (player_id);
 -- Empêche d'importer deux fois la même séance de montre (et donc de recréditer l'XP)
 CREATE UNIQUE INDEX IF NOT EXISTS activities_external_ref_uniq

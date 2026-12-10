@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { searchPointsOfInterest } from "./mapboxGeocoding";
+import {
+  isDiscoveryMapboxPlace,
+  isDiscoveryOsmPlace,
+  searchNearbyPointsOfInterest,
+  searchPointsOfInterest,
+} from "./mapboxGeocoding";
 
 describe("mapboxGeocoding service", () => {
   beforeEach(() => {
@@ -82,6 +87,104 @@ describe("mapboxGeocoding service", () => {
       "geocoding-api.open-meteo.com",
     );
     expect(fetchMock.mock.calls[1][0]).toContain("api.mapbox.com");
+  });
+
+  it("cherche les lieux proches dans la zone du joueur, sans recherche mondiale", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [
+        {
+          place_id: 7,
+          name: "Lavoir",
+          display_name: "Lavoir, Amiens",
+          lon: "2.3",
+          lat: "49.9",
+          class: "amenity",
+          type: "lavoir",
+        },
+        {
+          place_id: 8,
+          name: "Le Lavoir",
+          display_name: "Le Lavoir, Amiens",
+          lon: "2.31",
+          lat: "49.9",
+          class: "amenity",
+          type: "restaurant",
+        },
+      ],
+    } as Response);
+    globalThis.fetch = fetchMock;
+
+    const results = await searchNearbyPointsOfInterest(
+      "lavoir",
+      [2.3, 49.89],
+      2,
+    );
+
+    // Le restaurant « Le Lavoir » est écarté : seul le vrai lavoir compte.
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      name: "Lavoir",
+      coordinates: [2.3, 49.9],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toContain("nominatim.openstreetmap.org");
+    expect(fetchMock.mock.calls[0][0]).toContain("bounded=1");
+  });
+
+  it("borne la recherche Mapbox autour du joueur", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        features: [
+          {
+            id: "poi.1",
+            text: "Parc",
+            place_name: "Parc",
+            center: [2.3, 49.9],
+            properties: { category: "park, recreation", maki: "park" },
+          },
+          {
+            id: "poi.2",
+            text: "Café du Parc",
+            place_name: "Café du Parc",
+            center: [2.31, 49.9],
+            properties: { category: "cafe, coffee, food", maki: "cafe" },
+          },
+          {
+            id: "poi.3",
+            text: "Parking du Parc",
+            place_name: "Parking du Parc",
+            center: [2.32, 49.9],
+            properties: { category: "parking", maki: "parking" },
+          },
+        ],
+      }),
+    } as Response);
+    globalThis.fetch = fetchMock;
+
+    const results = await searchNearbyPointsOfInterest(
+      "parc",
+      [2.3, 49.89],
+      2,
+      "jeton",
+    );
+
+    expect(results.map((poi) => poi.id)).toEqual(["poi.1"]);
+    expect(fetchMock.mock.calls[0][0]).toContain("api.mapbox.com");
+    expect(fetchMock.mock.calls[0][0]).toContain("&bbox=");
+  });
+
+  it("ne garde que la nature et le patrimoine", () => {
+    expect(isDiscoveryOsmPlace("natural", "spring")).toBe(true);
+    expect(isDiscoveryOsmPlace("historic", "wayside_cross")).toBe(true);
+    expect(isDiscoveryOsmPlace("shop", "bakery")).toBe(false);
+    expect(isDiscoveryOsmPlace("amenity", "restaurant")).toBe(false);
+    expect(isDiscoveryOsmPlace(undefined, undefined)).toBe(false);
+    expect(isDiscoveryMapboxPlace("historic site, historic", "monument")).toBe(
+      true,
+    );
+    expect(isDiscoveryMapboxPlace("hotel, lodging", "lodging")).toBe(false);
   });
 
   it("returns no place when all network queries fail, without inventing one", async () => {

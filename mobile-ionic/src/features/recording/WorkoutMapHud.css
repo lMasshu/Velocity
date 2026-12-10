@@ -1,0 +1,77 @@
+.sq-workout-hud {
+  transition:
+    transform 240ms ease,
+    box-shadow 200ms ease;
+}
+.sq-workout-hud.is-dragging {
+  transition: none;
+  box-shadow: 0 16px 40px #0006;
+}
+.sq-hud-handle {
+  align-self: center;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--sq-text-muted);
+  touch-action: none;
+  cursor: grab;
+}
+.is-dragging .sq-hud-handle {
+  cursor: grabbing;
+}
+.sq-workout-hud [hidden] {
+  display: none;
+}
+.sq-workout-hud .live-metric-val {
+  min-width: 7ch;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sq-workout-hud {
+    transition: none;
+  }
+}
+
+/* GPS refusé ou indisponible : alerte lisible, avec relance */
+.sq-workout-gps-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--sq-text-main);
+  background: color-mix(
+    in srgb,
+    var(--ion-color-danger, #dc2626) 12%,
+    transparent
+  );
+  border: 1px solid
+    color-mix(in srgb, var(--ion-color-danger, #dc2626) 45%, transparent);
+  border-radius: var(--sq-radius-md, 12px);
+}
+
+.sq-workout-gps-alert p {
+  flex: 1;
+  margin: 0;
+}
+
+.sq-workout-gps-alert button {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--sq-text-main);
+  background: transparent;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+  cursor: pointer;
+}
+
+.sq-workout-gps-alert button:focus-visible {
+  outline: 3px solid var(--sq-border-highlight);
+  outline-offset: 2px;
+}

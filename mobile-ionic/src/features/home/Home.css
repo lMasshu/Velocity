@@ -1,0 +1,415 @@
+/**
+ * Styles de l'Accueil (Home.tsx) - Thème Nature Remix (21st.dev)
+ * Alignement strict sur la Maquette Produit (Page 1)
+ */
+
+.sq-home-page-content {
+  --background: var(--sq-bg-base);
+}
+
+.sq-home-container {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 16px 16px calc(var(--sq-tab-bar-height, 60px) + 24px) 16px;
+  box-sizing: border-box;
+}
+
+/* ==========================================================================
+   En-tête : Salutation & Badge Niveau (Maquette Page 1)
+   ========================================================================== */
+
+.sq-home-greeting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0 0 0;
+}
+
+.sq-home-greeting-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sq-home-greeting-sub {
+  font-size: 0.95rem;
+  color: var(--sq-text-muted);
+  font-weight: 500;
+}
+
+.sq-home-greeting-title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--sq-text-main);
+  line-height: 1.2;
+}
+
+.sq-home-level-badge {
+  /* Pastille qui s'élargit avec le niveau (« Niv. 1 », « Niv. 12 »). */
+  min-width: 48px;
+  height: 48px;
+  padding: 0 16px;
+  border-radius: var(--sq-radius-full, 999px);
+  white-space: nowrap;
+  background: var(--sq-surface-card);
+  border: 2px solid var(--sq-border-highlight);
+  color: var(--sq-accent-text);
+  font-family: var(--sq-font-mono, monospace);
+  font-size: 1rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: var(--sq-shadow-sm);
+}
+
+/* ==========================================================================
+   Grand Bouton Hero : Démarrer une sortie (Maquette Page 1)
+   ========================================================================== */
+
+.sq-home-start-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24px;
+  background: var(--sq-green-athletic);
+  color: var(--sq-primary-fg, #000000);
+  border-radius: var(--sq-radius-xl, 20px);
+  cursor: pointer;
+  box-shadow: var(--sq-shadow-md);
+  transition:
+    transform 0.15s ease-out,
+    filter 0.15s ease-out;
+}
+
+.sq-home-start-hero:hover {
+  filter: brightness(1.05);
+}
+
+.sq-home-start-hero:active {
+  transform: scale(0.98);
+}
+
+.sq-start-hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sq-start-hero-title {
+  margin: 0;
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: inherit;
+  line-height: 1.2;
+}
+
+.sq-start-hero-sub {
+  margin: 0;
+  font-size: 0.92rem;
+  color: inherit;
+  font-weight: 600;
+}
+
+.sq-start-hero-play-icon {
+  font-size: 3.5rem;
+  color: inherit;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Section Cette Semaine (Maquette Page 1 : 3 métriques)
+   ========================================================================== */
+
+.sq-home-week-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 24px;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg);
+  box-shadow: var(--sq-shadow-sm);
+}
+
+.sq-week-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+}
+
+.sq-week-grid {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.sq-week-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.sq-week-val {
+  font-family: var(--sq-font-mono, monospace);
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: var(--sq-text-main);
+  line-height: 1.1;
+}
+
+.sq-week-lbl {
+  font-size: 0.8rem;
+  color: var(--sq-text-muted);
+  font-weight: 500;
+}
+
+/* ==========================================================================
+   Coach IA
+   ========================================================================== */
+
+.sq-home-coach-card {
+  padding: 16px;
+  cursor: pointer;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-left: 4px solid var(--sq-color-primary);
+  transition:
+    transform 0.15s ease-out,
+    box-shadow 0.15s ease-out;
+}
+
+.sq-home-coach-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--sq-shadow-md);
+}
+
+.sq-home-coach-card:active {
+  transform: scale(0.99);
+}
+
+.sq-home-coach-content {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sq-home-coach-avatar {
+  font-size: 1.8rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.sq-home-coach-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sq-home-coach-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+}
+
+.sq-home-coach-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--sq-text-muted);
+  line-height: 1.3;
+}
+
+.sq-home-coach-action-icon {
+  font-size: 1.3rem;
+  color: var(--sq-color-primary);
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Dernière Sortie (Maquette Page 1)
+   ========================================================================== */
+
+.sq-home-last-activity-card {
+  color: inherit;
+  text-decoration: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 24px;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg);
+  box-shadow: var(--sq-shadow-sm);
+  cursor: pointer;
+}
+
+.sq-last-activity-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sq-last-activity-name {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+}
+
+.sq-last-activity-pts {
+  font-family: var(--sq-font-mono, monospace);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--sq-accent-text);
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  padding: 4px 8px;
+  border-radius: var(--sq-radius-full);
+}
+
+.sq-last-activity-date {
+  margin-top: -8px;
+  font-size: 0.8rem;
+  color: var(--sq-text-muted);
+}
+
+/* Chargement : garde la hauteur d'une carte remplie. */
+.sq-home-last-activity-skeleton {
+  min-height: 220px;
+  cursor: default;
+}
+
+/* État vide ou erreur, à la place des chiffres. */
+.sq-home-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--sq-text-muted);
+}
+
+.sq-home-state p {
+  margin: 0;
+}
+
+.sq-last-activity-stats-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--sq-border);
+}
+
+.sq-last-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sq-last-stat-val {
+  font-family: var(--sq-font-mono, monospace);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--sq-text-main);
+}
+
+.sq-last-stat-lbl {
+  font-size: 0.75rem;
+  color: var(--sq-text-muted);
+  font-weight: 500;
+}
+
+/* ==========================================================================
+   Défi collectif en cours (Maquette Page 1)
+   ========================================================================== */
+
+.sq-home-boss-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 24px;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg);
+  box-shadow: var(--sq-shadow-sm);
+}
+
+.sq-home-boss-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sq-home-boss-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+}
+
+/* Texte coloré : jetons lisibles sur fond clair (AGENTS.md), même teinte que la barre. */
+.sq-home-boss-percent {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--sq-accent-text);
+}
+
+.sq-home-boss-percent--national {
+  color: var(--sq-accent-text);
+}
+
+/* Le cyan n'atteint pas le contraste AA en texte sur fond clair. */
+.sq-home-boss-percent--event {
+  color: var(--sq-text-main);
+}
+
+.sq-home-boss-bar {
+  width: 100%;
+  height: 8px;
+  background: var(--sq-surface-card-subtle);
+  border-radius: var(--sq-radius-full);
+  overflow: hidden;
+}
+
+/* Remplissage dans la couleur de la portée, comme la carte de l'onglet Défis :
+   couleur principale de la palette pour un défi régional (par défaut), or pour
+   le national, cyan pour un événement. Ces jetons gardent au moins 3:1 contre la
+   piste dans chaque palette et chaque mode ; le lime de --sq-green-athletic
+   tombe à 1,2:1 en mode clair. */
+.sq-home-boss-fill {
+  height: 100%;
+  background: var(--sq-accent-text);
+  border-radius: var(--sq-radius-full);
+}
+
+.sq-home-boss-fill--national {
+  background: var(--sq-gold-rpg-text);
+}
+
+.sq-home-boss-fill--event {
+  background: var(--sq-accent-cyan);
+}
+
+.sq-home-boss-sub {
+  font-size: 0.78rem;
+  color: var(--sq-text-muted);
+}
+
+.sq-home-boss-status {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+}
