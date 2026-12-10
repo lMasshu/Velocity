@@ -32,7 +32,7 @@ describe('Fastify REST API', () => {
     const response = await app.inject({ method: 'GET', url: '/health' });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({ status: 'ok', service: 'stride-quest-api' });
+    expect(response.json()).toMatchObject({ status: 'ok', service: 'velocity-api' });
   });
 
   it('refuse de démarrer sans secret de session suffisamment long', async () => {
