@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { DuelDetailDto } from "../../../services/teamsDto";
 import { localIso } from "../teamTestData";
@@ -37,15 +37,32 @@ describe("confirmation individuelle d'un duel", () => {
     expect(screenRegion).toHaveTextContent(
       "Ton équipe Les Foulées affronte l’équipe Club des Rapides en course.",
     );
-    expect(screenRegion).toHaveTextContent(
-      "Départ Quand chaque équipe comptera 2 participants confirmés. Au plus tard le mercredi 9 décembre à 06:30, sinon il sera annulé.",
-    );
-    expect(screenRegion).toHaveTextContent(
-      "7 jours de compétition Seules tes sorties de course commencées pendant ces 7 jours comptent. Jusqu’au dimanche 13 décembre à 18:30, s’il commençait maintenant.",
-    );
-    expect(screenRegion).toHaveTextContent(
-      "24 h de synchronisation Une sortie faite hors ligne pendant la compétition compte encore si elle est envoyée avant la fin. Jusqu’au lundi 14 décembre à 18:30.",
-    );
+    const steps = within(
+      screen.getByRole("list", { name: "Déroulé du duel" }),
+    ).getAllByRole("listitem");
+    expect(
+      steps.map((step) =>
+        Array.from(step.querySelectorAll("p"), (line) =>
+          line.textContent?.replace(/\u00a0/g, " "),
+        ),
+      ),
+    ).toEqual([
+      [
+        "Départ",
+        "Quand chaque équipe comptera 2 participants confirmés.",
+        "Au plus tard le mercredi 9 décembre à 06:30, sinon il sera annulé.",
+      ],
+      [
+        "7 jours de compétition",
+        "Seules tes sorties de course commencées pendant ces 7 jours comptent.",
+        "Jusqu’au dimanche 13 décembre à 18:30, s’il commençait maintenant.",
+      ],
+      [
+        "24 h de synchronisation",
+        "Une sortie faite hors ligne pendant la compétition compte encore si elle est envoyée avant la fin.",
+        "Jusqu’au lundi 14 décembre à 18:30.",
+      ],
+    ]);
     expect(screenRegion).toHaveTextContent("Dates en heure locale.");
     expect(screenRegion).toHaveTextContent(
       "Ta distance alimentera le total de ton équipe, visible par l’équipe adverse. Ni tes sorties ni leur tracé ne lui sont montrés.",
