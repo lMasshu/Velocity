@@ -24,7 +24,7 @@ import {
   radioButtonOnOutline,
 } from "ionicons/icons";
 import { Auth0Provider } from "@auth0/auth0-react";
-import Home from "./pages/Home";
+import Home from "./features/home/Home";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { apiClient, DAILY_QUEST_COMPLETED_EVENT } from "./services/apiClient";
 import {

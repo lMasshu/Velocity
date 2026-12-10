@@ -19,11 +19,11 @@ import {
   sparklesOutline,
   warningOutline,
 } from "ionicons/icons";
-import { coachOutline } from "./customIcons";
+import { coachOutline } from "../../components/customIcons";
 import { useNavigate } from "react-router-dom";
-import { apiClient, CoachWeeklyReportDto } from "../services/apiClient";
-import { formatMetricNumber } from "../services/formatMetricNumber";
-import CoachGoalForm from "./CoachGoalForm";
+import { apiClient, CoachWeeklyReportDto } from "../../services/apiClient";
+import { formatMetricNumber } from "../../services/formatMetricNumber";
+import CoachGoalForm from "../../components/CoachGoalForm";
 import "./GuildMasterModal.css";
 
 export interface GuildMasterModalProps {

@@ -3,11 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IonReactRouter } from "@ionic/react-router";
 import Home from "./Home";
-import { ActivityDto, apiClient } from "../services/apiClient";
-import * as workoutOutbox from "../services/workoutOutbox";
-import { fakeAuth, TEST_PLAYER, withAuth } from "../test/authTestUtils";
-import { setWorkoutInProgress } from "../hooks/useWorkoutInProgress";
-import type { LiveRaid } from "../data/liveRaid";
+import { ActivityDto, apiClient } from "../../services/apiClient";
+import * as workoutOutbox from "../../services/workoutOutbox";
+import { fakeAuth, TEST_PLAYER, withAuth } from "../../test/authTestUtils";
+import { setWorkoutInProgress } from "../../hooks/useWorkoutInProgress";
+import type { LiveRaid } from "../../data/liveRaid";
 
 // Mardi 1er décembre 2026, midi : la semaine en cours commence le lundi 30 novembre.
 const NOW = new Date(2026, 11, 1, 12, 0);

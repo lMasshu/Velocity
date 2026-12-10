@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ActivityDto } from "./apiClient";
-import { periodRange } from "./activityStats";
+import type { ActivityDto } from "../../services/apiClient";
+import { periodRange } from "../../services/activityStats";
 import { greetingName, latestActivity, weekTotals } from "./homeOverview";
 
 function activity(overrides: Partial<ActivityDto> = {}): ActivityDto {

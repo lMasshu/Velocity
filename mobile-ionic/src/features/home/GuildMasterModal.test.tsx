@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import GuildMasterModal from "./GuildMasterModal";
-import { apiClient } from "../services/apiClient";
+import { apiClient } from "../../services/apiClient";
 
 // Fenêtre rendue simplement, comme dans ReportPlayerModal.test.tsx. Une vraie IonModal
 // encore en train de s'ouvrir à la fin du dernier test se refermait après la fin du
@@ -20,7 +20,7 @@ vi.mock("@ionic/react", async (importOriginal) => ({
     isOpen ? <div role="dialog">{children}</div> : null,
 }));
 
-vi.mock("../services/apiClient", () => ({
+vi.mock("../../services/apiClient", () => ({
   COACH_GOAL_MAX_LENGTH: 200,
   apiClient: {
     getCoachWeeklyReport: vi.fn(),

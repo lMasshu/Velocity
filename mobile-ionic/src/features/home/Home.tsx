@@ -8,43 +8,43 @@ import {
 } from "@ionic/react";
 import { Link, useNavigate } from "react-router-dom";
 import { documentTextOutline, playCircle } from "ionicons/icons";
-import { coachOutline } from "../components/customIcons";
-import TopBar from "../components/TopBar";
-import AbbreviatedText from "../components/AbbreviatedText";
-import ActivityTrace from "../components/ActivityTrace";
-import GuildMasterModal from "../components/GuildMasterModal";
+import { coachOutline } from "../../components/customIcons";
+import TopBar from "../../components/TopBar";
+import AbbreviatedText from "../../components/AbbreviatedText";
+import ActivityTrace from "../../components/ActivityTrace";
+import GuildMasterModal from "./GuildMasterModal";
 import {
   recordEntryPath,
   useWorkoutInProgress,
-} from "../hooks/useWorkoutInProgress";
-import { useAuth } from "../auth/authContext";
-import type { LiveRaid } from "../data/liveRaid";
-import { ActivityDto, apiClient } from "../services/apiClient";
+} from "../../hooks/useWorkoutInProgress";
+import { useAuth } from "../../auth/authContext";
+import type { LiveRaid } from "../../data/liveRaid";
+import { ActivityDto, apiClient } from "../../services/apiClient";
 import {
   formatActiveDuration,
   periodRange,
   PeriodTotals,
   usesSpeed,
-} from "../services/activityStats";
+} from "../../services/activityStats";
 import {
   formatPaceOrSpeed,
   formatStartedAt,
   sportLabel,
-} from "../services/friendActivityFormat";
+} from "../../services/friendActivityFormat";
 import {
   greetingName,
   latestActivity,
   weekTotals,
-} from "../services/homeOverview";
+} from "./homeOverview";
 import {
   getLocalActivities,
   RAID_RECEIPT,
   WORKOUT_OUTBOX_CHANGED,
-} from "../services/workoutOutbox";
-import { levelProgress } from "../services/playerLevel";
+} from "../../services/workoutOutbox";
+import { levelProgress } from "../../services/playerLevel";
 import "./Home.css";
-import { formatMetricNumber } from "../services/formatMetricNumber";
-import { formatProgressPoints } from "../services/progressPoints";
+import { formatMetricNumber } from "../../services/formatMetricNumber";
+import { formatProgressPoints } from "../../services/progressPoints";
 import {
   collectiveChallengeScope,
   collectiveChallengeTitle,
@@ -52,7 +52,7 @@ import {
   collectiveProgressLabel,
   collectiveProgressValueText,
   formatChallengePoints,
-} from "../services/collectiveChallenge";
+} from "../../services/collectiveChallenge";
 
 interface HomeOverview {
   status: "loading" | "ready" | "error";
