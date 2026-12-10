@@ -1,4 +1,4 @@
-describe("Accès à Stride Quest", () => {
+describe("Accès à Velocity", () => {
   it("propose la connexion sans session", () => {
     cy.visit("/");
     cy.contains('[role="tab"]', "Connexion").should("have.attr", "aria-selected", "true");

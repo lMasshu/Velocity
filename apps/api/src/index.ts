@@ -310,7 +310,7 @@ async function main() {
 
   try {
     const address = await app.listen({ port: PORT, host: HOST });
-    console.log(`🚀 Stride Quest API REST running on ${address}`);
+    console.log(`🚀 Velocity API REST running on ${address}`);
     console.log(`📋 Healthcheck: ${address}/health`);
   } catch (err) {
     console.error('Failed to start server:', err);

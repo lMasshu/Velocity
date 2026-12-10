@@ -111,7 +111,7 @@ export function registerPasskeyRoutes(app: FastifyInstance, deps: {
     const attempt = await challenges.issue('passkey-registration', player.id);
     const existing = await passkeys.list(player.id);
     const publicKey = await generateRegistrationOptions({
-      rpID, rpName: 'Stride Quest', userID: userHandle(player.id), userName: player.email,
+      rpID, rpName: 'Velocity', userID: userHandle(player.id), userName: player.email,
       challenge: Buffer.from(attempt.nonce, 'base64url'), attestationType: 'none',
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
       excludeCredentials: existing.map(({ id }) => ({ id })),

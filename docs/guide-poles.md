@@ -69,23 +69,22 @@ Ce document définit les rôles, les responsabilités, les livrables attendus et
 
 ---
 
-### ⚙️ 4. Pôle Workers & Concurrence (`apps/workers` & RabbitMQ)
-- **Périmètre** : Traitement asynchrone des raids sous RabbitMQ et Redis.
+### ⚙️ 4. Pôle Workers & Concurrence (`apps/api/src/raidWorker.mts` & RabbitMQ)
+- **Périmètre** : Traitement asynchrone des lots GPS des défis collectifs, sous RabbitMQ et PostgreSQL. Il n'existe pas de dossier `apps/workers` : le worker est un second point d'entrée de `apps/api`.
 - **Missions principales** :
-  - Consommation des messages `activity.completed` publiés par l'API REST.
-  - Conversion de l'effort physique (kilomètres, vitesse, dénivelé positif) en dégâts bruts infligés au boss.
-  - Décrément atomique des points de vie du boss dans **Redis** (`DECRBY raid:<id>:hp <degats>`) pour éviter toute *race condition*.
-  - Enregistrement des événements dans la table PostgreSQL `raid_damage_events`.
-  - Notification en temps réel du service WebSocket (`apps/ws`) via Redis Pub/Sub.
-- **Guide pour le pôle Workers** :
-  - Consultez `apps/api/src/infrastructure/events/README.md` pour le format JSON exact des messages reçus.
+  - Réclamer les lots GPS durables écrits par l'API dans PostgreSQL (`PgRaidQueue`, table `raid_jobs`) et publier leur identifiant dans la file RabbitMQ durable `raid.batches.v1` (variable `RAID_QUEUE_NAME`).
+  - Consommer cette file et confirmer chaque lot dans PostgreSQL (`PgLiveRaids.confirm`), dans une transaction : pas de `SELECT` puis `UPDATE` applicatif sur le reste à atteindre.
+  - Les clients connectés à `GET /api/raids/events` (SSE) sont prévenus par `NOTIFY raid_changed` ; aucun service WebSocket n'existe.
+  - Démarrage local : `npm --prefix apps/api run build && npm --prefix apps/api run worker:raid`, avec `AMQP_URL` et `DATABASE_URL`, et `RAID_WORKER_ENABLED=true` côté API.
+- **Prévu, pas encore écrit** : des services `ws` et `workers` dédiés, déclarés sous le profil `realtime` (dormant) de `infrastructure/deploy/vm1/compose.yml`. Redis est provisionné mais le code ne l'utilise pas.
+- **`activity.completed`** : l'API le publie après chaque sortie, mais dans un publieur en mémoire (`apps/api/src/infrastructure/events/`) ; aucun consommateur ne le lit. Le format du message est dans `apps/api/src/infrastructure/events/README.md`.
 
 ---
 
 ### 🛡️ 5. Pôle Réseau & Infrastructure (`infrastructure/`)
 - **Périmètre** : Architecture réseau 2 VM, Nginx, conteneurisation Docker et CI/CD.
 - **Missions principales** :
-  - Configuration du reverse proxy **Nginx** (routage HTTPS vers `apps/api` et WSS vers `apps/ws`).
+  - Configuration du reverse proxy **Nginx** (routage HTTPS vers `apps/api`, flux SSE compris ; un routage WSS vers un futur service `apps/ws` reste à faire).
   - Mise en place des règles de pare-feu et d'isolation réseau (la VM 2 contenant PostgreSQL et Redis ne doit jamais être exposée publiquement).
   - Maintenance du `docker-compose.yml` local pour l'équipe.
   - Surveillance du pipeline GitHub Actions (`.github/workflows/ci.yml`).
@@ -97,10 +96,10 @@ Ce document définit les rôles, les responsabilités, les livrables attendus et
 | Donnée partagée | Fournisseur | Consommateur | Format / Liaison |
 | :--- | :--- | :--- | :--- |
 | **Fin de course** | `mobile-ionic` | `apps/api` | `POST /api/activities` (JSON GeoJSON) |
-| **Événement d'effort** | `apps/api` | `apps/workers` | RabbitMQ topic `activity.completed` |
+| **Événement d'effort** | `apps/api` | aucun (publieur en mémoire) | `activity.completed`, non transporté par RabbitMQ |
+| **Lot GPS d'un défi collectif** | `apps/api` | `apps/api/src/raidWorker.mts` | Table PostgreSQL `raid_jobs`, puis file RabbitMQ `raid.batches.v1` (identifiant du lot) |
 | **Tracé spatial** | `apps/api` | `database` | `GEOMETRY(LineString, 4326)` PostGIS |
-| **Points de vie du boss** | `apps/workers` | `Redis` / `apps/ws` | Décrément atomique `DECRBY` & Pub/Sub |
-| **PV Boss en direct** | `apps/ws` | `mobile-ionic` | WebSocket WSS (événement `boss:damage`) |
+| **Reste à atteindre d'un défi** | worker (`PgLiveRaids`) | `apps/api` / `mobile-ionic` | Transaction PostgreSQL, `NOTIFY raid_changed`, puis SSE `GET /api/raids/events` |
 
 ---
 

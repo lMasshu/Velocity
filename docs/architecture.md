@@ -14,46 +14,43 @@ Pour garantir la sécurité des données sportives, isoler la base de données e
                └──────────────┬────────────────┘
                               │
                ┌──────────────┴──────────────┐
-               │ HTTPS (REST)     WSS (Live) │
-               ▼                             ▼
+               │   HTTPS (REST + flux SSE)   │
+                              ▼
 ┌─────────────────────────────────────────────────────────────┐
 │  VM 1 : Applicative (Seule machine exposée sur Internet)    │
 │                                                             │
 │   ┌─────────────────────────────────────────────────────┐   │
 │   │              Nginx (Reverse Proxy & TLS)            │   │
-│   │     - Terminaison TLS / Certificats HTTPS/WSS       │   │
+│   │     - Terminaison TLS / Certificats HTTPS       │   │
 │   │     - Rate Limiting (anti DDoS & brute force)       │   │
 │   │     - Routage dynamique selon chemin d'URL          │   │
-│   └───────────────┬─────────────────────────────┬───────┘   │
-│          /api/*   │                     /ws/*   │           │
-│                   ▼                             ▼           │
-│   ┌───────────────────────────────┐   ┌─────────────────┐   │
-│   │  API REST (Fastify 5)         │   │ Service         │   │
-│   │  - Auth JWT, profils, quêtes  │   │ WebSocket       │   │
-│   │  - Ingestion des activités    │   │ - Stream des PV │   │
-│   │  - Filtre Anti-Triche synchr. │   │   du boss live  │   │
-│   └───────────────┬───────────────┘   └────────┬────────┘   │
-│                   │ Publish                    │            │
-│                   ▼                            │            │
-│         [ RabbitMQ (Broker AMQP) ]             │            │
-│                   │ Consume                    │            │
-│                   ▼                            │            │
-│   ┌───────────────────────────────┐            │            │
-│   │  Workers de Raid              │            │            │
-│   │  - Calcul des dégâts boss     │            │            │
-│   │  - Conversion distance/effort │            │            │
-│   └───────────────┬───────────────┘            │            │
-└───────────────────┼────────────────────────────┼────────────┘
-                    │                            │
-════════════════════╪════════════════════════════╪═════════════
-                    │ Réseau Privé (VLAN / VPN)  │ Réseau Privé
-┌───────────────────┼────────────────────────────┼────────────┐
-│  VM 2 : Données   ▼                            ▼            │
+│   └───────────────┬─────────────────────────────────────┘   │
+│          /api/*   │                                         │
+│                   ▼                                         │
+│   ┌───────────────────────────────┐                         │
+│   │  API REST (Fastify 5)         │                         │
+│   │  - Auth JWT, profils, défis   │                         │
+│   │  - Ingestion des activités    │                         │
+│   │  - Filtre Anti-Triche synchr. │                         │
+│   │  - Flux SSE des défis         │                         │
+│   └───────────────┬───────────────┘                         │
+│                   │ lots GPS (via PostgreSQL)               │
+│                   ▼                                         │
+│   ┌───────────────────────────────┐                         │
+│   │  Worker des défis collectifs  │   [ RabbitMQ ]          │
+│   │  (apps/api/src/raidWorker.mts)│◄──► file raid.batches.v1│
+│   └───────────────┬───────────────┘                         │
+└───────────────────┼─────────────────────────────────────────┘
+                    │
+════════════════════╪════════════════════════════════════════
+                    │ Réseau Privé (VLAN / VPN)
+┌───────────────────┼─────────────────────────────────────────┐
+│  VM 2 : Données   ▼                                         │
 │   ┌───────────────────────────────┐   ┌─────────────────┐   │
 │   │  PostgreSQL 16 / PostGIS 3.4  │   │  Redis 7        │   │
-│   │  - Tables: players, activities│   │  - Décompte HP  │   │
-│   │    raids, raid_damage_events  │   │    atomique     │   │
-│   │  - Index spatiaux GiST (4326) │   │  - Pub/Sub WSS  │   │
+│   │  - Tables: players, activities│   │  (provisionné,  │   │
+│   │    raids, raid_jobs           │   │  non utilisé)   │   │
+│   │  - Index spatiaux GiST (4326) │   │                 │   │
 │   └───────────────────────────────┘   └─────────────────┘   │
 │                                                             │
 │   * Accès interdit depuis l'extérieur — écoute privée       │
@@ -67,23 +64,24 @@ Pour garantir la sécurité des données sportives, isoler la base de données e
 ### A. VM 1 — Applicative
 1. **Nginx** :
    - Point d'entrée unique de la plateforme (`port 443`).
-   - Reverse proxy répartissant le trafic : les requêtes HTTP/JSON vers Fastify et les connexions bidirectionnelles vers le service WebSocket.
+   - Reverse proxy vers l'API Fastify (HTTP/JSON et flux SSE) ; le routage `/ws/*` vers un service WebSocket est prévu mais sans service derrière.
    - Protection contre le spam de positions (Rate limiting : 1 ping / 3-5 secondes max par client).
 2. **API REST (`apps/api`)** :
    - Développée en **Fastify 5** et TypeScript.
-   - Gère l'authentification (tokens Bearer JWT), la gestion de profil et la validation de fin de parcours.
+   - Gère l'authentification (jeton `Authorization: Bearer`, voir `docs/api-reference.md`), la gestion de profil et la validation de fin de parcours.
    - Exécute le moteur **Anti-Triche synchrone** : si une sortie est suspecte (vitesse impossible), elle est rejetée immédiatement avant toute écriture.
-   - Émet les activités validées sur le bus RabbitMQ.
+   - Publie `activity.completed` après chaque sortie enregistrée, mais uniquement dans un publieur en mémoire (`apps/api/src/infrastructure/events/inMemoryEventPublisher.ts`) : aucun consommateur ne le lit.
+   - Pour les défis collectifs, accepte les lots GPS (`POST /api/raids/batches/async`) et les écrit dans PostgreSQL.
 3. **RabbitMQ (Message Broker)** :
-   - Découple la réception des courses et le calcul lourd des dégâts de raid.
-   - Garantit qu'aucun pic de charge (ex. fin de course groupée de 500 coureurs) ne sature le serveur HTTP.
-4. **Workers de Raid (`apps/workers`)** :
-   - Consomment la file `activity.completed` en tâche de fond.
-   - Calculent l'impact de l'activité sur le boss de raid géolocalisé (multiplicateurs de dénivelé, météo, type de boss).
-   - Mettent à jour la vie du boss dans Redis et enregistrent l'événement d'historique dans PostgreSQL.
-5. **Service WebSocket (`apps/ws`)** :
-   - Maintient des connexions persistantes avec les smartphones affichant l'onglet *Défis / Raid*.
-   - Écoute les modifications de points de vie via le Pub/Sub de Redis pour pousser l'animation de dégâts au client en temps réel sans polling HTTP.
+   - Ne transporte que l'identifiant des lots GPS des défis collectifs, entre le worker (producteur, depuis la file durable écrite dans PostgreSQL) et le même worker (consommateur).
+   - Absorbe les pics de lots sans les traiter dans le serveur HTTP.
+4. **Worker des défis collectifs (`apps/api/src/raidWorker.mts`)** :
+   - Processus Node séparé, construit avec l'API (`dist/raidWorker.mjs`, lancé par `npm --prefix apps/api run worker:raid`) ; il n'existe pas de dossier `apps/workers`.
+   - Les lots GPS acceptés par l'API sont écrits dans PostgreSQL (`PgRaidQueue`, table `raid_jobs`) ; le worker les réclame et publie leur identifiant dans la file RabbitMQ durable `raid.batches.v1` (nom modifiable par `RAID_QUEUE_NAME`).
+   - Il consomme cette file, confirme chaque lot dans PostgreSQL (`PgLiveRaids`), puis PostgreSQL émet `NOTIFY raid_changed`.
+5. **Diffusion en direct (SSE, sans service dédié)** :
+   - L'API écoute `raid_changed` (`LISTEN`) quand `RAID_WORKER_ENABLED=true` et prévient les clients connectés à `GET /api/raids/events` (Server-Sent Events) ; les clients relisent ensuite le défi par HTTP.
+   - `apps/ws` (service WebSocket) n'existe pas. Un service `ws` et un service `workers` sont prévus dans `infrastructure/deploy/vm1/compose.yml` sous le profil `realtime`, dormant tant que `COMPOSE_PROFILES=realtime` n'est pas activé.
 
 ### B. VM 2 — Données (Privée)
 1. **PostgreSQL 16 & PostGIS 3.4** :
@@ -91,14 +89,13 @@ Pour garantir la sécurité des données sportives, isoler la base de données e
    - Modélisation géométrique `GEOMETRY(LineString, 4326)` pour stocker l'intégralité du chemin GPS parcouru.
    - Index GiST spatiaux (`CREATE INDEX ... USING GIST(track);`) pour les recherches de proximité (`ST_DWithin`) et les croisements géographiques.
 2. **Redis 7** :
-   - Cache ultra-rapide en mémoire pour les données temps réel à forte contention.
-   - Stocke l'état instantané du boss (`raid:<id>:hp`) et le canal de notification Pub/Sub.
+   - Provisionné dans le déploiement (variable `REDIS_URL` transmise à l'API) mais non utilisé par le code actuel : aucun module de `apps/api` ne s'y connecte.
 
 ---
 
 ## 3. Cycle de Vie Complet d'une Course
 
-Voici la séquence chronologique d'un entraînement, du premier fix GPS jusqu'à l'impact sur le boss :
+Voici la séquence chronologique d'un entraînement, du premier fix GPS jusqu'à l'effet sur un défi collectif :
 
 ```mermaid
 sequenceDiagram
@@ -109,9 +106,7 @@ sequenceDiagram
     participant API as ⚡ API REST Fastify
     participant Rabbit as 🐰 RabbitMQ
     participant Worker as ⚙️ Worker Raid
-    participant Redis as 🔴 Redis
     participant PostGIS as 🐘 PostgreSQL / PostGIS
-    participant WS as 🌐 WebSocket
 
     Sportif->>Mobile: Démarre la course
     Mobile->>Mobile: Acquisition GPS temps réel (cadence 1000 ms, filtre accuracy <= 25m)
@@ -120,18 +115,20 @@ sequenceDiagram
     Nginx->>API: Proxy vers apps/api
     API->>API: Validation Anti-Triche (vitesse < 35 km/h, temps valide)
     API->>PostGIS: Sauvegarde activité (track LineString) & incrément XP joueur
-    API->>Rabbit: Publish 'activity.completed'
+    API->>API: Publie 'activity.completed' (publieur en mémoire, aucun consommateur)
     API-->>Mobile: 201 Created (XP gagné, nouveau niveau, résumé)
     Mobile-->>Sportif: Toast de félicitations & Level Up
 
-    Note over Rabbit,Worker: Traitement asynchrone du Raid
-    Rabbit->>Worker: Consume 'activity.completed'
-    Worker->>Worker: Calcul des dégâts selon type de boss et dénivelé
-    Worker->>Redis: DECRBY raid:boss_1:hp <degats> (atomique)
-    Worker->>PostGIS: INSERT INTO raid_damage_events
-    Worker->>Redis: PUBLISH raid:boss_1:updates
-    Redis->>WS: Notification Pub/Sub
-    WS-->>Mobile: Pousse les nouveaux HP du boss en direct
+    Note over Rabbit,Worker: Défis collectifs (lots GPS envoyés pendant la sortie)
+    Mobile->>API: POST /api/raids/batches/async (lot de points GPS)
+    API->>PostGIS: Enregistre le lot durable (table raid_jobs)
+    API-->>Mobile: 202 Accepted (batchId)
+    Worker->>PostGIS: Réclame les lots à publier
+    Worker->>Rabbit: Publie l'identifiant du lot (file raid.batches.v1)
+    Rabbit->>Worker: Livre l'identifiant au worker
+    Worker->>PostGIS: Confirme le lot, met à jour le reste à atteindre, NOTIFY raid_changed
+    PostGIS->>API: LISTEN raid_changed
+    API-->>Mobile: Événement SSE (GET /api/raids/events) : le client relit le défi
 ```
 
 ---
@@ -151,18 +148,10 @@ Les données du client ne sont jamais considérées comme intègres par défaut 
      `ST_Length(geography(track))` à $\pm 10\%$.
    - Rejet des téléportations instantanées entre deux points consécutifs.
 
-### B. Résolution de la Concurrence sur les Boss de Raid
-Lors d'événements communautaires, des centaines de sportifs peuvent réduire la vie du même boss à la même seconde.
-- **Interdiction formelle** de faire un `SELECT current_health` suivi d'un `UPDATE` applicatif (risque de *Race Condition* et de dégâts perdus).
-- **Double résolution** :
-  1. *Temps réel (Haute fréquence)* : Décrément atomique dans Redis via `DECRBY raid:<id>:hp <degats>`.
-  2. *Persistance PostgreSQL* : Opération SQL atomique sécurisée :
-     ```sql
-     UPDATE raids
-     SET current_health = GREATEST(0, current_health - $1)
-     WHERE id = $2 AND status = 'active'
-     RETURNING current_health, status;
-     ```
+### B. Résolution de la Concurrence sur les Défis Collectifs
+Lors d'événements communautaires, des centaines de sportifs peuvent faire avancer le même défi à la même seconde.
+- **Interdiction formelle** de faire un `SELECT` suivi d'un `UPDATE` applicatif sur le reste à atteindre (risque de *race condition* et de contributions perdues).
+- **Résolution actuelle** : le worker (`apps/api/src/raidWorker.mts`) traite chaque lot GPS dans une transaction PostgreSQL (`PgLiveRaids.confirm`), qui met à jour le reste à atteindre (`current_health`) et enregistre la contribution du joueur. La conception d'origine prévoyait un décrément atomique dans Redis (`DECRBY raid:<id>:hp`) ; le code n'utilise pas Redis aujourd'hui.
 # Raids en direct : chemin actuel
 
 Pour les raids GPS, le mode `RAID_WORKER_ENABLED=true` utilise **API → PostgreSQL (lot durable) → RabbitMQ → worker → PostgreSQL → SSE**. L’ancien schéma ci-dessous décrit la publication d’une activité après sauvegarde ; la sauvegarde ne déclenche pas le calcul du raid en direct. Voir la [recette Android](recette-raid-rabbitmq-android.md).

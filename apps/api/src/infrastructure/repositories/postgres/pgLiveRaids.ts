@@ -8,6 +8,7 @@ import { notifyLevelRewards, notifyObjectiveRewards } from './pgRewardRepo.js';
 import { findRaidZoneIntervals } from './pgRaidSegments.js';
 import { raidRegionGeometries } from './raidRegionGeometries.js';
 import { achievements } from '../../../core/services/achievements.js';
+import { distanceMeters } from '../../../core/services/homeZone.js';
 
 const firstRaidHit = achievements.find(({ id }) => id === 'first-raid-hit')!;
 
@@ -30,14 +31,6 @@ interface RaidState {
   receipt: RaidBatchReceipt;
   last?: RaidSample;
   progress: Record<string, { movingS: number; remainder: number }>;
-}
-
-function distanceM(a: RaidSample, b: RaidSample): number {
-  const rad = Math.PI / 180;
-  const h = Math.sin((b.latitude - a.latitude) * rad / 2) ** 2
-    + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad)
-    * Math.sin((b.longitude - a.longitude) * rad / 2) ** 2;
-  return 12_742_000 * Math.asin(Math.sqrt(Math.min(1, h)));
 }
 
 export class PgLiveRaids implements LiveRaidRepository {
@@ -140,7 +133,7 @@ export class PgLiveRaids implements LiveRaidRepository {
         targets = [];
         if (!start || start.period !== point.period || Math.max(start.accuracyM, point.accuracyM) > 35) continue;
         const duration = (time - Date.parse(start.recordedAt)) / 1000;
-        const distance = distanceM(start, point);
+        const distance = distanceMeters(start, point);
         if (duration > 20 || distance / duration < 0.3 || distance / duration > sport.maximum) continue;
          const zones = await findRaidZoneIntervals(client, start, point, lockedIds);
          targets = zones.filter(({ to }) => to === 1);

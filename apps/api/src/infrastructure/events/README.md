@@ -1,16 +1,17 @@
-# Guide d'Intégration RabbitMQ (Pôle Workers)
+# Événements de l'API
 
-L'API REST publie des événements sur l'exchange/queue RabbitMQ dès qu'une activité sportive est validée et enregistrée.
+## `activity.completed` : publieur en mémoire
 
----
+Quand une activité est validée et enregistrée, l'API publie l'événement `activity.completed`
+via `inMemoryEventPublisher.ts`. Il n'est envoyé ni à RabbitMQ ni à Redis, et aucun
+consommateur ne l'écoute aujourd'hui : c'est un point d'extension.
 
-## 1. Routing Key : `activity.completed`
+Exemple de charge utile :
 
-### Format du message JSON (Payload) :
 ```json
 {
   "activityId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-  "playerId": "player-default-001",
+  "playerId": "8d1f2c3a-5b6e-4f70-9a81-b2c3d4e5f607",
   "activityType": "run",
   "distanceMeters": 5200,
   "durationSeconds": 1820,
@@ -21,7 +22,11 @@ L'API REST publie des événements sur l'exchange/queue RabbitMQ dès qu'une act
 }
 ```
 
-### Rôle pour les `Workers` :
-1. Calculer les dégâts infligés au boss de raid actif selon le type d'effort (dénivelé, distance, cadence).
-2. Mettre à jour atomiquement les PV du boss dans **Redis** (`DECRBY raid:<id>:hp <damage>`) et insérer un événement dans `raid_damage_events` sous **PostgreSQL**.
-3. Déclencher une notification via le **Service WebSocket** (`apps/ws`) pour actualiser la barre de vie en direct sur l'application mobile.
+## Défis collectifs : seul usage réel de RabbitMQ
+
+Les lots GPS des défis collectifs passent par une file durable écrite dans PostgreSQL
+(`raid_jobs`, `PgRaidQueue`), relayée vers la file RabbitMQ `raid.batches.v1`
+(`RAID_QUEUE_NAME`) et consommée par `src/raidWorker.mts` (`npm run worker:raid`).
+Le worker applique les dégâts dans une transaction PostgreSQL, puis `NOTIFY raid_changed`
+déclenche la diffusion en direct par SSE (`GET /api/raids/events`).
+Voir `docs/architecture.md`.

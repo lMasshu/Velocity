@@ -41,7 +41,7 @@ export interface AuthProviderProps {
 }
 
 /**
- * Session Stride Quest : comptes e-mail + mot de passe gérés par l'API, et
+ * Session Velocity : comptes e-mail + mot de passe gérés par l'API, et
  * « Continuer avec Google » via Auth0 (l'ID token est échangé contre une session API).
  */
 function AuthProvider({

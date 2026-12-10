@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Connexion — Stride Quest Admin</title>
+  <title>Connexion — Velocity Admin</title>
   <script src="/assets/theme-init.js"></script>
   <link rel="stylesheet" href="/assets/design-system.css">
   <link rel="stylesheet" href="/assets/dashboard.css">
@@ -74,7 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <div class="sq-brand">
         <span class="sq-brand-mark" aria-hidden="true">SQ</span>
         <div>
-          <div id="login-heading">Stride Quest — Administration</div>
+          <div id="login-heading">Velocity — Administration</div>
           <div class="sq-brand-tag">Accès interne restreint</div>
         </div>
       </div>
