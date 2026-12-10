@@ -1,7 +1,7 @@
 import type { ClientBase, Pool, PoolClient } from 'pg';
 import type { ActivityType } from '../../../core/entities/activity.js';
 import type { Duel, DuelOutcome, DuelParticipant, DuelSide, DuelStatus } from '../../../core/entities/duel.js';
-import type { TeamRole } from '../../../core/entities/team.js';
+import { teamAvatarPath, type TeamRole } from '../../../core/entities/team.js';
 import type {
   DuelAnswer,
   DuelAnswerRefusal,
@@ -60,6 +60,16 @@ export const DUEL_ELIGIBLE_ACTIVITY_SQL = `a.player_id = p.player_id AND p.duel_
 
 /** Statuts enregistrés d'un duel ouvert ; les autres sont terminés. */
 const OPEN_STATUSES_SQL = `('proposed', 'preparing', 'active')`;
+
+/**
+ * Le duel `duel` engage l'équipe `teamId` (#199) : préparé, en cours, ou proposé par elle. Une
+ * proposition reçue n'engage pas. Même règle que `engagesTeam` (mémoire) et `has_open_duel`
+ * (`PgTeamRepository.standing`).
+ */
+function engagesTeamSql(duel: string, teamId: string): string {
+  return `(${duel}.status IN ('preparing', 'active')
+           OR (${duel}.status = 'proposed' AND ${duel}.challenger_team_id = ${teamId}))`;
+}
 const FINISHED_STATUSES_SQL = `('closed', 'declined', 'cancelled')`;
 
 const DUEL_COLUMNS = `d.id, d.challenger_team_id, d.challenged_team_id, d.sport, d.participant_count, d.status,
@@ -94,6 +104,8 @@ interface DuelRow {
 interface ReadingRow extends DuelRow {
   challenger_name: string;
   challenged_name: string;
+  challenger_avatar_updated_at: Date | null;
+  challenged_avatar_updated_at: Date | null;
   viewer_side: DuelSide | null;
   viewer_selected_at: Date | null;
   viewer_confirmed_at: Date | null;
@@ -108,6 +120,8 @@ interface ReadingRow extends DuelRow {
  */
 const READING_SQL = `SELECT ${DUEL_COLUMNS},
        ct.name AS challenger_name, dt.name AS challenged_name,
+       ct.avatar_updated_at AS challenger_avatar_updated_at,
+       dt.avatar_updated_at AS challenged_avatar_updated_at,
        vp.side AS viewer_side, vp.selected_at AS viewer_selected_at,
        vp.confirmed_at AS viewer_confirmed_at, vp.distance_meters AS viewer_distance_meters,
        vm.team_id AS viewer_team_id, vm.role AS viewer_role
@@ -313,9 +327,11 @@ export class PgDuelRepository implements IDuelRepository {
       const visible = await this.visibleMemberIds(client, myTeamId, captainId, proposal.hiddenIds);
       if (visible.length < proposal.participantCount) return { rollback: 'not-enough-members' };
 
-      // Un seul duel ouvert par équipe (#199). Duels hors délai de l'une ou l'autre équipe :
-      // annulés à leur échéance, comme `settle`. Toute proposition qui concerne une équipe prend
-      // son verrou (ci-dessus) : la vérification qui suit ne peut pas être devancée.
+      // Un seul duel engagé par équipe (#199) : une proposition reçue n'engage pas, l'équipe
+      // défiée peut en recevoir plusieurs tant qu'elle n'en accepte aucune. Duels hors délai de
+      // l'une ou l'autre équipe : annulés à leur échéance, comme `settle`. Toute proposition qui
+      // concerne une équipe prend son verrou (ci-dessus) : la vérification qui suit ne peut pas
+      // être devancée.
       await client.query(
         `UPDATE duels SET status = 'cancelled', finished_at = pending_until
           WHERE (challenger_team_id IN ($1::uuid, $2::uuid) OR challenged_team_id IN ($1::uuid, $2::uuid))
@@ -327,7 +343,7 @@ export class PgDuelRepository implements IDuelRepository {
            FROM duels d
           CROSS JOIN LATERAL (VALUES (d.challenger_team_id), (d.challenged_team_id)) AS t(team_id)
           WHERE (d.challenger_team_id IN ($1::uuid, $2::uuid) OR d.challenged_team_id IN ($1::uuid, $2::uuid))
-            AND d.status IN ${OPEN_STATUSES_SQL}
+            AND ${engagesTeamSql('d', 't.team_id')}
             AND t.team_id IN ($1::uuid, $2::uuid)`,
         [myTeamId, opponent.id],
       );
@@ -373,9 +389,29 @@ export class PgDuelRepository implements IDuelRepository {
       const visible = await this.visibleMemberIds(client, duel.challengedTeamId, answer.captainId, answer.hiddenIds);
       if (visible.length < duel.participantCount) return { rollback: 'not-enough-members' };
 
+      // Plusieurs demandes reçues restent ouvertes (#199) : une seule peut être acceptée à la
+      // fois. Toute acceptation verrouille l'équipe défiée, donc deux acceptations simultanées
+      // se succèdent et la seconde voit la première. Un duel hors délai n'engage plus.
+      const { rowCount: engaged } = await client.query(
+        `SELECT 1 FROM duels
+          WHERE id <> $1 AND (challenger_team_id = $2 OR challenged_team_id = $2)
+            AND (status = 'active' OR (status = 'preparing' AND pending_until > $3))
+          LIMIT 1`,
+        [duel.id, duel.challengedTeamId, answer.at],
+      );
+      if (engaged) return { rollback: 'team-duel-open' };
+
       await client.query(
         `UPDATE duels SET status = 'preparing', answered_at = $2, pending_until = $3 WHERE id = $1`,
         [duel.id, answer.at, answer.pendingUntil],
+      );
+      // Seules les propositions ENVOYÉES par l'une des deux équipes sont annulées : elles
+      // l'engageraient dans un second duel. Les demandes reçues restent en attente (sans
+      // pouvoir être acceptées pendant ce duel) : annuler ce duel ne fait rien perdre d'autre.
+      await client.query(
+        `UPDATE duels SET status = 'cancelled', finished_at = LEAST(pending_until, $4)
+          WHERE id <> $1 AND status = 'proposed' AND challenger_team_id IN ($2::uuid, $3::uuid)`,
+        [duel.id, duel.challengerTeamId, duel.challengedTeamId, answer.at],
       );
       return { commit: 'accepted' };
     });
@@ -706,8 +742,16 @@ export class PgDuelRepository implements IDuelRepository {
     return {
       duel,
       teams: {
-        challenger: { id: row.challenger_team_id, name: row.challenger_name },
-        challenged: { id: row.challenged_team_id, name: row.challenged_name },
+        challenger: {
+          id: row.challenger_team_id,
+          name: row.challenger_name,
+          avatarUrl: teamAvatarPath(row.challenger_team_id, row.challenger_avatar_updated_at),
+        },
+        challenged: {
+          id: row.challenged_team_id,
+          name: row.challenged_name,
+          avatarUrl: teamAvatarPath(row.challenged_team_id, row.challenged_avatar_updated_at),
+        },
       },
       viewerSide,
       viewerRole: memberSide === viewerSide ? row.viewer_role : null,

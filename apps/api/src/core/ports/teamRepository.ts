@@ -63,7 +63,10 @@ export interface TeamStanding {
    * `null` pour une équipe fermée.
    */
   rank: number | null;
-  /** Duel `proposed`, `preparing` ou `active` non échu : impossible d'en proposer un autre. */
+  /**
+   * Duel non échu qui engage l'équipe (`preparing`, `active`, ou `proposed` par elle ; une
+   * proposition reçue ne compte pas) : impossible d'en proposer un autre.
+   */
   hasOpenDuel: boolean;
 }
 

@@ -141,8 +141,8 @@ describe('DuelService', () => {
     const duplicate = await context.service
       .propose(max, { opponentTeamId: foulees, sport: 'run', participantCount: 1 })
       .catch((error: unknown) => error);
-    // Un seul duel ouvert par équipe (#199) : la proposition inverse est refusée.
-    expect(duplicate).toMatchObject({ refusal: 'team-duel-open' });
+    // Un seul duel engagé par équipe (#199) : Les Foulées ont proposé, l'inverse est refusé.
+    expect(duplicate).toMatchObject({ refusal: 'opponent-duel-open' });
 
     const answeredAt = later(5 * HOUR_MS);
     context.setClock(answeredAt);
@@ -156,6 +156,30 @@ describe('DuelService', () => {
     const refused = await context.service.answer(lea, second.duel.id, false);
     expect(refused.state).toEqual({ status: 'declined', finishedAt: answeredAt });
     expect(refused.duel.answeredAt).toEqual(answeredAt);
+  });
+
+  it('laisse plusieurs équipes défier la même ; une seule demande acceptée à la fois, réversible', async () => {
+    const context = setup();
+    const { lea, max, rapides } = await twoTeams(context);
+    const sam = await context.newPlayer('sam');
+    await context.newTeam('Nord', sam);
+    const first = await context.service.propose(lea, { opponentTeamId: rapides, sport: 'run', participantCount: 1 });
+    const second = await context.service.propose(sam, { opponentTeamId: rapides, sport: 'run', participantCount: 1 });
+    expect(second.state.status).toBe('proposed');
+
+    context.setClock(later(HOUR_MS));
+    await context.service.answer(max, first.duel.id, true);
+    // L'autre demande reste en attente, mais ne peut pas être acceptée pendant ce duel.
+    expect((await context.service.detail(sam, second.duel.id)).state.status).toBe('proposed');
+    await expect(context.service.answer(max, second.duel.id, true)).rejects.toMatchObject({
+      name: 'DuelActionError',
+      refusal: 'team-duel-open',
+    });
+
+    // Annuler le duel accepté n'annule que lui : l'autre demande peut alors être acceptée.
+    await context.service.cancel(max, first.duel.id);
+    const accepted = await context.service.answer(max, second.duel.id, true);
+    expect(accepted.state.status).toBe('preparing');
   });
 
   it('notifie chaque joueur ajouté à la sélection, sauf le capitaine qui sélectionne', async () => {

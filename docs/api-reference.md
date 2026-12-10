@@ -464,7 +464,7 @@ interface MyTeam {
   sport: TeamSportSchedule;
   points: number; // points d’équipe cumulés (#199), 0 pour une nouvelle équipe
   rank: number | null; // rang au classement général, ex æquo au même rang ; null pour une équipe fermée
-  hasOpenDuel: boolean; // un duel proposed, preparing ou active (hors délai exclu) : pas de nouveau duel
+  hasOpenDuel: boolean; // un duel qui engage l’équipe (preparing, active, ou proposed par elle ; hors délai exclu) : pas de nouveau duel
   members: { player: TeamPlayer; role: TeamRole; joinedAt: string; isMe: boolean }[];
 }
 
@@ -549,6 +549,7 @@ interface Duel {
   opponent: {
     id: string;
     name: string;
+    avatarUrl: string | null; // photo publique de l’équipe adverse (GET /api/teams/:id/avatar)
     confirmedCount: number;
     distanceMeters: number | null;
   };
@@ -813,7 +814,7 @@ interface Duel {
 
 - Capitaine. Corps : `{ "opponentTeamId": "b2d4e6f8-1a3c-4e5f-8a7b-9c0d1e2f3a4b", "sport": "run", "participantCount": 2 }`.
 - `201` `{ "duel": Duel }` : statut `proposed`, `pendingUntil` = création + 48 h, `lineup: []`.
-- Erreurs : `400` « Équipe, sport ou nombre de participants invalide. » ; `404` `NO_TEAM` ; `403` `NOT_CAPTAIN` ; `404` « Équipe introuvable. » (inconnue, fermée, la sienne, sans capitaine, ou blocage dans un sens ou l’autre entre un membre de chaque équipe) ; `409` `NOT_ENOUGH_MEMBERS` (moins de `participantCount` membres visibles du capitaine, lui compris) ; `409` `TEAM_DUEL_ALREADY_OPEN` (l’équipe du capitaine a déjà un duel ouvert) ; `409` `OPPONENT_DUEL_ALREADY_OPEN` (l’équipe défiée en a déjà un). Un duel hors délai de l’une ou l’autre équipe est d’abord annulé à son échéance.
+- Erreurs : `400` « Équipe, sport ou nombre de participants invalide. » ; `404` `NO_TEAM` ; `403` `NOT_CAPTAIN` ; `404` « Équipe introuvable. » (inconnue, fermée, la sienne, sans capitaine, ou blocage dans un sens ou l’autre entre un membre de chaque équipe) ; `409` `NOT_ENOUGH_MEMBERS` (moins de `participantCount` membres visibles du capitaine, lui compris) ; `409` `TEAM_DUEL_ALREADY_OPEN` (l’équipe du capitaine est déjà engagée, ou la paire a déjà un duel ouvert) ; `409` `OPPONENT_DUEL_ALREADY_OPEN` (l’équipe défiée est déjà engagée). Une équipe est engagée par un duel `preparing` ou `active`, ou par la proposition qu’elle a envoyée ; les propositions qu’elle a reçues ne l’engagent pas : plusieurs équipes peuvent la défier tant qu’elle n’en accepte aucune. Un duel hors délai de l’une ou l’autre équipe est d’abord annulé à son échéance.
 - Débit : 10 par heure. Envoie la notification `duel_received` au capitaine de l’équipe défiée.
 
 ### `GET /api/duels/:id`
@@ -837,7 +838,7 @@ interface Duel {
       "syncEndsAt": "2026-12-11T19:45:10.250Z",
       "finishedAt": null,
       "myTeam": { "id": "6f1c2a90-3b1e-4d7a-9c5e-2f8b7a1d4e60", "name": "Les Foulées", "side": "challenger", "selectedCount": 2, "confirmedCount": 2, "distanceMeters": 23750 },
-      "opponent": { "id": "b2d4e6f8-1a3c-4e5f-8a7b-9c0d1e2f3a4b", "name": "Club des Rapides", "confirmedCount": 2, "distanceMeters": 19100 },
+      "opponent": { "id": "b2d4e6f8-1a3c-4e5f-8a7b-9c0d1e2f3a4b", "name": "Club des Rapides", "avatarUrl": null, "confirmedCount": 2, "distanceMeters": 19100 },
       "me": { "role": "captain", "selected": true, "confirmed": true, "contributionMeters": 12000 },
       "result": null,
       "lineup": [
@@ -866,8 +867,8 @@ interface Duel {
 ### `PUT /api/duels/:id/answer`
 
 - Capitaine actuel de l’équipe défiée. Corps : `{ "accept": true }`.
-- `200` `{ "duel": Duel }` : `preparing` à l’acceptation (`answeredAt`, `pendingUntil` = acceptation + 72 h), `declined` au refus.
-- Erreurs : `400` « Identifiant du duel invalide. », puis « Réponse invalide. » ; `404` « Duel introuvable. » ; `403` `NOT_CAPTAIN` (le capitaine de l’équipe qui défie compris) ; `409` `DUEL_NOT_PROPOSED` (déjà répondu, annulé ou hors délai) ; à l’acceptation seulement, `404` « Équipe introuvable. » (blocage apparu entre les deux équipes) puis `409` `NOT_ENOUGH_MEMBERS` (moins de `participantCount` membres visibles du capitaine défié, lui compris).
+- `200` `{ "duel": Duel }` : `preparing` à l’acceptation (`answeredAt`, `pendingUntil` = acceptation + 72 h), `declined` au refus. L’acceptation annule (`cancelled`) les autres propositions **envoyées** par l’une des deux équipes ; les demandes **reçues** restent `proposed` (elles pourront être acceptées une fois ce duel terminé ou annulé, ou expireront).
+- Erreurs : `400` « Identifiant du duel invalide. », puis « Réponse invalide. » ; `404` « Duel introuvable. » ; `403` `NOT_CAPTAIN` (le capitaine de l’équipe qui défie compris) ; `409` `DUEL_NOT_PROPOSED` (déjà répondu, annulé ou hors délai) ; à l’acceptation seulement, `404` « Équipe introuvable. » (blocage apparu entre les deux équipes) puis `409` `NOT_ENOUGH_MEMBERS` (moins de `participantCount` membres visibles du capitaine défié, lui compris), puis `409` `TEAM_DUEL_ALREADY_OPEN` (l’équipe défiée a déjà un duel en préparation ou en cours : une seule demande acceptée à la fois).
 - Débit : 30 par minute.
 
 ### `PUT /api/duels/:id/selection`

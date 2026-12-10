@@ -438,7 +438,9 @@ export class PgTeamRepository implements ITeamRepository {
                 SELECT 1 FROM duels d
                  WHERE (d.challenger_team_id = $1 OR d.challenged_team_id = $1)
                    AND (d.status = 'active'
-                        OR (d.status IN ('proposed', 'preparing') AND d.pending_until > $2))
+                        OR (d.status = 'preparing' AND d.pending_until > $2)
+                        -- Une proposition reçue n'engage pas l'équipe défiée (#199).
+                        OR (d.status = 'proposed' AND d.challenger_team_id = $1 AND d.pending_until > $2))
               ) AS has_open_duel
          FROM own`,
       [teamId, at],

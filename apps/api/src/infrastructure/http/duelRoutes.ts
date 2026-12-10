@@ -120,6 +120,7 @@ function duelResponse(view: DuelView) {
     opponent: {
       id: teams[opponentSide].id,
       name: teams[opponentSide].name,
+      avatarUrl: teams[opponentSide].avatarUrl,
       confirmedCount: counts[opponentSide].confirmed,
       distanceMeters: distances ? distances[opponentSide] : null,
     },

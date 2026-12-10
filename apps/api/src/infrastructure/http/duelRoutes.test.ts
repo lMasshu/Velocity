@@ -73,7 +73,13 @@ interface DuelBody {
     confirmedCount: number;
     distanceMeters: number | null;
   };
-  opponent: { id: string; name: string; confirmedCount: number; distanceMeters: number | null };
+  opponent: {
+    id: string;
+    name: string;
+    avatarUrl: string | null;
+    confirmedCount: number;
+    distanceMeters: number | null;
+  };
   me: { role: string | null; selected: boolean; confirmed: boolean; contributionMeters: number | null };
   result: { winnerTeamId: string | null; draw: boolean } | null;
   lineup?: { player: PlayerBody; confirmed: boolean }[] | null;
@@ -357,7 +363,7 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
           confirmedCount: 0,
           distanceMeters: null,
         },
-        opponent: { id: a.rapides, name: 'Club des Rapides', confirmedCount: 0, distanceMeters: null },
+        opponent: { id: a.rapides, name: 'Club des Rapides', avatarUrl: null, confirmedCount: 0, distanceMeters: null },
         me: { role: 'captain', selected: false, confirmed: false, contributionMeters: null },
         result: null,
         lineup: [],
@@ -365,16 +371,23 @@ describe('duels entre équipes (HTTP, dépôts en mémoire)', () => {
       },
     });
 
-    // Un seul duel ouvert par équipe (#199) : ni la même paire, ni une troisième équipe.
+    // Un seul duel engagé par équipe (#199) : Les Foulées, qui ont proposé, ne peuvent ni
+    // proposer ni être défiées ; une proposition reçue n'engage pas Le Club des Rapides.
     expectReply(await propose(a.lea, a.rapides, 1), 409, TEAM_DUEL_ALREADY_OPEN);
-    expectReply(await propose(a.max, a.foulees, 1), 409, TEAM_DUEL_ALREADY_OPEN);
+    expectReply(await propose(a.max, a.foulees, 1), 409, OPPONENT_DUEL_ALREADY_OPEN);
     const nord = await newTeam('Nord', sam);
     expectReply(await propose(sam, a.foulees, 1), 409, OPPONENT_DUEL_ALREADY_OPEN);
     expectReply(await propose(a.lea, nord, 1), 409, TEAM_DUEL_ALREADY_OPEN);
+    const fromNord = await proposed(sam, a.rapides, 1);
 
     const received = await notificationsOf(a.max, 'duel_received');
-    expect(received).toHaveLength(1);
-    expect(received[0]?.data).toEqual({ duelId: duel.id, teamName: 'Les Foulées' });
+    expect(received.map((entry) => entry.data)).toEqual(
+      expect.arrayContaining([
+        { duelId: duel.id, teamName: 'Les Foulées' },
+        { duelId: fromNord.id, teamName: 'Nord' },
+      ]),
+    );
+    expect(received).toHaveLength(2);
     expect(await notificationsOf(a.zoe, 'duel_received')).toEqual([]);
   });
 

@@ -305,11 +305,14 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
     expect(await duelRow(first.duelId)).toMatchObject({ status: 'cancelled', finished_at: deadline });
     expect(await duelRow(again.duelId)).toMatchObject({ status: 'proposed', pending_until: proposalDeadline(deadline) });
 
-    // Un seul duel ouvert par équipe (#199) : une troisième équipe ne peut défier ni être défiée.
+    // Un seul duel engagé par équipe (#199) : Les Foulées, qui ont proposé, ne peuvent ni
+    // proposer ni être défiées ; une proposition reçue n'engage pas Rapides.
     const sam = await create('sam');
     const nord = await newTeam(sam, 'Nord');
-    expect(await propose(sam, rapides, 1, { at: deadline })).toBe('opponent-duel-open');
+    expect(await propose(sam, foulees, 1, { at: deadline })).toBe('opponent-duel-open');
     expect(await propose(lea, nord, 1, { at: deadline })).toBe('team-duel-open');
+    const fromNord = await propose(sam, rapides, 1, { at: deadline });
+    if (typeof fromNord === 'string') throw new Error(`Proposition refusée : ${fromNord}`);
 
     // Refus du capitaine défié seulement ; l'acceptation revérifie le blocage.
     const answer = (captain: Player, accept: boolean) =>
@@ -329,6 +332,26 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
     expect(await answer(max, false)).toBe('declined');
     expect(await duelRow(again.duelId)).toMatchObject({ status: 'declined', finished_at: deadline });
     expect(await answer(max, true)).toBe('not-proposed');
+
+    // Une seule demande reçue acceptée à la fois : l'autre reste en attente, refusée à
+    // l'acceptation tant que le premier duel est en préparation.
+    const tom = await create('tom');
+    await newTeam(tom, 'Sud');
+    const fromSud = await propose(tom, rapides, 1, { at: deadline });
+    if (typeof fromSud === 'string') throw new Error(`Proposition refusée : ${fromSud}`);
+    const acceptedAt = new Date(deadline.getTime() + HOUR_MS);
+    const accept = (duelId: string) =>
+      duels.answer({
+        captainId: max.id,
+        duelId,
+        accept: true,
+        hiddenIds: [],
+        at: acceptedAt,
+        pendingUntil: preparationDeadline(acceptedAt),
+      });
+    expect(await accept(fromNord.duelId)).toBe('accepted');
+    expect(await duelRow(fromSud.duelId)).toMatchObject({ status: 'proposed' });
+    expect(await accept(fromSud.duelId)).toBe('team-duel-open');
   });
 
   it('deux dernières confirmations simultanées ne démarrent le duel qu’une fois', async () => {

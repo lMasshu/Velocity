@@ -7,6 +7,8 @@ import type { TeamRole } from '../entities/team.js';
 export interface DuelTeam {
   id: string;
   name: string;
+  /** Chemin versionné de la photo publique de l'équipe (`teamAvatarPath`) ; `null` sans photo. */
+  avatarUrl: string | null;
 }
 
 /** Effectifs d'un côté : joueurs sélectionnés, dont confirmés. */
@@ -92,9 +94,12 @@ export type DuelProposalRefusal =
   | 'not-captain'
   | 'opponent-not-found'
   | 'not-enough-members'
-  /** L'équipe du capitaine a déjà un duel ouvert (un seul à la fois par équipe, #199). */
+  /**
+   * L'équipe du capitaine est déjà engagée (un seul duel à la fois par équipe, #199), ou la
+   * paire a déjà un duel ouvert.
+   */
   | 'team-duel-open'
-  /** L'équipe défiée a déjà un duel ouvert. */
+  /** L'équipe défiée est déjà engagée ; les propositions qu'elle a reçues ne comptent pas. */
   | 'opponent-duel-open';
 
 export interface DuelAnswer {
@@ -113,7 +118,9 @@ export type DuelAnswerRefusal =
   | 'not-captain'
   | 'not-proposed'
   | 'opponent-not-found'
-  | 'not-enough-members';
+  | 'not-enough-members'
+  /** À l'acceptation : l'équipe défiée a déjà un duel en préparation ou en cours (#199). */
+  | 'team-duel-open';
 
 export interface DuelSelection {
   captainId: string;
@@ -201,11 +208,13 @@ export interface DuelSettlement {
  *   ligne (`clientActivityId`) : elle ne compte qu'une fois. Jamais de compteur incrémenté par
  *   `POST /api/activities`. En mémoire : `scoreDuel`, qui arrondit chaque sortie comme l'INSERT
  *   PostgreSQL (`storedDistanceMeters`).
- * - Un seul duel ouvert (`proposed`, `preparing`, `active`) par équipe (#199) : vérifié sous
- *   les verrous des deux équipes. Toute proposition qui concerne une équipe prend son verrou,
- *   donc deux propositions simultanées ne peuvent pas ouvrir deux duels pour elle ; l'index
- *   unique partiel par paire reste le filet de sécurité. Des duels ouverts avant cette règle
- *   restent valables jusqu'à leur fin.
+ * - Un seul duel engagé par équipe (#199) : `preparing`, `active`, ou `proposed` par elle. Une
+ *   proposition reçue n'engage pas : l'équipe défiée peut en recevoir plusieurs tant qu'elle
+ *   n'en accepte aucune ; l'acceptation annule les autres propositions en attente des deux
+ *   équipes. Vérifié sous les verrous des deux équipes : toute écriture sur un duel prend le
+ *   verrou de ses deux équipes, donc deux propositions ou réponses simultanées ne peuvent pas
+ *   engager une équipe deux fois ; l'index unique partiel par paire reste le filet de sécurité.
+ *   Des duels ouverts avant cette règle restent valables jusqu'à leur fin.
  * - Points d'équipe (#199) : un duel démarré par `confirm` est marqué `awards_points` ; sa
  *   clôture inscrit les points des deux côtés (`duelPoints`) dans `team_duel_points`, dans la
  *   même transaction, `ON CONFLICT DO NOTHING`. Un duel démarré avant la mise en place des
@@ -245,8 +254,8 @@ export interface IDuelRepository {
    * ou blocage entre les deux équipes), `'not-enough-members'` (moins de `participantCount`
    * membres visibles du capitaine), puis annulation des duels ouverts de l'une ou l'autre
    * équipe dont `pending_until <= at` (`finished_at = pending_until`), puis `'team-duel-open'`
-   * si l'équipe du capitaine a encore un duel ouvert et `'opponent-duel-open'` si l'équipe
-   * défiée en a un.
+   * si l'équipe du capitaine est encore engagée et `'opponent-duel-open'` si l'équipe défiée
+   * l'est (une proposition reçue n'engage pas).
    * Crée le duel `proposed` (`created_at = at`, `pending_until`).
    */
   propose(proposal: DuelProposal): Promise<ProposedDuel | DuelProposalRefusal>;
@@ -256,7 +265,10 @@ export interface IDuelRepository {
    * (pas le capitaine actuel de l'équipe défiée), `'not-proposed'` (plus en attente de
    * réponse). Acceptation : `'opponent-not-found'` (blocage entre les deux équipes, revérifié),
    * `'not-enough-members'` (moins de `participantCount` membres visibles du capitaine défié),
-   * sinon `preparing` avec `answered_at = at` et le nouveau `pending_until`. Refus : `declined`,
+   * `'team-duel-open'` (l'équipe défiée a déjà un duel `preparing` non expiré ou `active`),
+   * sinon `preparing` avec `answered_at = at` et le nouveau `pending_until`, et les autres
+   * propositions `proposed` ENVOYÉES par l'une des deux équipes passent `cancelled`
+   * (`finished_at = LEAST(pending_until, at)`) ; les demandes reçues restent `proposed`. Refus : `declined`,
    * `answered_at = finished_at = at`.
    */
   answer(answer: DuelAnswer): Promise<'accepted' | 'declined' | DuelAnswerRefusal>;
