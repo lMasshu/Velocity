@@ -1,5 +1,5 @@
 import { trophyOutline } from "ionicons/icons";
-import { useCallback, useId, useRef } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { apiClient } from "../../services/apiClient";
 import { formatMetricNumber } from "../../services/formatMetricNumber";
 import FriendsSectionHeading from "../../components/FriendsSectionHeading";
@@ -47,7 +47,7 @@ export default function TeamRanking({ active, myTeamId }: TeamRankingProps) {
     <section
       ref={sectionRef}
       tabIndex={-1}
-      className="sq-team-card"
+      className="sq-team-card sq-team-ranking"
       aria-labelledby={titleId}
     >
       <FriendsSectionHeading
@@ -127,9 +127,7 @@ export default function TeamRanking({ active, myTeamId }: TeamRankingProps) {
                             teamId={entry.team.id}
                             label={`Voir le profil de l’équipe ${entry.team.name}`}
                           >
-                            <span className="sq-team-player-username">
-                              {entry.team.name}
-                            </span>
+                            <FadingName name={entry.team.name} />
                           </TeamProfileLink>
                           {isMine && (
                             <span className="sq-team-me">(ton équipe)</span>
@@ -182,5 +180,36 @@ export default function TeamRanking({ active, myTeamId }: TeamRankingProps) {
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * Nom d'équipe sur une ligne : s'il déborde, sa fin s'estompe avant les points au lieu de
+ * les chevaucher. Le fondu n'est posé qu'en cas de débordement, sinon il mangerait la fin
+ * d'un nom court.
+ */
+function FadingName({ name }: { name: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const measure = () =>
+      setOverflowing(element.scrollWidth > element.clientWidth + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [name]);
+
+  return (
+    <span
+      ref={ref}
+      className={`sq-team-player-username${overflowing ? " is-overflowing" : ""}`}
+    >
+      {name}
+    </span>
   );
 }
