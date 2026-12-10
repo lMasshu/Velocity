@@ -98,7 +98,7 @@ describe("Navigation et contrôle utilisateur", () => {
       .should("be.visible")
       .find("circle.sq-activity-trace-start, circle.sq-activity-trace-end")
       .should("have.length", 2);
-    cy.get('[aria-label="Options d’export de la sortie"]').should("be.visible");
+    cy.get('[aria-label="Options de la sortie"]').should("be.visible");
     cy.reload();
     cy.get('button[aria-label="Retour à l’accueil"]').click();
     cy.location("pathname").should("eq", "/accueil");

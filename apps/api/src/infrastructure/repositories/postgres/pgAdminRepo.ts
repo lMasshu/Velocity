@@ -6,6 +6,7 @@ import type {
   AdminAccountItem,
   AdminAuditLogItem,
   AdminHealthStats,
+  AdminLibraryRouteItem,
   AdminOverviewStats,
   AdminRaidItem,
   AdminRange,
@@ -24,6 +25,7 @@ import * as access from './admin/access.js';
 import * as accounts from './admin/accounts.js';
 import * as dashboardStats from './admin/dashboardStats.js';
 import * as healthStats from './admin/healthStats.js';
+import * as libraryRoutes from './admin/libraryRoutes.js';
 import * as raidBossImages from './admin/raidBossImages.js';
 import * as raids from './admin/raids.js';
 import * as reports from './admin/reports.js';
@@ -31,7 +33,7 @@ import * as suspects from './admin/suspects.js';
 
 // Façade du port AdminRepository : chaque méthode délègue au module du domaine
 // concerné dans ./admin/ (accès et audit, statistiques, santé, signalements,
-// comptes, activités suspectes, défis collectifs, images de boss).
+// comptes, activités suspectes, défis collectifs, images de boss, parcours publiés).
 export class PgAdminRepository implements AdminRepository {
   constructor(private readonly pool: Pool) {}
 
@@ -130,5 +132,13 @@ export class PgAdminRepository implements AdminRepository {
 
   listAuditLogs(limit: number): Promise<AdminAuditLogItem[]> {
     return access.listAuditLogs(this.pool, limit);
+  }
+
+  listPublishedRoutes(limit: number): Promise<AdminLibraryRouteItem[]> {
+    return libraryRoutes.listPublishedRoutes(this.pool, limit);
+  }
+
+  removePublishedRoute(routeId: string, adminId: string): Promise<boolean> {
+    return libraryRoutes.removePublishedRoute(this.pool, routeId, adminId);
   }
 }

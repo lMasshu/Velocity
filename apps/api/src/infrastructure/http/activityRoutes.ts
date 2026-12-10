@@ -13,6 +13,7 @@ import type { IActivityRepository } from '../../core/ports/activityRepository.js
 import type { IPlayerRepository } from '../../core/ports/playerRepository.js';
 import { followerTrace } from '../../core/services/friendActivityView.js';
 import type { RouteActivity } from '../../core/ports/routeLibraryRepository.js';
+import type { LibraryPublication } from '../../core/services/routeLibrary.js';
 import { confirmImportedSwim, type DailyQuestRepository } from '../../core/services/dailyQuest.js';
 import type { NotificationService } from '../../core/services/notificationService.js';
 import { firstIssue, summaryQuerySchema } from './commonSchemas.js';
@@ -55,6 +56,8 @@ export interface ActivityRoutesOptions {
   questRepo: DailyQuestRepository;
   /** Rattache la sortie à la bibliothèque de parcours sans jamais échouer. */
   recordRoute: (activity: RouteActivity) => Promise<void>;
+  /** Publication de la sortie dans la bibliothèque (#203), montrée à son auteur. */
+  routePublication: (activity: RouteActivity) => Promise<LibraryPublication>;
   stravaExports?: StravaExports;
 }
 
@@ -62,7 +65,16 @@ export interface ActivityRoutesOptions {
 export function registerActivityRoutes(
   app: FastifyInstance,
   authenticate: preHandlerHookHandler,
-  { activityService, activityRepo, players, notificationService, questRepo, recordRoute, stravaExports }: ActivityRoutesOptions,
+  {
+    activityService,
+    activityRepo,
+    players,
+    notificationService,
+    questRepo,
+    recordRoute,
+    routePublication,
+    stravaExports,
+  }: ActivityRoutesOptions,
 ): void {
   // 4. Activity routes (toujours rattachées au joueur du jeton, jamais à un identifiant envoyé par le client)
   app.post(
@@ -162,7 +174,11 @@ export function registerActivityRoutes(
       return reply.status(404).send({ error: 'Activity not found' });
     }
     // Aperçu de ce que voient ses abonnés : null si sa carte leur est cachée (#120).
-    return { ...activity, followerTrace: followerTrace(activity, owner?.trackPrivacy) };
+    return {
+      ...activity,
+      followerTrace: followerTrace(activity, owner?.trackPrivacy),
+      libraryPublication: await routePublication(activity),
+    };
   });
 
   app.get('/api/activities/:id/gpx', { preHandler: authenticate }, async (req, reply) => {

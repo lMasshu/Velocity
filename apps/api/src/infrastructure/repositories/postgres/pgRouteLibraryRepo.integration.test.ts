@@ -6,6 +6,7 @@ import type { CoordinatePair } from '../../../core/entities/activity.js';
 import { metersBetween, RouteLibraryService } from '../../../core/services/routeLibrary.js';
 import { libraryRouteTrace } from '../../../core/services/trackPrivacy.js';
 import { toLineStringGeoJson } from './pgActivityRepo.js';
+import { PgAdminRepository } from './pgAdminRepo.js';
 import { LIBRARY_ROUTE_ASSIGN_LOCK, PgRouteLibraryRepository } from './pgRouteLibraryRepo.js';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -312,6 +313,144 @@ describe.skipIf(!url)('bibliothèque de parcours PostGIS', () => {
       await pool.query('DELETE FROM activities WHERE player_id = $1', [lea]);
       await pool.query('DELETE FROM players WHERE id = $1', [lea]);
       expect(await service.refreshPublicTraces()).toEqual({ refreshed: 0, failures: [] });
+    } finally {
+      await pool.end();
+      await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+      await admin.end();
+    }
+  }, 30_000);
+
+  it('publie la sortie d\'un auteur hors rattachement, la cache s\'il est sanctionné et la retire (#203)', async () => {
+    const schema = `route_library_${randomUUID().replaceAll('-', '')}`;
+    const admin = new pg.Pool({ connectionString: url });
+    const pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema},public` });
+    try {
+      await admin.query(`CREATE SCHEMA ${schema}`);
+      await pool.query(await readFile(new URL('../../../../../../database/init.sql', import.meta.url), 'utf8'));
+      const migration = new URL('../../../../../../database/migrations/040_parcours_publies.sql', import.meta.url);
+      await pool.query(await readFile(migration, 'utf8'));
+      await pool.query(await readFile(migration, 'utf8'));
+
+      const { rows: players } = await pool.query<{ id: string }>(
+        `INSERT INTO players (username, email, password_hash, role)
+         VALUES ('lea', 'lea@example.com', 'x', 'player'), ('hugo', 'hugo@example.com', 'x', 'player'),
+                ('chef', 'chef@example.com', 'x', 'admin')
+         RETURNING id`,
+      );
+      const [lea, hugo, chef] = players.map((player) => player.id);
+      const outing = async (playerId: string, east = 0) => {
+        const coordinates = loop(east);
+        const startedAt = new Date(Date.UTC(2026, 11, 1, 7));
+        const { rows: [activity] } = await pool.query<{ id: string }>(
+          `INSERT INTO activities (player_id, activity_type, started_at, ended_at, distance_meters,
+             duration_seconds, elevation_gain_meters, track)
+           VALUES ($1, 'run', $2, $2::timestamptz + interval '12 minutes', 2000, 720, 20,
+             ST_SetSRID(ST_GeomFromGeoJSON($3), 4326))
+           RETURNING id`,
+          [playerId, startedAt, toLineStringGeoJson(coordinates)],
+        );
+        return {
+          id: activity.id,
+          playerId,
+          activityType: 'run' as const,
+          startedAt,
+          coordinates,
+          distanceMeters: 2000,
+          elevationGainMeters: 20,
+          durationSeconds: 720,
+        };
+      };
+
+      const repo = new PgRouteLibraryRepository(pool);
+      const service = new RouteLibraryService(repo);
+      const near = { origin: { longitude: LNG, latitude: LAT }, radiusKm: 2, sport: null } as const;
+      const sortie = await outing(lea);
+      const published = await service.publish(sortie, 'Tour du parc');
+      expect(published).toEqual({ status: 'published', routeId: expect.any(String) });
+      const routeId = published.status === 'published' ? published.routeId : '';
+      expect(await service.publish(sortie, 'Encore')).toEqual({ status: 'already-published', routeId });
+
+      // Publié sans attendre trois personnes, masqué à 200 m au moins, sans compteur.
+      const [route] = await service.listNearby(near);
+      expect(route).toMatchObject({
+        id: routeId,
+        name: 'Tour du parc',
+        source: 'published',
+        publisherId: lea,
+        playerCount: 0,
+        completionCount: 0,
+        // Mesures arrondies (100 m, 10 m, 5 min) : la sortie de 12 min donne 10 min.
+        distanceMeters: 2000,
+        elevationGainMeters: 20,
+        medianDurationSeconds: 600,
+      });
+      const visible = route.trace.flat();
+      expect(Math.min(...visible.map((point) => metersBetween(point, [LNG, LAT])))).toBeGreaterThanOrEqual(199);
+      expect(await repo.findPublication(sortie.id)).toEqual({ routeId, name: 'Tour du parc', shown: true });
+
+      // Aucune sortie ne s'y rattache : celle de Hugo, sur le même tracé, crée son propre parcours.
+      expect(await service.recordActivity(await outing(hugo, 10))).toBe('created');
+      expect((await service.getRoute(routeId))?.completionCount).toBe(0);
+
+      // Auteur sanctionné : caché, puis montré à la levée.
+      await pool.query(`UPDATE players SET account_status = 'banned' WHERE id = $1`, [lea]);
+      expect(await service.listNearby(near)).toEqual([]);
+      expect(await service.getRoute(routeId)).toBeNull();
+      await pool.query(`UPDATE players SET account_status = 'active' WHERE id = $1`, [lea]);
+      expect(await service.getRoute(routeId)).not.toBeNull();
+
+      // Changement de rayon : la boucle de 2 km disparaît à 1 km masqué, puis revient.
+      await pool.query('UPDATE players SET track_mask_meters = 1000 WHERE id = $1', [lea]);
+      expect(await service.refreshPublicTraces(lea)).toEqual({ refreshed: 1, failures: [] });
+      expect(await repo.findPublication(sortie.id)).toEqual({ routeId, name: 'Tour du parc', shown: false });
+      expect(await service.getRoute(routeId)).toBeNull();
+      await pool.query('UPDATE players SET track_mask_meters = 200 WHERE id = $1', [lea]);
+      expect(await service.refreshPublicTraces(lea)).toEqual({ refreshed: 1, failures: [] });
+      expect((await service.getRoute(routeId))?.trace).toEqual(route.trace);
+
+      // Retrait par l'auteur seulement.
+      const second = await service.publish(await outing(lea, 3000), 'Deuxième boucle');
+      const secondId = second.status === 'published' ? second.routeId : '';
+      expect(await service.removePublishedRoute(secondId, hugo)).toBe(false);
+      expect(await service.removePublishedRoute(secondId, lea)).toBe(true);
+      expect(await service.getRoute(secondId)).toBeNull();
+
+      // Retrait par l'administration, inscrit au journal. Une suspension échue ne cache plus
+      // rien : l'administration lit la même règle que les joueurs.
+      const adminRepo = new PgAdminRepository(pool);
+      await pool.query(
+        `UPDATE players SET account_status = 'suspended', suspended_until = now() - interval '1 hour' WHERE id = $1`,
+        [lea],
+      );
+      expect(await service.getRoute(routeId)).not.toBeNull();
+      expect(await adminRepo.listPublishedRoutes(10)).toEqual([
+        expect.objectContaining({
+          id: routeId,
+          name: 'Tour du parc',
+          shown: true,
+          publisher: { id: lea, username: 'lea', accountStatus: 'suspended', restricted: false },
+        }),
+      ]);
+      await pool.query(`UPDATE players SET suspended_until = now() + interval '1 hour' WHERE id = $1`, [lea]);
+      expect(await service.getRoute(routeId)).toBeNull();
+      expect((await adminRepo.listPublishedRoutes(10))[0]?.publisher.restricted).toBe(true);
+      await pool.query(`UPDATE players SET account_status = 'active', suspended_until = NULL WHERE id = $1`, [lea]);
+      expect(await adminRepo.removePublishedRoute(routeId, chef)).toBe(true);
+      expect(await adminRepo.removePublishedRoute(routeId, chef)).toBe(false);
+      const [log] = await adminRepo.listAuditLogs(1);
+      expect(log).toMatchObject({
+        action: 'route.removed',
+        targetType: 'route',
+        targetId: routeId,
+        details: { name: 'Tour du parc', publisherId: lea },
+      });
+
+      // Compte supprimé : ses parcours publiés partent avec lui.
+      const third = await service.publish(await outing(lea, 6000), 'Troisième boucle');
+      const thirdId = third.status === 'published' ? third.routeId : '';
+      await pool.query('DELETE FROM players WHERE id = $1', [lea]);
+      const { rowCount } = await pool.query('SELECT 1 FROM library_routes WHERE id = $1', [thirdId]);
+      expect(rowCount).toBe(0);
     } finally {
       await pool.end();
       await admin.query(`DROP SCHEMA ${schema} CASCADE`);

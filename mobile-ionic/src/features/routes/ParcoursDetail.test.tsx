@@ -1,11 +1,44 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ParcoursDetail from "./ParcoursDetail";
 import { ApiError, apiClient } from "../../services/apiClient";
 import * as geocoding from "../../services/mapboxGeocoding";
 import { setWorkoutInProgress } from "../../hooks/useWorkoutInProgress";
-import type { LibraryRouteDto } from "../../services/libraryRoutes";
+import {
+  LIBRARY_ROUTES_CHANGED_EVENT,
+  type LibraryRouteDto,
+} from "../../services/libraryRoutes";
+
+// Alerte Ionic rendue simplement dans jsdom.
+vi.mock("@ionic/react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@ionic/react")>();
+  type Button = { text: string; handler?: () => void };
+  return {
+    ...actual,
+    IonAlert: (props: {
+      isOpen: boolean;
+      header: string;
+      buttons: Button[];
+      onDidDismiss: () => void;
+    }) =>
+      props.isOpen ? (
+        <div role="alertdialog" aria-label={props.header}>
+          {props.buttons.map((button) => (
+            <button
+              key={button.text}
+              onClick={() => {
+                button.handler?.();
+                props.onDidDismiss();
+              }}
+            >
+              {button.text}
+            </button>
+          ))}
+        </div>
+      ) : null,
+  };
+});
 
 const ID = "8b7f6a2e-0000-4000-8000-000000000001";
 const ROUTE: LibraryRouteDto = {
@@ -45,6 +78,7 @@ function renderDetail(entry: string | { pathname: string; state: unknown }) {
       initialEntries={[entry]}
     >
       <Routes>
+        <Route path="/parcours" element={<h1>Liste des parcours</h1>} />
         <Route path="/parcours/:routeId" element={<ParcoursDetail />} />
         <Route path="/enregistrer" element={<Recording />} />
       </Routes>
@@ -194,6 +228,77 @@ describe("Fiche d'un parcours", () => {
     ).toHaveAttribute("href", "/parcours?rayon=5");
     answer({ ...loop, playerCount: 5 });
     expect(await screen.findByText(/Fait par 5 personnes/)).toBeInTheDocument();
+  });
+
+  it("parcours partagé par un membre : son nom, sans auteur ni compteurs (#203)", async () => {
+    vi.spyOn(apiClient, "getLibraryRoute").mockResolvedValue({
+      ...ROUTE,
+      name: "Boucle de la Hotoie",
+      source: "published",
+      playerCount: 0,
+      completionCount: 0,
+      mine: false,
+    });
+    renderDetail(`/parcours/${ID}`);
+
+    expect(
+      await screen.findByRole("heading", { name: "Boucle de la Hotoie" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Vélo • Partagé par un membre"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/personne|passage/)).not.toBeInTheDocument();
+    // Tracé masqué comme celui d'un parcours communautaire.
+    expect(screen.getByText("Début du tracé")).toBeInTheDocument();
+    expect(
+      screen.getByText(/membre qui a partagé ce parcours restent masqués/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retirer de la bibliothèque" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("parcours que j'ai partagé : retrait après confirmation, retour à la liste", async () => {
+    vi.spyOn(apiClient, "getLibraryRoute").mockResolvedValue({
+      ...ROUTE,
+      name: "Boucle de la Hotoie",
+      source: "published",
+      playerCount: 0,
+      completionCount: 0,
+      mine: true,
+    });
+    const remove = vi
+      .spyOn(apiClient, "removeLibraryRoute")
+      .mockResolvedValue(undefined);
+    const changed = vi.fn();
+    window.addEventListener(LIBRARY_ROUTES_CHANGED_EVENT, changed);
+    try {
+      renderDetail(`/parcours/${ID}`);
+
+      expect(
+        await screen.findByText("Vélo • Partagé par vous"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          /il commence et s’arrête à au moins 200 m de votre départ/,
+        ),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retirer de la bibliothèque" }),
+      );
+      const confirm = screen.getByRole("alertdialog", {
+        name: "Retirer ce parcours de la bibliothèque ?",
+      });
+      fireEvent.click(within(confirm).getByRole("button", { name: "Retirer" }));
+
+      expect(
+        await screen.findByRole("heading", { name: "Liste des parcours" }),
+      ).toBeInTheDocument();
+      expect(remove).toHaveBeenCalledWith(ID);
+      expect(changed).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener(LIBRARY_ROUTES_CHANGED_EVENT, changed);
+    }
   });
 
   it("parcours inconnu ou non publié", async () => {

@@ -34,6 +34,38 @@ export interface NewLibraryRoute {
   publicTrace: PublicRouteTrace;
 }
 
+/**
+ * Publication par son auteur d'une de ses sorties (#203). Le dépôt la sérialise avec les
+ * rattachements et le recalcul des tracés publics : le réglage de l'auteur est lu sous le
+ * même verrou, comme pour un parcours communautaire.
+ */
+export interface PublishRouteInput {
+  /** Sortie de l'auteur : `activity.playerId` publie le parcours. */
+  activity: RouteActivity;
+  name: string;
+  /** Distance, dénivelé et durée à enregistrer, arrondis : jamais ceux de la sortie à l'unité. */
+  measures: { distanceMeters: number; elevationGainMeters: number; durationSeconds: number };
+  /** Parcours publiés au plus par joueur. */
+  maxPerPlayer: number;
+  /** Parcours tiré de la sortie avec le réglage de l'auteur ; `null` si trop peu reste visible. */
+  build: (founder: FounderMask) => NewLibraryRoute | null;
+}
+
+export type PublishRouteResult =
+  | { status: 'published'; routeId: string }
+  | { status: 'already-published'; routeId: string }
+  | { status: 'limit-reached' }
+  | { status: 'too-short' }
+  | { status: 'author-not-found' };
+
+/** Parcours publié à partir d'une sortie, vu par son auteur. */
+export interface ActivityPublication {
+  routeId: string;
+  name: string;
+  /** Faux quand il reste moins de 200 m visibles avec le rayon actuel de l'auteur. */
+  shown: boolean;
+}
+
 /** Itinéraire balisé importé d'OpenStreetMap, sans aucun passage de joueur. */
 export interface ImportedRouteInput {
   /** Référence stable de la source (`osm:relation/123`), clé d'idempotence. */
@@ -124,11 +156,23 @@ export interface RouteLibraryRepository {
    */
   saveImportedRoute(input: ImportedRouteInput): Promise<'created' | 'exists'>;
   /**
+   * Publie la sortie sous un nom (#203), sauf si elle l'est déjà, si son auteur a atteint
+   * `maxPerPlayer` parcours publiés ou si trop peu de tracé reste visible.
+   */
+  publishRoute(input: PublishRouteInput): Promise<PublishRouteResult>;
+  /** Parcours publié à partir de cette sortie, sinon `null`. */
+  findPublication(activityId: string): Promise<ActivityPublication | null>;
+  /** Retire un parcours publié par ce joueur ; faux s'il n'existe pas ou n'est pas le sien. */
+  removePublishedRoute(routeId: string, publisherId: string): Promise<boolean>;
+  /**
    * Parcours publiés et montrés (tracé public non vide) dont le départ visible est dans le
-   * rayon, dans l'ordre `query.sort`.
+   * rayon, dans l'ordre `query.sort`. Un parcours publié par un compte sanctionné est caché.
    */
   findNearby(query: NearbyRoutesQuery): Promise<NearbyLibraryRoute[]>;
-  /** Parcours publié (au moins `minPlayers` personnes) et montré, sinon `null`. */
+  /**
+   * Parcours publié (au moins `minPlayers` personnes, importé ou publié par son auteur) et
+   * montré, sinon `null`.
+   */
   findPublished(id: string, minPlayers: number): Promise<LibraryRoute | null>;
   /**
    * Recalcule les tracés publics périmés par lots, chacun dans une transaction sous le verrou

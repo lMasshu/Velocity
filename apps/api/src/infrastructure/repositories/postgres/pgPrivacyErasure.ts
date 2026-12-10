@@ -77,7 +77,8 @@ export class PgPrivacyErasure {
       await client.query('DELETE FROM player_warnings WHERE admin_id = $1', [playerId]);
       await client.query(
         `DELETE FROM admin_audit_logs
-         WHERE admin_id = $1 OR (target_type = 'player' AND target_id = $1)`, [playerId],
+         WHERE admin_id = $1 OR (target_type = 'player' AND target_id = $1)
+            OR (target_type = 'route' AND details->>'publisherId' = $1::text)`, [playerId],
       );
       await client.query(
         'DELETE FROM privacy_requests WHERE player_id = $1 AND id IS DISTINCT FROM $2::uuid',

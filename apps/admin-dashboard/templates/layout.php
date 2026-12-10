@@ -41,6 +41,9 @@ use StrideAdmin\Security;
         <a class="sq-tab <?= $activeTab === 'raids' ? 'sq-tab-active' : '' ?>" href="/index.php?tab=raids">
           Défis collectifs
         </a>
+        <a class="sq-tab <?= $activeTab === 'routes' ? 'sq-tab-active' : '' ?>" href="/index.php?tab=routes">
+          Parcours partagés
+        </a>
         <a class="sq-tab <?= $activeTab === 'moderation' ? 'sq-tab-active' : '' ?>" href="/index.php?tab=moderation">
           Comptes &amp; Signalements
           <?php if ($openReportsCount !== null && $openReportsCount > 0): ?>

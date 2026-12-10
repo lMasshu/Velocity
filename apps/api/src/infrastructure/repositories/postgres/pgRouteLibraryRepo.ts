@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { ActivityType, CoordinatePair } from '../../../core/entities/activity.js';
 import type { LibraryRoute, NearbyLibraryRoute } from '../../../core/entities/libraryRoute.js';
 import type {
+  ActivityPublication,
   AssignActivityInput,
   FounderMask,
   ImportedRouteInput,
@@ -10,12 +11,15 @@ import type {
   PublicRouteTrace,
   PublicTraceRefresh,
   PublicTraceRefreshResult,
+  PublishRouteInput,
+  PublishRouteResult,
   RouteActivity,
   RouteAssignment,
   RouteLibraryRepository,
   RouteSort,
   StalePublicTrace,
 } from '../../../core/ports/routeLibraryRepository.js';
+import { restrictedAccountSql } from './accountRestriction.js';
 import { toLineStringGeoJson } from './pgActivityRepo.js';
 import { isUuid } from './pgErrors.js';
 
@@ -32,6 +36,7 @@ interface RouteRow {
   activity_type: ActivityType;
   name: string | null;
   import_ref: string | null;
+  publisher_id: string | null;
   public_track: string | null;
   distance_meters: number;
   elevation_gain_meters: number;
@@ -42,7 +47,7 @@ interface RouteRow {
 }
 
 /** Seul le tracé public est lu pour un joueur : le tracé exact ne sert qu'au rattachement. */
-const ROUTE_COLUMNS = `id, activity_type, name, import_ref, ST_AsGeoJSON(public_track) AS public_track,
+const ROUTE_COLUMNS = `id, activity_type, name, import_ref, publisher_id, ST_AsGeoJSON(public_track) AS public_track,
   distance_meters, elevation_gain_meters, median_duration_seconds, is_loop, player_count,
   completion_count`;
 
@@ -51,6 +56,17 @@ const ROUTE_COLUMNS = `id, activity_type, name, import_ref, ST_AsGeoJSON(public_
  * calculé, vide quand il reste moins de 200 m visibles.
  */
 const SHOWN_SQL = 'public_start IS NOT NULL';
+
+/**
+ * Parcours ouvert aux joueurs : communautaire fait par au moins `minPlayers` personnes
+ * (paramètre `$n`), importé, ou publié par son auteur (#203). Celui d'un compte sanctionné
+ * est caché, comme le reste de ce qu'il a créé, et réapparaît à la levée de la sanction.
+ */
+function openToPlayersSql(minPlayers: string): string {
+  return `(player_count >= ${minPlayers} OR import_ref IS NOT NULL OR publisher_id IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM players p
+                           WHERE p.id = library_routes.publisher_id AND ${restrictedAccountSql('p')})`;
+}
 
 /**
  * Colonnes publiques tirées d'un MultiLineString GeoJSON (`$geometry`) : le tracé, et son
@@ -88,7 +104,8 @@ function toRoute(row: RouteRow): LibraryRoute {
     id: row.id,
     activityType: row.activity_type,
     name: row.name,
-    source: row.import_ref === null ? 'community' : 'imported',
+    source: row.import_ref !== null ? 'imported' : row.publisher_id !== null ? 'published' : 'community',
+    publisherId: row.publisher_id,
     trace: parseMultiLine(row.public_track),
     distanceMeters: row.distance_meters,
     elevationGainMeters: row.elevation_gain_meters,
@@ -154,6 +171,7 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
       `SELECT id, ST_AsGeoJSON(track) AS track, distance_meters
          FROM library_routes
         WHERE activity_type = $1
+          AND publisher_id IS NULL
           AND ST_DWithin(start_point, ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography, $6)
           AND ST_DWithin(end_point, ST_SetSRID(ST_MakePoint($4, $5), 4326)::geography, $6)`,
       [activity.activityType, startLng, startLat, endLng, endLat, toleranceMeters],
@@ -252,13 +270,88 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
     return rows.length > 0 ? 'created' : 'exists';
   }
 
+  /**
+   * Sous le verrou des rattachements : un changement de rayon de l'auteur pendant la
+   * publication est vu par son recalcul, et deux publications simultanées du même joueur ne
+   * dépassent pas son plafond. L'index unique sur la sortie reste le dernier rempart.
+   */
+  async publishRoute({ activity, name, measures, maxPerPlayer, build }: PublishRouteInput): Promise<PublishRouteResult> {
+    return this.withAssignLock(async (client) => {
+      const existing = await client.query<{ id: string }>(
+        'SELECT id FROM library_routes WHERE published_activity_id = $1',
+        [activity.id],
+      );
+      if (existing.rows[0]) return { status: 'already-published', routeId: existing.rows[0].id };
+
+      const { rows: counted } = await client.query<{ published: number }>(
+        'SELECT count(*)::int AS published FROM library_routes WHERE publisher_id = $1',
+        [activity.playerId],
+      );
+      if (counted[0].published >= maxPerPlayer) return { status: 'limit-reached' };
+
+      const founder = await this.founderMask(client, activity.playerId);
+      if (!founder) return { status: 'author-not-found' };
+      const draft = build(founder);
+      if (!draft) return { status: 'too-short' };
+
+      const visible = publicColumnsSql('$7');
+      const { rows } = await client.query<{ id: string }>(
+        `WITH line AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($2::text), 4326) AS track)
+         INSERT INTO library_routes (
+           activity_type, name, track, start_point, end_point, is_loop,
+           distance_meters, elevation_gain_meters, median_duration_seconds, player_count, completion_count,
+           founder_id, publisher_id, published_activity_id, published_at,
+           public_track, public_start, public_mask_meters
+         )
+         SELECT $1, $3, track, ST_StartPoint(track)::geography, ST_EndPoint(track)::geography, $4,
+                $8, $9, $10, 0, 0,
+                $5, $5, $6, now(),
+                ${visible.track}, ${visible.start}, $11
+           FROM line
+         RETURNING id`,
+        [
+          activity.activityType,
+          toLineStringGeoJson(draft.coordinates),
+          name,
+          draft.isLoop,
+          activity.playerId,
+          activity.id,
+          toMultiLineGeoJson(draft.publicTrace.pieces),
+          measures.distanceMeters,
+          measures.elevationGainMeters,
+          measures.durationSeconds,
+          draft.publicTrace.maskMeters,
+        ],
+      );
+      return { status: 'published', routeId: rows[0].id };
+    });
+  }
+
+  async findPublication(activityId: string): Promise<ActivityPublication | null> {
+    if (!isUuid(activityId)) return null;
+    const { rows } = await this.pool.query<{ id: string; name: string; shown: boolean }>(
+      `SELECT id, name, ${SHOWN_SQL} AS shown FROM library_routes WHERE published_activity_id = $1`,
+      [activityId],
+    );
+    return rows[0] ? { routeId: rows[0].id, name: rows[0].name, shown: rows[0].shown } : null;
+  }
+
+  async removePublishedRoute(routeId: string, publisherId: string): Promise<boolean> {
+    if (!isUuid(routeId) || !isUuid(publisherId)) return false;
+    const { rowCount } = await this.pool.query(
+      'DELETE FROM library_routes WHERE id = $1 AND publisher_id = $2',
+      [routeId, publisherId],
+    );
+    return (rowCount ?? 0) > 0;
+  }
+
   async findNearby(query: NearbyRoutesQuery): Promise<NearbyLibraryRoute[]> {
     const { rows } = await this.pool.query<RouteRow & { distance_from_origin: number }>(
       `SELECT ${ROUTE_COLUMNS},
               round(ST_Distance(public_start, origin))::int AS distance_from_origin
          FROM library_routes,
               (SELECT ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography AS origin) o
-        WHERE (player_count >= $3 OR import_ref IS NOT NULL)
+        WHERE ${openToPlayersSql('$3')}
           AND ${SHOWN_SQL}
           AND activity_type = ANY($4::text[])
           AND ST_DWithin(public_start, origin, $5)
@@ -280,7 +373,7 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
     if (!isUuid(id)) return null;
     const { rows } = await this.pool.query<RouteRow>(
       `SELECT ${ROUTE_COLUMNS} FROM library_routes
-        WHERE id = $1 AND (player_count >= $2 OR import_ref IS NOT NULL) AND ${SHOWN_SQL}`,
+        WHERE id = $1 AND ${openToPlayersSql('$2')} AND ${SHOWN_SQL}`,
       [id, minPlayers],
     );
     return rows[0] ? toRoute(rows[0]) : null;

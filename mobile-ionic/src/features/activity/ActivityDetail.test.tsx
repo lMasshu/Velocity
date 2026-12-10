@@ -15,6 +15,7 @@ import {
   type FriendActivityDetailDto,
   type PublicPlayerDto,
 } from "../../services/apiClient";
+import { announceLibraryRoutesChanged } from "../../services/libraryRoutes";
 import { TRACK_PRIVACY_CHANGED_EVENT } from "../../services/trackPrivacy";
 import * as outbox from "../../services/workoutOutbox";
 import { TEST_PLAYER, withAuth } from "../../test/authTestUtils";
@@ -285,7 +286,9 @@ describe("sortie du joueur connecté", () => {
     // Le réglage de la carte vit dans les paramètres, pour toutes les sorties.
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(
-      await screen.findByLabelText("Options d’export de la sortie"),
+      await screen.findByLabelText("Options de la sortie", {
+        selector: "ion-button",
+      }),
     ).toBeInTheDocument();
   });
 
@@ -361,6 +364,27 @@ describe("sortie du joueur connecté", () => {
     expect(apiClient.getActivity).toHaveBeenCalledTimes(2);
   });
 
+  it("se relit après une publication ou un retrait dans la bibliothèque (#203)", async () => {
+    vi.mocked(apiClient.getActivity).mockResolvedValue({
+      ...run,
+      libraryPublication: { state: "available" },
+    });
+    renderAt("/activites/sortie-course");
+    // La feuille d'actions porte le même nom que son bouton : on vise le bouton.
+    const menu = () =>
+      screen.findByLabelText("Options de la sortie", {
+        selector: "ion-button",
+      });
+    expect(await menu()).toBeInTheDocument();
+
+    act(() => announceLibraryRoutesChanged());
+
+    await vi.waitFor(() =>
+      expect(apiClient.getActivity).toHaveBeenCalledTimes(2),
+    );
+    expect(await menu()).toBeInTheDocument();
+  });
+
   it("suit le curseur des graphiques sur la carte", async () => {
     renderAt("/activites/sortie-course");
 
@@ -402,7 +426,7 @@ describe("sortie du joueur connecté", () => {
     expect(apiClient.getActivity).not.toHaveBeenCalled();
     expect(apiClient.getStravaExport).not.toHaveBeenCalled();
     expect(
-      screen.queryByLabelText("Options d’export de la sortie"),
+      screen.queryByLabelText("Options de la sortie"),
     ).not.toBeInTheDocument();
   });
 
@@ -448,7 +472,7 @@ describe("sortie du joueur connecté", () => {
       screen.queryByRole("heading", { name: "Confidentialité de la carte" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByLabelText("Options d’export de la sortie"),
+      screen.queryByLabelText("Options de la sortie"),
     ).not.toBeInTheDocument();
 
     // Le résumé reste affiché pendant le nouvel essai, que le bouton annonce.
@@ -615,7 +639,7 @@ describe("sortie d'un ami", () => {
     expect(apiClient.getActivity).not.toHaveBeenCalled();
     expect(outbox.getLocalActivity).not.toHaveBeenCalled();
     expect(
-      screen.queryByLabelText("Options d’export de la sortie"),
+      screen.queryByLabelText("Options de la sortie"),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Confidentialité de la carte" }),

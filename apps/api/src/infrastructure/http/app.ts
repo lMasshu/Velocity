@@ -313,7 +313,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   registerModerationRoutes(app, authenticate, moderationService);
   registerStravaRoutes(app, authenticate, deps.strava);
   registerAdminRoutes(app, authenticate, deps.adminRepo, playerRepo, refreshRaids);
-  registerRouteLibraryRoutes(app, authenticate, routeLibrary);
+  registerRouteLibraryRoutes(app, authenticate, { routeLibrary, activities: activityRepo, players: playerRepo });
   registerTeamRoutes(app, authenticate, teamService);
   registerDuelRoutes(app, authenticate, duelService);
   registerNotificationRoutes(app, authenticate, notificationService);
@@ -330,6 +330,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     notificationService,
     questRepo,
     recordRoute,
+    routePublication: (activity) => routeLibrary.publicationOf(activity),
     stravaExports: deps.stravaExports,
   });
   registerQuestRoutes(app, authenticate, playerRepo, questRepo);
