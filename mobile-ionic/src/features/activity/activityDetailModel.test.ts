@@ -228,6 +228,7 @@ describe("carte du propriétaire", () => {
       expect(traceDisplay([line], followerTrace)).toEqual({
         ...whole,
         showEndpoints: true,
+        sharedPortions: [],
         followerView: "hidden",
       });
     }
@@ -243,6 +244,7 @@ describe("carte du propriétaire", () => {
       kind: "map",
       portions: [{ points: positions.slice(0, 2) }],
       showEndpoints: true,
+      sharedPortions: [],
       followerView: "too-short",
     });
   });

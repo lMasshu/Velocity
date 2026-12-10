@@ -328,6 +328,13 @@ describe("sortie du joueur connecté", () => {
     expect(
       await screen.findByText(/^Tes abonnés ne voient pas cette carte/),
     ).toBeInTheDocument();
+    // Rien n'est partagé : tout le tracé en pointillés, aucun trait plein.
+    expect(
+      traceMap().querySelectorAll(".sq-activity-trace-line.is-muted").length,
+    ).toBeGreaterThan(0);
+    expect(
+      traceMap().querySelectorAll(".sq-activity-trace-line:not(.is-muted)"),
+    ).toHaveLength(0);
   });
 
   it("relit la carte, sans silhouette, quand son réglage change dans les paramètres", async () => {

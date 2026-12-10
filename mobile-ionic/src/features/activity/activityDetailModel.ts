@@ -167,9 +167,12 @@ export function traceDisplay(
     .filter((points) => points.length >= 2)
     .map((points) => ({ points }));
   const totalMeters = traceLengthMeters(portions);
+  // Carte montrée mais rien de visible : tout le tracé passe en pointillés, comme la
+  // partie cachée d'une carte partielle, sinon le trait plein laisserait croire l'inverse.
   if (!hasDrawableTrace(sharedPortions)) {
     return {
       ...map,
+      sharedPortions: [],
       followerView:
         totalMeters < MIN_FOLLOWER_TRACE_METERS ? "too-short" : "hidden",
     };
