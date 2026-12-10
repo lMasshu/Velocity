@@ -1,16 +1,31 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   distanceFromMeLabel,
   formatKm,
+  isLibraryPublication,
   isLibraryRoute,
   isNearbyLibraryRoute,
   isRouteRadius,
   peopleLabel,
+  ROUTE_NAME_MAX_LENGTH,
+  ROUTE_NAME_MIN_LENGTH,
   routeDisplayTitle,
+  routeNameLength,
   routeTitle,
   traceEnds,
   type NearbyLibraryRouteDto,
 } from "./libraryRoutes";
+
+/**
+ * Service de la bibliothèque de l'API, lu au lancement du test et non importé : le build
+ * Docker du front ne copie que `mobile-ionic/`, et son `tsc` vérifie aussi les tests.
+ */
+const API_ROUTE_LIBRARY_PATH = path.resolve(
+  __dirname,
+  "../../../apps/api/src/core/services/routeLibrary.ts",
+);
 
 const route: NearbyLibraryRouteDto = {
   id: "r1",
@@ -69,6 +84,51 @@ describe("parcours de la bibliothèque", () => {
     expect(isLibraryRoute({ ...route, source: "osm" })).toBe(false);
     expect(isLibraryRoute({ ...route, name: 3 })).toBe(false);
     expect(isLibraryRoute(null)).toBe(false);
+  });
+
+  it("accepte un parcours partagé par un membre, marqué quand il est à moi", () => {
+    const shared = {
+      ...route,
+      name: "Boucle du parc",
+      source: "published",
+      playerCount: 0,
+      completionCount: 0,
+    };
+    expect(isNearbyLibraryRoute(shared)).toBe(true);
+    expect(isNearbyLibraryRoute({ ...shared, mine: true })).toBe(true);
+    expect(isNearbyLibraryRoute({ ...shared, mine: "oui" })).toBe(false);
+  });
+
+  it("lit l'état de publication d'une de mes sorties (#203)", () => {
+    expect(isLibraryPublication({ state: "available" })).toBe(true);
+    expect(isLibraryPublication({ state: "unavailable" })).toBe(true);
+    expect(
+      isLibraryPublication({
+        state: "published",
+        routeId: "r1",
+        name: "Boucle du parc",
+        shown: false,
+      }),
+    ).toBe(true);
+    expect(isLibraryPublication({ state: "published", routeId: "r1" })).toBe(
+      false,
+    );
+    expect(isLibraryPublication({ state: "public" })).toBe(false);
+    expect(isLibraryPublication(null)).toBe(false);
+  });
+
+  it("compte le nom comme l'API, avec les mêmes bornes", () => {
+    expect(routeNameLength("  Boucle   du\tparc  ")).toBe(14);
+    // Un émoji compte pour un caractère, comme dans normalizeRouteName.
+    expect(routeNameLength("Tour 🚴")).toBe(6);
+
+    const source = fs.readFileSync(API_ROUTE_LIBRARY_PATH, "utf8");
+    expect(source).toContain(
+      `export const ROUTE_NAME_MIN_LENGTH = ${ROUTE_NAME_MIN_LENGTH};`,
+    );
+    expect(source).toContain(
+      `export const ROUTE_NAME_MAX_LENGTH = ${ROUTE_NAME_MAX_LENGTH};`,
+    );
   });
 
   it("lit les bouts visibles du tracé dans le sens du parcours", () => {

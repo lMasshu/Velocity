@@ -120,3 +120,8 @@
     animation: none;
   }
 }
+
+/* Parcours que j'ai publié (#203) : son retrait, sous la note de masquage. */
+.sq-route-detail-remove {
+  justify-self: start;
+}

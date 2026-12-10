@@ -10,7 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Parcours from "./Parcours";
 import { apiClient } from "../../services/apiClient";
 import * as geolocation from "../../hooks/useGeolocationTracker";
-import type { NearbyLibraryRouteDto } from "../../services/libraryRoutes";
+import {
+  announceLibraryRoutesChanged,
+  type NearbyLibraryRouteDto,
+} from "../../services/libraryRoutes";
 
 vi.mock("../../hooks/useGeolocationTracker", () => ({
   useGeolocationTracker: vi.fn(),
@@ -136,6 +139,44 @@ describe("Bibliothèque de parcours", () => {
     expect(card).toHaveTextContent("Centre-ville – Salouël");
     expect(card).toHaveTextContent("Itinéraire importé");
     expect(card).not.toHaveTextContent("0 personne");
+  });
+
+  it("présente un parcours partagé sans nommer son auteur, ni compter (#203)", async () => {
+    const shared: NearbyLibraryRouteDto = {
+      ...ROUTE,
+      name: "Boucle de la Hotoie",
+      source: "published",
+      playerCount: 0,
+      completionCount: 0,
+    };
+    vi.spyOn(apiClient, "getLibraryRoutes").mockResolvedValue([
+      shared,
+      { ...shared, id: "autre", name: "Mon tour du lac", mine: true },
+    ]);
+    renderList();
+
+    const card = await screen.findByRole("link", {
+      name: /Boucle de la Hotoie/,
+    });
+    expect(card).toHaveTextContent("Partagé par un membre");
+    expect(card).not.toHaveTextContent("personne");
+    expect(
+      screen.getByRole("link", { name: /Mon tour du lac/ }),
+    ).toHaveTextContent("Partagé par vous");
+  });
+
+  it("se relit après une publication ou un retrait", async () => {
+    const list = vi
+      .spyOn(apiClient, "getLibraryRoutes")
+      .mockResolvedValueOnce([ROUTE])
+      .mockResolvedValueOnce([]);
+    renderList();
+    await screen.findByRole("link", { name: /Boucle de 5,2 km/ });
+
+    announceLibraryRoutesChanged();
+
+    expect(await screen.findByText(/Aucun parcours/)).toBeInTheDocument();
+    expect(list).toHaveBeenCalledTimes(2);
   });
 
   it("filtre par sport et par rayon, filtres gardés dans l'URL", async () => {

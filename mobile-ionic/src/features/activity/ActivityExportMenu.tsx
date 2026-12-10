@@ -11,11 +11,18 @@ import { ellipsisVertical } from "ionicons/icons";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToasts } from "../../hooks/useToasts";
+import PublishRouteModal from "../routes/PublishRouteModal";
+import { useLibraryRouteRemoval } from "../routes/useLibraryRouteRemoval";
 import {
   ApiError,
   apiClient,
   type StravaExportStatus,
 } from "../../services/apiClient";
+import {
+  announceLibraryRoutesChanged,
+  type LibraryPublication,
+} from "../../services/libraryRoutes";
+import type { TracePoint } from "../../services/traceProjection";
 import "./ActivityExportMenu.css";
 
 async function saveGpx(blob: Blob): Promise<void> {
@@ -58,22 +65,36 @@ const STATUS_MESSAGES: Partial<Record<ExportState["state"], string>> = {
   failed: "Échec de l’envoi. Vous pouvez réessayer.",
 };
 
-/**
- * Menu « ⋮ » de l'en-tête du détail, la même icône que sur le profil d'un joueur :
- * export GPX et envoi vers Strava.
- */
-export default function ActivityExportMenu({
-  activityId,
-}: {
+export interface ActivityExportMenuProps {
   activityId: string;
-}) {
-  return <ExportMenu key={activityId} activityId={activityId} />;
+  /** Tracé complet de la sortie, sous l'aperçu de publication. */
+  coordinates?: TracePoint[];
+  /** Publication dans la bibliothèque (#203) ; absente d'une API antérieure. */
+  publication?: LibraryPublication;
 }
 
-function ExportMenu({ activityId }: { activityId: string }) {
+/**
+ * Menu « ⋮ » de l'en-tête du détail, la même icône que sur le profil d'un joueur :
+ * export GPX, envoi vers Strava et publication dans la bibliothèque de parcours.
+ */
+export default function ActivityExportMenu(props: ActivityExportMenuProps) {
+  return <ExportMenu key={props.activityId} {...props} />;
+}
+
+function ExportMenu({
+  activityId,
+  coordinates = [],
+  publication,
+}: ActivityExportMenuProps) {
   const navigate = useNavigate();
   const { showToast } = useToasts();
   const [open, setOpen] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  // La fenêtre de publication s'ouvre une fois la feuille d'actions fermée : ouverte
+  // pendant sa fermeture, Ionic tenait encore la feuille pour présentée, et son piège à
+  // focus renvoyait le focus du champ du nom vers le bouton Annuler.
+  const publishAfterSheet = useRef(false);
+  const removal = useLibraryRouteRemoval();
   const [exportStatus, setExportStatus] = useState<ExportState>();
   const [busy, setBusy] = useState<"download" | "send">();
   const state = exportStatus?.state;
@@ -186,11 +207,20 @@ function ExportMenu({ activityId }: { activityId: string }) {
             handler: () => void act("send"),
           };
 
+  const libraryButtons = publicationButtons(publication, {
+    publish: () => {
+      publishAfterSheet.current = true;
+    },
+    view: (routeId) => navigate(`/parcours/${encodeURIComponent(routeId)}`),
+    remove: removal.confirmRemoval,
+    removing: removal.removing,
+  });
+
   return (
     <>
       <IonButton
         fill="clear"
-        aria-label="Options d’export de la sortie"
+        aria-label="Options de la sortie"
         onClick={() => setOpen(true)}
       >
         <IonIcon slot="icon-only" icon={ellipsisVertical} aria-hidden="true" />
@@ -198,9 +228,13 @@ function ExportMenu({ activityId }: { activityId: string }) {
       <IonActionSheet
         isOpen={open}
         cssClass="sq-export-sheet"
-        header="Exporter la sortie"
+        header="Options de la sortie"
         subHeader={state ? STATUS_MESSAGES[state] : undefined}
-        onDidDismiss={() => setOpen(false)}
+        onDidDismiss={() => {
+          setOpen(false);
+          if (publishAfterSheet.current) setPublishing(true);
+          publishAfterSheet.current = false;
+        }}
         buttons={[
           {
             text: "Télécharger le GPX",
@@ -208,9 +242,73 @@ function ExportMenu({ activityId }: { activityId: string }) {
             handler: () => void act("download"),
           },
           stravaButton,
+          ...libraryButtons,
           { text: "Annuler", role: "cancel" },
         ]}
       />
+      {/* Toujours montée : démontée pendant sa fermeture (la sortie se relit et passe à
+          « publiée »), elle n'émettrait jamais ionModalDidDismiss, et ToastHost, qui
+          attend cet événement, garderait les toasts cachés. */}
+      {publication && (
+        <PublishRouteModal
+          isOpen={publishing}
+          activityId={activityId}
+          coordinates={coordinates}
+          onClose={() => setPublishing(false)}
+          onPublished={(routeId) => {
+            setPublishing(false);
+            showToast({
+              message: "Parcours publié dans la bibliothèque.",
+              tone: "success",
+              action: {
+                label: "Voir le parcours",
+                run: () => navigate(`/parcours/${encodeURIComponent(routeId)}`),
+              },
+            });
+            announceLibraryRoutesChanged();
+          }}
+        />
+      )}
+      {removal.alert}
     </>
   );
+}
+
+interface PublicationActions {
+  publish: () => void;
+  view: (routeId: string) => void;
+  remove: (routeId: string) => void;
+  removing: boolean;
+}
+
+/** Boutons de la bibliothèque selon l'état de publication de la sortie. */
+function publicationButtons(
+  publication: LibraryPublication | undefined,
+  actions: PublicationActions,
+): ActionSheetButton[] {
+  if (publication?.state === "available")
+    return [{ text: "Publier dans la bibliothèque", handler: actions.publish }];
+  if (publication?.state !== "published") return [];
+
+  const { routeId } = publication;
+  const remove: ActionSheetButton = {
+    text: "Retirer de la bibliothèque",
+    role: "destructive",
+    disabled: actions.removing,
+    handler: () => actions.remove(routeId),
+  };
+  // Avec un grand rayon masqué, il ne reste parfois rien à montrer : le parcours
+  // reste publié mais n'apparaît plus dans la bibliothèque tant que le réglage dure.
+  if (!publication.shown)
+    return [
+      {
+        text: "Parcours publié, masqué par votre réglage de la carte",
+        disabled: true,
+      },
+      remove,
+    ];
+  return [
+    { text: "Voir le parcours publié", handler: () => actions.view(routeId) },
+    remove,
+  ];
 }

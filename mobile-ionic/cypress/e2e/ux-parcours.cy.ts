@@ -63,7 +63,11 @@ describe("Bibliothèque vers fiche de parcours", () => {
       });
     }).as("routes");
     cy.intercept("GET", `**/api/routes/${ROUTE_ID}`, route(ROUTE_ID, 5200));
-    cy.intercept("GET", `**/api/routes/${OTHER_ID}`, route(OTHER_ID, 24_000, "bike"));
+    cy.intercept(
+      "GET",
+      `**/api/routes/${OTHER_ID}`,
+      route(OTHER_ID, 24_000, "bike"),
+    );
     cy.intercept("GET", "**/api/routes/inconnu", {
       statusCode: 404,
       body: { error: "Parcours introuvable." },
@@ -145,5 +149,89 @@ describe("Bibliothèque vers fiche de parcours", () => {
       .should("be.visible")
       .and("contain", "Boucle de 5,2 km");
     cy.contains("button", "Pause").should("be.visible");
+  });
+
+  it("publie une de mes sorties dans la bibliothèque, puis la retire depuis sa fiche (#203)", () => {
+    cy.viewport(390, 844);
+    const sortie = "8aff8c77-f9cc-4551-b10a-87f2b3cf1bb1";
+    const sortieApi = `**/api/activities/${sortie}`;
+    const PUBLISHED_ID = "8b7f6a2e-0000-4000-8000-000000000003";
+    let publication: object = { state: "available" };
+
+    cy.fixture<{ coordinates: [number, number][] }>(
+      "owner-activity-detail.json",
+    ).then((activity) => {
+      cy.intercept("GET", sortieApi, (req) =>
+        req.reply({ ...activity, libraryPublication: publication }),
+      );
+      // Partie publiée : le tracé sans ses bouts, masqués autour du départ et de l'arrivée.
+      cy.intercept("GET", `${sortieApi}/route-preview`, {
+        trace: [activity.coordinates.slice(10, 45)],
+      }).as("apercu");
+    });
+    cy.intercept("GET", `${sortieApi}/strava-export`, {
+      statusCode: 422,
+      body: { error: "Tracé indisponible" },
+    });
+    cy.intercept("POST", "**/api/routes", (req) => {
+      publication = {
+        state: "published",
+        routeId: PUBLISHED_ID,
+        name: "Boucle du jardin",
+        shown: true,
+      };
+      req.reply({ statusCode: 201, body: { id: PUBLISHED_ID } });
+    }).as("publication");
+    cy.intercept("GET", `**/api/routes/${PUBLISHED_ID}`, {
+      ...route(PUBLISHED_ID, 1279),
+      name: "Boucle du jardin",
+      source: "published",
+      playerCount: 0,
+      completionCount: 0,
+      mine: true,
+    });
+    cy.intercept("DELETE", `**/api/routes/${PUBLISHED_ID}`, (req) => {
+      publication = { state: "available" };
+      req.reply({ statusCode: 204 });
+    }).as("retrait");
+
+    visitParcours(`/activites/${sortie}`);
+    cy.contains("h1", "Course à pied").should("be.visible");
+    cy.get('ion-button[aria-label="Options de la sortie"]').click();
+    cy.contains(
+      "ion-action-sheet button",
+      "Publier dans la bibliothèque",
+    ).click();
+
+    // L'aperçu montre ce que verront les autres joueurs, avant tout envoi.
+    cy.wait("@apercu");
+    cy.get('ion-modal svg[aria-label^="Aperçu du parcours publié"]').should(
+      "be.visible",
+    );
+    cy.contains("ion-modal button", "Publier le parcours").should(
+      "be.disabled",
+    );
+    // Défilement au centre : en haut, le champ passerait sous l'en-tête de la fenêtre.
+    cy.get(".sq-publish-route-input").type("Boucle du jardin", {
+      scrollBehavior: "center",
+    });
+    cy.contains("ion-modal button", "Publier le parcours").click();
+    cy.wait("@publication")
+      .its("request.body")
+      .should("deep.equal", { activityId: sortie, name: "Boucle du jardin" });
+    cy.contains("Parcours publié dans la bibliothèque.").should("be.visible");
+
+    // Le détail se relit : le menu ouvre désormais le parcours publié.
+    cy.get('ion-button[aria-label="Options de la sortie"]').click();
+    cy.contains("ion-action-sheet button", "Voir le parcours publié").click();
+    cy.location("pathname").should("eq", `/parcours/${PUBLISHED_ID}`);
+    cy.get(".sq-route-detail h1").should("have.text", "Boucle du jardin");
+    cy.contains(".sq-route-detail", "Partagé par vous").should("be.visible");
+
+    cy.contains("button", "Retirer de la bibliothèque").click();
+    cy.contains("ion-alert:not(.overlay-hidden) button", "Retirer").click();
+    cy.wait("@retrait");
+    cy.location("pathname").should("eq", "/parcours");
+    cy.contains("Parcours retiré de la bibliothèque.").should("be.visible");
   });
 });

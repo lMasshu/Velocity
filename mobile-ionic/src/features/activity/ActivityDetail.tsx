@@ -17,7 +17,9 @@ import { useAuth } from "../../auth/authContext";
 import ActivityDetailAthlete from "./ActivityDetailAthlete";
 import ActivityDetailReport from "./ActivityDetailReport";
 import ActivityDetailSkeleton from "./ActivityDetailSkeleton";
-import ActivityExportMenu from "./ActivityExportMenu";
+import ActivityExportMenu, {
+  type ActivityExportMenuProps,
+} from "./ActivityExportMenu";
 import FriendsBackButton from "../../components/FriendsBackButton";
 import type { ActivityDetailData } from "../../services/activityDetail";
 import {
@@ -36,6 +38,7 @@ import {
   ApiError,
   type FriendActivityDetailDto,
 } from "../../services/apiClient";
+import { LIBRARY_ROUTES_CHANGED_EVENT } from "../../services/libraryRoutes";
 import { TRACK_PRIVACY_CHANGED_EVENT } from "../../services/trackPrivacy";
 import {
   getLocalActivity,
@@ -227,8 +230,8 @@ function OwnerActivityContent({
 }: {
   activityId: string;
   playerId: string;
-  /** Identifiant exportable (GPX, Strava), ou undefined tant qu'il ne l'est pas. */
-  onExportable: (activityId: string | undefined) => void;
+  /** Sortie exportable (GPX, Strava) et publiable, ou undefined tant qu'elle ne l'est pas. */
+  onExportable: (menu: ActivityExportMenuProps | undefined) => void;
 }) {
   const [view, setView] = useState<OwnerView>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -283,14 +286,21 @@ function OwnerActivityContent({
   }, [playerId, activityId, attempt]);
 
   const pending = view.status === "ready" && view.activity.pendingSync;
-  const exportableId =
-    view.status === "ready" &&
-    !view.summaryOnly &&
-    !view.activity.pendingSync &&
-    !view.activity.syncRejection
-      ? view.activity.id
-      : undefined;
-  useEffect(() => onExportable(exportableId), [exportableId, onExportable]);
+  const exportable = useMemo<ActivityExportMenuProps | undefined>(
+    () =>
+      view.status === "ready" &&
+      !view.summaryOnly &&
+      !view.activity.pendingSync &&
+      !view.activity.syncRejection
+        ? {
+            activityId: view.activity.id,
+            coordinates: view.activity.coordinates,
+            publication: view.activity.libraryPublication,
+          }
+        : undefined,
+    [view],
+  );
+  useEffect(() => onExportable(exportable), [exportable, onExportable]);
 
   useEffect(() => {
     window.addEventListener("online", retry);
@@ -303,9 +313,15 @@ function OwnerActivityContent({
 
   // La fiche reste montée pendant le passage par les paramètres : un nouveau réglage de
   // la carte la fait relire, pour que les pointillés suivent le rayon choisi.
+  // Même relecture après une publication ou un retrait dans la bibliothèque, depuis le
+  // menu de la sortie ou depuis la fiche du parcours, pour que le menu suive.
   useEffect(() => {
     window.addEventListener(TRACK_PRIVACY_CHANGED_EVENT, retry);
-    return () => window.removeEventListener(TRACK_PRIVACY_CHANGED_EVENT, retry);
+    window.addEventListener(LIBRARY_ROUTES_CHANGED_EVENT, retry);
+    return () => {
+      window.removeEventListener(TRACK_PRIVACY_CHANGED_EVENT, retry);
+      window.removeEventListener(LIBRARY_ROUTES_CHANGED_EVENT, retry);
+    };
   }, [retry]);
 
   if (view.status === "ready") {
@@ -328,7 +344,7 @@ function OwnerActivityDetail({ activityId }: { activityId: string }) {
   const { player } = useAuth();
   const fromHome =
     new URLSearchParams(useLocation().search).get("depuis") === "accueil";
-  const [exportableId, setExportableId] = useState<string>();
+  const [exportable, setExportable] = useState<ActivityExportMenuProps>();
 
   return (
     <>
@@ -342,9 +358,7 @@ function OwnerActivityDetail({ activityId }: { activityId: string }) {
             }
           />
         }
-        actions={
-          exportableId && <ActivityExportMenu activityId={exportableId} />
-        }
+        actions={exportable && <ActivityExportMenu {...exportable} />}
       />
       <IonContent>
         <main className="sq-activity-detail">
@@ -353,7 +367,7 @@ function OwnerActivityDetail({ activityId }: { activityId: string }) {
               key={`${player.id}/${activityId}`}
               playerId={player.id}
               activityId={activityId}
-              onExportable={setExportableId}
+              onExportable={setExportable}
             />
           )}
         </main>
