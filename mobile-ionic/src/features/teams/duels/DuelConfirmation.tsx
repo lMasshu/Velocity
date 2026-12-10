@@ -1,5 +1,10 @@
 import { IonIcon } from "@ionic/react";
-import { eyeOutline, timeOutline } from "ionicons/icons";
+import {
+  eyeOutline,
+  flagOutline,
+  stopwatchOutline,
+  syncOutline,
+} from "ionicons/icons";
 import { useId, useLayoutEffect, useRef } from "react";
 import type { DuelDetailDto } from "../../../services/teamsDto";
 import { teamSportNoun } from "../teamFormat";
@@ -58,58 +63,83 @@ export default function DuelConfirmation({
       className="sq-duel-confirm"
       aria-labelledby={titleId}
     >
-      <h5 id={titleId} className="sq-duel-block-title">
-        Confirmer ta participation
-      </h5>
-      <p className="sq-duel-text">
-        Ton équipe {duel.myTeam.name} affronte l’équipe {duel.opponent.name} en{" "}
-        {sport}. Tu fais partie de la sélection, mais elle ne suffit pas : c’est
-        à toi de confirmer.
-      </p>
-
-      <ul className="sq-duel-confirm-points" role="list">
-        <li>
-          <IonIcon icon={timeOutline} aria-hidden="true" />
-          <span>
-            <strong>{DUEL_COMPETITION_DURATION} de compétition</strong> : seules
-            tes sorties de {sport} commencées pendant ces{" "}
-            {DUEL_COMPETITION_DURATION} comptent.
-          </span>
-        </li>
-        <li>
-          <IonIcon icon={timeOutline} aria-hidden="true" />
-          <span>
-            <strong>Puis {DUEL_SYNC_DURATION} de synchronisation</strong> : une
-            sortie faite hors ligne pendant la compétition compte encore si elle
-            est envoyée avant la fin.
-          </span>
-        </li>
-      </ul>
-
-      {startsNow ? (
-        <p className="sq-duel-text">
-          Tu es le dernier participant attendu : le duel commencera dès ta
-          confirmation. Compétition jusqu’au {competitionEnd}, synchronisation
-          jusqu’au {syncEnd} (heure locale).
+      <header className="sq-duel-confirm-head">
+        <h5 id={titleId} className="sq-duel-block-title">
+          Confirmer ta participation
+        </h5>
+        <p className="sq-duel-lead">
+          Ton équipe {duel.myTeam.name} affronte l’équipe {duel.opponent.name}{" "}
+          en {sport}. Tu fais partie de la sélection, mais elle ne suffit pas :
+          c’est à toi de confirmer.
         </p>
-      ) : (
-        <>
-          <p className="sq-duel-text">
-            Le duel commencera quand chaque équipe comptera{" "}
-            {formatConfirmedParticipants(duel.participantCount)}, au plus tard
-            le {formatDuelMoment(duel.pendingUntil, now)} : sinon, il sera
-            annulé.
-          </p>
-          <p className="sq-duel-text">
-            S’il commençait maintenant : compétition jusqu’au {competitionEnd},
-            synchronisation jusqu’au {syncEnd} (heure locale).
-          </p>
-        </>
-      )}
+      </header>
+
+      <ol className="sq-duel-steps" aria-label="Déroulé du duel">
+        <li className="sq-duel-step">
+          <span className="sq-duel-step-icon" aria-hidden="true">
+            <IonIcon icon={flagOutline} />
+          </span>
+          <div className="sq-duel-step-body">
+            <p className="sq-duel-step-title">Départ</p>
+            {startsNow ? (
+              <p className="sq-duel-step-text">
+                Tu es le dernier participant attendu : le duel commencera dès ta
+                confirmation.
+              </p>
+            ) : (
+              <>
+                <p className="sq-duel-step-text">
+                  Quand chaque équipe comptera{" "}
+                  {formatConfirmedParticipants(duel.participantCount)}.
+                </p>
+                <p className="sq-duel-step-date">
+                  Au plus tard le {formatDuelMoment(duel.pendingUntil, now)},
+                  sinon il sera annulé.
+                </p>
+              </>
+            )}
+          </div>
+        </li>
+        <li className="sq-duel-step">
+          <span className="sq-duel-step-icon" aria-hidden="true">
+            <IonIcon icon={stopwatchOutline} />
+          </span>
+          <div className="sq-duel-step-body">
+            <p className="sq-duel-step-title">
+              {DUEL_COMPETITION_DURATION} de compétition
+            </p>
+            <p className="sq-duel-step-text">
+              Seules tes sorties de {sport} commencées pendant ces{" "}
+              {DUEL_COMPETITION_DURATION} comptent.
+            </p>
+            <p className="sq-duel-step-date">
+              Jusqu’au {competitionEnd}
+              {startsNow ? "." : ", s’il commençait maintenant."}
+            </p>
+          </div>
+        </li>
+        <li className="sq-duel-step">
+          <span className="sq-duel-step-icon" aria-hidden="true">
+            <IonIcon icon={syncOutline} />
+          </span>
+          <div className="sq-duel-step-body">
+            <p className="sq-duel-step-title">
+              {DUEL_SYNC_DURATION} de synchronisation
+            </p>
+            <p className="sq-duel-step-text">
+              Une sortie faite hors ligne pendant la compétition compte encore
+              si elle est envoyée avant la fin.
+            </p>
+            <p className="sq-duel-step-date">Jusqu’au {syncEnd}.</p>
+          </div>
+        </li>
+      </ol>
+      <p className="sq-team-hint">Dates en heure locale.</p>
 
       <div className="sq-duel-privacy">
         <IonIcon icon={eyeOutline} aria-hidden="true" />
         <div>
+          <p className="sq-duel-privacy-title">Ce que l’équipe adverse verra</p>
           <p>
             Ta distance alimentera le total de ton équipe, visible par l’équipe
             adverse. Ni tes sorties ni leur tracé ne lui sont montrés.
