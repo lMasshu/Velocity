@@ -5,6 +5,7 @@ import type {
   TrackSegment,
 } from "../data/activityRecording";
 import { SPORTS } from "./activityStats";
+import { isLibraryPublication, type LibraryPublication } from "./libraryRoutes";
 import { toTracePieces } from "./trackPrivacy";
 
 type Sample = Pick<
@@ -37,6 +38,8 @@ export type ActivityDetailData = Pick<
   recording?: Recording;
   external?: { deviceName?: string };
   xpEarned?: number;
+  /** Publication dans la bibliothèque (#203) ; absente d'une sortie locale ou d'une API antérieure. */
+  libraryPublication?: LibraryPublication;
 };
 
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -104,6 +107,8 @@ export function isActivityDetail(value: unknown): value is ActivityDetailData {
     (value.followerTrace === undefined ||
       value.followerTrace === null ||
       toTracePieces(value.followerTrace) !== null) &&
+    (value.libraryPublication === undefined ||
+      isLibraryPublication(value.libraryPublication)) &&
     Array.isArray(value.coordinates) &&
     value.coordinates.every(
       (point: unknown) => Array.isArray(point) && position(point[0], point[1]),

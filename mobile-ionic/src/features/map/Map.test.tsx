@@ -34,6 +34,8 @@ vi.mock("../../hooks/useGeolocationTracker", () => ({
 }));
 const mapCalls = vi.hoisted(() => ({
   fitBounds: [] as unknown[][],
+  /** Points ajoutés au cadre du dernier `fitBounds`. */
+  bounds: [] as unknown[],
   markers: [] as { element: HTMLElement; rotation: number }[],
 }));
 vi.mock("mapbox-gl", () => ({
@@ -55,7 +57,11 @@ vi.mock("mapbox-gl", () => ({
       once() {}
     },
     LngLatBounds: class {
-      extend() {
+      constructor(point?: unknown) {
+        mapCalls.bounds.push(point);
+      }
+      extend(point: unknown) {
+        mapCalls.bounds.push(point);
         return this;
       }
     },
@@ -679,6 +685,7 @@ it("should automatically start workout when arriving with autoStart state from H
 it("lancée depuis un parcours : vue Carte, tracé cadré et parcours masquable", async () => {
   localStorage.clear();
   mapCalls.fitBounds.length = 0;
+  mapCalls.bounds.length = 0;
   render(
     <MemoryRouter
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
@@ -692,10 +699,16 @@ it("lancée depuis un parcours : vue Carte, tracé cadré et parcours masquable"
             guideRoute: {
               id: "r1",
               title: "Boucle de 12 km",
-              coordinates: [
-                [4.83, 45.75],
-                [4.85, 45.77],
-                [4.83, 45.75],
+              // Deux morceaux visibles : le départ de l'auteur est masqué.
+              pieces: [
+                [
+                  [4.83, 45.75],
+                  [4.85, 45.77],
+                ],
+                [
+                  [4.86, 45.76],
+                  [4.84, 45.74],
+                ],
               ],
             },
           },
@@ -714,6 +727,9 @@ it("lancée depuis un parcours : vue Carte, tracé cadré et parcours masquable"
   expect(screen.getByText("Pause")).toBeInTheDocument();
   expect(isWorkoutInProgress()).toBe(true);
   expect(mapCalls.fitBounds).toHaveLength(1);
+  // Le cadre couvre les deux morceaux.
+  expect(mapCalls.bounds).toContainEqual([4.85, 45.77]);
+  expect(mapCalls.bounds).toContainEqual([4.84, 45.74]);
 
   fireEvent.click(screen.getByRole("button", { name: "Masquer le parcours" }));
   expect(screen.queryByText(/Parcours suivi/)).not.toBeInTheDocument();

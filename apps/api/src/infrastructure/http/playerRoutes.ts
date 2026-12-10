@@ -42,6 +42,8 @@ export function registerPlayerRoutes(
   playerRepo: IPlayerRepository,
   teamRepo: ITeamRepository,
   avatarService: AvatarService,
+  /** Appelé après chaque réglage de la carte enregistré ; ne doit pas échouer. */
+  onTrackPrivacyChanged: (playerId: string) => Promise<void>,
 ): void {
   // 3. Player routes
   app.get('/api/players/me', { preHandler: authenticate }, async (req, reply) => {
@@ -86,6 +88,8 @@ export function registerPlayerRoutes(
       return reply.status(401).send({ error: 'Authentification requise' });
     }
     const player = await playerRepo.updateTrackPrivacy(req.user.sub, parsed.data);
+    // Les parcours de la bibliothèque créés par ce joueur suivent son nouveau rayon.
+    await onTrackPrivacyChanged(req.user.sub);
     return toPlayerProfile(player);
   });
 

@@ -211,7 +211,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   const duelService = new DuelService(duelRepo, moderationRepo, notificationRepo, { now: deps.teamClock });
   const notificationService = new NotificationService(notificationRepo, deps.achievementRepo);
   const avatarService = new AvatarService(defaultAvatarRepo(deps, playerRepo));
-  const routeLibrary = new RouteLibraryService(defaultRouteLibraryRepo(deps, activityRepo));
+  const routeLibrary = new RouteLibraryService(defaultRouteLibraryRepo(deps, activityRepo, playerRepo));
   /**
    * Rattache la sortie à son parcours sans retarder ni faire échouer l'enregistrement :
    * une sortie manquée est rattrapée au prochain démarrage de l'API (index.ts).
@@ -221,6 +221,21 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       await routeLibrary.recordActivity(activity);
     } catch (error) {
       console.error('Rattachement de la sortie à la bibliothèque de parcours impossible', error);
+    }
+  };
+  /**
+   * Recalcule le tracé public des parcours créés par le joueur après un changement de rayon.
+   * Un échec ne refuse pas le réglage, déjà enregistré : le prochain démarrage de l'API
+   * reprend les parcours dont le rayon ne suit plus celui de leur auteur (index.ts).
+   */
+  const refreshFounderRoutes = async (playerId: string) => {
+    try {
+      const { failures } = await routeLibrary.refreshPublicTraces(playerId);
+      for (const { routeId, error } of failures) {
+        console.error(`Tracé public du parcours ${routeId} non recalculé`, error);
+      }
+    } catch (error) {
+      console.error('Recalcul des tracés publics de la bibliothèque impossible', error);
     }
   };
 
@@ -273,7 +288,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     });
   }
 
-  registerPlayerRoutes(app, authenticate, playerRepo, teamRepo, avatarService);
+  registerPlayerRoutes(app, authenticate, playerRepo, teamRepo, avatarService, refreshFounderRoutes);
   registerAchievementRoutes(app, authenticate, playerRepo, deps.achievementRepo);
   registerRewardRoutes(app, authenticate, deps.rewardRepo);
   registerSocialRoutes(app, authenticate, socialService);
@@ -298,7 +313,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   registerModerationRoutes(app, authenticate, moderationService);
   registerStravaRoutes(app, authenticate, deps.strava);
   registerAdminRoutes(app, authenticate, deps.adminRepo, playerRepo, refreshRaids);
-  registerRouteLibraryRoutes(app, authenticate, routeLibrary);
+  registerRouteLibraryRoutes(app, authenticate, { routeLibrary, activities: activityRepo, players: playerRepo });
   registerTeamRoutes(app, authenticate, teamService);
   registerDuelRoutes(app, authenticate, duelService);
   registerNotificationRoutes(app, authenticate, notificationService);
@@ -315,6 +330,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     notificationService,
     questRepo,
     recordRoute,
+    routePublication: (activity) => routeLibrary.publicationOf(activity),
     stravaExports: deps.stravaExports,
   });
   registerQuestRoutes(app, authenticate, playerRepo, questRepo);
@@ -326,9 +342,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
 function defaultRouteLibraryRepo(
   deps: AppDependencies,
   activityRepo: IActivityRepository,
+  playerRepo: IPlayerRepository,
 ): RouteLibraryRepository {
   if (deps.routeLibraryRepo) return deps.routeLibraryRepo;
-  if (activityRepo instanceof InMemoryActivityRepository) return new InMemoryRouteLibraryRepository();
+  if (activityRepo instanceof InMemoryActivityRepository) return new InMemoryRouteLibraryRepository(playerRepo);
   throw new Error('routeLibraryRepo requis quand les activités ne sont pas en mémoire');
 }
 

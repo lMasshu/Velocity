@@ -874,7 +874,7 @@ describe("Découverte et conversation entre amis", () => {
       cy.get("circle.sq-activity-trace-cursor").should("not.exist");
 
       // Ni export ni réglage : la sortie n'appartient pas au joueur connecté.
-      cy.get('[aria-label="Options d’export de la sortie"]').should(
+      cy.get('[aria-label="Options de la sortie"]').should(
         "not.exist",
       );
       cy.contains("a", "Régler la carte de tes sorties").should("not.exist");

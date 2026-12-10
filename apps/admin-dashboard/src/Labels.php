@@ -83,6 +83,7 @@ final class Labels
         'raid.updated' => 'Défi collectif modifié',
         'raid.image_updated' => 'Image du défi mise à jour',
         'raid.image_removed' => 'Image du défi supprimée',
+        'route.removed' => 'Parcours retiré de la bibliothèque',
         'account.warned' => 'Compte averti',
         'account.suspended' => 'Compte suspendu',
         'account.banned' => 'Compte banni',

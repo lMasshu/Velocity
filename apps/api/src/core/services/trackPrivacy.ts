@@ -27,7 +27,7 @@ import { createHmac } from 'node:crypto';
 import type { CoordinatePair } from '../entities/activity.js';
 import type { TrackPrivacy } from '../entities/player.js';
 import type { ActivitySeries, SeriesPoint } from './activitySeries.js';
-import { simplifyTrack } from './routeLibrary.js';
+import { simplifyLine } from './trackSimplification.js';
 
 /** Points gardés au plus dans la vignette d'une sortie, avant découpage. */
 export const THUMBNAIL_MAX_POINTS = 200;
@@ -61,6 +61,12 @@ const FIELD_TURNS = 4;
 const EARTH_RADIUS_METERS = 6_371_000;
 const RAD = Math.PI / 180;
 const UINT32_RANGE = 2 ** 32;
+
+/** Rayon choisi et graine du joueur : tout ce que demande le tirage d'un disque. */
+export interface MaskSettings {
+  maskMeters: number;
+  seed: string;
+}
 
 /** Zone masquée : aucun point visible ne s'y trouve. */
 export interface MaskDisc {
@@ -139,7 +145,7 @@ function displaced([longitude, latitude]: CoordinatePair, [east, north]: [number
 }
 
 /** Disque masqué autour d'une extrémité de la sortie ; aucun avec un rayon de 0. */
-export function maskDisc(end: CoordinatePair, privacy: Pick<TrackPrivacy, 'maskMeters' | 'seed'>): MaskDisc | null {
+export function maskDisc(end: CoordinatePair, privacy: MaskSettings): MaskDisc | null {
   if (privacy.maskMeters <= 0) return null;
   const offset = centerOffset(privacy.seed, end, privacy.maskMeters);
   return {
@@ -152,7 +158,7 @@ export function maskDisc(end: CoordinatePair, privacy: Pick<TrackPrivacy, 'maskM
  * Disques des extrémités données : départ et arrivée du tracé, et ceux de l'enregistrement
  * quand ils en diffèrent. Deux extrémités identiques ne donnent qu'un disque.
  */
-export function maskDiscs(ends: CoordinatePair[], privacy: Pick<TrackPrivacy, 'maskMeters' | 'seed'>): MaskDisc[] {
+export function maskDiscs(ends: CoordinatePair[], privacy: MaskSettings): MaskDisc[] {
   const distinct = ends.filter(
     (end, index) => ends.findIndex(([longitude, latitude]) => longitude === end[0] && latitude === end[1]) === index,
   );
@@ -236,6 +242,11 @@ function pointAt(a: CoordinatePair, b: CoordinatePair, fraction: number): Coordi
   if (fraction <= 0) return a;
   if (fraction >= 1) return b;
   return [a[0] + (b[0] - a[0]) * fraction, a[1] + (b[1] - a[1]) * fraction];
+}
+
+/** Longueur totale de morceaux de tracé, en mètres. */
+function piecesMeters(pieces: CoordinatePair[][]): number {
+  return pieces.reduce((total, piece) => total + lengthMeters(piece), 0);
 }
 
 function lengthMeters(piece: CoordinatePair[]): number {
@@ -368,7 +379,9 @@ export function seriesPositions(series: ActivitySeries): CoordinatePair[][] {
     .filter((piece) => piece.length >= 2);
 }
 
-const roundCoordinate = (value: number) => Math.round(value * 1e6) / 1e6;
+/** Au millionième de degré, soit le dixième de mètre. */
+const roundPiece = (piece: CoordinatePair[]): CoordinatePair[] =>
+  piece.map(([longitude, latitude]) => [Math.round(longitude * 1e6) / 1e6, Math.round(latitude * 1e6) / 1e6]);
 
 /**
  * Vignette du fil : tracé allégé à {@link THUMBNAIL_MAX_POINTS} points puis découpé, arrondi
@@ -381,8 +394,36 @@ export function followerThumbnail(
 ): CoordinatePair[][] | null {
   if (!sharesTrack(privacy) || track.length < 2) return null;
   const discs = maskDiscs([track[0], track[track.length - 1]], privacy);
-  const pieces = clipTrack([simplifyTrack(track, THUMBNAIL_MAX_POINTS)], discs);
-  const visible = pieces.reduce((total, piece) => total + lengthMeters(piece), 0);
-  if (visible < MIN_VISIBLE_METERS) return null;
-  return pieces.map((piece) => piece.map(([longitude, latitude]) => [roundCoordinate(longitude), roundCoordinate(latitude)]));
+  const pieces = clipTrack([simplifyLine(track, THUMBNAIL_MAX_POINTS)], discs);
+  return piecesMeters(pieces) < MIN_VISIBLE_METERS ? null : pieces.map(roundPiece);
+}
+
+// ---------------------------------------------------------------------------
+// Bibliothèque de parcours
+// ---------------------------------------------------------------------------
+
+/**
+ * Rayon masqué minimal d'un parcours de la bibliothèque, ouverte à tous les joueurs : un
+ * rayon de 0 ou 100 m, choisi pour ses abonnés, n'y suffit pas.
+ */
+export const LIBRARY_MIN_MASK_METERS = 200;
+
+/** Rayon appliqué aux parcours créés par un joueur : le sien, 200 m au moins. */
+export function libraryMaskMeters(maskMeters: number): number {
+  return Math.max(LIBRARY_MIN_MASK_METERS, maskMeters);
+}
+
+/**
+ * Tracé public d'un parcours créé par une sortie : ses morceaux hors des disques de son
+ * départ et de son arrivée, tirés avec la graine de l'auteur et son rayon, 200 m au moins.
+ * À partir de 200 m, ce sont les disques de sa carte : le parcours et la carte ne laissent
+ * pas retrouver deux cercles différents autour du même départ. Vide quand il reste moins de {@link MIN_VISIBLE_METERS} visibles :
+ * le parcours n'est alors ni listé ni ouvert. Le tracé reçu est déjà allégé
+ * (`simplifyTrack`) : aucun raccourci tracé après le découpage ne traverse un disque.
+ */
+export function libraryRouteTrace(track: CoordinatePair[], founder: MaskSettings): CoordinatePair[][] {
+  if (track.length < 2) return [];
+  const privacy = { maskMeters: libraryMaskMeters(founder.maskMeters), seed: founder.seed };
+  const pieces = clipTrack([track], maskDiscs([track[0], track[track.length - 1]], privacy));
+  return piecesMeters(pieces) < MIN_VISIBLE_METERS ? [] : pieces.map(roundPiece);
 }

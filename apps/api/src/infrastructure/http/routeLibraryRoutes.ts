@@ -1,12 +1,18 @@
-import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
+import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fastify';
 import { z } from 'zod';
-import { ACTIVITY_TYPES } from '../../core/entities/activity.js';
+import { ACTIVITY_TYPES, type Activity, type CoordinatePair } from '../../core/entities/activity.js';
+import type { IActivityRepository } from '../../core/ports/activityRepository.js';
+import type { IPlayerRepository } from '../../core/ports/playerRepository.js';
 import {
   isLibrarySport,
   ROUTE_DEFAULT_RADIUS_KM,
   ROUTE_DEFAULT_SORT,
+  ROUTE_NAME_MAX_LENGTH,
+  ROUTE_NAME_MIN_LENGTH,
+  ROUTE_PUBLISH_MAX_PER_PLAYER,
   ROUTE_RADIUS_KM,
   ROUTE_SORTS,
+  trackLengthMeters,
   type PublishedRoute,
   type RouteLibraryService,
 } from '../../core/services/routeLibrary.js';
@@ -22,15 +28,56 @@ const listQuery = z.object({
   sort: z.enum(ROUTE_SORTS).default(ROUTE_DEFAULT_SORT),
 });
 const routeParams = z.object({ id: z.string().uuid() });
+const activityParams = z.object({ id: z.string().uuid() });
+/** Le nom est vérifié par le cœur (`normalizeRouteName`) ; ici, seulement borné. */
+const publishBody = z.object({
+  activityId: z.string().uuid(),
+  name: z.string().max(500),
+});
 
-/** Liste blanche : aucun champ ajouté plus tard au cœur n'est exposé par accident. */
-function routeResponse(route: PublishedRoute) {
+const ACTIVITY_NOT_FOUND = { error: 'Sortie introuvable.' };
+const ROUTE_NOT_FOUND = { error: 'Parcours introuvable.' };
+const NOT_ELIGIBLE = {
+  code: 'ROUTE_NOT_ELIGIBLE',
+  error: 'Seule une sortie GPS d’au moins 1 km, hors natation, peut devenir un parcours.',
+};
+const TOO_SHORT = {
+  code: 'ROUTE_TOO_SHORT_VISIBLE',
+  error:
+    'Une fois le départ et l’arrivée masqués, il resterait moins de 200 m de tracé visible : cette sortie ne peut pas être publiée.',
+};
+const alreadyPublished = (routeId: string) => ({
+  code: 'ROUTE_ALREADY_PUBLISHED',
+  error: 'Cette sortie est déjà publiée dans la bibliothèque.',
+  routeId,
+});
+
+/** Plus long morceau visible : un client antérieur à #120 ne dessine qu'une seule ligne. */
+function longestPiece(trace: CoordinatePair[][]): CoordinatePair[] {
+  let longest: CoordinatePair[] = [];
+  let longestMeters = -1;
+  for (const piece of trace) {
+    const meters = trackLengthMeters(piece);
+    if (meters > longestMeters) {
+      longest = piece;
+      longestMeters = meters;
+    }
+  }
+  return longest;
+}
+
+/**
+ * Liste blanche : aucun champ ajouté plus tard au cœur n'est exposé par accident. L'auteur
+ * d'un parcours publié n'est jamais renvoyé : seul lui-même lit `mine: true`.
+ */
+function routeResponse(route: PublishedRoute, viewerId: string) {
   return {
     id: route.id,
     activityType: route.activityType,
     name: route.name,
     source: route.source,
-    coordinates: route.coordinates,
+    trace: route.trace,
+    coordinates: longestPiece(route.trace),
     distanceMeters: route.distanceMeters,
     elevationGainMeters: route.elevationGainMeters,
     medianDurationSeconds: route.medianDurationSeconds,
@@ -38,14 +85,29 @@ function routeResponse(route: PublishedRoute) {
     playerCount: route.playerCount,
     completionCount: route.completionCount,
     difficulty: route.difficulty,
+    mine: route.publisherId === viewerId,
   };
+}
+
+export interface RouteLibraryRoutesOptions {
+  routeLibrary: RouteLibraryService;
+  /** Sorties du joueur connecté, pour les publier (#203). */
+  activities: Pick<IActivityRepository, 'findById'>;
+  /** Réglage de la carte de l'auteur, pour l'aperçu de ce que verront les autres joueurs. */
+  players: Pick<IPlayerRepository, 'findById'>;
 }
 
 export function registerRouteLibraryRoutes(
   app: FastifyInstance,
   authenticate: preHandlerHookHandler,
-  routeLibrary: RouteLibraryService,
+  { routeLibrary, activities, players }: RouteLibraryRoutesOptions,
 ): void {
+  /** Sortie du joueur connecté ; celle d'un autre joueur est introuvable, comme une inconnue. */
+  const ownActivity = async (id: string, playerId: string): Promise<Activity | null> => {
+    const activity = await activities.findById(id);
+    return activity && activity.playerId === playerId ? activity : null;
+  };
+
   app.get('/api/routes', { preHandler: authenticate }, async (req, reply) => {
     const parsed = listQuery.safeParse(req.query);
     if (!parsed.success) return reply.status(400).send({ error: 'Position, rayon, sport ou tri invalide.' });
@@ -58,7 +120,7 @@ export function registerRouteLibraryRoutes(
     });
     return {
       routes: routes.map((route) => ({
-        ...routeResponse(route),
+        ...routeResponse(route, req.user.sub),
         distanceFromOriginMeters: route.distanceFromOriginMeters,
       })),
     };
@@ -67,7 +129,81 @@ export function registerRouteLibraryRoutes(
   app.get('/api/routes/:id', { preHandler: authenticate }, async (req, reply) => {
     const parsed = routeParams.safeParse(req.params);
     const route = parsed.success ? await routeLibrary.getRoute(parsed.data.id) : null;
-    if (!route) return reply.status(404).send({ error: 'Parcours introuvable.' });
-    return routeResponse(route);
+    if (!route) return reply.status(404).send(ROUTE_NOT_FOUND);
+    return routeResponse(route, req.user.sub);
   });
+
+  // Ce que verront les autres joueurs si l'auteur publie la sortie, calculé par le serveur :
+  // la graine du masquage ne quitte jamais l'API.
+  app.get('/api/activities/:id/route-preview', { preHandler: authenticate }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const parsed = activityParams.safeParse(req.params);
+    const [activity, author] = parsed.success
+      ? await Promise.all([ownActivity(parsed.data.id, req.user.sub), players.findById(req.user.sub)])
+      : [null, null];
+    // Sans réglage lu, la publication elle-même échouerait (`author-not-found`).
+    if (!activity || !author?.trackPrivacy) return reply.status(404).send(ACTIVITY_NOT_FOUND);
+
+    const preview = await routeLibrary.previewPublication(activity, author.trackPrivacy);
+    switch (preview.status) {
+      case 'ready':
+        return { trace: preview.trace };
+      case 'not-eligible':
+        return reply.status(422).send(NOT_ELIGIBLE);
+      case 'already-published':
+        return reply.status(409).send(alreadyPublished(preview.routeId));
+      case 'too-short':
+        return reply.status(422).send(TOO_SHORT);
+    }
+  });
+
+  app.post(
+    '/api/routes',
+    { preHandler: authenticate, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const parsed = publishBody.safeParse(req.body);
+      if (!parsed.success) return reply.status(400).send({ error: 'Sortie ou nom du parcours invalide.' });
+      const activity = await ownActivity(parsed.data.activityId, req.user.sub);
+      if (!activity) return reply.status(404).send(ACTIVITY_NOT_FOUND);
+
+      const outcome = await routeLibrary.publish(activity, parsed.data.name);
+      return sendPublishOutcome(reply, outcome);
+    },
+  );
+
+  app.delete('/api/routes/:id', { preHandler: authenticate }, async (req, reply) => {
+    const parsed = routeParams.safeParse(req.params);
+    // Un parcours d'un autre joueur est introuvable : le retrait ne dit rien de son auteur.
+    const removed = parsed.success && (await routeLibrary.removePublishedRoute(parsed.data.id, req.user.sub));
+    if (!removed) return reply.status(404).send(ROUTE_NOT_FOUND);
+    return reply.status(204).send();
+  });
+}
+
+function sendPublishOutcome(
+  reply: FastifyReply,
+  outcome: Awaited<ReturnType<RouteLibraryService['publish']>>,
+) {
+  switch (outcome.status) {
+    case 'published':
+      return reply.status(201).send({ id: outcome.routeId });
+    case 'already-published':
+      return reply.status(409).send(alreadyPublished(outcome.routeId));
+    case 'limit-reached':
+      return reply.status(409).send({
+        code: 'ROUTE_PUBLISH_LIMIT',
+        error: `Vous avez publié ${ROUTE_PUBLISH_MAX_PER_PLAYER} parcours, le maximum : retirez-en un pour en publier un autre.`,
+      });
+    case 'invalid-name':
+      return reply.status(400).send({
+        code: 'INVALID_ROUTE_NAME',
+        error: `Le nom doit compter de ${ROUTE_NAME_MIN_LENGTH} à ${ROUTE_NAME_MAX_LENGTH} caractères, dont au moins une lettre ou un chiffre, sans caractère invisible.`,
+      });
+    case 'not-eligible':
+      return reply.status(422).send(NOT_ELIGIBLE);
+    case 'too-short':
+      return reply.status(422).send(TOO_SHORT);
+    case 'author-not-found':
+      return reply.status(404).send(ACTIVITY_NOT_FOUND);
+  }
 }

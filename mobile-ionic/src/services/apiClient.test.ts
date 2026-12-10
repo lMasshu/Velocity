@@ -313,6 +313,14 @@ describe("ApiClient", () => {
       activityType: "run",
       name: null,
       source: "community",
+      // Réponse de l'API depuis #120 : morceaux visibles, et plus long morceau pour les
+      // versions antérieures de l'application.
+      trace: [
+        [
+          [4.83, 45.75],
+          [4.84, 45.76],
+        ],
+      ],
       coordinates: [
         [4.83, 45.75],
         [4.84, 45.76],
@@ -371,6 +379,52 @@ describe("ApiClient", () => {
       await expect(client.getLibraryRoute(route.id)).rejects.toMatchObject({
         status: 404,
       });
+    });
+
+    it("demande l'aperçu, publie et retire un parcours (#203)", async () => {
+      client.setAuthToken("jwt");
+      const activityId = "55555555-5555-4555-8555-555555555555";
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse(200, { trace: route.trace }),
+      );
+      expect(await client.getRoutePreview(activityId)).toEqual(route.trace);
+      expect(fetchMock.mock.calls[0][0]).toMatch(
+        new RegExp(`/api/activities/${activityId}/route-preview$`),
+      );
+
+      fetchMock.mockResolvedValueOnce(jsonResponse(200, { trace: [] }));
+      await expect(client.getRoutePreview(activityId)).rejects.toThrow(
+        "Aperçu du parcours invalide.",
+      );
+
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse(422, {
+          error: "Il resterait moins de 200 m visibles.",
+          code: "ROUTE_TOO_SHORT_VISIBLE",
+        }),
+      );
+      await expect(client.getRoutePreview(activityId)).rejects.toMatchObject({
+        status: 422,
+        message: "Il resterait moins de 200 m visibles.",
+      });
+
+      fetchMock.mockResolvedValueOnce(jsonResponse(201, { id: route.id }));
+      expect(await client.publishRoute(activityId, "Boucle du parc")).toBe(
+        route.id,
+      );
+      const [url, init] = fetchMock.mock.calls[3];
+      expect(url).toMatch(/\/api\/routes$/);
+      expect(init.method).toBe("POST");
+      expect(JSON.parse(init.body)).toEqual({
+        activityId,
+        name: "Boucle du parc",
+      });
+
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+      await client.removeLibraryRoute(route.id);
+      const [removeUrl, removeInit] = fetchMock.mock.calls[4];
+      expect(removeUrl).toMatch(new RegExp(`/api/routes/${route.id}$`));
+      expect(removeInit.method).toBe("DELETE");
     });
   });
 

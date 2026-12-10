@@ -31,6 +31,20 @@ describe.skipIf(!url)('demandes RGPD PostgreSQL', () => {
                 ($2, $1, gen_random_uuid(), 'Message du correspondant')`,
         [playerId, otherId],
       );
+      // Parcours publié par le joueur (#203) et retrait d'un autre de ses parcours, au journal.
+      const { rows: [published] } = await pool.query<{ id: string }>(
+        `INSERT INTO library_routes (activity_type, name, track, start_point, end_point, is_loop,
+           founder_id, publisher_id, published_at)
+         VALUES ('run', 'Parcours à effacer', ST_GeomFromText('LINESTRING(4.83 45.75, 4.85 45.75)', 4326),
+           ST_GeogFromText('POINT(4.83 45.75)'), ST_GeogFromText('POINT(4.85 45.75)'), false, $1, $1, now())
+         RETURNING id`,
+        [playerId],
+      );
+      await pool.query(
+        `INSERT INTO admin_audit_logs (admin_id, action, target_type, target_id, details)
+         VALUES ($1, 'route.removed', 'route', gen_random_uuid(), $2::jsonb)`,
+        [officerId, JSON.stringify({ name: 'Nom retiré', publisherId: playerId })],
+      );
       await repository.submit(playerId, 'erasure', '', 'test-hash');
       requestId = (await repository.listMine(playerId))[0].id;
       expect(await repository.respond(officerId, requestId, 'erasing', 'Approbation', null)).toBe('unavailable');
@@ -44,6 +58,10 @@ describe.skipIf(!url)('demandes RGPD PostgreSQL', () => {
 
       await erasure.tick();
       expect((await pool.query('SELECT 1 FROM players WHERE id = $1', [playerId])).rowCount).toBe(0);
+      expect((await pool.query('SELECT 1 FROM library_routes WHERE id = $1', [published.id])).rowCount).toBe(0);
+      expect((await pool.query(
+        `SELECT 1 FROM admin_audit_logs WHERE details->>'publisherId' = $1`, [playerId],
+      )).rowCount).toBe(0);
       const { rows: savedMessages } = await pool.query(
         'SELECT recipient_id, body FROM private_messages WHERE sender_id = $1', [otherId],
       );
@@ -55,6 +73,7 @@ describe.skipIf(!url)('demandes RGPD PostgreSQL', () => {
       )).rowCount).toBe(0);
     } finally {
       if (requestId) await pool.query('DELETE FROM privacy_requests WHERE id = $1', [requestId]);
+      await pool.query('DELETE FROM admin_audit_logs WHERE admin_id = $1', [officerId]);
       await pool.query('DELETE FROM players WHERE id = ANY($1::uuid[])', [[playerId, officerId, otherId]]);
       await pool.end();
     }

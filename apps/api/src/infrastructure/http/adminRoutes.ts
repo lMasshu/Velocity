@@ -83,6 +83,10 @@ const raidParamsSchema = z.object({
   id: z.string().uuid('Identifiant de défi collectif invalide.'),
 });
 
+const routeParamsSchema = z.object({
+  id: z.string().uuid('Identifiant de parcours invalide.'),
+});
+
 const createRaidBodySchema = z
   .object({
     name: z.string().trim().min(2, 'Nom trop court (2 caractères minimum).').max(120, 'Nom trop long (120 caractères max).'),
@@ -405,6 +409,28 @@ export function registerAdminRoutes(
     }
     onRaidChanged?.();
     return { raid };
+  });
+
+  // Parcours publiés par les joueurs (#203) : leur nom est public, l'administration le modère.
+  app.get('/api/admin/routes', { preHandler: guard }, async (req, reply) => {
+    const parsed = listLimitQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Paramètre limit invalide.' });
+    }
+    const routes = await adminRepo!.listPublishedRoutes(parsed.data.limit);
+    return { routes };
+  });
+
+  app.delete('/api/admin/routes/:id', { preHandler: guard }, async (req, reply) => {
+    const params = routeParamsSchema.safeParse(req.params);
+    if (!params.success) {
+      return reply.code(400).send({ error: 'Identifiant de parcours invalide.' });
+    }
+    const removed = await adminRepo!.removePublishedRoute(params.data.id, req.user.sub);
+    if (!removed) {
+      return reply.code(404).send({ error: 'Parcours introuvable.' });
+    }
+    return reply.code(204).send();
   });
 
   app.get('/api/admin/audit-logs', { preHandler: guard }, async (req, reply) => {
