@@ -8,7 +8,7 @@ import {
   duelResultLabel,
   duelSummary,
   duelTimeline,
-  duelTodo,
+  duelCardAction,
   formatConfirmations,
   formatDuelFormat,
   formatDuelMoment,
@@ -170,29 +170,29 @@ describe("textes des duels", () => {
     ).toBe(false);
   });
 
-  it("met en avant ce que le joueur doit faire", () => {
-    expect(duelTodo(proposedDuel({ myTeam: { side: "challenged" } }))).toBe(
-      "À toi de répondre.",
-    );
+  it("nomme le bouton de la carte d'après l'action attendue", () => {
     expect(
-      duelTodo(
+      duelCardAction(proposedDuel({ myTeam: { side: "challenged" } })),
+    ).toBe("Répondre au duel");
+    expect(
+      duelCardAction(
         proposedDuel({
           myTeam: { side: "challenged" },
           me: { role: "member" },
         }),
       ),
-    ).toBeNull();
-    expect(duelTodo(proposedDuel())).toBeNull();
+    ).toBe("Voir le duel");
+    expect(duelCardAction(proposedDuel())).toBe("Voir le duel");
     expect(
-      duelTodo(preparingDuel({ me: { role: "member", selected: true } })),
-    ).toBe("Ta confirmation est attendue.");
+      duelCardAction(preparingDuel({ me: { role: "member", selected: true } })),
+    ).toBe("Confirmer ma participation");
     expect(
-      plain(duelTodo(preparingDuel({ myTeam: { selectedCount: 1 } }))),
-    ).toBe("Sélection à compléter : 1 joueur sur 2.");
+      duelCardAction(preparingDuel({ myTeam: { selectedCount: 1 } })),
+    ).toBe("Compléter la sélection");
     expect(
-      duelTodo(preparingDuel({ myTeam: { selectedCount: 2 } })),
-    ).toBeNull();
-    expect(duelTodo(activeDuel())).toBeNull();
+      duelCardAction(preparingDuel({ myTeam: { selectedCount: 2 } })),
+    ).toBe("Voir le duel");
+    expect(duelCardAction(activeDuel())).toBe("Voir le duel");
   });
 
   it("note la confirmation donnée, puis la contribution individuelle", () => {
@@ -297,20 +297,25 @@ describe("textes des duels", () => {
   it("écrit l'échéance ou la date clé de chaque carte", () => {
     const now = Date.now();
 
-    expect(duelCardMoment(proposedDuel(), now)).toMatch(
-      /^Réponse attendue avant le /,
-    );
-    expect(duelCardMoment(preparingDuel(), now)).toMatch(
-      /^Départ au plus tard le /,
-    );
-    expect(duelCardMoment(activeDuel(), now)).toMatch(
-      /^Fin de la compétition dans \d/,
-    );
-    expect(duelCardMoment(syncingDuel(), now)).toMatch(
-      /^Synchronisation jusqu’au /,
-    );
-    expect(duelCardMoment(closedDuel(), now)).toMatch(/^Terminé le /);
-    expect(duelCardMoment(declinedDuel(), now)).toMatch(/^Refusé le /);
-    expect(duelCardMoment(cancelledDuel(), now)).toMatch(/^Annulé le /);
+    expect(duelCardMoment(proposedDuel(), now)).toMatchObject({
+      label: "Réponse attendue avant le",
+      remaining: expect.stringMatching(/^dans \d/),
+    });
+    expect(duelCardMoment(preparingDuel(), now)).toMatchObject({
+      label: "Départ au plus tard le",
+      remaining: expect.stringMatching(/^dans \d/),
+    });
+    expect(duelCardMoment(activeDuel(), now)).toMatchObject({
+      label: "Fin de la compétition",
+      value: expect.stringMatching(/^dans \d/),
+      remaining: null,
+    });
+    expect(duelCardMoment(syncingDuel(), now)).toMatchObject({
+      label: "Synchronisation jusqu’au",
+      remaining: null,
+    });
+    expect(duelCardMoment(closedDuel(), now).label).toBe("Terminé le");
+    expect(duelCardMoment(declinedDuel(), now).label).toBe("Refusé le");
+    expect(duelCardMoment(cancelledDuel(), now).label).toBe("Annulé le");
   });
 });

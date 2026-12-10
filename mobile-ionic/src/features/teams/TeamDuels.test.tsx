@@ -176,7 +176,11 @@ describe("duels de l'équipe", () => {
     expect(proposed).toHaveTextContent(
       /Réponse attendue avant le .+ à \d\d:\d\d/,
     );
-    expect(proposed).toHaveTextContent("À toi de répondre.");
+    expect(
+      within(proposed).getByRole("button", {
+        name: "Répondre au duel contre Club des Rapides",
+      }),
+    ).toBeInTheDocument();
 
     const active = card(open, "Les Gazelles");
     expect(
@@ -237,7 +241,7 @@ describe("duels de l'équipe", () => {
     ).toHaveFocus();
   });
 
-  it("relit la liste après une action dans le détail", async () => {
+  it("déplie la carte d'un duel proposé pour y répondre, puis relit la liste", async () => {
     const proposed = proposedDuel({ myTeam: { side: "challenged" } });
     const accepted = preparingDuel({ myTeam: { side: "challenged" } });
     const getDuels = vi
@@ -248,27 +252,49 @@ describe("duels de l'équipe", () => {
     vi.spyOn(apiClient, "answerDuel").mockResolvedValue(accepted);
     renderDuels(captainTeam());
 
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Voir le duel contre Club des Rapides",
-      }),
+    const toggle = await screen.findByRole("button", {
+      name: "Répondre au duel contre Club des Rapides",
+    });
+    toggle.focus();
+    fireEvent.click(toggle);
+    // La carte se déplie sur place : la liste reste, le focus aussi.
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveFocus();
+    const unfolded = card(
+      screen.getByRole("list", { name: "Demandes de duels" }),
+      "Club des Rapides",
     );
+    expect(
+      within(unfolded).getByRole("region", {
+        name: "Duel contre Club des Rapides",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retour aux duels" }),
+    ).not.toBeInTheDocument();
+
     fireEvent.click(
-      await screen.findByRole("button", { name: "Accepter le duel" }),
+      await within(unfolded).findByRole("button", { name: "Accepter le duel" }),
     );
     expect(await screen.findByText(/^Duel accepté :/)).toBeInTheDocument();
     await waitFor(() => expect(getDuels).toHaveBeenCalledTimes(2));
 
-    fireEvent.click(screen.getByRole("button", { name: "Retour aux duels" }));
-
+    // Dépliée, la carte le reste pour lire l'issue, puis se replie à la demande.
     const updated = card(
       screen.getByRole("list", { name: "En cours et à venir" }),
       "Club des Rapides",
     );
     expect(updated).toHaveTextContent("En préparation");
-    expect(updated).toHaveTextContent(
-      "Sélection à compléter : 0 joueur sur 2.",
-    );
+    const fold = within(updated).getByRole("button", {
+      name: "Replier contre Club des Rapides",
+    });
+    fold.focus();
+    fireEvent.click(fold);
+    const reopen = within(updated).getByRole("button", {
+      name: "Compléter la sélection contre Club des Rapides",
+    });
+    expect(reopen).toHaveFocus();
+    expect(reopen).not.toHaveAttribute("aria-expanded");
   });
 
   it("propose un duel, l'annonce et relit la liste", async () => {
@@ -319,10 +345,44 @@ describe("duels de l'équipe", () => {
     expect(propose).toHaveBeenCalledOnce();
     expect(toggle).toHaveFocus();
     expect(toggle).toHaveAttribute("aria-expanded", "false");
+    // Aucun duel accepté : le groupe ouvert ne contient que des demandes.
     expect(
-      await screen.findByRole("list", { name: "En cours et à venir" }),
+      await screen.findByRole("list", { name: "Demandes de duels" }),
     ).toHaveTextContent("Contre Club des Rapides");
     expect(getDuels).toHaveBeenCalledTimes(2);
+  });
+
+  it("regroupe les demandes reçues sous « Demandes de duels », avec le logo de chaque équipe", async () => {
+    vi.spyOn(apiClient, "getDuels").mockResolvedValue([
+      listed(
+        proposedDuel({
+          id: "duel-lynx",
+          myTeam: { side: "challenged" },
+          opponent: { id: "team-lynx", name: "Les Lynx" },
+        }),
+      ),
+      listed(
+        proposedDuel({
+          id: "duel-orage",
+          myTeam: { side: "challenged" },
+          opponent: { id: "team-orage", name: "Orage Trail" },
+        }),
+      ),
+    ]);
+    renderDuels(captainTeam());
+
+    const requests = await screen.findByRole("list", {
+      name: "Demandes de duels",
+    });
+    expect(
+      Array.from(requests.querySelectorAll(".sq-duel-card-avatar")).map(
+        (avatar) => avatar.textContent,
+      ),
+    ).toEqual(["L", "O"]);
+    // Une demande reçue n'empêche pas de proposer un duel.
+    expect(
+      screen.getByRole("button", { name: "Proposer un duel" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
   });
 
   it("propose de réessayer quand les duels ne se chargent pas", async () => {

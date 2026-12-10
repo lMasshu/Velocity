@@ -1114,11 +1114,15 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
     visit("/amis?onglet=equipes&section=duels");
     cy.contains(".sq-duel-card", "Contre Club des Rapides").within(() => {
       cy.get(".sq-duel-badge").should("have.text", "Proposé");
-      cy.contains("À toi de répondre.").should("be.visible");
+      cy.contains("button", "Répondre au duel").should("be.visible").click();
     });
-    cy.get('button[aria-label="Voir le duel contre Club des Rapides"]').click();
-    cy.focused().should("have.class", "sq-duel-detail");
-    cy.contains("h3", "Duel contre Club des Rapides").should("be.visible");
+    // La carte se déplie sur place ; le focus reste sur son bouton.
+    cy.focused()
+      .should("have.class", "sq-duel-card-toggle")
+      .and("have.attr", "aria-expanded", "true");
+    cy.get(
+      '.sq-duel-card .sq-duel-detail[aria-label="Duel contre Club des Rapides"]',
+    ).should("be.visible");
     cy.contains(
       "L’équipe Club des Rapides défie ton équipe : à toi d’accepter ou de refuser le duel.",
     ).should("be.visible");
@@ -1142,10 +1146,9 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
       '[role="status"]',
       /^Duel accepté : chaque équipe a jusqu’au .+ pour sélectionner et confirmer ses participants\.$/,
     ).should("be.visible");
-    cy.get(".sq-duel-detail .sq-duel-badge").should(
-      "have.text",
-      "En préparation",
-    );
+    cy.contains(".sq-duel-card", "Contre Club des Rapides")
+      .find(".sq-duel-badge")
+      .should("have.text", "En préparation");
     cy.contains(
       '[aria-label="Équipes du duel"] > li',
       "Les Foulées 0/2 confirmé",
@@ -1218,13 +1221,12 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
     ).should("be.visible");
     actionDuDuel("Retirer ma confirmation").should("have.focus");
 
-    // Retour à la liste : le focus revient au bouton qui a ouvert le détail.
-    cy.contains(".sq-duel-detail button", "Retour aux duels").click();
-    cy.focused().should(
-      "have.attr",
-      "aria-label",
-      "Voir le duel contre Club des Rapides",
-    );
+    // La carte se replie : le focus reste sur son bouton.
+    cy.contains(".sq-duel-card button", "Replier").click();
+    cy.focused()
+      .should("have.class", "sq-duel-card-open")
+      .closest(".sq-duel-card")
+      .should("contain.text", "Contre Club des Rapides");
     cy.contains(".sq-duel-card", "Contre Club des Rapides")
       .should("contain.text", "En préparation")
       .and("contain.text", "Tu as confirmé ta participation.");
@@ -1398,7 +1400,7 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
         );
         expect($cartes.eq(0).text())
           .to.contain("Contre Les Éclairs")
-          .and.contain("Ta confirmation est attendue.");
+          .and.contain("Confirmer ma participation");
         expect($cartes.eq(1).find(".sq-duel-badge").text()).to.equal(
           "Synchronisation en cours",
         );
@@ -1448,7 +1450,9 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
     cy.contains(".sq-duel-detail button", "Retour aux duels").click();
 
     // Un contre un, dernier participant attendu : le duel commencerait à la confirmation.
-    cy.get('button[aria-label="Voir le duel contre Les Éclairs"]').click();
+    cy.get(
+      'button[aria-label="Confirmer ma participation contre Les Éclairs"]',
+    ).click();
     cy.contains(".sq-duel-detail .sq-team-fact", "1 contre 1").should(
       "be.visible",
     );

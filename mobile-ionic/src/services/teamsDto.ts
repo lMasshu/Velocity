@@ -242,6 +242,8 @@ export interface DuelMyTeamDto {
 export interface DuelOpponentDto {
   id: string;
   name: string;
+  /** Photo publique de l'équipe adverse ; absente face à une API antérieure. */
+  avatarUrl?: string | null;
   confirmedCount: number;
   distanceMeters: number | null;
 }

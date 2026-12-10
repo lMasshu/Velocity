@@ -86,13 +86,34 @@ export default function TeamDuels({
   const [notice, setNotice] = useState<string | null>(null);
   const isCaptain = myRole === "captain";
   const duels = resource.status === "ready" ? resource.data : null;
-  // Un seul duel ouvert à la fois par équipe (#199). La liste lue fait foi, mais elle garde
-  // aussi les duels d'une ancienne équipe où je reste participant : seuls ceux de mon
-  // équipe actuelle comptent.
+  // Un seul duel engagé à la fois par équipe (#199) ; une proposition reçue n'engage pas
+  // tant qu'elle n'est pas acceptée. La liste lue fait foi, mais elle garde aussi les duels
+  // d'une ancienne équipe où je reste participant : seuls ceux de mon équipe actuelle comptent.
   const hasOpenDuel =
     duels?.some(
-      (duel) => duel.myTeam.id === team.id && isOpenDuelStatus(duel.status),
+      (duel) =>
+        duel.myTeam.id === team.id &&
+        isOpenDuelStatus(duel.status) &&
+        !(duel.status === "proposed" && duel.myTeam.side === "challenged"),
     ) ?? false;
+
+  // Duel accepté de mon équipe (préparation, compétition, synchronisation) : les demandes
+  // reçues restent en attente mais ne peuvent pas être acceptées.
+  const inDuel =
+    duels?.some(
+      (duel) =>
+        duel.myTeam.id === team.id &&
+        isOpenDuelStatus(duel.status) &&
+        duel.status !== "proposed",
+    ) ?? false;
+  // Proposition envoyée par mon équipe : elle est annulée si j'accepte une demande reçue.
+  const sentProposalTo =
+    duels?.find(
+      (duel) =>
+        duel.myTeam.id === team.id &&
+        duel.status === "proposed" &&
+        duel.myTeam.side === "challenger",
+    )?.opponent.name ?? null;
 
   // Un duel s'est ouvert pendant la saisie : le formulaire se referme pour de bon.
   useEffect(() => {
@@ -148,131 +169,153 @@ export default function TeamDuels({
     <section
       ref={sectionRef}
       tabIndex={-1}
-      className="sq-team-card sq-duels"
+      className="sq-duels"
       aria-labelledby={titleId}
     >
-      <FriendsSectionHeading
-        id={titleId}
-        icon={duelOutline}
-        title="Duels"
-        subtitle={`${team.name} face à une autre équipe, sur la distance cumulée`}
-      />
-
-      {opened ? (
-        <DuelDetail
-          key={opened.id}
-          duelId={opened.id}
-          opponentName={opened.opponentName}
-          team={team}
-          active={active}
-          now={now}
-          onBack={closeDuel}
-          onDuelChanged={reload}
-          onTeamChanged={onTeamChanged}
+      {/* Le panneau « Duels » ne contient que l'en-tête et les actions : les cartes des duels
+          sont posées en dessous, pour ne pas lire une carte dans une carte. */}
+      <div className="sq-team-card">
+        <FriendsSectionHeading
+          id={titleId}
+          icon={duelOutline}
+          title="Duels"
+          subtitle={`${team.name} face à une autre équipe, sur la distance cumulée`}
         />
-      ) : (
-        <>
-          {isCaptain && (
-            <button
-              ref={proposeButton}
-              type="button"
-              className="sq-button-primary sq-team-button sq-duels-propose"
-              aria-expanded={proposing}
-              aria-controls={formId}
-              aria-disabled={hasOpenDuel}
-              aria-describedby={hasOpenDuel ? `${formId}-busy` : undefined}
-              onClick={() => {
-                if (hasOpenDuel) return;
-                setNotice(null);
-                setProposing((open) => !open);
-              }}
-            >
-              <IonIcon icon={addCircleOutline} aria-hidden="true" />
-              Proposer un duel
-            </button>
-          )}
 
-          {isCaptain && hasOpenDuel && (
-            <p id={`${formId}-busy`} className="sq-team-hint">
-              Ton équipe a déjà un duel en cours : tu pourras en proposer un
-              autre une fois celui-ci terminé.
-            </p>
-          )}
+        {opened ? (
+          <DuelDetail
+            key={opened.id}
+            duelId={opened.id}
+            opponentName={opened.opponentName}
+            team={team}
+            active={active}
+            now={now}
+            onBack={closeDuel}
+            teamBusy={inDuel}
+            sentProposalTo={sentProposalTo}
+            onDuelChanged={reload}
+            onTeamChanged={onTeamChanged}
+          />
+        ) : (
+          <>
+            {isCaptain && (
+              <button
+                ref={proposeButton}
+                type="button"
+                className="sq-button-primary sq-team-button sq-duels-propose"
+                aria-expanded={proposing}
+                aria-controls={formId}
+                aria-disabled={hasOpenDuel}
+                aria-describedby={hasOpenDuel ? `${formId}-busy` : undefined}
+                onClick={() => {
+                  if (hasOpenDuel) return;
+                  setNotice(null);
+                  setProposing((open) => !open);
+                }}
+              >
+                <IonIcon icon={addCircleOutline} aria-hidden="true" />
+                Proposer un duel
+              </button>
+            )}
 
-          {isCaptain && proposing && (
-            <DuelProposalForm
-              id={formId}
+            {isCaptain && hasOpenDuel && (
+              <p id={`${formId}-busy`} className="sq-team-hint">
+                Ton équipe a déjà un duel en cours : tu pourras en proposer un
+                autre une fois celui-ci terminé.
+              </p>
+            )}
+
+            {isCaptain && proposing && (
+              <DuelProposalForm
+                id={formId}
+                team={team}
+                active={active}
+                onProposed={showProposed}
+                onCancel={() => {
+                  setProposing(false);
+                  proposeButton.current?.focus();
+                }}
+                onDuelsChanged={reload}
+                onTeamChanged={onTeamChanged}
+              />
+            )}
+
+            {notice && (
+              <p className="sq-team-status is-success" role="status">
+                {notice}
+              </p>
+            )}
+
+            {resource.status === "loading" && (
+              <p className="sq-team-status" role="status">
+                Chargement des duels…
+              </p>
+            )}
+
+            {resource.status === "failed" && (
+              <div className="sq-team-error" role="alert">
+                <p>Impossible de charger les duels.</p>
+                <button
+                  type="button"
+                  className="sq-button-secondary sq-team-button"
+                  onClick={retry}
+                >
+                  Réessayer
+                </button>
+              </div>
+            )}
+
+            {duels && duels.length === 0 && (
+              <>
+                <p className="sq-team-empty">Aucun duel pour le moment.</p>
+                <p className="sq-team-hint">
+                  {isCaptain
+                    ? "Défie une autre équipe avec « Proposer un duel » : la distance cumulée de vos participants désignera l’équipe gagnante."
+                    : "Ton capitaine peut défier une autre équipe : la distance cumulée des participants désignera l’équipe gagnante."}
+                </p>
+              </>
+            )}
+
+            {resource.status === "ready" && resource.error !== null && (
+              <div className="sq-team-error" role="alert">
+                <p>Impossible d’actualiser les duels.</p>
+                <button
+                  type="button"
+                  className="sq-button-secondary sq-team-button"
+                  onClick={retry}
+                >
+                  Réessayer
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {!opened && duels && duels.length > 0 && (
+        <DuelList
+          duels={duels}
+          now={now}
+          currentTeamId={team.id}
+          onOpen={openDuel}
+          registerOpenButton={registerOpenButton}
+          // Un duel proposé se déplie dans sa carte : on y répond sans quitter la liste.
+          renderExpanded={(duel) => (
+            <DuelDetail
+              key={duel.id}
+              duelId={duel.id}
+              opponentName={duel.opponent.name}
               team={team}
               active={active}
-              onProposed={showProposed}
-              onCancel={() => {
-                setProposing(false);
-                proposeButton.current?.focus();
-              }}
-              onDuelsChanged={reload}
+              now={now}
+              embedded
+              teamBusy={inDuel}
+              sentProposalTo={sentProposalTo}
+              onDuelChanged={reload}
               onTeamChanged={onTeamChanged}
             />
           )}
-
-          {notice && (
-            <p className="sq-team-status is-success" role="status">
-              {notice}
-            </p>
-          )}
-
-          {resource.status === "loading" && (
-            <p className="sq-team-status" role="status">
-              Chargement des duels…
-            </p>
-          )}
-
-          {resource.status === "failed" && (
-            <div className="sq-team-error" role="alert">
-              <p>Impossible de charger les duels.</p>
-              <button
-                type="button"
-                className="sq-button-secondary sq-team-button"
-                onClick={retry}
-              >
-                Réessayer
-              </button>
-            </div>
-          )}
-
-          {duels && duels.length === 0 && (
-            <>
-              <p className="sq-team-empty">Aucun duel pour le moment.</p>
-              <p className="sq-team-hint">
-                {isCaptain
-                  ? "Défie une autre équipe avec « Proposer un duel » : la distance cumulée de vos participants désignera l’équipe gagnante."
-                  : "Ton capitaine peut défier une autre équipe : la distance cumulée des participants désignera l’équipe gagnante."}
-              </p>
-            </>
-          )}
-
-          {duels && duels.length > 0 && (
-            <DuelList
-              duels={duels}
-              now={now}
-              currentTeamId={team.id}
-              onOpen={openDuel}
-              registerOpenButton={registerOpenButton}
-            />
-          )}
-
-          {resource.status === "ready" && resource.error !== null && (
-            <div className="sq-team-error" role="alert">
-              <p>Impossible d’actualiser les duels.</p>
-              <button
-                type="button"
-                className="sq-button-secondary sq-team-button"
-                onClick={retry}
-              >
-                Réessayer
-              </button>
-            </div>
-          )}
-        </>
+        />
       )}
     </section>
   );

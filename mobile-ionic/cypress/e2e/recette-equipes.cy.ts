@@ -124,10 +124,12 @@ function inviterParLaRecherche(compte: Compte) {
 
 function ouvrirDuel(adversaire: string) {
   ouvrirSectionEquipe("Duels");
-  cy.get(`button[aria-label="Voir le duel contre ${adversaire}"]`).click();
-  cy.contains(".sq-duel-detail h3", `Duel contre ${adversaire}`).should(
-    "be.visible",
-  );
+  // Le bouton de la carte nomme l'action attendue (« Répondre au duel »…) ou « Voir le duel ».
+  cy.contains(".sq-duel-card", `Contre ${adversaire}`)
+    .find(".sq-duel-card-open")
+    .click();
+  // Duel proposé : déplié dans sa carte, sans titre ; les autres ouvrent le détail.
+  cy.contains(".sq-duel-detail", adversaire).should("be.visible");
 }
 
 function cocherCandidat(compte: Compte) {
@@ -387,7 +389,7 @@ describe(
       visiter(hugo, "/amis?onglet=equipes&section=duels");
       cy.contains(".sq-duel-card", `Contre ${ALPHA}`).should(
         "contain.text",
-        "À toi de répondre.",
+        "Répondre au duel",
       );
       ouvrirDuel(ALPHA);
       actionDuDuel("Accepter le duel").click();
@@ -395,10 +397,9 @@ describe(
         '[role="status"]',
         "Duel accepté : chaque équipe a jusqu’au",
       ).should("be.visible");
-      cy.get(".sq-duel-detail .sq-duel-badge").should(
-        "have.text",
-        "En préparation",
-      );
+      cy.contains(".sq-duel-card", `Contre ${ALPHA}`)
+        .find(".sq-duel-badge")
+        .should("have.text", "En préparation");
     });
 
     it("le duel reste en préparation tant qu’il manque une confirmation, puis commence à la dernière", () => {
@@ -482,7 +483,7 @@ describe(
       visiter(ines, "/amis?onglet=equipes&section=duels");
       cy.contains(".sq-duel-card", `Contre ${ALPHA}`).should(
         "contain.text",
-        "Ta confirmation est attendue.",
+        "Confirmer ma participation",
       );
       ouvrirDuel(ALPHA);
       actionDuDuel("Confirmer ma participation").click();

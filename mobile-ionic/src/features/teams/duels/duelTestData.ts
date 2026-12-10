@@ -80,6 +80,7 @@ function common(overrides: DuelOverrides): CommonFields {
     opponent: {
       id: RIVAL_TEAM_ID,
       name: RIVAL_TEAM_NAME,
+      avatarUrl: null,
       confirmedCount: 0,
       distanceMeters: null,
       ...opponent,

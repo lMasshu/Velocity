@@ -133,7 +133,7 @@ describe("détail d'un duel", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Proposé")).toBeInTheDocument();
     expect(timelineValue("Réponse attendue avant le")).toHaveTextContent(
-      /\(dans 1j:16h:\d{2}m\)$/,
+      /dans 1j:16h:\d{2}m$/,
     );
     expect(
       screen.getByText(
@@ -490,7 +490,7 @@ describe("détail d'un duel", () => {
       ),
     ).toBeInTheDocument();
     expect(timelineValue("Date limite de synchronisation")).toHaveTextContent(
-      /\(dans 1[12]h:\d{2}m/,
+      /dans 1[12]h:\d{2}m/,
     );
   });
 

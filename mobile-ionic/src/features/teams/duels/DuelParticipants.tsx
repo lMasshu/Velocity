@@ -4,7 +4,7 @@ import {
   lockClosedOutline,
   peopleOutline,
 } from "ionicons/icons";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import type { DuelDetailDto } from "../../../services/teamsDto";
 import TeamPlayerIdentity from "../TeamPlayerIdentity";
 import DuelPanelTitle from "./DuelPanelTitle";
@@ -14,6 +14,8 @@ export interface DuelParticipantsProps {
   duel: DuelDetailDto;
   /** Joueur connecté : « (toi) » après son pseudo, sans lien vers son profil. */
   myId: string | null;
+  /** Actions du joueur sur la sélection, entre le titre et les listes. */
+  actions?: ReactNode;
 }
 
 /**
@@ -25,6 +27,7 @@ export interface DuelParticipantsProps {
 export default function DuelParticipants({
   duel,
   myId,
+  actions = null,
 }: DuelParticipantsProps) {
   const titleId = useId();
   if (
@@ -42,6 +45,7 @@ export default function DuelParticipants({
   return (
     <section className="sq-duel-panel" aria-labelledby={titleId}>
       <DuelPanelTitle id={titleId} icon={peopleOutline} title="Participants" />
+      {actions}
 
       {/* Une colonne par équipe : la mienne à gauche, l'adversaire à droite. */}
       <ul className="sq-duel-sides" role="list" aria-label="Équipes du duel">
