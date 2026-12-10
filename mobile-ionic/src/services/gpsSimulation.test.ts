@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RecordedSample } from "../data/activityRecording";
-import { analyzeSeries } from "./activityAnalysis";
-import { hasChartValues } from "./activityDetailModel";
+import { analyzeSeries } from "../features/activity/activityAnalysis";
+import { hasChartValues } from "../features/activity/activityDetailModel";
 import { roundSeries, seriesFromRecording } from "./activitySeries";
 import type { SportType } from "./activityStats";
 import { haversineMeters, type LngLat } from "./geo";

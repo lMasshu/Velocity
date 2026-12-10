@@ -24,7 +24,7 @@ import {
   radioButtonOnOutline,
 } from "ionicons/icons";
 import { Auth0Provider } from "@auth0/auth0-react";
-import Home from "./pages/Home";
+import Home from "./features/home/Home";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { apiClient, DAILY_QUEST_COMPLETED_EVENT } from "./services/apiClient";
 import {
@@ -35,28 +35,28 @@ import {
 } from "./services/workoutOutbox";
 const loadMap = () => import("./features/map/Map");
 const loadDefis = () => import("./features/challenges/Defis");
-const loadActivityDetail = () => import("./pages/ActivityDetail");
-const loadSettings = () => import("./pages/Settings");
-const loadPrivacyRequests = () => import("./pages/PrivacyRequests");
-const loadRewards = () => import("./pages/Rewards");
+const loadActivityDetail = () => import("./features/activity/ActivityDetail");
+const loadSettings = () => import("./features/settings/Settings");
+const loadPrivacyRequests = () => import("./features/settings/PrivacyRequests");
+const loadRewards = () => import("./features/settings/Rewards");
 const MapPage = lazy(loadMap);
 const Defis = lazy(loadDefis);
-import Parcours from "./pages/Parcours";
-import ParcoursDetail from "./pages/ParcoursDetail";
+import Parcours from "./features/routes/Parcours";
+import ParcoursDetail from "./features/routes/ParcoursDetail";
 import TeamProfile from "./features/teams/TeamProfile";
 const ActivityDetail = lazy(loadActivityDetail);
-import Profile from "./pages/Profile";
-import Notifications from "./pages/Notifications";
-import FriendSearch from "./pages/FriendSearch";
-import FriendProfile from "./pages/FriendProfile";
-import Messages from "./pages/Messages";
+import Profile from "./features/profile/Profile";
+import Notifications from "./features/notifications/Notifications";
+import FriendSearch from "./features/friends/FriendSearch";
+import FriendProfile from "./features/friends/FriendProfile";
+import Messages from "./features/friends/Messages";
 const Settings = lazy(loadSettings);
 const PrivacyRequests = lazy(loadPrivacyRequests);
 const Rewards = lazy(loadRewards);
 import { PRIVACY_PATH, PRIVACY_RETURN_KEY } from "./services/privacyRequests";
 import { REWARDS_PATH } from "./services/rewardPaths";
 import SportSelection from "./features/recording/SportSelection";
-import AuthPage from "./pages/AuthPage";
+import AuthPage from "./features/auth/AuthPage";
 import AuthProvider from "./auth/AuthProvider";
 import { useAuth } from "./auth/authContext";
 
