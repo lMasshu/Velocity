@@ -191,6 +191,37 @@
   color: var(--sq-text-secondary, #94a3b8);
 }
 
+/* Choix du classement (sport, points, contribution) : même liste déroulante que le
+   filtre de sport des Parcours. */
+.guild-leaderboard-filter {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.guild-leaderboard-filter-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--sq-text-muted);
+}
+
+.guild-leaderboard-filter select {
+  min-height: 44px;
+  width: 100%;
+  padding: 0 12px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--sq-text-main);
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+}
+
+.guild-leaderboard-filter select:focus-visible {
+  outline: 3px solid var(--sq-border-highlight);
+  outline-offset: 2px;
+}
+
 /* Grille du Podium : des colonnes qui peuvent rétrécir sous la largeur d'un pseudo,
    sinon la troisième marche sort de la carte à 320 px. */
 .guild-podium {

@@ -542,11 +542,11 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       ),
     );
     await social.follow(moi.id, ami.id);
-    const sortie = (playerId: string, day: number, km: number) =>
+    const sortie = (playerId: string, day: number, km: number, activityType: 'run' | 'bike' = 'run') =>
       activities.create({
         id: randomUUID(),
         playerId,
-        activityType: 'run',
+        activityType,
         startedAt: new Date(Date.UTC(2026, 10, day, 8)),
         endedAt: new Date(Date.UTC(2026, 10, day, 9)),
         durationSeconds: 3600,
@@ -560,18 +560,28 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     await sortie(ami.id, 18, 7);
     await sortie(ami.id, 9, 50); // semaine précédente
     await sortie(autre.id, 17, 30); // pas suivi
+    await sortie(ami.id, 17, 40, 'bike');
 
-    const rows = await social.friendsDistanceBetween(
-      moi.id,
-      [],
-      new Date(Date.UTC(2026, 10, 16)),
-      new Date(Date.UTC(2026, 10, 23)),
-    );
+    const weekFrom = new Date(Date.UTC(2026, 10, 16));
+    const weekTo = new Date(Date.UTC(2026, 10, 23));
+    const rows = await social.friendsStatsBetween(moi.id, [], weekFrom, weekTo);
     const byId = new Map(rows.map((r) => [r.player.id, r]));
     expect(rows).toHaveLength(2);
-    expect(byId.get(ami.id)).toMatchObject({ distanceMeters: 12_000, activityCount: 2 });
-    expect(byId.get(moi.id)).toMatchObject({ distanceMeters: 0, activityCount: 0 });
+    expect(byId.get(ami.id)).toMatchObject({ distanceMeters: 52_000, activityCount: 3, contribution: 0 });
+    expect(byId.get(moi.id)).toMatchObject({
+      distanceMeters: 0,
+      activityCount: 0,
+      progressPoints: 0,
+      contribution: 0,
+    });
     expect(byId.has(autre.id)).toBe(false);
+
+    // Filtre de sport : le vélo ne se mélange plus à la course.
+    const runOnly = await social.friendsStatsBetween(moi.id, [], weekFrom, weekTo, 'run');
+    expect(runOnly.find((r) => r.player.id === ami.id)).toMatchObject({
+      distanceMeters: 12_000,
+      activityCount: 2,
+    });
   });
 
   it('renvoie les sorties des joueurs suivis, la plus récente en premier', async () => {
@@ -647,7 +657,7 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     const feed = await social.friendsActivities(moi.id, [exclu.id], 1);
     expect(feed.map((a) => a.player.id)).toEqual([amiPrive.id]);
 
-    const rows = await social.friendsDistanceBetween(
+    const rows = await social.friendsStatsBetween(
       moi.id,
       [exclu.id],
       new Date(Date.UTC(2026, 10, 1)),

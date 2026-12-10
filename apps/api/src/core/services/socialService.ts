@@ -1,3 +1,4 @@
+import type { ActivityType } from '../entities/activity.js';
 import { activeAccountRestriction, type PublicPlayer } from '../entities/player.js';
 import type { IModerationRepository } from '../ports/moderationRepository.js';
 import type { INotificationRepository } from '../ports/notificationRepository.js';
@@ -6,9 +7,9 @@ import type {
   ActivityStart,
   FriendActivity,
   ISocialRepository,
-  PlayerDistance,
+  PlayerPeriodStats,
 } from '../ports/socialRepository.js';
-import { rankByDistance } from './distanceRanking.js';
+import { rankByValue } from './distanceRanking.js';
 import {
   type HomeZones,
   homeZones,
@@ -45,9 +46,29 @@ export const SUGGESTION_LIMIT = 10;
 export const FEED_DEFAULT_LIMIT = 20;
 export const FEED_MAX_LIMIT = 50;
 
-/** Ligne du classement de la guilde (moi + mes amis). */
-export interface LeaderboardEntry extends PlayerDistance {
-  /** 1 = premier ; à distance égale, même rang. */
+/**
+ * Critère du classement entre amis : distance (d'un sport, pour ne pas comparer des
+ * kilomètres à vélo et à pied), points de progression ou contribution aux défis collectifs.
+ */
+export const LEADERBOARD_METRICS = ['distance', 'points', 'contribution'] as const;
+export type LeaderboardMetric = (typeof LEADERBOARD_METRICS)[number];
+
+export interface LeaderboardOptions {
+  /** `distance` par défaut. */
+  metric?: LeaderboardMetric;
+  /** Ne compte que les sorties de ce sport (distance et points de progression). */
+  sport?: ActivityType;
+}
+
+const METRIC_VALUE: Record<LeaderboardMetric, (row: PlayerPeriodStats) => number> = {
+  distance: (row) => row.distanceMeters,
+  points: (row) => row.progressPoints,
+  contribution: (row) => row.contribution,
+};
+
+/** Ligne du classement entre amis (moi + mes amis). */
+export interface LeaderboardEntry extends PlayerPeriodStats {
+  /** 1 = premier ; à valeur égale du critère, même rang. */
   rank: number;
   isMe: boolean;
 }
@@ -126,13 +147,21 @@ export class SocialService {
   }
 
   /**
-   * Classement par distance sur [from, to[ entre moi et les joueurs que je suis,
-   * avec les mêmes exclusions que le fil.
+   * Classement sur [from, to[ entre moi et les joueurs que je suis, avec les mêmes exclusions
+   * que le fil, selon le critère et le sport demandés (distance de tous les sports par défaut).
    */
-  async leaderboard(playerId: string, from: Date, to: Date): Promise<LeaderboardEntry[]> {
+  async leaderboard(
+    playerId: string,
+    from: Date,
+    to: Date,
+    { metric = 'distance', sport }: LeaderboardOptions = {},
+  ): Promise<LeaderboardEntry[]> {
     const hidden = await this.hiddenFrom(playerId);
-    const rows = await this.social.friendsDistanceBetween(playerId, [...hidden], from, to);
-    return rankByDistance(rows).map((row) => ({ ...row, isMe: row.player.id === playerId }));
+    const rows = await this.social.friendsStatsBetween(playerId, [...hidden], from, to, sport);
+    return rankByValue(rows, METRIC_VALUE[metric]).map((row) => ({
+      ...row,
+      isMe: row.player.id === playerId,
+    }));
   }
 
   /**

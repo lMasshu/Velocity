@@ -136,7 +136,7 @@ describe.skipIf(!url)('comptes sanctionnés masqués des autres joueurs (Postgre
 
     const feed = await social.friendsActivities(moi.id, [], 1);
     expect(feed.map((activity) => activity.player.id)).toEqual([comptes.echue.id]);
-    const rows = await social.friendsDistanceBetween(moi.id, [], WEEK_FROM, WEEK_TO);
+    const rows = await social.friendsStatsBetween(moi.id, [], WEEK_FROM, WEEK_TO);
     expect(ids(rows.map((row) => row.player)).sort()).toEqual([moi.id, comptes.echue.id].sort());
   });
 

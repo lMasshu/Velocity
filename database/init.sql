@@ -267,6 +267,12 @@ CREATE TABLE IF NOT EXISTS raid_contributions (
 );
 
 CREATE INDEX IF NOT EXISTS raid_contributions_raid_player_idx ON raid_contributions (raid_id, player_id);
+-- Date de la contribution (classement entre amis, #198, migration 038) ; NULL pour les lignes
+-- antérieures. Dernière colonne : les INSERT par position de PgLiveRaids l'omettent.
+ALTER TABLE raid_contributions ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ;
+ALTER TABLE raid_contributions ALTER COLUMN created_at SET DEFAULT now();
+CREATE INDEX IF NOT EXISTS raid_contributions_player_created_idx
+    ON raid_contributions (player_id, created_at);
 
 ALTER TABLE raids
     ADD COLUMN IF NOT EXISTS run_weight NUMERIC(4,2) NOT NULL DEFAULT 1.00 CHECK (run_weight > 0),

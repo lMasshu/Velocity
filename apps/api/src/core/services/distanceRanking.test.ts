@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rankByDistance } from './distanceRanking.js';
+import { rankByDistance, rankByValue } from './distanceRanking.js';
 
 const row = (username: string, distanceMeters: number) => ({
   player: { id: username.toLowerCase(), username },
@@ -33,5 +33,21 @@ describe('rankByDistance', () => {
     expect(ranked[0]).toEqual({ ...row('Lea', 2), rank: 1 });
     expect(rows.map((entry) => entry.player.username)).toEqual(['Hugo', 'Lea']);
     expect(rankByDistance([])).toEqual([]);
+  });
+});
+
+describe('rankByValue', () => {
+  it('classe selon la valeur demandée, pas selon la distance', () => {
+    const rows = [
+      { ...row('Hugo', 9000), points: 10 },
+      { ...row('Lea', 1000), points: 40 },
+      { ...row('Zoe', 5000), points: 40 },
+    ];
+    const ranked = rankByValue(rows, (entry) => entry.points);
+    expect(ranked.map((entry) => [entry.player.username, entry.rank])).toEqual([
+      ['Lea', 1],
+      ['Zoe', 1],
+      ['Hugo', 3],
+    ]);
   });
 });
