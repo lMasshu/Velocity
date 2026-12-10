@@ -195,7 +195,7 @@
    filtre de sport des Parcours. */
 .guild-leaderboard-filter {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
