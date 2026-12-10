@@ -133,7 +133,7 @@ describe("détail d'un duel", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Proposé")).toBeInTheDocument();
     expect(timelineValue("Réponse attendue avant le")).toHaveTextContent(
-      /\(dans 1 jour et 16 heures\)$/,
+      /\(dans 1j:16h:\d{2}m\)$/,
     );
     expect(
       screen.getByText(
@@ -462,9 +462,7 @@ describe("détail d'un duel", () => {
     expect(scoreboard).toHaveTextContent(
       "Ta contribution individuelle 12,0 km",
     );
-    expect(timelineValue("Temps restant")).toHaveTextContent(
-      /^4 jours et 23 heures$/,
-    );
+    expect(timelineValue("Temps restant")).toHaveTextContent(/^4j:23h:\d{2}m$/);
 
     const players = screen.getByRole("list", {
       name: "Participants de ton équipe",
@@ -494,7 +492,7 @@ describe("détail d'un duel", () => {
       ),
     ).toBeInTheDocument();
     expect(timelineValue("Date limite de synchronisation")).toHaveTextContent(
-      /\(dans 1[12] heures/,
+      /\(dans 1[12]h:\d{2}m/,
     );
   });
 

@@ -104,9 +104,10 @@ export function formatSelectionCount(
 }
 
 /**
- * Temps restant en toutes lettres, lisible tel quel par un lecteur d'écran : « 3 jours et
- * 4 heures », « 2 heures et 5 minutes », « 12 minutes », « moins d'une minute ». Les
- * secondes sont ignorées : l'affichage se rafraîchit toutes les 30 s.
+ * Temps restant en notation compacte, de la plus grande unité utile à la minute :
+ * « 2j:23h:05m », « 2h:05m », « 12m », « moins d'une minute ». Les unités qui suivent la
+ * première sont sur deux chiffres. Les secondes sont ignorées : l'affichage se rafraîchit
+ * toutes les 30 s.
  */
 export function formatDuelRemaining(milliseconds: number): string {
   if (!Number.isFinite(milliseconds) || milliseconds < MINUTE_MS) {
@@ -117,13 +118,11 @@ export function formatDuelRemaining(milliseconds: number): string {
   const days = Math.floor(totalMinutes / (24 * 60));
   const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
   const minutes = totalMinutes % 60;
-  const day = formatCount(days, "jour", "jours");
-  const hour = formatCount(hours, "heure", "heures");
-  const minute = formatCount(minutes, "minute", "minutes");
+  const pad = (value: number) => String(value).padStart(2, "0");
 
-  if (days > 0) return hours > 0 ? `${day} et ${hour}` : day;
-  if (hours > 0) return minutes > 0 ? `${hour} et ${minute}` : hour;
-  return minute;
+  if (days > 0) return `${days}j:${pad(hours)}h:${pad(minutes)}m`;
+  if (hours > 0) return `${hours}h:${pad(minutes)}m`;
+  return `${minutes}m`;
 }
 
 const dayWithYear = new Intl.DateTimeFormat("fr-FR", {

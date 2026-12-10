@@ -58,21 +58,17 @@ describe("textes des duels", () => {
     expect(plain(formatSelectionCount(3, 3))).toBe("3 joueurs sur 3");
   });
 
-  it("écrit le temps restant en toutes lettres, à la minute inférieure", () => {
+  it("écrit le temps restant en notation compacte, à la minute inférieure", () => {
     expect(formatDuelRemaining(59_000)).toBe("moins d’une minute");
     expect(formatDuelRemaining(-5_000)).toBe("moins d’une minute");
-    expect(plain(formatDuelRemaining(MINUTE_MS))).toBe("1 minute");
-    expect(plain(formatDuelRemaining(12 * MINUTE_MS + 59_000))).toBe(
-      "12 minutes",
+    expect(formatDuelRemaining(MINUTE_MS)).toBe("1m");
+    expect(formatDuelRemaining(12 * MINUTE_MS + 59_000)).toBe("12m");
+    expect(formatDuelRemaining(HOUR_MS)).toBe("1h:00m");
+    expect(formatDuelRemaining(2 * HOUR_MS + 5 * MINUTE_MS)).toBe("2h:05m");
+    expect(formatDuelRemaining(DAY_MS + 30 * MINUTE_MS)).toBe("1j:00h:30m");
+    expect(formatDuelRemaining(3 * DAY_MS + 4 * HOUR_MS + 59 * MINUTE_MS)).toBe(
+      "3j:04h:59m",
     );
-    expect(plain(formatDuelRemaining(HOUR_MS))).toBe("1 heure");
-    expect(plain(formatDuelRemaining(2 * HOUR_MS + 5 * MINUTE_MS))).toBe(
-      "2 heures et 5 minutes",
-    );
-    expect(plain(formatDuelRemaining(DAY_MS + 30 * MINUTE_MS))).toBe("1 jour");
-    expect(
-      plain(formatDuelRemaining(3 * DAY_MS + 4 * HOUR_MS + 59 * MINUTE_MS)),
-    ).toBe("3 jours et 4 heures");
   });
 
   it("affiche les dates en heure locale, avec l'année si elle diffère", () => {
@@ -284,12 +280,12 @@ describe("textes des duels", () => {
       "Temps restant",
       "Fin de la synchronisation",
     ]);
-    expect(plain(active[2].value)).toBe("4 jours et 23 heures");
+    expect(plain(active[2].value)).toMatch(/^4j:23h:\d{2}m$/);
     expect(labels(syncing)).toEqual([
       "Fin de la compétition",
       "Date limite de synchronisation",
     ]);
-    expect(plain(syncing[1].value)).toMatch(/ \(dans 12 heures\)$/);
+    expect(plain(syncing[1].value)).toMatch(/ \(dans 12h:00m\)$/);
     expect(labels(duelTimeline(closedDuel(), now))).toEqual([
       "Compétition",
       "Terminé le",
