@@ -234,6 +234,13 @@ export interface DetailMeasure {
   parts: MeasurePart[];
   /** Récompense (points de progression) : texte doré. */
   reward?: boolean;
+  /** Mesure du relief (dénivelés, altitudes), regroupée sous son intertitre. */
+  relief?: boolean;
+  /**
+   * Colonne sous le grand chiffre que la mesure complète : « start » sous l'allure (ou la
+   * vitesse) moyenne, « end » sous le temps actif.
+   */
+  column?: "start" | "end";
 }
 
 const PACE_OR_SPEED_UNITS = [" km/h", "/100 m", "/km"];
@@ -352,7 +359,16 @@ function showsElevationGain(
   return !unmeasured;
 }
 
-/** D+, puis D− : le relief mesuré sur la série, jamais dans l'eau. */
+/** Texte affiché d'une mesure : deux mesures au même texte font doublon. */
+const partsText = (parts: MeasurePart[]) =>
+  parts.map((part) => part.text).join("");
+
+const ZERO_ELEVATION = partsText(elevationParts(0));
+
+/**
+ * D+, puis D− : le relief mesuré sur la série, jamais dans l'eau. Un dénivelé de 0 m
+ * n'apprend rien (les altitudes disent déjà que la sortie est plate) : il est omis.
+ */
 function climbMeasures(
   facts: OutingFacts,
   analysis: ActivityAnalysis,
@@ -372,20 +388,35 @@ function climbMeasures(
       parts: elevationParts(elevation.lossMeters),
     });
   }
-  return measures;
+  return measures.filter(
+    (measure) => partsText(measure.parts) !== ZERO_ELEVATION,
+  );
 }
 
+/**
+ * Temps écoulé et temps en pause, seulement s'il y a eu une pause : sans elle, le temps
+ * écoulé répète le temps actif et la pause vaut « 0 min 00 s ».
+ */
 function timeMeasures(facts: OutingFacts): DetailMeasure[] {
-  const elapsed = {
+  const elapsedParts = durationParts(facts.elapsedSeconds);
+  if (partsText(elapsedParts) === partsText(durationParts(facts.activeSeconds)))
+    return [];
+
+  const elapsed: DetailMeasure = {
     label: "Temps écoulé",
-    parts: durationParts(facts.elapsedSeconds),
+    parts: elapsedParts,
+    column: "end",
   };
   if (!facts.showsPause) return [elapsed];
 
   const pauseSeconds = Math.max(0, facts.elapsedSeconds - facts.activeSeconds);
   return [
     elapsed,
-    { label: "Temps en pause", parts: durationParts(pauseSeconds) },
+    {
+      label: "Temps en pause",
+      parts: durationParts(pauseSeconds),
+      column: "end",
+    },
   ];
 }
 
@@ -396,9 +427,15 @@ function altitudeMeasures(
   const { elevation } = analysis;
   if (!elevation || facts.activityType === "swim") return [];
 
+  const min = altitudeParts(elevation.minMeters);
+  const max = altitudeParts(elevation.maxMeters);
+  // Sortie plate : une seule altitude plutôt que deux valeurs identiques.
+  if (partsText(min) === partsText(max))
+    return [{ label: "Altitude", parts: min }];
+
   return [
-    { label: "Altitude minimale", parts: altitudeParts(elevation.minMeters) },
-    { label: "Altitude maximale", parts: altitudeParts(elevation.maxMeters) },
+    { label: "Altitude minimale", parts: min },
+    { label: "Altitude maximale", parts: max },
   ];
 }
 
@@ -418,6 +455,7 @@ function topSpeedMeasures(
     {
       label: usesSpeed(activityType) ? "Vitesse maximale" : "Allure maximale",
       parts: paceOrSpeedParts(activityType, speed, 1),
+      column: "start",
     },
   ];
 }
@@ -442,16 +480,24 @@ function rewardMeasures(facts: OutingFacts): DetailMeasure[] {
   ];
 }
 
-/** Les mesures plus discrètes, sous les grands chiffres. */
+/**
+ * Les mesures plus discrètes, sous les grands chiffres, chacune sous celle qu'elle
+ * complète : l'allure maximale sous l'allure moyenne, les temps sous le temps actif.
+ * Viennent ensuite le relief, regroupé, puis les points de progression.
+ */
 export function secondaryMeasures(
   facts: OutingFacts,
   analysis: ActivityAnalysis,
 ): DetailMeasure[] {
-  return [
+  const relief = [
     ...climbMeasures(facts, analysis),
-    ...timeMeasures(facts),
     ...altitudeMeasures(facts, analysis),
+  ].map((measure) => ({ ...measure, relief: true }));
+
+  return [
     ...topSpeedMeasures(facts, analysis),
+    ...timeMeasures(facts),
+    ...relief,
     ...rewardMeasures(facts),
   ];
 }

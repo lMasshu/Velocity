@@ -365,7 +365,8 @@ describe("Recette alpha — enregistrer et sauvegarder une course (API réelle)"
       cy.contains("h1", "Course à pied").should("be.visible");
       cy.get('svg[aria-label="Tracé de la sortie"]').should("exist");
       cy.contains("h2", "Passages par kilomètre").should("exist");
-      cy.contains("dt", "Altitude maximale")
+      // Altitude simulée constante (30 m) : une seule « Altitude », sans min ni max en double.
+      cy.contains("dt", /^Altitude$/)
         .next("dd")
         .should("have.text", "30 m");
       cy.contains("dt", "Temps en pause")

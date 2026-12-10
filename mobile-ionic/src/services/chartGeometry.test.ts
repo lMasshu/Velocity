@@ -197,13 +197,13 @@ describe("échelles", () => {
   });
 });
 
-describe("chemins SVG coupés", () => {
+describe("chemins SVG sans trou", () => {
   const scale = {
     x: (meters: number) => meters / 10,
     y: (value: number) => 100 - value,
   };
 
-  it("coupe la ligne entre portions et sur les valeurs absentes", () => {
+  it("relie les valeurs connues, d'une portion à l'autre", () => {
     const points = [
       point(0, 10, null),
       point(100, 20, null),
@@ -223,18 +223,14 @@ describe("chemins SVG coupés", () => {
       [
         [0, 90],
         [10, 80],
-      ],
-      [
         [30, 70],
         [40, 60],
-      ],
-      [
         [50, 50],
         [60, 40],
       ],
     ]);
-    expect(countOf(linePath(runs), "M")).toBe(3);
-    expect(linePath(runs).startsWith("M0 90L10 80")).toBe(true);
+    expect(countOf(linePath(runs), "M")).toBe(1);
+    expect(linePath(runs).startsWith("M0 90L10 80L30 70")).toBe(true);
   });
 
   it("ferme l'aire sur le bas du graphique, morceau par morceau", () => {
@@ -247,11 +243,7 @@ describe("chemins SVG coupés", () => {
   });
 
   it("ne trace rien pour un point isolé", () => {
-    const points = [
-      point(0, 10, null),
-      point(100, null, null),
-      point(200, 20, null),
-    ];
+    const points = [point(0, 10, null), point(100, null, null)];
     const runs = plotRuns(
       points,
       points.map((p) => p.altitudeMeters),
@@ -259,6 +251,36 @@ describe("chemins SVG coupés", () => {
     );
     expect(linePath(runs)).toBe("");
     expect(areaPath(runs)).toBe("");
+  });
+});
+
+describe("arrêts dans les graphiques", () => {
+  const withStop = [
+    point(0, 30, 3),
+    point(1000, 40, null),
+    point(2000, 50, 3),
+    point(3000, 60, 3, 1),
+  ];
+
+  it("trace la vitesse à 0 km/h pendant un arrêt, sans couper la courbe", () => {
+    const [, speed] = buildCharts(withStop, "bike");
+
+    expect(countOf(speed.linePath, "M")).toBe(1);
+    expect(speed.values[1]).toBe(0);
+    // 0 km/h est sous le bas de l'axe : le point est posé tout en bas.
+    expect(speed.linePath).toContain(
+      `L33.33 ${yForValue(0, speed.domain, false)}`,
+    );
+  });
+
+  it("pose l'allure d'un arrêt en bas de l'axe, le plus lent", () => {
+    const [, pace] = buildCharts(withStop, "run");
+
+    expect(countOf(pace.linePath, "M")).toBe(1);
+    expect(pace.values[1]).toBeNull();
+    expect(pace.linePath).toContain(
+      `L33.33 ${yForValue(pace.domain.max, pace.domain, true)}`,
+    );
   });
 });
 
