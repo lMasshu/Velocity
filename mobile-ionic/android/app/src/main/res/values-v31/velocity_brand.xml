@@ -1,0 +1,5 @@
+<resources>
+    <!-- Depuis Android 12, cette couleur remplit le rond derrière le V :
+         bleu nuit du fond du logo, pour ne pas inverser ses couleurs. -->
+    <color name="velocity_notification_accent">#0F172A</color>
+</resources>

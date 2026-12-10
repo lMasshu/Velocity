@@ -157,7 +157,7 @@ Utiliser A dans un navigateur et B sur le téléphone. Faire suivre A et B mutue
 | --- | --- |
 | A écrit à B ; B lit déjà cette conversation | Dernière page actualisée, aucune deuxième bannière. |
 | B est sur un autre écran, en arrière-plan, écran verrouillé, puis après un retrait normal des récents | Une alerte « Nouveau message », sans nom ni contenu. Le toucher réveille l’app et ouvre le bon échange après restauration de session. |
-| B active « Afficher le nom de l’expéditeur » | « Nouveau message de … » quand Android montre les détails. Si Android masque le contenu à l’écran verrouillé, le titre public reste « Nouveau message ». Le texte privé n’est jamais envoyé à FCM. |
+| B active « Afficher le nom de l’expéditeur » | Notification de style conversation : le nom de A en titre et « Vous a envoyé un message. » quand Android montre les détails. Si Android masque le contenu à l’écran verrouillé, le titre public reste « Nouveau message ». Le texte privé n’est jamais envoyé à FCM. |
 | B refuse la permission, puis la rétablit dans les réglages système | Aucune alerte avant accord ; le bouton de l’app ouvre les réglages et l’état est relu au retour. Couper un seul canal ne masque pas les deux autres. |
 | B a un défi disponible et ne l’a pas lancé/réussi | Une annonce par jour UTC ; le toucher ouvre Défis. Ouvrir ou rafraîchir la page n’entraîne aucun envoi. Tester aussi avec le quota déjà pris. |
 | Ouverture d’un cycle national ou régional | Le national touche les abonnés éligibles, le régional seulement ceux dont le dernier départ GPS est dans la zone. Le toucher ouvre le défi collectif ; s’il a pris fin, il ouvre Défis. |
