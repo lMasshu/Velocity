@@ -1,6 +1,9 @@
 import { IonAlert, IonIcon } from "@ionic/react";
 import {
   arrowBackOutline,
+  calendarOutline,
+  checkmarkCircleOutline,
+  flagOutline,
   peopleOutline,
   refreshOutline,
 } from "ionicons/icons";
@@ -32,6 +35,7 @@ import {
   formatSelectionCount,
   nextDuelDeadline,
 } from "./duelFormat";
+import DuelPanelTitle from "./DuelPanelTitle";
 import DuelParticipants from "./DuelParticipants";
 import DuelScoreboard from "./DuelScoreboard";
 import DuelSelectionEditor from "./DuelSelectionEditor";
@@ -108,6 +112,8 @@ export default function DuelDetail({
   const titleId = useId();
   const participationTitleId = useId();
   const calendarTitleId = useId();
+  const overviewTitleId = useId();
+  const actionsTitleId = useId();
   const selectionId = useId();
   const detailRef = useRef<HTMLElement>(null);
   const participationButton = useRef<HTMLButtonElement>(null);
@@ -298,9 +304,9 @@ export default function DuelDetail({
     const confirmed = current.me.confirmed;
     return (
       <section className="sq-duel-block" aria-labelledby={participationTitleId}>
-        <h4 id={participationTitleId} className="sq-duel-block-title">
+        <h5 id={participationTitleId} className="sq-duel-block-title">
           Ta participation
-        </h4>
+        </h5>
         <p className="sq-duel-text">
           {confirmed
             ? "Tu as confirmé ta participation. Tu peux la retirer tant que le duel n’a pas commencé."
@@ -437,6 +443,10 @@ export default function DuelDetail({
   };
 
   const shownName = duel?.opponent.name ?? opponentName;
+  const participation = duel && renderParticipation(duel);
+  const answer = duel && renderAnswer(duel);
+  const selection = duel && renderSelection(duel);
+  const hasActions = Boolean(participation || answer || selection);
   const scoresShown =
     duel !== null && (duel.status === "active" || duel.status === "syncing");
 
@@ -513,7 +523,12 @@ export default function DuelDetail({
       {duel && !gone && (
         <>
           {/* Un bloc par sujet, espacés : situation, calendrier, score, actions, participants. */}
-          <div className="sq-duel-panel">
+          <section className="sq-duel-panel" aria-labelledby={overviewTitleId}>
+            <DuelPanelTitle
+              id={overviewTitleId}
+              icon={flagOutline}
+              title="Où en est le duel"
+            />
             <ul className="sq-team-facts" role="list">
               <li className="sq-team-fact">
                 <IonIcon icon={sportIcon(duel.sport)} aria-hidden="true" />
@@ -531,12 +546,29 @@ export default function DuelDetail({
             )}
 
             <p className="sq-duel-text">{duelSummary(duel)}</p>
-          </div>
+          </section>
+
+          {hasActions && (
+            <section className="sq-duel-zone" aria-labelledby={actionsTitleId}>
+              <DuelPanelTitle
+                id={actionsTitleId}
+                icon={checkmarkCircleOutline}
+                title="À toi de jouer"
+              />
+              {participation}
+              {answer}
+              {selection}
+            </section>
+          )}
+
+          <DuelScoreboard duel={duel} />
 
           <section className="sq-duel-panel" aria-labelledby={calendarTitleId}>
-            <h4 id={calendarTitleId} className="sq-duel-block-title">
-              Calendrier
-            </h4>
+            <DuelPanelTitle
+              id={calendarTitleId}
+              icon={calendarOutline}
+              title="Calendrier"
+            />
             <dl className="sq-duel-timeline">
               {duelTimeline(duel, now).map((row) => (
                 <div key={row.label} className="sq-duel-timeline-row">
@@ -547,12 +579,6 @@ export default function DuelDetail({
             </dl>
           </section>
 
-          <DuelScoreboard duel={duel} />
-          <div className="sq-duel-zone">
-            {renderParticipation(duel)}
-            {renderAnswer(duel)}
-            {renderSelection(duel)}
-          </div>
           <DuelParticipants duel={duel} myId={myId} />
           <div className="sq-duel-danger">{renderCancel(duel)}</div>
 

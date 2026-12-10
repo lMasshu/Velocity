@@ -58,9 +58,9 @@ export default function DuelConfirmation({
       className="sq-duel-confirm"
       aria-labelledby={titleId}
     >
-      <h4 id={titleId} className="sq-duel-block-title">
+      <h5 id={titleId} className="sq-duel-block-title">
         Confirmer ta participation
-      </h4>
+      </h5>
       <p className="sq-duel-text">
         Ton équipe {duel.myTeam.name} affronte l’équipe {duel.opponent.name} en{" "}
         {sport}. Tu fais partie de la sélection, mais elle ne suffit pas : c’est

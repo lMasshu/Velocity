@@ -1,10 +1,11 @@
 import { IonIcon } from "@ionic/react";
-import { trophyOutline } from "ionicons/icons";
+import { podiumOutline, trophyOutline } from "ionicons/icons";
 import { useId } from "react";
 import { formatDistanceKm } from "../../../services/friendActivityFormat";
 import type { DuelDto } from "../../../services/teamsDto";
 import { formatMetricNumber } from "../../../services/formatMetricNumber";
 import { teamSportNoun } from "../teamFormat";
+import DuelPanelTitle from "./DuelPanelTitle";
 import { duelResultLabel, formatDuelScores, hasDuelScores } from "./duelFormat";
 
 export interface DuelScoreboardProps {
@@ -31,9 +32,11 @@ export default function DuelScoreboard({ duel }: DuelScoreboardProps) {
       className="sq-duel-panel sq-duel-scoreboard"
       aria-labelledby={titleId}
     >
-      <h4 id={titleId} className="sq-duel-block-title">
-        {duel.status === "closed" ? "Résultat" : "Score provisoire"}
-      </h4>
+      <DuelPanelTitle
+        id={titleId}
+        icon={podiumOutline}
+        title={duel.status === "closed" ? "Résultat" : "Score provisoire"}
+      />
       <dl className="sq-duel-scores">
         <div className="sq-duel-score is-mine">
           <dt>

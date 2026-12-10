@@ -1,6 +1,8 @@
+import { peopleOutline } from "ionicons/icons";
 import { useId } from "react";
 import type { DuelDetailDto } from "../../../services/teamsDto";
 import TeamPlayerIdentity from "../TeamPlayerIdentity";
+import DuelPanelTitle from "./DuelPanelTitle";
 import { formatConfirmations } from "./duelFormat";
 
 export interface DuelParticipantsProps {
@@ -32,9 +34,7 @@ export default function DuelParticipants({
 
   return (
     <section className="sq-duel-panel" aria-labelledby={titleId}>
-      <h4 id={titleId} className="sq-duel-block-title">
-        Participants
-      </h4>
+      <DuelPanelTitle id={titleId} icon={peopleOutline} title="Participants" />
 
       {preparing && (
         <ul className="sq-duel-counts" role="list" aria-label="Confirmations">

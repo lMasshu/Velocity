@@ -266,17 +266,18 @@
    Détail d'un duel
    -------------------------------------------------------------------------- */
 
+/* Trois écarts : 8 px dans un groupe, 16 px entre les éléments d'un bloc, 24 px entre blocs. */
 .sq-duel-detail {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
 }
 
 /* Blocs du détail : chacun sa surface, son titre et de l'air entre les lignes. */
 .sq-duel-panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
   padding: 16px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
@@ -298,14 +299,47 @@
   gap: 8px 12px;
 }
 
-/* Ce que le joueur peut faire maintenant : une surface, une étape après l'autre. */
+/* En-tête de bloc : pastille d'icône et titre, pour savoir de quoi parle la zone. */
+.sq-duel-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sq-duel-panel-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  font-size: 1.05rem;
+  color: var(--sq-text-secondary);
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 8px);
+}
+
+.sq-duel-panel-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--sq-text-main);
+}
+
+/* Ce que le joueur peut faire maintenant : seul bloc mis en avant, par sa bordure et son icône. */
+.sq-duel-zone .sq-duel-panel-icon {
+  color: var(--sq-accent-text);
+  border-color: var(--sq-border-highlight);
+}
+
 .sq-duel-zone {
   display: flex;
   flex-direction: column;
   gap: 16px;
   padding: 16px;
   background: var(--sq-surface-card);
-  border: 1px solid var(--sq-border);
+  border: 1px solid var(--sq-border-highlight);
   border-radius: var(--sq-radius-lg, 12px);
 }
 
