@@ -102,21 +102,6 @@
 /* =======================================================
    1. BARRE SUPÉRIEURE FLOTTANTE (TOP BAR)
 ======================================================= */
-.map-mobile-top-bar {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  right: 12px;
-  margin-top: env(safe-area-inset-top, 8px);
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 520px;
-  margin-left: auto;
-  margin-right: auto;
-}
-
 .top-mobile-icon-btn {
   width: 44px;
   height: 44px;
@@ -317,20 +302,6 @@
   color: #9ca3af;
   line-height: 1.3;
 }
-
-.close-card-btn {
-  background: none;
-  border: none;
-  color: #9ca3af;
-  font-size: 1.25rem;
-  padding: 0;
-  cursor: pointer;
-}
-
-.close-card-btn:hover {
-  color: #ffffff;
-}
-
 .poi-card-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -350,17 +321,6 @@
   gap: 8px;
   transition: opacity 0.15s ease;
 }
-
-.btn-set-a {
-  background: #059669;
-  color: #ffffff;
-}
-
-.btn-set-b {
-  background: #dc2626;
-  color: #ffffff;
-}
-
 .poi-action-btn:hover {
   opacity: 0.9;
 }
@@ -368,22 +328,6 @@
 /* =======================================================
    3. SÉLECTEUR DE STYLE DE CARTE
 ======================================================= */
-.map-theme-dropdown {
-  position: absolute;
-  top: calc(12px + env(safe-area-inset-top, 6px) + 52px);
-  right: 12px;
-  z-index: 35;
-  background: #181d27;
-  border: 1px solid #283040;
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 190px;
-}
-
 .theme-title {
   font-size: 0.7rem;
   font-weight: 600;
@@ -517,85 +461,6 @@
 
 .fab-action-btn.quest-btn ion-icon {
   color: #22c55e;
-}
-
-/* Bannière d'itinéraire actif */
-.active-quest-banner {
-  position: absolute;
-  top: calc(12px + env(safe-area-inset-top, 6px) + 54px);
-  left: 14px;
-  right: 14px;
-  max-width: 520px;
-  margin: 0 auto;
-  z-index: 25;
-  background: #161922;
-  border: 1px solid #262c3a;
-  border-radius: 12px;
-  padding: 8px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
-
-.active-quest-content {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  overflow: hidden;
-}
-
-.active-quest-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.active-quest-tag {
-  font-size: 0.7rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  color: #22c55e;
-  background: #14281c;
-  border: 1px solid #1e4d2b;
-  padding: 1px 8px;
-  border-radius: 4px;
-}
-
-.active-quest-title {
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: #ffffff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.active-quest-sub {
-  font-size: 0.74rem;
-  color: #9ca3af;
-}
-
-.active-quest-close {
-  background: #1f2430;
-  border: 1px solid #2a3244;
-  border-radius: 6px;
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #9ca3af;
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
-}
-
-.active-quest-close:hover {
-  background: #283040;
-  color: #ffffff;
 }
 
 /* =======================================================
@@ -778,20 +643,6 @@
   padding: 4px 8px !important;
   font-size: 1rem !important;
 }
-
-.map-popup-card h3 {
-  margin: 0 0 4px;
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: #ffffff;
-}
-
-.map-popup-card p {
-  margin: 0;
-  font-size: 0.76rem;
-  color: #9ca3af;
-}
-
 /* =======================================================
    SÉLECTEUR DE SEGMENT & ÉCRAN STATISTIQUES (MAQUETTE P2 & P3)
 ======================================================= */
@@ -815,18 +666,6 @@
   margin-top: env(safe-area-inset-top, 8px);
   pointer-events: none;
 }
-
-.map-route-search-drawer {
-  position: absolute;
-  top: calc(18px + 48px + env(safe-area-inset-top, 6px));
-  left: 16px;
-  right: 16px;
-  z-index: 39;
-  max-width: 520px;
-  margin-left: auto;
-  margin-right: auto;
-}
-
 .map-workout-segment-bar {
   display: flex;
   gap: 4px;

@@ -843,7 +843,6 @@ function createQuestLore(
   type: RoutedQuestType,
   distanceKm: number,
   poiName?: string,
-  poiCategory?: string,
   customAction?: string,
 ): { title: string; description: string } {
   const loreConfig = LORE_TEMPLATES[type];
@@ -922,7 +921,6 @@ export async function generateRandomQuest(
   let waypoints: [number, number][] = [];
   let destination: [number, number] = userLocation;
   let targetPoiName: string | undefined;
-  let poiCategory: string | undefined;
   let customPoiAction: string | undefined;
   let isPoiLoop = false;
 
@@ -940,7 +938,6 @@ export async function generateRandomQuest(
           const picked =
             localPois[Math.floor(Math.random() * localPois.length)];
           targetPoiName = picked.name;
-          poiCategory = picked.category;
           customPoiAction = `Gagnez ${picked.name} puis complétez la boucle par les sentiers alternatifs sans faire demi-tour.`;
           waypoints = generatePoiLoopWaypoints(
             userLocation,
@@ -953,7 +950,6 @@ export async function generateRandomQuest(
           const picked =
             localPois[Math.floor(Math.random() * localPois.length)];
           targetPoiName = picked.name;
-          poiCategory = picked.category;
         }
       }
 
@@ -972,7 +968,6 @@ export async function generateRandomQuest(
           mapInstance,
         ));
       targetPoiName = poiTarget.name;
-      poiCategory = poiTarget.category;
       customPoiAction = poiTarget.customAction;
       destination = poiTarget.coordinates;
       waypoints = [userLocation, poiTarget.coordinates];
@@ -1103,7 +1098,6 @@ export async function generateRandomQuest(
     route.distanceKm,
     // Une boucle ne cite un lieu que si son tracé y passe vraiment.
     questType === "loop" && !isPoiLoop ? undefined : targetPoiName,
-    poiCategory,
     customPoiAction,
   );
 
