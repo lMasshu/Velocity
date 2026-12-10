@@ -1,6 +1,7 @@
 import { trophyOutline } from "ionicons/icons";
 import { useCallback, useId, useRef } from "react";
 import { apiClient } from "../../services/apiClient";
+import { formatMetricNumber } from "../../services/formatMetricNumber";
 import FriendsSectionHeading from "../../components/FriendsSectionHeading";
 import TeamAvatar from "./TeamAvatar";
 import TeamProfileLink from "./TeamProfileLink";
@@ -143,9 +144,15 @@ export default function TeamRanking({ active, myTeamId }: TeamRankingProps) {
                         </span>
                       </span>
                     </div>
+                    {/* Nombre et unité sur deux lignes, comme la distance du classement
+                        hebdomadaire : « 1 234 points d’équipe » sur une ligne écraserait le
+                        nom de l'équipe sur un téléphone étroit. */}
                     <span className="sq-team-score">
                       <span className="sq-team-distance">
-                        {formatTeamPoints(entry.points)}
+                        {formatMetricNumber(entry.points)}
+                      </span>{" "}
+                      <span className="sq-team-outings">
+                        {entry.points > 1 ? "points" : "point"}
                       </span>
                     </span>
                   </li>

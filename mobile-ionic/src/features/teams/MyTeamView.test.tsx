@@ -144,7 +144,7 @@ describe("écran Mon équipe", () => {
       name: "Classement des équipes",
     });
     expect(teams).toHaveTextContent("Club des Rapides");
-    expect(teams).toHaveTextContent("102\u00a0points d’équipe");
+    expect(teams).toHaveTextContent(/102\s+points/);
     expect(
       screen.getByText("Ton équipe : 2e\u00a0place, 53\u00a0points d’équipe."),
     ).toBeInTheDocument();

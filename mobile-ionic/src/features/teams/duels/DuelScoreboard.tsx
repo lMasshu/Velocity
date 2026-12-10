@@ -3,7 +3,8 @@ import { trophyOutline } from "ionicons/icons";
 import { useId } from "react";
 import { formatDistanceKm } from "../../../services/friendActivityFormat";
 import type { DuelDto } from "../../../services/teamsDto";
-import { formatTeamPoints, teamSportNoun } from "../teamFormat";
+import { formatMetricNumber } from "../../../services/formatMetricNumber";
+import { teamSportNoun } from "../teamFormat";
 import { duelResultLabel, formatDuelScores, hasDuelScores } from "./duelFormat";
 
 export interface DuelScoreboardProps {
@@ -55,10 +56,12 @@ export default function DuelScoreboard({ duel }: DuelScoreboardProps) {
       {duel.status === "closed" && duel.result.points && (
         <p className="sq-duel-contribution">
           <span>Points d’équipe gagnés</span>{" "}
-          <strong>
-            +{formatTeamPoints(duel.result.points.myTeam)} pour ton équipe, +
-            {formatTeamPoints(duel.result.points.opponent)} pour l’adversaire
-          </strong>
+          <span>
+            <strong>+{formatMetricNumber(duel.result.points.myTeam)}</strong>{" "}
+            pour ton équipe ·{" "}
+            <strong>+{formatMetricNumber(duel.result.points.opponent)}</strong>{" "}
+            pour l’adversaire
+          </span>
         </p>
       )}
       {draw && (
