@@ -131,7 +131,7 @@ describe("écran Mon équipe", () => {
     ]);
     const facts = screen.getAllByRole("list")[0];
     expect(facts).toHaveTextContent(
-      /Tu es capitaine\s*3\u00a0membres\s*53\u00a0points d’équipe · 2e\u00a0place/,
+      /Tu es capitaine\s*3\s+membres\s*53\s+points d’équipe · 2e\s+place/,
     );
     expect(
       screen.getByRole("button", { name: "Changer le sport" }),
@@ -146,7 +146,7 @@ describe("écran Mon équipe", () => {
     expect(teams).toHaveTextContent("Club des Rapides");
     expect(teams).toHaveTextContent(/102\s+points/);
     expect(
-      screen.getByText("Ton équipe : 2e\u00a0place, 53\u00a0points d’équipe."),
+      screen.getByText("Ton équipe : 2e place, 53 points d’équipe."),
     ).toBeInTheDocument();
     expect(sent).not.toHaveBeenCalled();
     expect(duels).not.toHaveBeenCalled();

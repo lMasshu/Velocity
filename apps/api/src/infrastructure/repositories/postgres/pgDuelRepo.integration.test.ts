@@ -332,26 +332,27 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
   });
 
   it('deux dernières confirmations simultanées ne démarrent le duel qu’une fois', async () => {
-    const lea = await create('lea');
-    await newTeam(lea, 'Les Foulées', [await create('hugo')]);
-    // Trois duels en parallèle : chacun attend sa dernière confirmation des deux côtés.
-    const pairs: { captain: Player; duelId: string }[] = [];
+    // Trois duels en parallèle, entre trois paires d'équipes : une équipe n'a qu'un duel
+    // ouvert (#199). Chacun attend sa dernière confirmation des deux côtés.
+    const pairs: { lea: Player; captain: Player; duelId: string }[] = [];
     for (const name of ['max', 'sam', 'tom']) {
+      const lea = await create(`lea${name}`);
+      await newTeam(lea, `Les Foulées de ${name}`);
       const captain = await create(name);
       const duelId = await preparingDuel(lea, captain, await newTeam(captain, `Club de ${name}`), 1);
       await selectPlayers(lea, duelId, [lea]);
       await selectPlayers(captain, duelId, [captain]);
-      pairs.push({ captain, duelId });
+      pairs.push({ lea, captain, duelId });
     }
 
     const at = later(HOUR_MS);
     const outcomes = await Promise.all(
-      pairs.map(({ captain, duelId }) =>
+      pairs.map(({ lea, captain, duelId }) =>
         Promise.all([confirmAs(duels, lea, duelId, at), confirmAs(otherDuels, captain, duelId, at)]),
       ),
     );
     const schedule = duelSchedule(at);
-    for (const [index, { captain, duelId }] of pairs.entries()) {
+    for (const [index, { lea, captain, duelId }] of pairs.entries()) {
       expect([...(outcomes[index] ?? [])].sort()).toEqual(['confirmed', 'started']);
       expect(await duelRow(duelId)).toMatchObject({
         status: 'active',
@@ -460,8 +461,11 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
       const previous = ranked[index - 1];
       if (previous) expect(previous.points).toBeGreaterThanOrEqual(row.points);
     }
+    // Un lecteur sans équipe ne voit pas l'équipe d'un joueur caché (même règle que la recherche ;
+    // avec une équipe, ce sont les blocages de ses membres qui comptent).
+    const loner = await create('eve');
     const hidden = await teams.rankTeams({
-      viewerId: zoe.id,
+      viewerId: loner.id,
       hiddenIds: [lea.id],
       weekStart: teamWeek(at).start,
       limit: 50,
@@ -575,12 +579,14 @@ describe.skipIf(!url)('duels en PostgreSQL', () => {
   });
 
   it('reprise : un règlement interrompu avant le COMMIT est repris par une nouvelle instance', async () => {
-    const [ana, bea, cid] = [await create('ana'), await create('bea'), await create('cid')];
+    const [ana, bea, cid, dan] = [await create('ana'), await create('bea'), await create('cid'), await create('dan')];
     await newTeam(ana, 'Équipe Ana');
     const teamBea = await newTeam(bea, 'Équipe Bea');
+    await newTeam(dan, 'Équipe Dan');
     const teamCid = await newTeam(cid, 'Équipe Cid');
     const activeId = await activeDuel([ana], [bea], teamBea);
-    const proposed = await propose(ana, teamCid, 1);
+    // Une autre paire d'équipes : une équipe n'a qu'un duel ouvert (#199).
+    const proposed = await propose(dan, teamCid, 1);
     if (typeof proposed === 'string') throw new Error(`Proposition refusée : ${proposed}`);
     await addActivity(ana, { startedAt: later(DAY_MS), distanceMeters: 1_500 });
     const at = later(MINUTE_MS, duelSchedule(T0).syncEndsAt);
