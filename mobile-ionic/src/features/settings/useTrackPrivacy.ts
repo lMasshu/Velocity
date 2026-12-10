@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../../services/apiClient";
-import type { TrackPrivacySettings } from "../../services/trackPrivacy";
+import {
+  announceTrackPrivacyChanged,
+  type TrackPrivacySettings,
+} from "../../services/trackPrivacy";
 
 export type TrackPrivacySaveStatus = "idle" | "saving" | "saved" | "error";
 
@@ -34,7 +37,10 @@ const sameSettings = (a: TrackPrivacySettings, b: TrackPrivacySettings) =>
 const settingsKey = ({ visibility, maskMeters }: TrackPrivacySettings) =>
   `${visibility}:${maskMeters}`;
 
-/** Envoie un réglage ; la réponse décide de la suite (`settle`). */
+/**
+ * Envoie un réglage ; la réponse décide de la suite (`settle`). Chaque succès est annoncé,
+ * même si un choix suivant échoue ensuite : le serveur a changé.
+ */
 function send(
   queue: SaveQueue,
   settings: TrackPrivacySettings,
@@ -45,6 +51,7 @@ function send(
   apiClient.updateTrackPrivacy(settings).then(
     (saved) => {
       queue.confirmed = saved;
+      announceTrackPrivacyChanged();
       settle(queue, "saved", publish);
     },
     () => settle(queue, "error", publish),

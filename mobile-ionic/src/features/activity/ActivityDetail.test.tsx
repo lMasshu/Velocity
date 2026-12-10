@@ -15,6 +15,7 @@ import {
   type FriendActivityDetailDto,
   type PublicPlayerDto,
 } from "../../services/apiClient";
+import { TRACK_PRIVACY_CHANGED_EVENT } from "../../services/trackPrivacy";
 import * as outbox from "../../services/workoutOutbox";
 import { TEST_PLAYER, withAuth } from "../../test/authTestUtils";
 
@@ -327,6 +328,30 @@ describe("sortie du joueur connecté", () => {
     expect(
       await screen.findByText(/^Tes abonnés ne voient pas cette carte/),
     ).toBeInTheDocument();
+  });
+
+  it("relit la carte, sans silhouette, quand son réglage change dans les paramètres", async () => {
+    renderAt("/activites/sortie-course");
+    expect(
+      await screen.findByText(/^Toi seul vois cette carte\./),
+    ).toBeInTheDocument();
+
+    vi.mocked(apiClient.getActivity).mockResolvedValue({
+      ...run,
+      followerTrace: [],
+    });
+    act(() => {
+      window.dispatchEvent(new Event(TRACK_PRIVACY_CHANGED_EVENT));
+    });
+    // La fiche reste affichée pendant la relecture.
+    expect(
+      screen.getByText(/^Toi seul vois cette carte\./),
+    ).toBeInTheDocument();
+
+    expect(
+      await screen.findByText(/^Tes abonnés ne voient pas cette carte/),
+    ).toBeInTheDocument();
+    expect(apiClient.getActivity).toHaveBeenCalledTimes(2);
   });
 
   it("suit le curseur des graphiques sur la carte", async () => {

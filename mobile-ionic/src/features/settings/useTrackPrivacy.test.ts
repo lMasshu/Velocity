@@ -1,9 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../../services/apiClient";
-import type {
-  TrackMaskMeters,
-  TrackPrivacySettings,
+import {
+  TRACK_PRIVACY_CHANGED_EVENT,
+  type TrackMaskMeters,
+  type TrackPrivacySettings,
 } from "../../services/trackPrivacy";
 import { useTrackPrivacy } from "./useTrackPrivacy";
 
@@ -122,6 +123,26 @@ describe("useTrackPrivacy", () => {
       value: shown(500),
       status: "saved",
     });
+  });
+
+  it("annonce chaque réglage enregistré, pour que le détail des sorties se relise", async () => {
+    const requests = controlRequests();
+    const changed = vi.fn();
+    window.addEventListener(TRACK_PRIVACY_CHANGED_EVENT, changed);
+    const { result } = renderHook(() => useTrackPrivacy(shown(200)));
+
+    act(() => result.current.select(shown(1000)));
+    await requests[0].fail();
+    expect(changed).not.toHaveBeenCalled();
+
+    act(() => result.current.select(shown(1000)));
+    act(() => result.current.select(shown(500)));
+    await requests[1].succeed();
+    expect(changed).toHaveBeenCalledOnce();
+    await requests[2].fail();
+    expect(changed).toHaveBeenCalledOnce();
+
+    window.removeEventListener(TRACK_PRIVACY_CHANGED_EVENT, changed);
   });
 
   it("revient au dernier réglage confirmé par le serveur après un échec", async () => {

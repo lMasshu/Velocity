@@ -18,6 +18,17 @@ export const DEFAULT_TRACK_MASK_METERS: TrackMaskMeters = 200;
  */
 export const MIN_FOLLOWER_TRACE_METERS = 200;
 
+/**
+ * Signalé après chaque réglage enregistré par le serveur : le détail d'une sortie, resté
+ * monté dans la pile d'Ionic pendant le passage par les paramètres, relit ce qu'en voient
+ * les abonnés.
+ */
+export const TRACK_PRIVACY_CHANGED_EVENT = "stride:carte-modifiee";
+
+export function announceTrackPrivacyChanged(): void {
+  window.dispatchEvent(new Event(TRACK_PRIVACY_CHANGED_EVENT));
+}
+
 export interface TrackPrivacySettings {
   visibility: TrackVisibility;
   maskMeters: TrackMaskMeters;

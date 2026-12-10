@@ -36,6 +36,7 @@ import {
   ApiError,
   type FriendActivityDetailDto,
 } from "../../services/apiClient";
+import { TRACK_PRIVACY_CHANGED_EVENT } from "../../services/trackPrivacy";
 import {
   getLocalActivity,
   WORKOUT_OUTBOX_CHANGED,
@@ -299,6 +300,13 @@ function OwnerActivityContent({
       window.removeEventListener(WORKOUT_OUTBOX_CHANGED, retry);
     };
   }, [pending, retry]);
+
+  // La fiche reste montée pendant le passage par les paramètres : un nouveau réglage de
+  // la carte la fait relire, pour que les pointillés suivent le rayon choisi.
+  useEffect(() => {
+    window.addEventListener(TRACK_PRIVACY_CHANGED_EVENT, retry);
+    return () => window.removeEventListener(TRACK_PRIVACY_CHANGED_EVENT, retry);
+  }, [retry]);
 
   if (view.status === "ready") {
     const { activity, summaryOnly, retrying = false } = view;
