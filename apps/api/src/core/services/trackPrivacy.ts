@@ -32,6 +32,11 @@ export const MASK_RADIUS_RATIO = 1.5;
 export const MASK_OFFSET_RATIO = 0.5;
 /** En dessous de cette longueur visible, l'abonné ne reçoit aucune carte. */
 export const MIN_VISIBLE_METERS = 200;
+/**
+ * Morceau visible plus court : retiré. Un tracé qui longe le bord d'un disque y entre et en
+ * sort, et laisserait des tirets de quelques mètres qui hachent la carte sans rien montrer.
+ */
+export const MIN_PIECE_METERS = 100;
 
 /**
  * Maille du champ de décalage, en degrés : environ 2,2 km sur 2,2 km en France. Une maille
@@ -239,14 +244,15 @@ function lengthMeters(piece: CoordinatePair[]): number {
 
 /**
  * Morceaux d'un tracé situés hors des disques, coupés exactement au bord de chaque disque.
- * Un passage dans un disque au milieu de la sortie est retiré lui aussi. Un tracé allégé
- * doit l'être avant ce découpage : un raccourci tracé après pourrait traverser un disque.
+ * Un passage dans un disque au milieu de la sortie est retiré lui aussi, comme un morceau de
+ * moins de {@link MIN_PIECE_METERS}. Un tracé allégé doit l'être avant ce découpage : un
+ * raccourci tracé après pourrait traverser un disque.
  */
 export function clipTrack(portions: CoordinatePair[][], discs: MaskDisc[]): CoordinatePair[][] {
   const pieces: CoordinatePair[][] = [];
   let current: CoordinatePair[] = [];
   const flush = () => {
-    if (current.length >= 2) pieces.push(current);
+    if (current.length >= 2 && lengthMeters(current) >= MIN_PIECE_METERS) pieces.push(current);
     current = [];
   };
 
@@ -280,7 +286,8 @@ const sumOrNull = (total: number | null, current: number | null, previous: numbe
  * Série vue par un abonné : seuls les points hors des disques restent, et une portion se
  * coupe dès qu'un point ou un segment touche un disque. Le temps et la distance repartent
  * de zéro au premier point visible et ne comptent que la partie visible, une partie cachée
- * valant une pause : la distance cumulée ne doit pas révéler la longueur masquée.
+ * valant une pause : la distance cumulée ne doit pas révéler la longueur masquée. Un morceau
+ * de moins de {@link MIN_PIECE_METERS} est retiré comme une partie cachée.
  */
 export function maskSeries(series: ActivitySeries, discs: MaskDisc[]): ActivitySeries {
   const masked: ActivitySeries = [];
@@ -288,11 +295,18 @@ export function maskSeries(series: ActivitySeries, discs: MaskDisc[]): ActivityS
   let meters = 0;
   let current: SeriesPoint[] = [];
   let previous: SeriesPoint | null = null;
+  /** Temps et distance au premier point du morceau en cours. */
+  let pieceStart: { seconds: number | null; meters: number } | null = null;
 
+  // Un morceau retiré ne compte ni temps ni distance : les suivants repartent de son début.
   const flush = () => {
-    if (current.length >= 2) masked.push(current);
+    const first = current[0];
+    const last = current[current.length - 1];
+    if (current.length >= 2 && last[1] - first[1] >= MIN_PIECE_METERS) masked.push(current);
+    else if (pieceStart !== null) ({ seconds, meters } = pieceStart);
     current = [];
     previous = null;
+    pieceStart = null;
   };
 
   for (const portion of series) {
@@ -318,6 +332,7 @@ export function maskSeries(series: ActivitySeries, discs: MaskDisc[]): ActivityS
       }
 
       const [, , altitude, speed, longitude, latitude] = point;
+      if (current.length === 0) pieceStart = { seconds, meters };
       current.push([point[0] === null ? null : seconds, meters, altitude, speed, longitude, latitude]);
       previous = point;
     }

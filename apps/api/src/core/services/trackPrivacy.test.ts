@@ -12,6 +12,7 @@ import {
   maskDisc,
   maskDiscs,
   maskSeries,
+  MIN_PIECE_METERS,
   MIN_VISIBLE_METERS,
   seriesPositions,
   seriesVisibleMeters,
@@ -184,6 +185,19 @@ describe('clipTrack', () => {
     }
   });
 
+  it("retire un morceau visible trop court entre deux disques", () => {
+    // Cachée jusqu'à 300 m, visible 50 m, cachée de 350 à 450 m, puis visible jusqu'à 1,5 km.
+    const line = straightLine(HOME, 0, 1500, 50);
+    const pieces = clipTrack([line], [
+      { center: HOME, radiusMeters: 300 },
+      { center: moved(HOME, 400, 0), radiusMeters: 50 },
+    ]);
+
+    expect(pieces).toHaveLength(1);
+    expect(meters(pieces[0][0], HOME)).toBeCloseTo(450, 0);
+    expect(MIN_PIECE_METERS).toBeGreaterThan(50);
+  });
+
   it('rend le tracé entier sans disque, et rien pour un tracé tout entier masqué', () => {
     const track = straightLine(HOME, 0, 1000);
     expect(clipTrack([track], [])).toEqual([track]);
@@ -251,6 +265,23 @@ describe('maskSeries', () => {
       [0, 0, null, null, ...moved(HOME, 1000, 50)],
       [10, 100, null, null, ...moved(HOME, 1100, 50)],
     ]]);
+  });
+
+  it("retire un morceau visible trop court, sans compter son temps ni sa distance", () => {
+    // Ligne vers l'est, un point tous les 10 m : cachée jusqu'à 300 m, visible 50 m, cachée
+    // de 350 à 450 m, puis visible jusqu'à 1,5 km.
+    const track = straightLine(HOME, 0, 1500);
+    const discs = [
+      { center: HOME, radiusMeters: 300 },
+      { center: moved(HOME, 400, 0), radiusMeters: 50 },
+    ];
+    const masked = maskSeries(timed(track), discs);
+
+    expect(masked).toHaveLength(1);
+    expect(masked[0][0].slice(0, 2)).toEqual([0, 0]);
+    expect(meters([masked[0][0][4]!, masked[0][0][5]!], HOME)).toBeGreaterThan(449);
+    expect(seriesVisibleMeters(masked)).toBeGreaterThanOrEqual(1000);
+    expect(seriesVisibleMeters(masked)).toBeLessThan(1500 - 450);
   });
 
   it('garde le temps nul d\'un tracé sans horodatage', () => {
