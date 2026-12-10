@@ -12,13 +12,13 @@ import {
   createNotificationReadState,
   NotificationApi,
   NotificationReadContext,
-} from "../data/notificationReadState";
-import { ToastContext } from "../hooks/useToasts";
+} from "../../data/notificationReadState";
+import { ToastContext } from "../../hooks/useToasts";
 import type {
   FollowNotificationDto,
   GameNotificationDto,
   NotificationDto,
-} from "../services/apiClient";
+} from "../../services/apiClient";
 
 const minutesAgo = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();

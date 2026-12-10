@@ -29,13 +29,13 @@ import {
   AppNotification,
   NotificationType,
   useNotificationReadState,
-} from "../data/notificationReadState";
-import { formatRelativeTime } from "../services/relativeTime";
-import { TEAM_DUELS_PATH, TEAMS_TAB_PATH } from "../services/teamsDto";
-import { REWARDS_PATH } from "../services/rewardPaths";
-import { useToasts } from "../hooks/useToasts";
-import ScrollRail from "../components/ScrollRail";
-import { duelOutline } from "../components/customIcons";
+} from "../../data/notificationReadState";
+import { formatRelativeTime } from "../../services/relativeTime";
+import { TEAM_DUELS_PATH, TEAMS_TAB_PATH } from "../../services/teamsDto";
+import { REWARDS_PATH } from "../../services/rewardPaths";
+import { useToasts } from "../../hooks/useToasts";
+import ScrollRail from "../../components/ScrollRail";
+import { duelOutline } from "../../components/customIcons";
 
 type NotificationCategory = "all" | "raids" | "defis" | "succes" | "amis";
 

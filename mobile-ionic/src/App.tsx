@@ -46,7 +46,7 @@ import ParcoursDetail from "./features/routes/ParcoursDetail";
 import TeamProfile from "./features/teams/TeamProfile";
 const ActivityDetail = lazy(loadActivityDetail);
 import Profile from "./features/profile/Profile";
-import Notifications from "./pages/Notifications";
+import Notifications from "./features/notifications/Notifications";
 import FriendSearch from "./features/friends/FriendSearch";
 import FriendProfile from "./features/friends/FriendProfile";
 import Messages from "./features/friends/Messages";
