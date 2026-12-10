@@ -19,8 +19,8 @@ import {
   PublicPlayerDto,
   SearchedPlayerDto,
   SuggestedPlayerDto,
-} from "../services/apiClient";
-import { captainTeam, teamLeaderboard } from "../features/teams/teamTestData";
+} from "../../services/apiClient";
+import { captainTeam, teamLeaderboard } from "../teams/teamTestData";
 
 const player = (id: string, username: string, level = 1): PublicPlayerDto => ({
   id,

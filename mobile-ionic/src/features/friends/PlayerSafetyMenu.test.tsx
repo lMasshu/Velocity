@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import PlayerSafetyMenu from "./PlayerSafetyMenu";
-import { apiClient } from "../services/apiClient";
-import ToastHost from "./ToastHost";
+import { apiClient } from "../../services/apiClient";
+import ToastHost from "../../components/ToastHost";
 
 // Feuilles d'actions, alertes et fenêtres Ionic rendues simplement dans jsdom.
 vi.mock("@ionic/react", async (importOriginal) => {

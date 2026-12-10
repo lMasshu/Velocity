@@ -3,7 +3,7 @@ import {
   peopleOutline,
   personAddOutline,
 } from "ionicons/icons";
-import type { SuggestedPlayerDto } from "./apiClient";
+import type { SuggestedPlayerDto } from "../../services/apiClient";
 
 export interface SuggestionReasonView {
   /** Texte de la pastille, sous le pseudo. */

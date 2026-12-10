@@ -14,15 +14,15 @@ import {
   refreshOutline,
   send as sendIcon,
 } from "ionicons/icons";
-import { useMessageUnread } from "../data/messageUnread";
-import { pushMessageEvent, type PushMessage } from "../services/androidPush";
+import { useMessageUnread } from "../../data/messageUnread";
+import { pushMessageEvent, type PushMessage } from "../../services/androidPush";
 import {
   ApiError,
   apiClient,
   type PrivateMessagePageDto,
   type PublicPlayerDto,
-} from "../services/apiClient";
-import PlayerAvatar from "./PlayerAvatar";
+} from "../../services/apiClient";
+import PlayerAvatar from "../../components/PlayerAvatar";
 
 const REFRESH_MS = 5000;
 const MAX_TEXT_LENGTH = 2000;

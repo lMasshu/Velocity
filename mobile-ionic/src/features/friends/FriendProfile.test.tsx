@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import FriendProfile from "./FriendProfile";
-import { apiClient, type FriendProfileDto } from "../services/apiClient";
-import { withAuth } from "../test/authTestUtils";
+import { apiClient, type FriendProfileDto } from "../../services/apiClient";
+import { withAuth } from "../../test/authTestUtils";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 
@@ -14,12 +14,12 @@ vi.mock("@ionic/react", async (load) => ({
 }));
 
 // Le détail du profil a ses propres tests : seule la navigation compte ici.
-vi.mock("../components/FriendProfileDetails", () => ({
+vi.mock("./FriendProfileDetails", () => ({
   default: () => <p>Détail du profil</p>,
 }));
 
 // Le menu de sécurité a ses propres tests : un bouton simule un blocage réussi.
-vi.mock("../components/PlayerSafetyMenu", () => ({
+vi.mock("./PlayerSafetyMenu", () => ({
   default: ({ onBlocked }: { onBlocked: () => void }) => (
     <button type="button" onClick={onBlocked}>
       Simuler le blocage

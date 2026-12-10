@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { IonActionSheet, IonAlert, IonButton, IonIcon } from "@ionic/react";
 import { ellipsisVertical } from "ionicons/icons";
-import { apiClient } from "../services/apiClient";
-import { useToasts } from "../hooks/useToasts";
+import { apiClient } from "../../services/apiClient";
+import { useToasts } from "../../hooks/useToasts";
 import ReportPlayerModal from "./ReportPlayerModal";
 
 export interface PlayerSafetyMenuProps {

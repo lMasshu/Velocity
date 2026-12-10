@@ -11,13 +11,13 @@ import {
 import { chatbubblesOutline, createOutline } from "ionicons/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useMatch, useSearchParams } from "react-router-dom";
-import { useAuth } from "../auth/authContext";
-import ErrorBoundary from "../components/ErrorBoundary";
-import FriendsBackButton from "../components/FriendsBackButton";
-import PlayerAvatar from "../components/PlayerAvatar";
-import { useMessageUnread } from "../data/messageUnread";
-import { apiClient, type MessageInboxDto } from "../services/apiClient";
-import { formatRelativeTime } from "../services/relativeTime";
+import { useAuth } from "../../auth/authContext";
+import ErrorBoundary from "../../components/ErrorBoundary";
+import FriendsBackButton from "../../components/FriendsBackButton";
+import PlayerAvatar from "../../components/PlayerAvatar";
+import { useMessageUnread } from "../../data/messageUnread";
+import { apiClient, type MessageInboxDto } from "../../services/apiClient";
+import { formatRelativeTime } from "../../services/relativeTime";
 import "./Messages.css";
 
 export default function Messages() {

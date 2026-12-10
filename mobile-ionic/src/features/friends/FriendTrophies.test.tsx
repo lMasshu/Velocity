@@ -5,7 +5,7 @@ import {
   apiClient,
   type FriendAchievementsDto,
   type FriendTrophyDto,
-} from "../services/apiClient";
+} from "../../services/apiClient";
 import FriendTrophies, { VISIBLE_TROPHIES } from "./FriendTrophies";
 
 const trophy = (

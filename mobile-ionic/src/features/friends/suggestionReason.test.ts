@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { PublicPlayerDto } from "./apiClient";
-import { suggestionReason } from "./friendSuggestions";
+import type { PublicPlayerDto } from "../../services/apiClient";
+import { suggestionReason } from "./suggestionReason";
 
 const lea: PublicPlayerDto = {
   id: "lea",

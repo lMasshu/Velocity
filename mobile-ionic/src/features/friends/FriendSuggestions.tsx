@@ -8,16 +8,16 @@ import { Link } from "react-router-dom";
 import {
   recordEntryPath,
   useWorkoutInProgress,
-} from "../hooks/useWorkoutInProgress";
+} from "../../hooks/useWorkoutInProgress";
 import type {
   FriendSuggestionsDto,
   SuggestedPlayerDto,
-} from "../services/apiClient";
-import { suggestionReason } from "../services/friendSuggestions";
-import { practicedSportDisplay } from "../services/practicedSports";
-import FriendsSectionHeading from "./FriendsSectionHeading";
-import PlayerAvatar from "./PlayerAvatar";
-import ScrollRail from "./ScrollRail";
+} from "../../services/apiClient";
+import { suggestionReason } from "./suggestionReason";
+import { practicedSportDisplay } from "../../services/practicedSports";
+import FriendsSectionHeading from "../../components/FriendsSectionHeading";
+import PlayerAvatar from "../../components/PlayerAvatar";
+import ScrollRail from "../../components/ScrollRail";
 import "./FriendSuggestions.css";
 
 /** Cartes fantômes affichées pendant le chargement. */

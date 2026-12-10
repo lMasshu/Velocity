@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { IonReactRouter } from "@ionic/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiClient, type FriendProfileDto } from "../services/apiClient";
+import { apiClient, type FriendProfileDto } from "../../services/apiClient";
 import FriendProfileDetails from "./FriendProfileDetails";
 
 const profile: FriendProfileDto = {

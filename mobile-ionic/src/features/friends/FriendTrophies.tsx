@@ -16,10 +16,10 @@ import {
   type FriendTrophyDto,
   type SportRecordDto,
   type TrophyRarity,
-} from "../services/apiClient";
-import { formatMetricNumber } from "../services/formatMetricNumber";
-import { practicedSportDisplay } from "../services/practicedSports";
-import TrophyMedal, { selectedTrophyId } from "./TrophyMedal";
+} from "../../services/apiClient";
+import { formatMetricNumber } from "../../services/formatMetricNumber";
+import { practicedSportDisplay } from "../../services/practicedSports";
+import TrophyMedal, { selectedTrophyId } from "../../components/TrophyMedal";
 import "./FriendTrophies.css";
 
 const NBSP = "\u00a0";

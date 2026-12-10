@@ -10,24 +10,24 @@ import {
 } from "@ionic/react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useLocation, useMatch, useParams } from "react-router-dom";
-import { useAuth } from "../auth/authContext";
-import ErrorBoundary from "../components/ErrorBoundary";
-import FriendsBackButton from "../components/FriendsBackButton";
-import PlayerAvatar from "../components/PlayerAvatar";
-import PlayerSafetyMenu from "../components/PlayerSafetyMenu";
+import { useAuth } from "../../auth/authContext";
+import ErrorBoundary from "../../components/ErrorBoundary";
+import FriendsBackButton from "../../components/FriendsBackButton";
+import PlayerAvatar from "../../components/PlayerAvatar";
+import PlayerSafetyMenu from "./PlayerSafetyMenu";
 import {
   ApiError,
   apiClient,
   type FriendProfileDto,
-} from "../services/apiClient";
-import { TEAMS_TAB_PATH, teamSectionFromSearch } from "../services/teamsDto";
+} from "../../services/apiClient";
+import { TEAMS_TAB_PATH, teamSectionFromSearch } from "../../services/teamsDto";
 import "./FriendProfile.css";
 
 const FriendConversation = lazy(
-  () => import("../components/FriendConversation"),
+  () => import("./FriendConversation"),
 );
 const FriendProfileDetails = lazy(
-  () => import("../components/FriendProfileDetails"),
+  () => import("./FriendProfileDetails"),
 );
 
 export default function FriendProfile({

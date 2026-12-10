@@ -16,24 +16,24 @@ import { Link } from "react-router-dom";
 import type {
   FriendActivitySummaryDto,
   FriendProfileDto,
-} from "../services/apiClient";
-import { formatDuration } from "../services/friendActivityFormat";
-import { formatMetricNumber } from "../services/formatMetricNumber";
+} from "../../services/apiClient";
+import { formatDuration } from "../../services/friendActivityFormat";
+import { formatMetricNumber } from "../../services/formatMetricNumber";
 import {
   levelPointsText,
   levelProgress,
   nextLevelText,
   XP_PER_LEVEL,
-} from "../services/playerLevel";
-import { avatarFrame } from "../services/avatarFrames";
-import { practicedSportDisplay } from "../services/practicedSports";
-import { formatProgressPoints } from "../services/progressPoints";
-import AbbreviatedText from "./AbbreviatedText";
-import FeaturedAchievements from "./FeaturedAchievements";
+} from "../../services/playerLevel";
+import { avatarFrame } from "../../services/avatarFrames";
+import { practicedSportDisplay } from "../../services/practicedSports";
+import { formatProgressPoints } from "../../services/progressPoints";
+import AbbreviatedText from "../../components/AbbreviatedText";
+import FeaturedAchievements from "../../components/FeaturedAchievements";
 import FriendTrophies from "./FriendTrophies";
-import PlayerAvatar from "./PlayerAvatar";
-import ProfileBanner from "./ProfileBanner";
-import "./ProfileHero.css";
+import PlayerAvatar from "../../components/PlayerAvatar";
+import ProfileBanner from "../../components/ProfileBanner";
+import "../../components/ProfileHero.css";
 import "./FriendProfileDetails.css";
 
 const NBSP = "\u00a0";

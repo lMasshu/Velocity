@@ -12,7 +12,7 @@ import {
   apiClient,
   type PrivateMessageDto,
   type PublicPlayerDto,
-} from "../services/apiClient";
+} from "../../services/apiClient";
 import FriendConversation from "./FriendConversation";
 
 const peer: PublicPlayerDto = {

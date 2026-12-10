@@ -8,12 +8,12 @@ import {
   IonTitle,
   IonToolbar,
 } from "@ionic/react";
-import { apiClient } from "../services/apiClient";
+import { apiClient } from "../../services/apiClient";
 import {
   REPORT_MESSAGE_MAX_LENGTH,
   REPORT_REASONS,
   type ReportReason,
-} from "../services/reportReasons";
+} from "../../services/reportReasons";
 import "./ReportPlayerModal.css";
 
 export interface ReportPlayerModalProps {

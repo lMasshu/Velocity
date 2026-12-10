@@ -1,9 +1,9 @@
 import { useId } from "react";
 import { IonIcon } from "@ionic/react";
 import { Link } from "react-router-dom";
-import PlayerAvatar from "./PlayerAvatar";
-import type { FriendActivityDto } from "../services/apiClient";
-import { usesSpeed } from "../services/activityStats";
+import PlayerAvatar from "../../components/PlayerAvatar";
+import type { FriendActivityDto } from "../../services/apiClient";
+import { usesSpeed } from "../../services/activityStats";
 import {
   formatDistanceKm,
   formatDuration,
@@ -13,8 +13,8 @@ import {
   outingLabel,
   sportIcon,
   sportLabel,
-} from "../services/friendActivityFormat";
-import { formatRelativeTime } from "../services/relativeTime";
+} from "../../services/friendActivityFormat";
+import { formatRelativeTime } from "../../services/relativeTime";
 import "./FriendActivityCard.css";
 
 export interface FriendActivityCardProps {

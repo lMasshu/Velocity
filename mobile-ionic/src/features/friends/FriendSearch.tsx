@@ -1,4 +1,4 @@
-import ScrollRail from "../components/ScrollRail";
+import ScrollRail from "../../components/ScrollRail";
 import {
   IonButton,
   IonContent,
@@ -27,17 +27,17 @@ import {
 import { Link, useLocation, useMatch, useNavigate } from "react-router-dom";
 import AbbreviatedText, {
   type AbbreviatedTextProps,
-} from "../components/AbbreviatedText";
-import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
-import { panelId, tabId } from "../components/profileTabIds";
-import FriendActivityCard from "../components/FriendActivityCard";
-import PlayerAvatar from "../components/PlayerAvatar";
-import TopBar from "../components/TopBar";
-import FriendSuggestions from "../components/FriendSuggestions";
-import FriendsSectionHeading from "../components/FriendsSectionHeading";
-import TeamsPanel from "../features/teams/TeamsPanel";
-import { periodRange } from "../services/activityStats";
-import { formatDistanceKm } from "../services/friendActivityFormat";
+} from "../../components/AbbreviatedText";
+import ProfileTabs, { ProfileTab } from "../../components/ProfileTabs";
+import { panelId, tabId } from "../../components/profileTabIds";
+import FriendActivityCard from "./FriendActivityCard";
+import PlayerAvatar from "../../components/PlayerAvatar";
+import TopBar from "../../components/TopBar";
+import FriendSuggestions from "./FriendSuggestions";
+import FriendsSectionHeading from "../../components/FriendsSectionHeading";
+import TeamsPanel from "../teams/TeamsPanel";
+import { periodRange } from "../../services/activityStats";
+import { formatDistanceKm } from "../../services/friendActivityFormat";
 import {
   apiClient,
   FriendActivityDto,
@@ -45,10 +45,10 @@ import {
   LeaderboardEntryDto,
   PublicPlayerDto,
   SearchedPlayerDto,
-} from "../services/apiClient";
-import { practicedSportDisplay } from "../services/practicedSports";
-import { formatProgressPoints } from "../services/progressPoints";
-import { TEAMS_TAB_PATH } from "../services/teamsDto";
+} from "../../services/apiClient";
+import { practicedSportDisplay } from "../../services/practicedSports";
+import { formatProgressPoints } from "../../services/progressPoints";
+import { TEAMS_TAB_PATH } from "../../services/teamsDto";
 import "./FriendSearch.css";
 
 /** Délai avant d'interroger l'API pendant la frappe. */
