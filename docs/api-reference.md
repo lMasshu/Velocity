@@ -1,6 +1,6 @@
-# 📡 Référence Technique API REST & RabbitMQ — Stride Quest
+# 📡 Référence Technique API REST — Stride Quest
 
-Ce document spécifie les contrats d'API HTTP du microservice `apps/api` (Fastify 5) ainsi que le format des événements distribués via le message broker **RabbitMQ**.
+Ce document spécifie les contrats d'API HTTP du microservice `apps/api` (Fastify 5) ainsi que le format de l'événement `activity.completed` (aujourd'hui publié en mémoire seulement).
 
 ---
 
@@ -8,9 +8,7 @@ Ce document spécifie les contrats d'API HTTP du microservice `apps/api` (Fastif
 
 - **Serveur de développement** : `http://localhost:3000`
 - **Format d'échange** : `application/json`
-- **Authentification** : 
-  - Actuellement via en-tête HTTP `x-player-id: <uuid>` (identifiant par défaut : `player-default-001`).
-  - Prévu pour jeton Bearer JWT (`Authorization: Bearer <token>`).
+- **Authentification** : jeton JWT (HS256, valable 7 jours) émis par `POST /api/auth/register`, `POST /api/auth/login`, la connexion Google ou une clé d'accès (section D), à envoyer dans l'en-tête `Authorization: Bearer <jeton>`. Le joueur est toujours celui du jeton : aucune route ne lit un identifiant de joueur dans un en-tête. Sans jeton valide, une route protégée répond `401` `{ "error": "Authentification requise" }` ; un compte banni ou suspendu reçoit `403` avec le détail de la sanction. Les routes marquées « session requise » ci-dessous utilisent ce contrôle ; les autres sont publiques (`/health`, `/`, `/api/auth/*`, `/api/players/:id`, `/api/players/:id/avatar`, `/api/raids/:raidId/image`, `/api/strava/callback`, `/api/privacy/configuration`).
 
 ---
 
@@ -24,7 +22,7 @@ Vérifie la disponibilité du serveur HTTP.
   ```json
   {
     "status": "ok",
-    "service": "stride-quest-api",
+    "service": "velocity-api",
     "timestamp": "2026-11-09T10:30:00.000Z"
   }
   ```
@@ -40,7 +38,7 @@ Récupère le profil du joueur actuellement identifié.
 - **Réponse (200 OK)** :
   ```json
   {
-    "id": "player-default-001",
+    "id": "9d2f6c1a-3b7e-4a58-8c10-5e4f7a2b9d31",
     "username": "Lucas_Run",
     "level": 2,
     "experience": 1400,
@@ -63,9 +61,9 @@ Récupère le profil public d'un joueur par son identifiant unique.
 ### C. Activités Sportives
 
 #### `POST /api/activities`
-Enregistre une activité terminée, vérifie l'anti-triche, calcule les points de progression gagnés (`xpEarned`), met à jour le joueur et publie l'événement `activity.completed` (voir la section 3).
+Enregistre une activité terminée, vérifie l'anti-triche, calcule les points de progression gagnés (`xpEarned`), met à jour le joueur et publie l'événement `activity.completed` dans un publieur en mémoire (voir la section 3).
 
-- **En-têtes** : `x-player-id: <uuid>`, `Content-Type: application/json`
+- **En-têtes** : `Authorization: Bearer <jeton>`, `Content-Type: application/json`
 - **Corps de la requête (JSON)** :
   ```json
   {
@@ -83,7 +81,8 @@ Enregistre une activité terminée, vérifie l'anti-triche, calcule les points d
   }
   ```
 - **Validation Zod** :
-  - `activityType` : `'walk' | 'run' | 'bike' | 'hike'` (obligatoire).
+  - `activityType` : `walk`, `run`, `trail`, `bike`, `mtb`, `hike`, `swim` ou `cross-country-ski` (obligatoire).
+  - Champs facultatifs : `clientActivityId` (UUID, dédoublonnage des envois hors ligne), `recording` (enregistrement brut, voir `recordingSchema.ts`) et `external` (`source` `health-connect` ou `apple-health`, `id`, `deviceName`) pour une séance importée.
   - `startedAt` / `endedAt` : chaîne ISO-8601 valide.
   - `durationSeconds` / `distanceMeters` : entiers positifs ou nuls.
   - `elevationGainMeters` : positif ou nul (0 par défaut).
@@ -114,14 +113,14 @@ Enregistre une activité terminée, vérifie l'anti-triche, calcule les points d
 
 #### `GET /api/activities/me`
 Renvoie l'historique des dernières sorties enregistrées du joueur connecté.
-- **En-têtes** : `x-player-id: <uuid>`
+- **En-têtes** : `Authorization: Bearer <jeton>`
 - **Réponse (200 OK)** :
   ```json
   {
     "activities": [
       {
         "id": "4a7b9c1d-1234-5678-9abc-def012345678",
-        "playerId": "player-default-001",
+        "playerId": "9d2f6c1a-3b7e-4a58-8c10-5e4f7a2b9d31",
         "activityType": "run",
         "startedAt": "2026-11-09T09:00:00.000Z",
         "endedAt": "2026-11-09T09:30:00.000Z",
@@ -151,19 +150,141 @@ Change le rayon à masquer aux amis autour du départ et de l'arrivée d'une sor
 - **Erreurs** : `401` sans session ; `400` pour un identifiant ou un rayon invalide ; `404` `{ "error": "Sortie introuvable." }` pour une sortie inconnue comme pour celle d'un autre joueur.
 - La réponse porte `Cache-Control: no-store`.
 
+### D. Authentification (`/api/auth/*`)
+
+Routes sans session, limitées en débit (`AUTH_RATE_LIMIT_PER_MINUTE`, 10 par minute par défaut). Une connexion réussie renvoie `{ token, player }` : `token` est le jeton JWT à placer dans `Authorization: Bearer <jeton>`, `player` le profil du joueur. Un compte banni ou suspendu reçoit `403` avec le détail de la sanction.
+
+| Route | Corps | Réponse |
+| --- | --- | --- |
+| `POST /api/auth/register` | `email`, `password` (12 caractères au moins, majuscule, minuscule, chiffre et caractère spécial), `username` (3 à 40 caractères : lettres, chiffres, `_ . -`) | `201` avec la session ; `409` si l'e-mail ou le pseudo est pris ; `400` si un champ est invalide. |
+| `POST /api/auth/login` | `email`, `password` | `200` avec la session ; `401` pour des identifiants incorrects. |
+| `POST /api/auth/google` | `idToken` (jeton Google vérifié via Auth0) | `200` avec la session ; `503` si la connexion Google n'est pas configurée ; `401` jeton invalide ; `409` `GOOGLE_LINK_REQUIRED` si l'e-mail existe déjà avec un autre mode de connexion. |
+| `POST /api/auth/google/native/options` | aucun | `{ attemptId, nonce }` : défi à usage unique pour la connexion Google native Android. Route présente seulement si la connexion native est configurée. |
+| `POST /api/auth/google/native` | `attemptId`, `idToken` (lié au `nonce`) | Session et `created` ; `401` preuve invalide ou expirée. Même condition de présence. |
+| `POST /api/auth/google/link/options` | aucun ; session requise | `{ attemptId, nonce }` pour associer Google à un compte connecté. Même condition de présence. |
+| `POST /api/auth/google/link` | `idToken`, `password`, `attemptId` (facultatif, pour le mode natif) ; session requise | Profil à jour ; `403` si la confirmation échoue ; `409` si l'identité Google est déjà liée. |
+| `POST /api/auth/passkeys/login/options` | aucun | `{ attemptId, publicKey }` (WebAuthn). Routes de clés d'accès présentes seulement si les clés d'accès sont configurées. |
+| `POST /api/auth/passkeys/login/verify` | `attemptId`, `credential` (assertion WebAuthn) | Session ; `401` preuve invalide ou expirée. |
+
+### E. Profil et compte (`/api/players/me/*`, blocages et signalements)
+
+Toutes ces routes exigent une session, sauf `GET /api/players/:id` et `GET /api/players/:id/avatar` (profil et photo publics, `404` pour un compte inconnu, banni ou suspendu).
+
+| Route | Corps ou paramètres | Réponse |
+| --- | --- | --- |
+| `PUT /api/players/me/visibility` | `{ accountVisibility: "public" \| "private" }` | Profil à jour ; `400` pour une valeur inconnue. |
+| `PUT /api/players/me/practiced-sport` | `{ practicedSport }` : un sport pratiqué, ou `null` pour l'effacer | Profil à jour ; `400` pour un sport inconnu. |
+| `PUT /api/players/me/avatar` | `{ image }` : data URL `data:image/...;base64,...` (256 Ko au plus) | `{ avatarUrl }` ; `400` pour une image refusée. Limité à 20 requêtes par minute. |
+| `DELETE /api/players/me/avatar` | aucun | `{ avatarUrl: null }`. |
+| `GET /api/players/me/blocked` | aucun | `{ players }` : les joueurs que le compte a bloqués. |
+| `POST /api/players/:id/block` | `:id` (UUID) | `204` ; `400` pour son propre identifiant ; `404` pour un joueur inconnu. |
+| `DELETE /api/players/:id/block` | `:id` (UUID) | `204`. |
+| `POST /api/players/:id/reports` | `{ reason, message? }`, `reason` parmi `harassment`, `hate`, `inappropriate`, `impersonation`, `spam`, `cheating`, `other` ; `message` de longueur limitée | `201` `{ reported: true }` ; `400` si invalide ; `404` pour un joueur inconnu. Limité à 10 par heure. |
+| `GET /api/players/me/passkeys` | aucun | Liste des clés d'accès du compte. |
+| `POST /api/players/me/passkeys/options` | aucun | `{ attemptId, publicKey }` pour enregistrer une clé. |
+| `POST /api/players/me/passkeys/verify` | `attemptId`, `credential` (attestation WebAuthn) | `204` ; `400` si la demande est expirée ou invalide. |
+| `DELETE /api/players/me/passkeys/:id` | `:id` : identifiant de la clé | `204` ; `409` si c'est la dernière méthode de connexion ; `404` si la clé est inconnue. |
+
+Les trois routes de gestion des clés d'accès (`options`, `verify`, `DELETE`) exigent une connexion de moins de 5 minutes, sinon `403` `RECENT_SIGN_IN_REQUIRED`.
+
+Les routes d'amis, de messages, de trophées, de récompenses, de notifications, d'équipes et de duels sont décrites plus bas. Restent à citer ici, sans description détaillée : `GET /api/players?q=&limit=` (recherche de joueurs), `GET /api/friends`, `PUT /api/friends/:id` (suivre, `204`), `DELETE /api/friends/:id` (ne plus suivre, `204`), `GET /api/messages/unread-count` (`{ unreadCount }`), `GET /api/activities/me/summary?from=&to=` et `GET /api/activities/:id/gpx` (export GPX du propriétaire, `422` sans tracé).
+
+### F. Défis du jour (`/api/quests/*`)
+
+Session requise. Un joueur n'a qu'un défi du jour par jour (jour calculé par `questDay`).
+
+| Route | Corps ou paramètres | Réponse |
+| --- | --- | --- |
+| `GET /api/quests/offers?sport=` | `sport` parmi les sports d'activité (`run` par défaut) | `{ day, offers }` : les défis proposés selon le niveau du joueur ; `400` pour un sport invalide. |
+| `GET /api/quests/today` | aucun | `{ quest }` : le défi du jour, ou `null`. |
+| `POST /api/quests/today` | `{ goal, seconds, origin?, sport? }` ; `goal` vaut `{ type: "distance" \| "swim", meters }`, `{ type: "loop", checkpoints }` ou `{ type: "poi", checkpoints }` ; `seconds` entre 300 et 14 400 | `201` `{ quest }` ; `409` si un défi est déjà en cours ou réussi ; `422` si l'objectif ne correspond pas à l'offre du jour. |
+| `PUT /api/quests/today` | `{ id, status: "abandoned" }` ou `{ id, status: "completed", day?, fixes }` (positions GPS de preuve, 15 000 au plus ; corps de 2 Mo au plus) | `{ quest }` ; `404` pour un défi inconnu ; `422` si l'objectif GPS n'est pas validé dans le délai ; `409` si la tentative n'est plus active. |
+
+### G. Coach (`/api/coach/*`)
+
+Session requise. Le rapport est généré par le service Ollama configuré.
+
+| Route | Corps | Réponse |
+| --- | --- | --- |
+| `GET /api/coach/settings` | aucun | Réglages du coach du joueur. |
+| `PUT /api/coach/settings` | `coachEnabled?` (booléen), `coachGoalText?` (texte limité, ou `null`), `coachRaceDate?` (`AAAA-MM-JJ`, ou `null`) | Réglages à jour ; `400` pour un objectif trop long ou une date invalide. |
+| `GET /api/coach/weekly-report` | aucun | Rapport hebdomadaire ; `503` avec `serviceUnavailable: true` si Ollama est injoignable ; `500` pour une autre erreur de génération. |
+
+### H. Défis collectifs : routes complémentaires
+
+Le contrat des défis collectifs est détaillé plus bas (« Contrat des défis collectifs en direct »). Routes à connaître en plus de `GET /api/raids` :
+
+| Route | Corps ou paramètres | Réponse |
+| --- | --- | --- |
+| `POST /api/raids/region` | `{ longitude, latitude }` ; session requise | `{ regionCode }` : code de la région contenant le point, ou `null` ; `400` pour des coordonnées invalides. |
+| `POST /api/raids/batches` | Lot GPS : `recordingId` (UUID), `sport` (`run`, `bike` ou `swim`), `sequence`, `samples` (1 à 30 points `recordedAt`, `latitude`, `longitude`, `accuracyM`, `altitudeM?`, `period`) ; session requise | Reçu du lot ; `400` si invalide ; `409` si la séquence ou le contenu est incompatible. |
+| `POST /api/raids/batches/async` | Même lot | `202` `{ batchId, status }` quand `RAID_WORKER_ENABLED=true`. |
+| `GET /api/raids/batches/:batchId` | session requise, propriétaire du lot | Reçu une fois le lot confirmé. |
+| `GET /api/raids/events` | session requise | Flux SSE : le message `raids` invite à relire les défis. |
+| `GET /api/raids/:raidId/image` | sans session | Image téléversée du défi ; `404` sans image. |
+
+### I. Strava (`/api/strava/*`)
+
+| Route | Auth | Réponse |
+| --- | --- | --- |
+| `GET /api/strava/connection` | session | `{ available, athleteId }` : `available` indique si l'intégration est configurée, `athleteId` vaut `null` sans liaison. |
+| `POST /api/strava/authorize` | session | `{ url }` : adresse d'autorisation Strava ; `503` si Strava est indisponible. |
+| `GET /api/strava/callback?state=&code=&scope=` | aucune (appelée par Strava) | Redirection vers l'application avec `?strava=connected` ou `?strava=failed`. Sans le droit `activity:write` dans `scope`, la liaison échoue. |
+| `DELETE /api/strava/connection` | session | `204` ; `503` si Strava est indisponible. |
+
+`GET /api/activities/:id/strava-export` (état) et `POST /api/activities/:id/strava-export` (demande d'export) concernent une sortie du joueur connecté : `404` pour une sortie inconnue ou d'un autre joueur, `422` sans tracé GPS exportable, `503` si Strava est indisponible.
+
+### J. Confidentialité (`/api/privacy/*`)
+
+Droits des personnes (accès, effacement, etc.). Les réponses portent `Cache-Control: no-store`.
+
+| Route | Auth | Corps ou paramètres | Réponse |
+| --- | --- | --- | --- |
+| `GET /api/privacy/configuration` | aucune | aucun | `{ enabled, contact, pilot, webOrigin }`. Les routes suivantes n'existent que si `enabled` vaut `true`. |
+| `GET /api/privacy/requests` | session | aucun | Demandes du joueur. |
+| `POST /api/privacy/requests` | session | `{ kind, detail? }`, `kind` parmi `access`, `rectification`, `erasure`, `restriction`, `objection`, `portability`, `withdrawal` ; `detail` de 2000 caractères au plus | Demande créée ; `409` si une demande de ce type est déjà ouverte ; `403` hors comptes de test en mode pilote ; `503` si le courriel de confirmation n'a pas pu partir (effacement). Limité à 10 par heure. |
+| `POST /api/privacy/requests/confirmation` | session | `{ token }` (43 caractères, reçu par courriel) | `204` ; `400` si le lien est invalide ou expiré. |
+| `POST /api/privacy/requests/:id/supplement` | session | `{ message }` (2000 caractères au plus) | `204` ; `404` si aucun complément n'est attendu. |
+| `GET /api/privacy/requests/:id/export` | session | `:id` (UUID) | Fichier JSON `velocity-donnees.json` ; `404` si l'export est introuvable ou expiré. |
+| `GET /api/admin/privacy/requests` | session de l'équipe RGPD | aucun | Demandes à traiter ; `403` hors équipe RGPD. |
+| `POST /api/admin/privacy/requests/:id` | session de l'équipe RGPD | `{ decision, message, exportedJson? }`, `decision` parmi `needs_information`, `extended`, `completed`, `refused`, `erasing` | Décision enregistrée ; `400` si le JSON exporté est invalide. |
+
+### K. Administration (`/api/admin/*`)
+
+Toutes ces routes exigent une session d'administrateur (`403` sinon, `503` si l'administration n'est pas configurée). Elles sont appelées par le tableau de bord PHP (`apps/admin-dashboard`), dont la conception est dans `docs/superpowers/specs/2026-12-03-admin-dashboard-design.md`.
+
+| Route | Rôle |
+| --- | --- |
+| `GET /api/admin/me` | Identité de l'administrateur connecté. |
+| `GET /api/admin/stats/overview?range=` | Statistiques générales (`7d`, `30d` ou `90d`). |
+| `GET /api/admin/stats/rpg` | Statistiques de jeu. |
+| `GET /api/admin/stats/health` | Indicateurs de santé du service. |
+| `GET /api/admin/reports` | Signalements, filtrables par `status` et `reason`. |
+| `PATCH /api/admin/reports/:id` | Change l'état d'un signalement (`status`, `note?`). |
+| `GET /api/admin/accounts` | Comptes (`q`, `status`, `limit` jusqu'à 100). |
+| `POST /api/admin/accounts/:id/moderation` | Sanction : `{ action: "warn" \| "suspend" \| "ban" \| "reactivate", reason, durationHours? }`. |
+| `GET /api/admin/suspects` | Comptes à vérifier (soupçons d'anti-triche). |
+| `GET /api/admin/raids` | Défis collectifs et événements. |
+| `POST /api/admin/raids` | Crée un événement (image facultative, corps de 2 Mo au plus). |
+| `PATCH /api/admin/raids/:id` | Modifie un défi collectif. |
+| `PUT /api/admin/raids/:id/image` et `DELETE /api/admin/raids/:id/image` | Ajoute ou retire l'illustration. |
+| `PATCH /api/admin/raid-cycles/:code` | Modifie un cycle de défis (national ou régional). |
+| `GET /api/admin/audit-logs` | Journal des actions d'administration. |
+| `GET /api/admin/privacy/requests`, `POST /api/admin/privacy/requests/:id` | Voir la section Confidentialité. |
+
 ---
 
-## 3. Bus d'Événements RabbitMQ
+## 3. Événement `activity.completed` (publieur en mémoire)
 
-Après l'enregistrement d'une activité, `ActivityService` publie l'événement `activity.completed`. Ce bus vient de la conception d'origine : l'API branche aujourd'hui un publieur en mémoire et aucun consommateur n'existe (pas de dossier `apps/workers`). Les défis collectifs n'en dépendent pas : leur progression vient des lots GPS envoyés pendant la sortie (voir « Contrat des défis collectifs en direct »), et RabbitMQ n'y transporte que l'identifiant du lot.
+Après l'enregistrement d'une activité, `ActivityService` publie l'événement `activity.completed`. L'API branche aujourd'hui uniquement un publieur en mémoire (`apps/api/src/infrastructure/events/inMemoryEventPublisher.ts`) : l'événement n'est envoyé ni à RabbitMQ ni à Redis, et aucun consommateur n'existe (pas de dossier `apps/workers`). Le format ci-dessous est celui de la conception d'origine. Les défis collectifs n'en dépendent pas : leur progression vient des lots GPS envoyés pendant la sortie (voir « Contrat des défis collectifs en direct »). Le seul usage réel de RabbitMQ est la file `raid.batches.v1` du worker `apps/api/src/raidWorker.mts`, qui ne transporte que l'identifiant du lot, écrit d'abord dans PostgreSQL (`PgRaidQueue`).
 
-### Routing Key : `activity.completed`
+### Clé de routage : `activity.completed`
 
 #### Format du message JSON (Payload) :
 ```json
 {
   "activityId": "4a7b9c1d-1234-5678-9abc-def012345678",
-  "playerId": "player-default-001",
+  "playerId": "9d2f6c1a-3b7e-4a58-8c10-5e4f7a2b9d31",
   "activityType": "run",
   "distanceMeters": 5200,
   "durationSeconds": 1800,
@@ -174,7 +295,7 @@ Après l'enregistrement d'une activité, `ActivityService` publie l'événement 
 }
 ```
 
-### Traitement prévu par la conception d'origine (non implémenté) :
+### Traitement prévu par la conception d'origine (non implémenté, abandonné au profit des lots GPS) :
 1. Recherche du ou des défis collectifs dont la zone géographique englobe le point de départ de l'activité.
 2. Calcul de la contribution :
    - Contribution de base = distance parcourue en mètres $\times$ multiplicateur de vitesse.
