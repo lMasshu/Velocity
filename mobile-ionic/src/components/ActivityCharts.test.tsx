@@ -74,7 +74,7 @@ describe("ActivityCharts", () => {
     expect(altitude.querySelector(".sq-activity-chart-area")).not.toBeNull();
     expect(
       pace.querySelector(".sq-activity-chart-line")?.getAttribute("d"),
-    ).toMatch(/^M.*M/);
+    ).toMatch(/^M[^M]*$/); // Une seule courbe, même d'une portion à l'autre.
 
     for (const label of ["0 km", "2,5 km", "5 km"]) {
       expect(screen.getByText(label)).toBeInTheDocument();

@@ -1,28 +1,36 @@
 /* ==========================================================================
-   Statistiques d'une sortie : la distance en tête, l'allure (ou la vitesse) et le
-   temps actif en grands chiffres, puis les mesures secondaires sur deux colonnes.
-   Surface, bordure, rayon et ombre viennent de .sq-card.
+   Statistiques d'une sortie, pensées pour le téléphone : deux colonnes.
+
+     Distance                 Points de progression
+     Allure moyenne           Temps actif            ← filet dessous
+     Allure maximale          Temps écoulé
+                              Temps en pause
+     ─ Relief ─
+     Dénivelé positif         Dénivelé négatif
+     Altitude minimale        Altitude maximale
+
+   Surface, bordure, rayon et ombre viennent de .sq-card. Espacements : échelle de
+   8 px (--sq-space-*).
    ========================================================================== */
 
 .sq-activity-detail-stats {
-  padding: clamp(16px, 4.5vw, 24px);
+  padding: var(--sq-space-2);
 }
 
-/* Six colonnes : la distance en occupe six, les autres mesures trois (deux par ligne).
-   Sans écart de colonne, le filet sous les grands chiffres reste continu. */
+/* Sans écart de colonne, le filet sous les grands chiffres reste continu. */
 .sq-activity-detail-metrics {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 16px 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sq-space-2) 0;
   margin: 0;
 }
 
 .sq-activity-detail-metric {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--sq-space-half);
   min-width: 0;
-  padding-inline-end: 12px;
+  padding-inline-end: var(--sq-space-1-half);
 }
 
 .sq-activity-detail-metric dt {
@@ -49,10 +57,7 @@
   letter-spacing: 0;
 }
 
-/* Distance : le chiffre de tête, seul sur sa ligne. */
-.sq-activity-detail-metric--lead {
-  grid-column: span 6;
-}
+/* --- Taille selon le rang ------------------------------------------------ */
 
 .sq-activity-detail-metric--lead dd {
   font-size: clamp(2.1rem, 10vw, 2.6rem);
@@ -65,17 +70,12 @@
 
 /* Allure (ou vitesse) et temps actif, soulignés d'un filet. */
 .sq-activity-detail-metric--primary {
-  grid-column: span 3;
-  padding-bottom: 16px;
+  padding-bottom: var(--sq-space-2);
   border-bottom: 1px solid var(--sq-border);
 }
 
 .sq-activity-detail-metric--primary dd {
   font-size: clamp(1.25rem, 5.6vw, 1.6rem);
-}
-
-.sq-activity-detail-metric--secondary {
-  grid-column: span 3;
 }
 
 .sq-activity-detail-metric--secondary dd {
@@ -87,31 +87,50 @@
   font-size: 0.82em;
 }
 
+/* --- Placement (après les rangs : ces règles l'emportent) ---------------- */
+
+/* Distance en colonne 1 ; les points de progression à sa droite, alignés à droite. */
+.sq-activity-detail-metric--lead {
+  grid-column: 1;
+}
+
+.sq-activity-detail-metric--reward {
+  grid-column: 2;
+  align-items: flex-end;
+  padding-inline-end: 0;
+  text-align: end;
+}
+
+/* Chaque mesure sous le grand chiffre qu'elle complète : l'allure maximale sous
+   l'allure moyenne, les temps écoulé et en pause sous le temps actif. */
+.sq-activity-detail-metric--start {
+  grid-column: 1;
+}
+
+.sq-activity-detail-metric--end {
+  grid-column: 2;
+}
+
 /* Points de progression : récompense de la sortie, en or lisible dans les deux modes. */
 .sq-activity-detail-metric--reward dd,
 .sq-activity-detail-metric--reward .sq-activity-detail-unit {
   color: var(--sq-gold-rpg-text);
 }
 
-/* Écran large : les trois grands chiffres sur une ligne, trois mesures par ligne. */
-@media (min-width: 560px) {
-  .sq-activity-detail-metric--lead,
-  .sq-activity-detail-metric--primary,
-  .sq-activity-detail-metric--secondary {
-    grid-column: span 2;
-  }
+/* --- Relief : dénivelés et altitudes, sous un intertitre ----------------- */
 
-  .sq-activity-detail-metric--lead {
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--sq-border);
-  }
+.sq-activity-detail-relief {
+  display: grid;
+  gap: var(--sq-space-1-half);
+  margin-top: var(--sq-space-2);
+  padding-top: var(--sq-space-2);
+  border-top: 1px solid var(--sq-border);
+}
 
-  .sq-activity-detail-metric--lead dd,
-  .sq-activity-detail-metric--primary dd {
-    font-size: 1.9rem;
-  }
-
-  .sq-activity-detail-metric--lead .sq-activity-detail-unit {
-    font-size: 0.6em;
-  }
+.sq-activity-detail-relief h3 {
+  margin: 0;
+  color: var(--sq-text-main);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.25;
 }

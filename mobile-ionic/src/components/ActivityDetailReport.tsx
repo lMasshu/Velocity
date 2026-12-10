@@ -3,6 +3,7 @@ import ActivityBestEfforts from "./ActivityBestEfforts";
 import ActivityCharts from "./ActivityCharts";
 import ActivityDetailStats from "./ActivityDetailStats";
 import ActivitySplits from "./ActivitySplits";
+import ActivityStory from "./ActivityStory";
 import ActivityTrace from "./ActivityTrace";
 import { analyzeSeries } from "../services/activityAnalysis";
 import {
@@ -84,7 +85,7 @@ function TraceFigure({
 
 /**
  * Corps du détail d'une sortie, le même pour le propriétaire et ses amis : titre, carte,
- * statistiques, graphiques, passages et meilleurs efforts. Le curseur des graphiques se
+ * statistiques, graphiques, la sortie en chiffres, passages et meilleurs efforts. Le curseur des graphiques se
  * reporte sur la carte.
  */
 export default function ActivityDetailReport({
@@ -118,25 +119,36 @@ export default function ActivityDetailReport({
       {athlete}
       <OutingHeading facts={facts} />
       {notices}
-      {trace && <TraceFigure trace={trace} cursor={cursor} />}
-      <ActivityDetailStats facts={facts} analysis={analysis} />
+      {/* Avec des graphiques, la carte reste en haut de l'écran jusqu'à la fin de leur
+          section : le point pointé sur les courbes s'y voit sans remonter. */}
+      <div
+        className={
+          trace?.kind === "map" && showsCharts
+            ? "sq-activity-detail-explore sq-activity-detail-explore--pinned"
+            : "sq-activity-detail-explore"
+        }
+      >
+        {trace && <TraceFigure trace={trace} cursor={cursor} />}
+        <ActivityDetailStats facts={facts} analysis={analysis} />
 
-      {showsCharts && (
-        <section
-          className="sq-card sq-detail-section"
-          aria-labelledby={chartsTitleId}
-        >
-          <h2 id={chartsTitleId}>Profil de la sortie</h2>
-          <ActivityCharts
-            points={analysis.chart}
-            activityType={activityType}
-            cursorMeters={cursorMeters}
-            onCursorChange={setCursorMeters}
-            totalMeters={totalMeters}
-          />
-        </section>
-      )}
+        {showsCharts && (
+          <section
+            className="sq-card sq-detail-section"
+            aria-labelledby={chartsTitleId}
+          >
+            <h2 id={chartsTitleId}>Profil de la sortie</h2>
+            <ActivityCharts
+              points={analysis.chart}
+              activityType={activityType}
+              cursorMeters={cursorMeters}
+              onCursorChange={setCursorMeters}
+              totalMeters={totalMeters}
+            />
+          </section>
+        )}
+      </div>
 
+      <ActivityStory facts={facts} />
       <ActivitySplits splits={analysis.splits} activityType={activityType} />
       <ActivityBestEfforts
         efforts={analysis.bestEfforts}
