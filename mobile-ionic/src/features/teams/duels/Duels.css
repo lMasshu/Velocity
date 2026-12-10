@@ -273,15 +273,69 @@
   gap: 24px;
 }
 
-/* Blocs du détail : chacun sa surface, son titre et de l'air entre les lignes. */
+/*
+ * Sections du détail (score, calendrier, participants) : à plat, séparées par un filet et de
+ * l'air. Une seule carte pleine, « À toi de jouer », pour que l'œil y aille d'abord.
+ */
 .sq-duel-panel {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 16px;
-  background: var(--sq-surface-card);
-  border: 1px solid var(--sq-border);
-  border-radius: var(--sq-radius-lg, 12px);
+  padding-top: 24px;
+  border-top: 1px solid var(--sq-border);
+}
+
+/* Titre, statut, faits et situation : un seul bloc, plus serré que les sections. */
+.sq-duel-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sq-duel-lead {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--sq-text-secondary);
+}
+
+/* État acquis (participation confirmée) : une ligne, coche à l'accent. */
+.sq-duel-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--sq-text-main);
+}
+
+.sq-duel-state.is-done ion-icon {
+  flex-shrink: 0;
+  font-size: 1.15rem;
+  color: var(--sq-accent-text);
+}
+
+/* Action secondaire d'un état acquis : à sa largeur, pas en pleine ligne. */
+.sq-team-button.is-compact {
+  align-self: flex-start;
+  padding-inline: 16px;
+}
+
+/* Annulation : un lien rouge isolé en bas, pas un gros bouton qui concurrence l'action. */
+.sq-team-button.sq-duel-text-danger {
+  align-self: center;
+  padding: 0 16px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--sq-danger-raid);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.sq-team-button.sq-duel-text-danger:hover {
+  text-decoration: underline;
 }
 
 .sq-duel-detail-bar {
@@ -310,9 +364,9 @@
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  font-size: 1.05rem;
+  width: 28px;
+  height: 28px;
+  font-size: 0.95rem;
   color: var(--sq-text-secondary);
   background: var(--sq-surface-card-subtle);
   border: 1px solid var(--sq-border);
@@ -338,7 +392,7 @@
   flex-direction: column;
   gap: 16px;
   padding: 16px;
-  background: var(--sq-surface-card);
+  background: var(--sq-green-athletic-bg);
   border: 1px solid var(--sq-border-highlight);
   border-radius: var(--sq-radius-lg, 12px);
 }
@@ -355,7 +409,9 @@
 
 /* Annulation : isolée en bas, hors de la zone d'action. */
 .sq-duel-danger {
-  padding-top: 4px;
+  display: flex;
+  justify-content: center;
+  padding-top: 8px;
 }
 
 .sq-duel-title {
@@ -392,7 +448,7 @@
   color: var(--sq-text-main);
 }
 
-/* Une échéance par ligne, séparées par un filet : libellé à gauche, date à droite. */
+/* Une échéance par ligne, séparées par un filet : libellé au-dessus, date dessous, délai en retrait. */
 .sq-duel-timeline {
   display: flex;
   flex-direction: column;
@@ -401,11 +457,9 @@
 
 .sq-duel-timeline-row {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 12px;
-  padding: 10px 0;
-  font-size: 0.88rem;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0;
 }
 
 .sq-duel-timeline-row + .sq-duel-timeline-row {
@@ -421,13 +475,21 @@
 }
 
 .sq-duel-timeline-row dt {
+  font-size: 0.8rem;
   color: var(--sq-text-secondary);
 }
 
 .sq-duel-timeline-row dd {
   margin: 0;
+  font-size: 0.92rem;
   font-weight: 600;
   color: var(--sq-text-main);
+}
+
+.sq-duel-timeline-rel {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--sq-accent-text);
 }
 
 /* Totaux des deux équipes : ton équipe à gauche, l'adversaire à droite. */
@@ -561,12 +623,25 @@
 }
 
 /* Dans une demi-colonne, un participant tient sur deux lignes, sans carte autour. */
-.sq-duel-side .sq-team-row {
+.sq-duel-side .sq-team-row,
+.sq-duel-side .sq-team-row.is-me {
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
   min-height: 0;
-  padding: 8px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.sq-duel-side .sq-team-avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 0.85rem;
+}
+
+.sq-duel-side .sq-duel-lineup-state {
+  padding-left: 40px;
 }
 
 .sq-duel-side .sq-team-row .sq-team-player {
