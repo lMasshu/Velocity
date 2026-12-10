@@ -6,17 +6,17 @@ import {
   shieldOutline,
   trophyOutline,
 } from "ionicons/icons";
-import RpgBadgeCard from "./RpgBadgeCard";
-import { selectedTrophyId } from "./TrophyMedal";
+import RpgBadgeCard from "../../components/RpgBadgeCard";
+import { selectedTrophyId } from "../../components/TrophyMedal";
 import {
   apiClient,
   type AchievementCollection,
   type AchievementDto,
-} from "../services/apiClient";
-import { formatMetricNumber } from "../services/formatMetricNumber";
-import { formatProgressPoints } from "../services/progressPoints";
-import { useToasts } from "../hooks/useToasts";
-import "./AchievementsPanel.css";
+} from "../../services/apiClient";
+import { formatMetricNumber } from "../../services/formatMetricNumber";
+import { formatProgressPoints } from "../../services/progressPoints";
+import { useToasts } from "../../hooks/useToasts";
+import "../../components/AchievementsPanel.css";
 
 // Les autres trophées affichent la description du catalogue de l'API, comme le profil public.
 const trophyDescriptions: Record<string, string> = {

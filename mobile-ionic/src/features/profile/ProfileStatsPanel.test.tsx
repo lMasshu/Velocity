@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import ProfileStatsPanel, { ProfileStatsPanelProps } from "./ProfileStatsPanel";
-import type { SportType, StatsActivity } from "../services/activityStats";
+import type { SportType, StatsActivity } from "../../services/activityStats";
 
 const local = (y: number, m: number, d: number, h = 0) =>
   new Date(y, m - 1, d, h);

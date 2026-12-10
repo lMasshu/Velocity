@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { TEAMS_TAB_PATH } from "../services/teamsDto";
-import { REWARDS_PATH } from "../services/rewardPaths";
-import { avatarFrame } from "../services/avatarFrames";
+import { TEAMS_TAB_PATH } from "../../services/teamsDto";
+import { REWARDS_PATH } from "../../services/rewardPaths";
+import { avatarFrame } from "../../services/avatarFrames";
 import React, {
   lazy,
   Suspense,
@@ -17,7 +17,7 @@ import {
   getLocalActivities,
   mergeActivities,
   WORKOUT_OUTBOX_CHANGED,
-} from "../services/workoutOutbox";
+} from "../../services/workoutOutbox";
 import {
   IonButton,
   IonContent,
@@ -41,50 +41,50 @@ import {
   walkOutline,
   watchOutline,
 } from "ionicons/icons";
-import { useAuth } from "../auth/authContext";
-import AbbreviatedText from "../components/AbbreviatedText";
-import TopBar from "../components/TopBar";
-import FeaturedAchievements from "../components/FeaturedAchievements";
-import ErrorBoundary from "../components/ErrorBoundary";
-import { historyOutline } from "../components/customIcons";
-import ProfileTabs, { ProfileTab } from "../components/ProfileTabs";
-import PlayerAvatar from "../components/PlayerAvatar";
-import ProfileBanner from "../components/ProfileBanner";
-import { useOwnBanner } from "../hooks/useOwnBanner";
-import ActivityTrace from "../components/ActivityTrace";
+import { useAuth } from "../../auth/authContext";
+import AbbreviatedText from "../../components/AbbreviatedText";
+import TopBar from "../../components/TopBar";
+import FeaturedAchievements from "../../components/FeaturedAchievements";
+import ErrorBoundary from "../../components/ErrorBoundary";
+import { historyOutline } from "../../components/customIcons";
+import ProfileTabs, { ProfileTab } from "../../components/ProfileTabs";
+import PlayerAvatar from "../../components/PlayerAvatar";
+import ProfileBanner from "../../components/ProfileBanner";
+import { useOwnBanner } from "./useOwnBanner";
+import ActivityTrace from "../../components/ActivityTrace";
 import {
   levelPointsText,
   levelProgress,
   nextLevelText,
   XP_PER_LEVEL,
-} from "../services/playerLevel";
-import { formatProgressPoints } from "../services/progressPoints";
+} from "../../services/playerLevel";
+import { formatProgressPoints } from "../../services/progressPoints";
 import {
   periodRange,
   practicedSports,
   StatsPeriod,
   usesSpeed,
-} from "../services/activityStats";
-import { panelId, tabId } from "../components/profileTabIds";
+} from "../../services/activityStats";
+import { panelId, tabId } from "../../components/profileTabIds";
 import {
   ActivityDto,
   ActivitySummaryDto,
   apiClient,
   type FeaturedAchievement,
   PlayerProfileDto,
-} from "../services/apiClient";
-import { importWatchWorkouts } from "../services/watchSync";
+} from "../../services/apiClient";
+import { importWatchWorkouts } from "../../services/watchSync";
 import {
   formatPaceOrSpeed,
   sportLabel,
-} from "../services/friendActivityFormat";
-import { practicedSportLabel } from "../services/practicedSports";
-import "../components/ProfileHero.css";
+} from "../../services/friendActivityFormat";
+import { practicedSportLabel } from "../../services/practicedSports";
+import "../../components/ProfileHero.css";
 import "./Profile.css";
 
-const ProfileEditor = lazy(() => import("../components/ProfileEditor"));
-const AchievementsPanel = lazy(() => import("../components/AchievementsPanel"));
-const ProfileStatsPanel = lazy(() => import("../components/ProfileStatsPanel"));
+const ProfileEditor = lazy(() => import("./ProfileEditor"));
+const AchievementsPanel = lazy(() => import("./AchievementsPanel"));
+const ProfileStatsPanel = lazy(() => import("./ProfileStatsPanel"));
 
 type ProfileTabId = "stats" | "activities" | "achievements";
 
@@ -128,7 +128,7 @@ function getActivityIcon(type: UserActivity["type"]): string {
   }
 }
 
-import { formatMetricNumber } from "../services/formatMetricNumber";
+import { formatMetricNumber } from "../../services/formatMetricNumber";
 
 function formatApiActivityToUserActivity(activity: ActivityDto): UserActivity {
   const typeMap: Record<ActivityDto["activityType"], UserActivity["type"]> = {

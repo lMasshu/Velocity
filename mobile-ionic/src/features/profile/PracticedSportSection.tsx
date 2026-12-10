@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { apiClient, type PlayerProfileDto } from "../services/apiClient";
+import { apiClient, type PlayerProfileDto } from "../../services/apiClient";
 import {
   isPracticedSport,
   PRACTICED_SPORTS,
   type PracticedSport,
-} from "../services/practicedSports";
+} from "../../services/practicedSports";
 import "./PracticedSportSection.css";
 
 export interface PracticedSportSectionProps {

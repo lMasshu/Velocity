@@ -13,7 +13,7 @@ import {
   SPORTS,
   StatsActivity,
   StatsPeriod,
-} from "../services/activityStats";
+} from "../../services/activityStats";
 import "./ProfileStatsPanel.css";
 
 export interface ProfileStatsPanelProps {
@@ -34,7 +34,7 @@ const PERIODS: { id: StatsPeriod; label: string; chartTitle: string }[] = [
   { id: "year", label: "Année", chartTitle: "Distance par mois" },
 ];
 
-import { formatMetricNumber } from "../services/formatMetricNumber";
+import { formatMetricNumber } from "../../services/formatMetricNumber";
 
 interface DistanceBarChartProps {
   bars: DistanceBar[];

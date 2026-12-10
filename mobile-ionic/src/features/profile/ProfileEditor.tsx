@@ -4,8 +4,8 @@ import {
   type AchievementDto,
   type FeaturedAchievement,
   type PlayerProfileDto,
-} from "../services/apiClient";
-import AccountSection from "./AccountSection";
+} from "../../services/apiClient";
+import AccountSection from "../../components/AccountSection";
 import PracticedSportSection from "./PracticedSportSection";
 
 const slots = [0, 1, 2];

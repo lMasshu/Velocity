@@ -3,14 +3,14 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { IonReactRouter } from "@ionic/react-router";
 import { useLocation, useNavigate } from "react-router-dom";
 import Profile from "./Profile";
-import { apiClient, ActivityDto } from "../services/apiClient";
-import * as workoutOutbox from "../services/workoutOutbox";
-import { fakeAuth, TEST_PLAYER, withAuth } from "../test/authTestUtils";
+import { apiClient, ActivityDto } from "../../services/apiClient";
+import * as workoutOutbox from "../../services/workoutOutbox";
+import { fakeAuth, TEST_PLAYER, withAuth } from "../../test/authTestUtils";
 
 const { importWatchWorkouts } = vi.hoisted(() => ({
   importWatchWorkouts: vi.fn(),
 }));
-vi.mock("../services/watchSync", () => ({ importWatchWorkouts }));
+vi.mock("../../services/watchSync", () => ({ importWatchWorkouts }));
 
 const REAL_RUN: ActivityDto = {
   id: "real-act-1",

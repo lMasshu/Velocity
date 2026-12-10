@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { apiClient, type ProfileBannerDto } from "../services/apiClient";
+import { apiClient, type ProfileBannerDto } from "../../services/apiClient";
 import {
   equippedBanner,
   REWARDS_CHANGED_EVENT,
-} from "../services/profileBanners";
+} from "../../services/profileBanners";
 
 /**
  * Bannière équipée du joueur connecté (#168), relue après un changement dans Apparence :
