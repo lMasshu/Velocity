@@ -424,9 +424,7 @@ describe("détail d'un duel", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Confirmer ma participation" }),
     );
-    expect(
-      screen.getByText(/tu es le dernier participant attendu\.$/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/tu es le dernier attendu\.$/)).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: "Je confirme ma participation" }),
     );

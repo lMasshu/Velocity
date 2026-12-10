@@ -9,10 +9,11 @@ import { useId, useLayoutEffect, useRef } from "react";
 import type { DuelDetailDto } from "../../../services/teamsDto";
 import { teamSportNoun } from "../teamFormat";
 import {
-  DUEL_COMPETITION_DURATION,
+  DUEL_COMPETITION_DAYS,
   DUEL_SYNC_DURATION,
   formatConfirmedParticipants,
   formatDuelMoment,
+  formatDuelRemaining,
   projectedDuelSchedule,
   startsOnMyConfirmation,
 } from "./duelFormat";
@@ -55,6 +56,7 @@ export default function DuelConfirmation({
   const syncEnd = formatDuelMoment(schedule.syncEndsAt, now);
   const sport = teamSportNoun(duel.sport);
   const soloDuel = duel.participantCount === 1;
+  const competitionDays = `${DUEL_COMPETITION_DAYS}\u00a0j`;
 
   return (
     <section
@@ -82,17 +84,18 @@ export default function DuelConfirmation({
             <p className="sq-duel-step-title">Départ</p>
             {startsNow ? (
               <p className="sq-duel-step-text">
-                Dès ta confirmation : tu es le dernier participant attendu.
+                Le duel démarre dès ta confirmation : tu es le dernier attendu.
               </p>
             ) : (
               <>
                 <p className="sq-duel-step-text">
-                  Dès que chaque équipe a{" "}
+                  Le duel démarre dès que chaque équipe a{" "}
                   {formatConfirmedParticipants(duel.participantCount)}.
                 </p>
                 <p className="sq-duel-step-date">
-                  Au plus tard le {formatDuelMoment(duel.pendingUntil, now)},
-                  sinon annulé.
+                  Sinon, il est annulé dans{" "}
+                  {formatDuelRemaining(Date.parse(duel.pendingUntil) - now)} (
+                  {formatDuelMoment(duel.pendingUntil, now)}).
                 </p>
               </>
             )}
@@ -104,15 +107,15 @@ export default function DuelConfirmation({
           </span>
           <div className="sq-duel-step-body">
             <p className="sq-duel-step-title">
-              {DUEL_COMPETITION_DURATION} de compétition
+              {competitionDays} de compétition
             </p>
             <p className="sq-duel-step-text">
-              Seules tes sorties de {sport} commencées dans cette période
-              comptent.
+              Le duel dure {competitionDays} à partir du départ. Seules tes
+              sorties de {sport} faites pendant ces {competitionDays} comptent.
             </p>
             <p className="sq-duel-step-date">
-              Jusqu’au {competitionEnd}
-              {startsNow ? "." : " si le duel commençait maintenant."}
+              Fin le {competitionEnd}
+              {startsNow ? "." : " s’il démarre maintenant."}
             </p>
           </div>
         </li>
@@ -125,10 +128,10 @@ export default function DuelConfirmation({
               {DUEL_SYNC_DURATION} de synchronisation
             </p>
             <p className="sq-duel-step-text">
-              Une sortie faite hors ligne pendant la compétition compte si elle
-              est envoyée d’ici là.
+              Ensuite, tu as {DUEL_SYNC_DURATION} pour envoyer les sorties
+              faites hors ligne pendant la compétition.
             </p>
-            <p className="sq-duel-step-date">Jusqu’au {syncEnd}.</p>
+            <p className="sq-duel-step-date">Fin le {syncEnd}.</p>
           </div>
         </li>
       </ol>
@@ -139,12 +142,11 @@ export default function DuelConfirmation({
         <div>
           <p className="sq-duel-privacy-title">Ce que l’adversaire voit</p>
           <p>
-            Le total de distance de ton équipe, auquel la tienne s’ajoute.
-            Jamais tes sorties ni leur tracé.
+            Le total de distance de ton équipe, pas tes sorties ni tes tracés.
           </p>
           {soloDuel && (
             <p className="sq-duel-warning">
-              En un contre un, ce total est exactement ta distance.
+              En un contre un, ce total est ta distance exacte.
             </p>
           )}
         </div>

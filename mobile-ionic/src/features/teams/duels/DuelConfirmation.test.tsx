@@ -49,23 +49,23 @@ describe("confirmation individuelle d'un duel", () => {
     ).toEqual([
       [
         "Départ",
-        "Dès que chaque équipe a 2 participants confirmés.",
-        "Au plus tard le mercredi 9 décembre à 06:30, sinon annulé.",
+        "Le duel démarre dès que chaque équipe a 2 participants confirmés.",
+        "Sinon, il est annulé dans 2j:12h:00m (mercredi 9 décembre à 06:30).",
       ],
       [
-        "7 jours de compétition",
-        "Seules tes sorties de course commencées dans cette période comptent.",
-        "Jusqu’au dimanche 13 décembre à 18:30 si le duel commençait maintenant.",
+        "7 j de compétition",
+        "Le duel dure 7 j à partir du départ. Seules tes sorties de course faites pendant ces 7 j comptent.",
+        "Fin le dimanche 13 décembre à 18:30 s’il démarre maintenant.",
       ],
       [
         "24 h de synchronisation",
-        "Une sortie faite hors ligne pendant la compétition compte si elle est envoyée d’ici là.",
-        "Jusqu’au lundi 14 décembre à 18:30.",
+        "Ensuite, tu as 24 h pour envoyer les sorties faites hors ligne pendant la compétition.",
+        "Fin le lundi 14 décembre à 18:30.",
       ],
     ]);
     expect(screenRegion).toHaveTextContent("Dates en heure locale.");
     expect(screenRegion).toHaveTextContent(
-      "Le total de distance de ton équipe, auquel la tienne s’ajoute. Jamais tes sorties ni leur tracé.",
+      "Le total de distance de ton équipe, pas tes sorties ni tes tracés.",
     );
     expect(screen.queryByText(/En un contre un/)).not.toBeInTheDocument();
   });
@@ -76,7 +76,7 @@ describe("confirmation individuelle d'un duel", () => {
     );
 
     expect(
-      screen.getByText("En un contre un, ce total est exactement ta distance."),
+      screen.getByText("En un contre un, ce total est ta distance exacte."),
     ).toBeInTheDocument();
   });
 
@@ -92,12 +92,14 @@ describe("confirmation individuelle d'un duel", () => {
     expect(
       screen.getByRole("region", { name: "Confirmer ta participation" }),
     ).toHaveTextContent(
-      "Dès ta confirmation : tu es le dernier participant attendu.",
+      "Le duel démarre dès ta confirmation : tu es le dernier attendu.",
     );
     expect(
       screen.getByRole("region", { name: "Confirmer ta participation" }),
-    ).toHaveTextContent("Jusqu’au dimanche 13 décembre à 18:30.");
-    expect(screen.queryByText(/si le duel commençait/)).not.toBeInTheDocument();
+    ).toHaveTextContent("Fin le dimanche 13 décembre à 18:30.");
+    expect(
+      screen.queryByText(/s’il démarre maintenant/),
+    ).not.toBeInTheDocument();
   });
 
   it("confirme ou revient en arrière", () => {

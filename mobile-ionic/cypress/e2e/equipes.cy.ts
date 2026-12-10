@@ -1204,12 +1204,12 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
     cy.focused().should("have.class", "sq-duel-confirm");
     cy.get(".sq-duel-confirm").within(() => {
       cy.contains("h5", "Confirmer ta participation").should("be.visible");
-      cy.contains("7 jours de compétition").should("be.visible");
+      cy.contains("de compétition").should("be.visible");
       cy.contains("24 h de synchronisation").should("be.visible");
       cy.contains(
-        "Le total de distance de ton équipe, auquel la tienne s’ajoute.",
+        "Le total de distance de ton équipe, pas tes sorties ni tes tracés.",
       ).should("be.visible");
-      cy.contains("tu es le dernier participant attendu").should("not.exist");
+      cy.contains("tu es le dernier attendu").should("not.exist");
       cy.contains("En un contre un").should("not.exist");
       cy.contains("button", "Je confirme ma participation").click();
     });
@@ -1459,11 +1459,11 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
       .should("have.focus")
       .within(() => {
         cy.contains(
-          "Dès ta confirmation : tu es le dernier participant attendu.",
+          "Le duel démarre dès ta confirmation : tu es le dernier attendu.",
         ).should("be.visible");
-        cy.contains(
-          "En un contre un, ce total est exactement ta distance.",
-        ).should("be.visible");
+        cy.contains("En un contre un, ce total est ta distance exacte.").should(
+          "be.visible",
+        );
         cy.contains("button", "Annuler").click();
       });
     actionDuDuel("Confirmer ma participation").should("have.focus");

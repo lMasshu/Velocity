@@ -488,7 +488,7 @@ describe(
       actionDuDuel("Confirmer ma participation").click();
       cy.contains(
         ".sq-duel-confirm",
-        "Dès ta confirmation : tu es le dernier participant attendu.",
+        "Le duel démarre dès ta confirmation : tu es le dernier attendu.",
       ).should("be.visible");
       cy.contains(
         ".sq-duel-confirm button",
