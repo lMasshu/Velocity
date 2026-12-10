@@ -1,5 +1,9 @@
 import type { ActivityDto, ActivitySummaryDto } from "../../services/apiClient";
-import { computeTotals, PeriodRange, PeriodTotals } from "../../services/activityStats";
+import {
+  computeTotals,
+  PeriodRange,
+  PeriodTotals,
+} from "../../services/activityStats";
 
 /**
  * Prénom du « Bonjour … » de l'accueil : premier mot du pseudo, avec une majuscule.

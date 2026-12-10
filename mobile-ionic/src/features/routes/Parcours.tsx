@@ -37,7 +37,10 @@ import {
   type RouteSort,
 } from "../../services/libraryRoutes";
 import { formatMetricNumber } from "../../services/formatMetricNumber";
-import { isRecordableSport, RECORDABLE_SPORTS } from "../../services/workoutSport";
+import {
+  isRecordableSport,
+  RECORDABLE_SPORTS,
+} from "../../services/workoutSport";
 import "./Parcours.css";
 
 type Origin = { latitude: number; longitude: number };

@@ -26,7 +26,10 @@ import {
   ownerRawSeries,
   traceDisplay,
 } from "./activityDetailModel";
-import { roundSeries, type ActivitySeries } from "../../services/activitySeries";
+import {
+  roundSeries,
+  type ActivitySeries,
+} from "../../services/activitySeries";
 import {
   apiClient,
   ApiError,

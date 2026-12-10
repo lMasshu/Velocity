@@ -7,7 +7,10 @@ import {
   type SeriesPoint,
 } from "../../services/activitySeries";
 import { usesSpeed } from "../../services/activityStats";
-import type { ActivityOrigin, FriendActivityDetailDto } from "../../services/apiClient";
+import type {
+  ActivityOrigin,
+  FriendActivityDetailDto,
+} from "../../services/apiClient";
 import {
   chartLength,
   chartSpecs,

@@ -31,11 +31,7 @@ import {
   formatStartedAt,
   sportLabel,
 } from "../../services/friendActivityFormat";
-import {
-  greetingName,
-  latestActivity,
-  weekTotals,
-} from "./homeOverview";
+import { greetingName, latestActivity, weekTotals } from "./homeOverview";
 import {
   getLocalActivities,
   RAID_RECEIPT,

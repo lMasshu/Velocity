@@ -37,9 +37,7 @@ import {
   markerForReward,
   type MapMarkerId,
 } from "../../services/mapMarkers";
-import RewardPicker, {
-  type RewardPickerTexts,
-} from "./RewardPicker";
+import RewardPicker, { type RewardPickerTexts } from "./RewardPicker";
 import {
   useRewardCollection,
   type RewardCollectionLoad,
@@ -56,12 +54,8 @@ const AccountSection = lazy(() => import("../../components/AccountSection"));
 const AccountVisibilitySection = lazy(
   () => import("./AccountVisibilitySection"),
 );
-const BlockedPlayersSection = lazy(
-  () => import("./BlockedPlayersSection"),
-);
-const CoachSettingsSection = lazy(
-  () => import("./CoachSettingsSection"),
-);
+const BlockedPlayersSection = lazy(() => import("./BlockedPlayersSection"));
+const CoachSettingsSection = lazy(() => import("./CoachSettingsSection"));
 const WatchLinkSection = lazy(() => import("./WatchLinkSection"));
 
 const sectionFallback = (

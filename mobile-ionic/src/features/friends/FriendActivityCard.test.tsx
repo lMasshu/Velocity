@@ -4,7 +4,10 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import FriendActivityCard from "./FriendActivityCard";
-import type { FriendActivityDto, PublicPlayerDto } from "../../services/apiClient";
+import type {
+  FriendActivityDto,
+  PublicPlayerDto,
+} from "../../services/apiClient";
 
 const LEA: PublicPlayerDto = {
   id: "p-lea",

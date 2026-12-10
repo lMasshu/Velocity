@@ -23,12 +23,8 @@ import {
 import { TEAMS_TAB_PATH, teamSectionFromSearch } from "../../services/teamsDto";
 import "./FriendProfile.css";
 
-const FriendConversation = lazy(
-  () => import("./FriendConversation"),
-);
-const FriendProfileDetails = lazy(
-  () => import("./FriendProfileDetails"),
-);
+const FriendConversation = lazy(() => import("./FriendConversation"));
+const FriendProfileDetails = lazy(() => import("./FriendProfileDetails"));
 
 export default function FriendProfile({
   conversation = false,
