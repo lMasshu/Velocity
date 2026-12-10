@@ -52,8 +52,8 @@ export default function DuelConfirmation({
           Confirmer ta participation
         </h5>
         <p className="sq-duel-lead">
-          {duel.myTeam.name} compte sur toi pour le duel contre{" "}
-          {duel.opponent.name}.
+          <strong>{duel.myTeam.name}</strong> compte sur toi pour le duel contre{" "}
+          <strong>{duel.opponent.name}</strong>.
         </p>
       </header>
 

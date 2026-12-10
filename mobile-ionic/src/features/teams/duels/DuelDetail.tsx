@@ -440,7 +440,7 @@ export default function DuelDetail({
       <div className="sq-duel-block">
         <button
           type="button"
-          className="sq-team-button sq-duel-text-danger"
+          className="sq-button-secondary sq-team-button sq-duel-cancel"
           aria-disabled={pending !== null}
           onClick={() => {
             if (!pending) setAsking("cancel");

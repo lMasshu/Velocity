@@ -47,7 +47,9 @@ export default function DuelParticipants({
       <ul className="sq-duel-sides" role="list" aria-label="Équipes du duel">
         <li className="sq-duel-side">
           <p className="sq-duel-side-head">
-            <span className="sq-duel-side-name">{duel.myTeam.name}</span>{" "}
+            <span className="sq-duel-side-name" title={duel.myTeam.name}>
+              {duel.myTeam.name}
+            </span>{" "}
             {preparing && (
               <strong className="sq-duel-side-count">
                 {formatConfirmations(
@@ -117,7 +119,9 @@ export default function DuelParticipants({
 
         <li className="sq-duel-side">
           <p className="sq-duel-side-head">
-            <span className="sq-duel-side-name">{duel.opponent.name}</span>{" "}
+            <span className="sq-duel-side-name" title={duel.opponent.name}>
+              {duel.opponent.name}
+            </span>{" "}
             {preparing && (
               <strong className="sq-duel-side-count">
                 {formatConfirmations(
@@ -178,13 +182,13 @@ export default function DuelParticipants({
               ))}
             </ul>
           )}
-
-          <p className="sq-duel-side-hidden">
-            <IonIcon icon={eyeOffOutline} aria-hidden="true" />
-            <span>Les distances de l’équipe adverse restent masquées.</span>
-          </p>
         </li>
       </ul>
+
+      <p className="sq-duel-side-hidden">
+        <IonIcon icon={eyeOffOutline} aria-hidden="true" />
+        <span>Les distances de l’équipe adverse restent masquées.</span>
+      </p>
     </section>
   );
 }

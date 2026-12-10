@@ -323,19 +323,16 @@
 }
 
 /* Annulation : un lien rouge isolé en bas, pas un gros bouton qui concurrence l'action. */
-.sq-team-button.sq-duel-text-danger {
-  align-self: center;
-  padding: 0 16px;
-  font-size: 0.9rem;
-  font-weight: 600;
+/* Annulation : vrai bouton pleine largeur (cible tactile), contour rouge discret. */
+.sq-team-button.sq-duel-cancel {
+  width: 100%;
   color: var(--sq-danger-raid);
   background: transparent;
-  border: 0;
-  cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--sq-danger-raid) 45%, transparent);
 }
 
-.sq-team-button.sq-duel-text-danger:hover {
-  text-decoration: underline;
+.sq-team-button.sq-duel-cancel:hover {
+  background: color-mix(in srgb, var(--sq-danger-raid) 8%, transparent);
 }
 
 .sq-duel-detail-bar {
@@ -409,9 +406,12 @@
 
 /* Annulation : isolée en bas, hors de la zone d'action. */
 .sq-duel-danger {
-  display: flex;
-  justify-content: center;
-  padding-top: 8px;
+  padding-top: 24px;
+  border-top: 1px solid var(--sq-border);
+}
+
+.sq-duel-danger > .sq-duel-block {
+  width: 100%;
 }
 
 .sq-duel-title {
@@ -581,6 +581,7 @@
 .sq-duel-sides {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -595,6 +596,7 @@
 }
 
 .sq-duel-side + .sq-duel-side {
+  align-self: stretch;
   padding: 0 0 0 12px;
   border-left: 1px solid var(--sq-border);
 }
@@ -607,8 +609,11 @@
   min-width: 0;
 }
 
+/* Une ligne par nom d'équipe : les deux listes démarrent à la même hauteur. */
 .sq-duel-side-name {
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.95rem;
   font-weight: 700;
   line-height: 1.2;
@@ -623,11 +628,15 @@
 }
 
 /* Dans une demi-colonne, un participant tient sur deux lignes, sans carte autour. */
+.sq-duel-side .sq-team-list {
+  gap: 12px;
+}
+
 .sq-duel-side .sq-team-row,
 .sq-duel-side .sq-team-row.is-me {
   flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+  align-items: stretch;
+  gap: 2px;
   min-height: 0;
   padding: 0;
   background: transparent;
@@ -640,8 +649,14 @@
   font-size: 0.85rem;
 }
 
+/* Statut aligné sous le pseudo : avatar 32 px + écart 8 px. */
 .sq-duel-side .sq-duel-lineup-state {
   padding-left: 40px;
+  line-height: 1.3;
+}
+
+.sq-duel-side .sq-team-player {
+  min-height: 36px;
 }
 
 .sq-duel-side .sq-team-row .sq-team-player {
