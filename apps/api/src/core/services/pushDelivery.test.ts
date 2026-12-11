@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import {
-  deliverPush, PUSH_PREVIEW_BYTES, PUSH_PREVIEW_CHARS, pushPreview, questCanStart, type PushJob,
+  deliverPush, PUSH_PREVIEW_BYTES, PUSH_PREVIEW_CHARS, pushPreview, questCanStart, withContentConsent,
+  type PushJob,
 } from './pushDelivery.js';
 
 const now = new Date('2026-12-05T13:00:00Z');
@@ -40,7 +41,7 @@ it('includes the opted-in sender name only for a private message', async () => {
   expect(send.mock.calls[1][1]).not.toHaveProperty('senderName');
 });
 
-it('previews the last five unread messages, oldest first, cut like a reply excerpt', () => {
+it('previews the last five unread messages, oldest first, cut without breaking a character', () => {
   const messages = Array.from({ length: 7 }, (_, index) => ({ text: `  message ${index}  `, sentAt: 1_000 + index }));
   expect(JSON.parse(pushPreview(messages)!)).toEqual([2, 3, 4, 5, 6].map(index => ({
     text: `message ${index}`, sentAt: 1_000 + index,
@@ -72,6 +73,25 @@ it('sends the message preview only with the sender name, and only for a private 
   expect(send.mock.calls[2][1]).not.toHaveProperty('messages');
   await deliverPush(job, { token: 'token', peerId: 'peer', senderName: 'RecetteA', preview: [] }, { send }, now);
   expect(send.mock.calls[3][1]).not.toHaveProperty('messages');
+});
+
+it('never cuts a composed emoji in the middle', () => {
+  // Famille : cinq points de code liés par des ZWJ, qui ne forment qu'un seul symbole.
+  const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+  const text = `${'a'.repeat(PUSH_PREVIEW_CHARS - 3)}${family} fin`;
+  expect(JSON.parse(pushPreview([{ text, sentAt: 1 }])!)[0].text).toBe(`${'a'.repeat(PUSH_PREVIEW_CHARS - 3)}…`);
+  // Pas d'espace avant les points de suspension.
+  const words = `${'a'.repeat(PUSH_PREVIEW_CHARS - 2)} ${'b'.repeat(10)}`;
+  expect(JSON.parse(pushPreview([{ text: words, sentAt: 1 }])!)[0].text).toBe(`${'a'.repeat(PUSH_PREVIEW_CHARS - 2)}…`);
+});
+
+it('clears the message content choice when the sender name or message alerts are turned off', () => {
+  expect(withContentConsent({ messageSender: false })).toEqual({ messageSender: false, messageContent: false });
+  expect(withContentConsent({ messages: false })).toEqual({ messages: false, messageContent: false });
+  expect(withContentConsent({ messageSender: false, messageContent: true }))
+    .toEqual({ messageSender: false, messageContent: false });
+  expect(withContentConsent({ messageSender: true })).toEqual({ messageSender: true });
+  expect(withContentConsent({ messageContent: true, quests: false })).toEqual({ messageContent: true, quests: false });
 });
 
 it.each([

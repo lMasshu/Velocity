@@ -357,12 +357,52 @@ describe.skipIf(!url)("livraison Android PostGIS", () => {
       const target = await app.inject({ url: `/api/push/events/${data.eventId}/target`, headers });
       expect(target.json()).toEqual({ category: "messages", peerId: a.id });
 
+      // Expéditeur bloqué (dans un sens puis dans l'autre), puis suspendu : ni nom ni texte,
+      // et la livraison s'arrête, comme pour un joueur introuvable.
+      const hidden = [
+        {
+          hide: "INSERT INTO player_blocks (blocker_id, blocked_id) VALUES ($1, $2)",
+          restore: "DELETE FROM player_blocks WHERE blocker_id = $1 AND blocked_id = $2",
+          params: [b.id, a.id],
+        },
+        {
+          hide: "INSERT INTO player_blocks (blocker_id, blocked_id) VALUES ($1, $2)",
+          restore: "DELETE FROM player_blocks WHERE blocker_id = $1 AND blocked_id = $2",
+          params: [a.id, b.id],
+        },
+        {
+          hide: "UPDATE players SET account_status = 'suspended' WHERE id = $1",
+          restore: "UPDATE players SET account_status = 'active' WHERE id = $1",
+          params: [a.id],
+        },
+      ];
+      for (const { hide, restore, params } of hidden) {
+        await pool.query(hide, params);
+        await pool.query("UPDATE push_deliveries SET finished = false, due_at = now(), lease = NULL");
+        send.mockClear();
+        await repo.dispatch({ send });
+        expect(send).not.toHaveBeenCalled();
+        await pool.query(restore, params);
+      }
+      // Témoin : rétabli, l'expéditeur retrouve nom et texte.
+      await pool.query("UPDATE push_deliveries SET finished = false, due_at = now(), lease = NULL");
+      send.mockClear();
+      await repo.dispatch({ send });
+      expect(JSON.parse(send.mock.calls[0][1].messages)).toHaveLength(5);
+
       // Plus d'ami réciproque : ni nom ni texte, et la livraison s'arrête.
       await pool.query("DELETE FROM follows WHERE follower_id = $1", [a.id]);
       await pool.query("UPDATE push_deliveries SET finished = false, due_at = now(), lease = NULL");
       send.mockClear();
       await repo.dispatch({ send });
       expect(send).not.toHaveBeenCalled();
+
+      // Couper le nom efface aussi le choix du contenu : le texte ne repartira pas sans un
+      // nouveau geste quand le nom sera rallumé.
+      for (const payload of [{ messageSender: false }, { messageSender: true }]) {
+        await app.inject({ method: "PATCH", url: "/api/push/preferences", headers, payload });
+      }
+      expect(await repo.preferences(b.id)).toMatchObject({ messageSender: true, messageContent: false });
     } finally {
       await app.close();
       await pool.end();

@@ -1,6 +1,6 @@
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
 import { z } from 'zod';
-import { pushCategories } from '../../core/services/pushDelivery.js';
+import { pushCategories, withContentConsent } from '../../core/services/pushDelivery.js';
 import type { PgPushRepository } from '../repositories/postgres/pgPushRepo.js';
 
 const uuid = z.uuid();
@@ -33,7 +33,7 @@ export function registerPushRoutes(
   app.patch('/api/push/preferences', protectedRoute, async (req, reply) => {
     const body = preferences.safeParse(req.body);
     if (!body.success) return reply.code(400).send(invalid);
-    return repo.setPreferences(req.user.sub, body.data);
+    return repo.setPreferences(req.user.sub, withContentConsent(body.data));
   });
   app.put<{ Params: { installationId: string } }>(
     '/api/push/installations/:installationId', protectedRoute, async (req, reply) => {

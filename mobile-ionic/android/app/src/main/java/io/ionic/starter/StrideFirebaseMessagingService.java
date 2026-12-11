@@ -49,6 +49,8 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
     static volatile String visiblePeer;
 
     // Aperçu choisi par le destinataire : au plus 5 messages de 120 caractères côté serveur.
+    // Le fichier garde, par conversation, l'heure du dernier message affiché (jamais le texte).
+    private static final String PREVIEW_SHOWN = "stride_push_preview";
     private static final int PREVIEW_MAX_MESSAGES = 5;
     private static final int PREVIEW_MAX_TEXT = 300;
 
@@ -264,6 +266,11 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
             // L'écran verrouillé garde la version publique (« Nouveau message ») : l'aperçu n'est
             // montré que là où Android affiche le contenu privé.
             List<PreviewMessage> preview = fromFriend ? previewMessages(data.get("messages")) : new ArrayList<>();
+            // FCM ne garantit pas l'ordre d'arrivée : un aperçu plus ancien que celui déjà
+            // affiché pour cette conversation ne le remplace pas.
+            var shown = getSharedPreferences(PREVIEW_SHOWN, MODE_PRIVATE);
+            long previewLatest = preview.isEmpty() ? 0 : preview.get(preview.size() - 1).sentAt;
+            if (previewLatest > 0 && previewLatest < shown.getLong(peer, 0)) return;
             if (preview.isEmpty()) {
                 conversation.addMessage(line, System.currentTimeMillis(), sender);
             } else {
@@ -293,6 +300,7 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
             }
             try {
                 getSystemService(NotificationManager.class).notify(TAG_PREFIX + slot, 0, notification.build());
+                if (previewLatest > 0) shown.edit().putLong(peer, previewLatest).apply();
                 if ("messages".equals(category) && plugin != null) plugin.arrived(peer, true);
             } catch (SecurityException ignored) {
                 // La permission peut être révoquée pendant la réception.

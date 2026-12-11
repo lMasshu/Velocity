@@ -3,8 +3,8 @@ export type PushCategory = typeof pushCategories[number];
 export type PushPreferences = Record<PushCategory | 'messageSender' | 'messageContent', boolean>;
 
 // Aperçu des messages (option du destinataire, coupée par défaut) : les derniers non lus,
-// coupés comme l'extrait d'une réponse. FCM refuse une charge de plus de 4 096 octets,
-// dont le reste de l'enveloppe prend moins de 400.
+// 120 points de code au plus chacun. FCM refuse une charge de plus de 4 096 octets, dont
+// le reste de l'enveloppe prend moins de 400.
 export const PUSH_PREVIEW_MESSAGES = 5;
 export const PUSH_PREVIEW_CHARS = 120;
 export const PUSH_PREVIEW_BYTES = 3_000;
@@ -14,10 +14,30 @@ export interface PushPreviewMessage {
   sentAt: number;
 }
 
+const graphemes = new Intl.Segmenter('fr', { granularity: 'grapheme' });
+
+// Coupe entre deux symboles affichés : un emoji composé (famille, drapeau, teinte de peau)
+// part entier ou pas du tout. La borne reste en points de code pour le contrôle natif.
 function previewExcerpt(text: string): string {
-  const characters = Array.from(text.trim());
-  if (characters.length <= PUSH_PREVIEW_CHARS) return characters.join('');
-  return `${characters.slice(0, PUSH_PREVIEW_CHARS - 1).join('')}…`;
+  const trimmed = text.trim();
+  if (Array.from(trimmed).length <= PUSH_PREVIEW_CHARS) return trimmed;
+  let excerpt = '';
+  let length = 0;
+  for (const { segment } of graphemes.segment(trimmed)) {
+    const size = Array.from(segment).length;
+    if (length + size > PUSH_PREVIEW_CHARS - 1) break;
+    excerpt += segment;
+    length += size;
+  }
+  return `${excerpt.trimEnd()}…`;
+}
+
+// Couper les alertes de messages ou le nom de l'expéditeur efface aussi le choix du contenu :
+// le texte ne repart jamais par Firebase sans un nouveau geste explicite du joueur.
+export function withContentConsent(changes: Partial<PushPreferences>): Partial<PushPreferences> {
+  return changes.messages === false || changes.messageSender === false
+    ? { ...changes, messageContent: false }
+    : changes;
 }
 
 // Messages du plus ancien au plus récent ; les plus anciens sautent d'abord si la charge
