@@ -2,7 +2,10 @@ import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { unreadMessagesLabel, useMessageUnread } from "../data/messageUnread";
 import { useToasts } from "../hooks/useToasts";
-import { cheminMessagerie } from "../services/messageNavigation";
+import {
+  cheminMessagerie,
+  estLectureDeMessages,
+} from "../services/messageNavigation";
 import { pushMessageEvent, type PushMessage } from "../services/androidPush";
 
 export default function MessageArrivalNotice() {
@@ -28,8 +31,8 @@ export default function MessageArrivalNotice() {
   useEffect(() => {
     const increased = unreadCount > previousCount.current;
     previousCount.current = unreadCount;
-    const reading =
-      pathname === "/messages" || /^\/amis\/[^/]+\/messages\/?$/.test(pathname);
+    // Boîte de réception, conversation privée ou discussion d'un groupe : rien à signaler.
+    const reading = estLectureDeMessages(pathname);
     if ((reading || unreadCount === 0 || increased) && noticeId.current) {
       dismissToast(noticeId.current);
       noticeId.current = null;

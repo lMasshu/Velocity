@@ -256,6 +256,27 @@
   font-weight: 600;
 }
 
+/* Groupe : pseudo de l’auteur au-dessus de la première bulle reçue de chaque groupe. */
+.friend-chat-author {
+  padding-inline: 12px;
+  color: var(--sq-text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Groupe : arrivée, départ ou renommage, centré et sans bulle. */
+.friend-chat-event {
+  align-self: center;
+  max-width: min(100%, 36rem);
+  margin: 6px 0 12px;
+  color: var(--sq-text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .friend-chat-compose {
   display: grid;
   gap: 8px;

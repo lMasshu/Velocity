@@ -36,6 +36,10 @@ import { registerDuelRoutes } from './duelRoutes.js';
 import { DuelService } from '../../core/services/duelService.js';
 import type { IDuelRepository } from '../../core/ports/duelRepository.js';
 import { InMemoryDuelRepository } from '../repositories/inMemory/inMemoryDuelRepo.js';
+import { registerGroupChatRoutes } from './groupChatRoutes.js';
+import { GroupChatService } from '../../core/services/groupChatService.js';
+import type { IGroupChatRepository } from '../../core/ports/groupChatRepository.js';
+import { InMemoryGroupChatRepository } from '../repositories/inMemory/inMemoryGroupChatRepo.js';
 import { RouteLibraryService } from '../../core/services/routeLibrary.js';
 import type { RouteActivity, RouteLibraryRepository } from '../../core/ports/routeLibraryRepository.js';
 import { InMemoryRouteLibraryRepository } from '../repositories/inMemory/inMemoryRouteLibraryRepo.js';
@@ -129,6 +133,8 @@ export interface AppDependencies {
   teamRepo?: ITeamRepository;
   /** Duels (#150) ; obligatoire avec des équipes, joueurs ou sorties autres qu'en mémoire. */
   duelRepo?: IDuelRepository;
+  /** Discussions de groupe ; obligatoire avec des joueurs ou des suivis autres qu'en mémoire. */
+  groupChatRepo?: IGroupChatRepository;
   /**
    * Horloge des équipes et des duels (semaine UTC, heure des écritures, échéances et statut
    * présenté des duels) ; `new Date()` par défaut. Pour les tests.
@@ -222,6 +228,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   );
   const duelRepo = defaultDuelRepo(deps, teamRepo, playerRepo, activityRepo, moderationRepo, notificationRepo);
   const duelService = new DuelService(duelRepo, moderationRepo, notificationRepo, { now: deps.teamClock });
+  const groupChatService = new GroupChatService(
+    defaultGroupChatRepo(deps, playerRepo, socialRepo),
+    moderationRepo,
+  );
   const notificationService = new NotificationService(notificationRepo, deps.achievementRepo);
   const avatarService = new AvatarService(defaultAvatarRepo(deps, playerRepo));
   const routeLibrary = new RouteLibraryService(defaultRouteLibraryRepo(deps, activityRepo, playerRepo));
@@ -314,12 +324,16 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   const privateMessageRepo = deps.privateMessageRepo ??
     (socialRepo instanceof InMemorySocialRepository ? new InMemoryPrivateMessageRepository(socialRepo, playerRepo) : null);
   if (!privateMessageRepo) throw new Error('privateMessageRepo requis avec un dépôt social persistant');
+  // Amis réciproques (GET /api/friends/mutual) et discussions de groupe entre eux.
+  registerGroupChatRoutes(app, authenticate, groupChatService);
   registerFriendMessagesRoutes(
     app,
     authenticate,
     playerRepo,
     socialRepo,
     privateMessageRepo,
+    // groupUnreadCount de GET /api/messages/unread-count.
+    groupChatService,
     moderationRepo,
     activityRepo,
     createInboxCursor(deps.jwtSecret),
@@ -419,6 +433,19 @@ function defaultDuelRepo(
     return new InMemoryDuelRepository(teamRepo, playerRepo, activityRepo, moderationRepo, notificationRepo);
   }
   throw new Error('duelRepo requis quand les équipes, les joueurs ou les sorties ne sont pas en mémoire');
+}
+
+/** Discussions de groupe en mémoire : elles lisent les joueurs et les suivis en mémoire. */
+function defaultGroupChatRepo(
+  deps: AppDependencies,
+  playerRepo: IPlayerRepository,
+  socialRepo: ISocialRepository,
+): IGroupChatRepository {
+  if (deps.groupChatRepo) return deps.groupChatRepo;
+  if (playerRepo instanceof InMemoryPlayerRepository && socialRepo instanceof InMemorySocialRepository) {
+    return new InMemoryGroupChatRepository(playerRepo, socialRepo);
+  }
+  throw new Error('groupChatRepo requis quand les joueurs ou les suivis ne sont pas en mémoire');
 }
 
 function defaultSocialRepo(

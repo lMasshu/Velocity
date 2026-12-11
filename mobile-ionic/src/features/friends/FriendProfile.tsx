@@ -20,6 +20,7 @@ import {
   apiClient,
   type FriendProfileDto,
 } from "../../services/apiClient";
+import { cheminRetourInfosGroupe } from "../../services/messageNavigation";
 import { TEAMS_TAB_PATH, teamSectionFromSearch } from "../../services/teamsDto";
 import "./FriendProfile.css";
 
@@ -79,7 +80,10 @@ function FriendProfilePage({
     sectionEquipe === "classement"
       ? TEAMS_TAB_PATH
       : `${TEAMS_TAB_PATH}&section=${sectionEquipe}`;
-  const listeDuJoueur = profilDepuisEquipe ? retourEquipe : "/amis";
+  // Profil d'un membre ouvert depuis les infos d'un groupe (identifiant de groupe vérifié).
+  const infosDuGroupe = conversation ? null : cheminRetourInfosGroupe(search);
+  const listeDuJoueur =
+    infosDuGroupe ?? (profilDepuisEquipe ? retourEquipe : "/amis");
   const cheminDiscussion = `${profilePath}/messages`;
   const cheminPourDiscuter =
     origine === "discussion"
@@ -110,6 +114,11 @@ function FriendProfilePage({
     retour = {
       to: retourEquipe,
       accessibleLabel: "Retour aux équipes",
+    };
+  } else if (infosDuGroupe) {
+    retour = {
+      to: infosDuGroupe,
+      accessibleLabel: "Retour aux infos du groupe",
     };
   }
 

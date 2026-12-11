@@ -27,6 +27,7 @@ import { PgStravaExports } from './infrastructure/repositories/postgres/pgStrava
 import { PgRouteLibraryRepository } from './infrastructure/repositories/postgres/pgRouteLibraryRepo.js';
 import { PgTeamRepository } from './infrastructure/repositories/postgres/pgTeamRepo.js';
 import { PgDuelRepository } from './infrastructure/repositories/postgres/pgDuelRepo.js';
+import { PgGroupChatRepository } from './infrastructure/repositories/postgres/pgGroupChatRepo.js';
 import { settleDueDuels } from './core/services/duelService.js';
 import { DUEL_SETTLE_INTERVAL_MS } from './core/services/duelRules.js';
 import { RouteLibraryService } from './core/services/routeLibrary.js';
@@ -55,7 +56,7 @@ function jwtSecret(): string {
 }
 
 async function storage(): Promise<
-  Pick<AppDependencies, 'achievementRepo' | 'rewardRepo' | 'adminRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'routeLibraryRepo' | 'teamRepo' | 'duelRepo' | 'strava'> & {
+  Pick<AppDependencies, 'achievementRepo' | 'rewardRepo' | 'adminRepo' | 'playerRepo' | 'activityRepo' | 'persistActivity' | 'coachRepo' | 'socialRepo' | 'notificationRepo' | 'avatarRepo' | 'questRepo' | 'raidRepo' | 'raidQueue' | 'subscribeRaidChanges' | 'privateMessageRepo' | 'moderationRepo' | 'routeLibraryRepo' | 'teamRepo' | 'duelRepo' | 'groupChatRepo' | 'strava'> & {
     pushRepo?: PgPushRepository;
     privacy?: AppDependencies['privacy'];
     privacyErasure?: PgPrivacyErasure;
@@ -151,6 +152,7 @@ async function storage(): Promise<
     routeLibraryRepo: new PgRouteLibraryRepository(pool),
     teamRepo,
     duelRepo,
+    groupChatRepo: new PgGroupChatRepository(pool),
     raidRepo: new PgLiveRaids(pool),
     ...(process.env.RAID_WORKER_ENABLED === 'true' ? {
       raidQueue: new PgRaidQueue(pool),

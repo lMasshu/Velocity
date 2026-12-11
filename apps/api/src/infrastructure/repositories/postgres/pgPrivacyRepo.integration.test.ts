@@ -16,6 +16,7 @@ describe.skipIf(!url)('demandes RGPD PostgreSQL', () => {
     const journal = { record: vi.fn().mockResolvedValue(undefined) };
     const erasure = new PgPrivacyErasure(pool, new PgTeamRepository(pool), journal, receipt);
     let requestId: string | undefined;
+    const groupIds: string[] = [];
     try {
       for (const id of [playerId, officerId, otherId]) {
         await pool.query(
@@ -45,6 +46,33 @@ describe.skipIf(!url)('demandes RGPD PostgreSQL', () => {
          VALUES ($1, 'route.removed', 'route', gen_random_uuid(), $2::jsonb)`,
         [officerId, JSON.stringify({ name: 'Nom retiré', publisherId: playerId })],
       );
+      // Discussions de groupe : l'une dont il est le dernier membre, où un ancien membre a
+      // écrit ; l'autre partagée avec le correspondant.
+      const groupOf = async (name: string, memberIds: string[]): Promise<string> => {
+        const { rows: [group] } = await pool.query<{ id: string }>(
+          'INSERT INTO group_chats (name, created_by, client_group_id) VALUES ($1, $2, gen_random_uuid()) RETURNING id',
+          [name, playerId],
+        );
+        groupIds.push(group.id);
+        await pool.query(
+          `WITH created AS (
+             INSERT INTO group_chat_messages (group_id, sender_id, type, body)
+             VALUES ($1, $2, 'created', $3) RETURNING position
+           )
+           INSERT INTO group_chat_members (group_id, player_id, joined_position, last_read_position)
+           SELECT $1, member.id, created.position, created.position
+             FROM created CROSS JOIN unnest($4::uuid[]) AS member(id)`,
+          [group.id, playerId, name, memberIds],
+        );
+        return group.id;
+      };
+      const lonelyGroup = await groupOf('Groupe à effacer', [playerId]);
+      await pool.query(
+        `INSERT INTO group_chat_messages (group_id, sender_id, type, body, client_message_id)
+         VALUES ($1, $2, 'text', 'Message d’un ancien membre', gen_random_uuid())`,
+        [lonelyGroup, otherId],
+      );
+      const sharedGroup = await groupOf('Groupe partagé', [playerId, otherId]);
       await repository.submit(playerId, 'erasure', '', 'test-hash');
       requestId = (await repository.listMine(playerId))[0].id;
       expect(await repository.respond(officerId, requestId, 'erasing', 'Approbation', null)).toBe('unavailable');
@@ -59,6 +87,13 @@ describe.skipIf(!url)('demandes RGPD PostgreSQL', () => {
       await erasure.tick();
       expect((await pool.query('SELECT 1 FROM players WHERE id = $1', [playerId])).rowCount).toBe(0);
       expect((await pool.query('SELECT 1 FROM library_routes WHERE id = $1', [published.id])).rowCount).toBe(0);
+      // Dernier membre effacé : le groupe disparaît avec ses messages, comme à son départ.
+      expect((await pool.query('SELECT 1 FROM group_chats WHERE id = $1', [lonelyGroup])).rowCount).toBe(0);
+      expect((await pool.query('SELECT 1 FROM group_chat_messages WHERE group_id = $1', [lonelyGroup])).rowCount).toBe(0);
+      const { rows: sharedMembers } = await pool.query(
+        'SELECT player_id FROM group_chat_members WHERE group_id = $1', [sharedGroup],
+      );
+      expect(sharedMembers).toEqual([{ player_id: otherId }]);
       expect((await pool.query(
         `SELECT 1 FROM admin_audit_logs WHERE details->>'publisherId' = $1`, [playerId],
       )).rowCount).toBe(0);
@@ -74,6 +109,7 @@ describe.skipIf(!url)('demandes RGPD PostgreSQL', () => {
     } finally {
       if (requestId) await pool.query('DELETE FROM privacy_requests WHERE id = $1', [requestId]);
       await pool.query('DELETE FROM admin_audit_logs WHERE admin_id = $1', [officerId]);
+      await pool.query('DELETE FROM group_chats WHERE id = ANY($1::uuid[])', [groupIds]);
       await pool.query('DELETE FROM players WHERE id = ANY($1::uuid[])', [[playerId, officerId, otherId]]);
       await pool.end();
     }

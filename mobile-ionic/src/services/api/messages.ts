@@ -1,5 +1,9 @@
+import {
+  toMessageUnreadCounts,
+  type MessageUnreadCountsDto,
+} from "../groupChatsDto";
 import type { MessagePeerDto } from "./players";
-import { isMessagePeer, isNonNegativeCount } from "./validation";
+import { isMessagePeer, isNonNegativeCount, requireValid } from "./validation";
 import { FriendActivityApi } from "./friendActivity";
 
 export interface PrivateMessageDto {
@@ -107,21 +111,29 @@ export class MessagesApi extends FriendActivityApi {
     return { conversations: data.conversations, nextCursor: data.nextCursor };
   }
 
+  /**
+   * Pastille Messages : non-lus 1 à 1 et de groupe additionnés. Une API antérieure aux
+   * groupes ne renvoie que les premiers.
+   */
   async getUnreadMessageCount(signal?: AbortSignal): Promise<number> {
+    const { unreadCount, groupUnreadCount } =
+      await this.getUnreadMessageCounts(signal);
+    return unreadCount + groupUnreadCount;
+  }
+
+  /** Non-lus séparés, pour les onglets Conversations (1 à 1) et Groupes de l'écran Messages. */
+  async getUnreadMessageCounts(
+    signal?: AbortSignal,
+  ): Promise<MessageUnreadCountsDto> {
     const response = await this.authorizedFetch("/api/messages/unread-count", {
       method: "GET",
       signal,
     });
     const data: unknown = await response.json();
-    if (
-      typeof data !== "object" ||
-      data === null ||
-      !("unreadCount" in data) ||
-      !isNonNegativeCount(data.unreadCount)
-    ) {
-      throw new Error("Compteur de messages invalide.");
-    }
-    return data.unreadCount;
+    return requireValid(
+      toMessageUnreadCounts(data),
+      "Compteur de messages invalide.",
+    );
   }
 
   async markPrivateMessagesRead(

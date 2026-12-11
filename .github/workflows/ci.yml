@@ -103,7 +103,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        spec: [test, recette-course, recette-raid, social, ux-loading, ux-navigation, ux-parcours, equipes, recette-equipes]
+        spec: [test, recette-course, recette-raid, social, ux-loading, ux-navigation, ux-parcours, equipes, recette-equipes, recette-groupes]
     services:
       rabbitmq:
         image: rabbitmq:4-alpine

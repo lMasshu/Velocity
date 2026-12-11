@@ -337,6 +337,429 @@ En mode worker, `POST /api/raids/batches/async` accepte le lot GPS authentifié 
 - Un compte banni ou suspendu n’apparaît plus pour les autres joueurs : ni dans ces listes, ni dans la recherche, les abonnés, abonnements et compteurs, les notifications de suivi (celles de jeu, sans auteur, restent visibles : voir Notifications) ou la boîte de réception (`GET /api/messages/inbox`). Le filtre passe avant la limite et rien n’est supprimé : tout revient à la levée de la sanction. `GET /api/friends/:id`, le détail d’une de ses sorties (`GET /api/friends/:id/activities/:activityId`, avec son propre corps `{ "error": "Sortie introuvable." }`) et les routes de conversation (`/api/friends/:id/messages` et son `read-state`) répondent `404`, comme pour un joueur inconnu ou bloqué.
 - `GET /api/friends/:id/messages?before=&limit=` (session requise, suivi réciproque) renvoie `{ messages, nextCursor }`, du plus ancien au plus récent. Les messages du lecteur portent `seen` (« Vu ») : `true` quand le destinataire les a marqués lus par `read-state`. L’heure de lecture n’est jamais renvoyée, et les messages reçus n’ont pas ce champ. Le réglage `readReceipts` (#222, `PUT /api/players/me/read-receipts`, actif par défaut, lu dans le seul profil du joueur connecté) est réciproque : si l’un des deux l’a coupé, aucun message de la conversation ne porte `seen`. `read-state` fige sur chaque message qu’il marque lu les réglages des deux joueurs (`private_messages.read_receipt`) : un message lu pendant que l’un des deux avait coupé le « Vu » garde `seen: false`, même une fois le réglage rallumé. La lecture compte toujours pour les messages non lus.
 - La boîte de réception renvoie `nextCursor` lorsqu’il reste une page. Passer ce jeton opaque dans `before` avec le même compte ; il reste valable pendant 24 h et ne dépend pas de la conversation qui terminait la page précédente. Un jeton invalide, expiré ou issu de l’ancien format UUID donne `400` : reprendre sans `before`. Les curseurs à l’intérieur d’une conversation restent des identifiants de messages.
+- `GET /api/messages/unread-count` (session requise) renvoie `{ unreadCount, groupUnreadCount }`, avec `Cache-Control: no-store`. `unreadCount` ne compte toujours que les messages 1 à 1 reçus non lus : c’est le seul nombre que lisent les APK installées. `groupUnreadCount`, ajouté avec les discussions de groupe, additionne les non-lus de tous les groupes du lecteur ; l’application à jour affiche la somme des deux dans la pastille Messages. Voir « Discussions de groupe ».
+
+# Discussions de groupe
+
+Des amis réciproques discutent à plusieurs, sur le modèle de Strava : 25 membres au plus, créateur compris. La messagerie 1 à 1 ne change pas : ni ses routes (`/api/messages/inbox`, `/api/friends/:id/messages…`), ni ses formats, ni son curseur ; seul `GET /api/messages/unread-count` gagne `groupUnreadCount`. Règles métier : `apps/api/src/core/entities/groupChat.ts` et `core/services/groupChatRules.ts` ; service `core/services/groupChatService.ts` et routes `infrastructure/http/groupChatRoutes.ts`. Garanties de stockage (transactions, verrous, filtres par lecteur) : port `core/ports/groupChatRepository.ts`. Schéma : section qui suit `private_messages` dans `database/init.sql`, et `database/migrations/044_discussions_groupe.sql` pour une base existante. Les groupes n’envoient ni push Android ni notification dans la cloche (`GET /api/notifications`) : seule la pastille Messages compte leurs non-lus.
+
+## Règles communes
+
+- **Session** : chaque route exige `Authorization: Bearer <jeton>`. Sans jeton valide : `401` `{ "error": "Authentification requise" }`. Compte banni ou suspendu : `403` avec le corps de la sanction, comme ailleurs (`{ "code": "ACCOUNT_BANNED", "error": "…" }` ou `{ "code": "ACCOUNT_SUSPENDED", "error": "…", "suspendedUntil": "…" }`).
+- **Identité** : le joueur est toujours celui du jeton (`req.user.sub`), jamais un identifiant du corps, de l’URL ou d’un en-tête ; `members/me` désigne le joueur du jeton.
+- **Accès** : seul un membre actuel lit un groupe, y écrit, le renomme, y ajoute des amis ou le quitte, ce que la base vérifie à chaque requête. Un groupe inconnu et un groupe dont le joueur n’est pas, ou plus, membre donnent le même `404` `{ "error": "Discussion introuvable." }`, sur toutes les routes qui portent `:groupId`. Pas de rôle en V1 : tous les membres ont les mêmes droits, et personne ne retire un autre membre.
+- **Cache** : toutes les réponses des routes `/api/group-chats…` et `/api/friends/mutual`, erreurs comprises (`400`, `401`, `403`, `404`, `409`, `413`, `429`), portent `Cache-Control: no-store`, posé par un crochet `onRequest` (`noStore` de `teamRoutes.ts`) qui précède la lecture du corps, `authenticate` et le limiteur.
+- **Validation** (schémas en fin de section) : corps et requête en `z.strictObject` (un champ ou un paramètre inconnu donne `400`), paramètres d’URL en `z.object`. Les identifiants sont des UUID, convertis en minuscules ; les identifiants renvoyés sont en minuscules. Le `400` d’un `:groupId` invalide, « Identifiant de discussion invalide. », l’emporte sur celui du corps ou de la requête ; chaque route a ensuite son propre message `400`, donné avec elle.
+- **Textes** : l’API retire les espaces et sauts de ligne de début et de fin (`trim()`), puis compte les caractères en points de code, comme `char_length` de PostgreSQL : une émoticône compte pour un. Nom du groupe : 1 à 60 caractères, sans caractère de contrôle, saut de ligne compris. Message : 1 à 2 000 caractères ; le saut de ligne (`\n`) est le seul caractère de contrôle permis (ni tabulation, ni retour chariot, ni caractère nul). Une demi-paire de substitution isolée est refusée. Le texte enregistré et renvoyé est le texte débarrassé de ses blancs de bord.
+- **Route sans corps** (`DELETE /api/group-chats/:groupId/members/me`) : envoyer la requête sans corps ni en-tête `Content-Type`. Fastify refuse en `400` un corps vide annoncé comme JSON ; un corps envoyé quand même est ignoré.
+- **Erreurs** : `{ "error": "<message>" }`, sans `code`. Les messages sont en français, au tutoiement, avec l’apostrophe typographique (’). Chaque route liste ses erreurs dans l’ordre de ses contrôles : seule la première rencontrée est renvoyée.
+- **Ordre général** : un corps trop grand (`413`) ou un JSON mal formé (`400` de Fastify, `FST_ERR_CTP_INVALID_JSON_BODY`) est refusé avant l’authentification ; viennent ensuite le `401` ou le `403` d’`authenticate`, puis le `429` du limiteur, puis les contrôles de la route.
+- **Débit** : limites par joueur (`perPlayerLimit` de `teamRoutes.ts` : `keyGenerator: (req) => req.user.sub`, `hook: 'preHandler'`, donc après `authenticate`), avec un compteur par route : `POST /api/group-chats` 10 par heure, `PUT …/name` 20 par heure, `POST …/members` 30 par heure, `POST …/messages` 60 par minute. Les lectures, le départ et le repère de lecture ne sont pas limités. Le compteur passe avant la validation : une requête authentifiée compte même si la route la refuse ensuite, et un réessai compte comme une requête. Au-delà : `429` avec le corps du limiteur, en anglais (`{ "statusCode": 429, "error": "Too Many Requests", "message": "Rate limit exceeded, retry in 1 minute" }`, durée variable) et l’en-tête `retry-after` en secondes.
+- **Taille des corps** (`bodyLimit`) : 16 Kio pour l’envoi d’un message (2 000 caractères de 4 octets tiennent en 8 000 octets), 8 Kio pour les autres corps. Au-delà : `413` avec le corps d’erreur de Fastify, en anglais (`{ "statusCode": 413, "code": "FST_ERR_CTP_BODY_TOO_LARGE", "error": "Payload Too Large", "message": "Request body is too large" }`).
+- **Dates** : ISO 8601 en UTC, avec millisecondes (`2026-12-06T08:12:31.402Z`).
+- **Ordre des messages** : à l’enregistrement, chaque message ou événement reçoit une position interne, jamais renvoyée, qui fixe l’ordre de l’historique, des pages et des non-lus. `createdAt` peut ne pas croître d’un message au suivant (deux envois simultanés) : l’application garde l’ordre de l’API et ne trie jamais par date. Un message ne devient visible qu’après tous ceux qui le précèdent dans le groupe : un relevé ne saute jamais un message enregistré plus tard.
+- **Historique** : un membre lit à partir de son arrivée, l’événement d’arrivée compris : `created` pour les membres de la création, son propre `member_added` pour un joueur ajouté. Ce qui précède lui reste invisible, aperçu de la liste compris. Réajouté après un départ, il repart de son nouvel ajout. Les messages et événements d’un membre parti restent dans l’historique des autres.
+- **Non-lus** : messages `text` d’un autre membre, visibles du lecteur, postérieurs à son arrivée et à son repère de lecture. Les événements ne comptent jamais, et un nouveau membre arrive sans non-lu. Le repère de lecture ne fait qu’avancer (`PUT …/read-state`) ; l’envoi d’un message ne le déplace pas.
+- **Joueurs masqués** : un membre bloqué par le lecteur ou qui l’a bloqué, ou dont le compte est banni ou suspendu (sanction en cours), disparaît pour lui : ses messages, les événements dont il est l’auteur ou la cible, sa place dans `members` et dans `memberCount`. Ces filtres passent avant toute limite. Rien n’est supprimé : tout revient, à sa place dans l’historique, à la levée du blocage ou de la sanction. Un blocage ne change pas l’appartenance : les deux joueurs restent membres, et ce que le lecteur a écrit lui reste visible.
+- **Capacité et plafond** : 25 membres au plus par groupe, 100 groupes au plus par joueur. Les deux comptent tout le monde, joueurs masqués et comptes sanctionnés compris : un groupe peut être complet avec moins de 25 membres visibles.
+- **Amitié** : l’amitié réciproque (chacun suit l’autre) n’est exigée qu’à la création et à l’ajout, entre leur auteur et chaque joueur ajouté, jamais entre les autres membres. Un suivi retiré ensuite ne change ni l’appartenance ni l’historique. Un blocage entre le joueur ajouté et un autre membre n’empêche pas l’ajout : le refuser révélerait ce blocage.
+- **Concurrence** : deux créations identiques simultanées donnent un seul groupe, renvoyé aux deux ; deux envois identiques simultanés, un seul message, renvoyé aux deux. Des ajouts simultanés ne dépassent jamais 25 membres, ni des créations ou des ajouts simultanés 100 groupes pour un joueur : la requête de trop reçoit `409`. Quand les deux derniers membres partent en même temps, les deux reçoivent `204` et le groupe est supprimé.
+- **Compte supprimé** (hors API) : ses appartenances, ses messages et les événements qui le nomment disparaissent avec lui ; un groupe resté sans membre n’est plus lu par personne.
+
+## Messages d’erreur
+
+| Statut | Message (`error`) | Routes et cas |
+| --- | --- | --- |
+| 400 | Identifiant de discussion invalide. | toute route avec `:groupId`, contrôlé en premier |
+| 400 | Choisis un nom de 1 à 60 caractères et de 2 à 24 amis. | création |
+| 400 | Le nom du groupe doit contenir de 1 à 60 caractères. | renommage |
+| 400 | Choisis de 1 à 24 amis à ajouter. | ajout |
+| 400 | Paramètres de discussion invalides. | page de messages |
+| 400 | Le message doit contenir entre 1 et 2 000 caractères. | envoi |
+| 400 | Repère de lecture invalide. | repère de lecture |
+| 403 | Il faut vous suivre mutuellement pour ajouter ce joueur. | création, ajout |
+| 404 | Discussion introuvable. | toute route avec `:groupId` : groupe inconnu, ou joueur qui n’en est pas (ou plus) membre |
+| 404 | Joueur introuvable. | création, ajout |
+| 404 | Message introuvable dans la discussion. | repère de lecture |
+| 409 | Cette création est déjà associée à un autre groupe. | création |
+| 409 | Tu fais déjà partie de 100 groupes. | création |
+| 409 | Un des joueurs choisis fait déjà partie de 100 groupes. | création, ajout |
+| 409 | Ce groupe est complet. | ajout |
+| 409 | Cet envoi est déjà associé à un autre message. | envoi |
+
+S’y ajoutent les réponses communes : `401` et `403` d’`authenticate`, `413` et `400` de Fastify, `429` du limiteur. Quand un même statut a plusieurs causes sur une route (les deux `404` de l’ajout et du repère de lecture, les `409` de la création et de l’ajout), le message exact les distingue.
+
+## Objets renvoyés
+
+```ts
+/** Joueur complet : les champs des autres listes de joueurs, recopiés un par un (comme les équipes). */
+interface Player {
+  id: string;
+  username: string;
+  level: number;
+  experience: number; // points de progression
+  createdAt: string;
+  avatarUrl: string | null; // « /api/players/:id/avatar?v=… », null sans photo
+  practicedSport: string | null; // sport du profil (PRACTICED_SPORTS), null s’il n’est pas renseigné
+  accountVisibility: 'public' | 'private';
+  equippedFrame: string | null; // cadre d’avatar équipé (Récompenses), null sans cadre
+}
+
+/** Joueur réduit : auteur ou cible d’un message, aperçu des membres dans la liste des groupes. */
+interface GroupChatPlayer {
+  id: string;
+  username: string;
+  avatarUrl: string | null;
+  equippedFrame: string | null; // cadre d’avatar équipé, null sans cadre ; une APK antérieure l’ignore
+}
+
+type GroupChatMessageType = 'text' | 'created' | 'member_added' | 'member_left' | 'renamed';
+
+/** Message ou événement : même forme pour tous les types. */
+interface GroupChatMessage {
+  id: string;
+  type: GroupChatMessageType;
+  sender: GroupChatPlayer; // auteur du message ou de l’action
+  target: GroupChatPlayer | null; // joueur ajouté (member_added), sinon null
+  text: string | null; // message (text), nom initial (created, null pour un groupe créé sans nom) ou nouveau nom (renamed), sinon null
+  createdAt: string;
+}
+
+/** Groupe dans la liste (GET /api/group-chats) : tout dépend du lecteur, sauf id et name. */
+interface GroupChatSummary {
+  id: string;
+  name: string | null; // null pour un groupe sans nom : le client compose le titre avec members et memberCount
+  memberCount: number; // membres visibles du lecteur, lui compris : 1 au moins
+  members: GroupChatPlayer[]; // trois autres membres visibles au plus, par pseudo (casse ignorée), puis identifiant
+  lastMessage: GroupChatMessage | null; // dernier message visible de son historique, événements compris
+  unreadCount: number; // ses non-lus dans ce groupe
+}
+
+/** Détail d’un groupe (GET /api/group-chats/:groupId, création). */
+interface GroupChatDetails {
+  id: string;
+  name: string | null; // nom actuel ; null pour un groupe sans nom : le client compose le titre avec les autres membres
+  createdAt: string;
+  members: { player: Player; joinedAt: string; isMe: boolean }[];
+}
+```
+
+| `type` | `sender` | `target` | `text` |
+| --- | --- | --- | --- |
+| `text` | auteur du message | `null` | message, 1 à 2 000 caractères |
+| `created` | créateur | `null` | nom du groupe à sa création, `null` pour un groupe créé sans nom |
+| `member_added` | membre qui ajoute | joueur ajouté | `null` |
+| `member_left` | membre parti | `null` | `null` |
+| `renamed` | membre qui renomme | `null` | nouveau nom |
+
+- `members` n’a pas la même forme dans la liste (joueurs réduits, sans le lecteur) et dans le détail (`{ player, joinedAt, isMe }`, lecteur compris).
+- `lastMessage.text` ne garde que les 160 premiers caractères (points de code), sans espace ni saut de ligne final et sans signe de troncature ; le texte complet se lit dans la discussion. `lastMessage` vaut `null` quand aucun message de l’historique du lecteur ne lui est visible, par exemple si l’auteur de son arrivée lui est masqué.
+- Un message `text` est une bulle, avec son auteur sur les bulles reçues ; un événement est une ligne centrée, sans bulle, par exemple *Lea a créé le groupe « Sortie du dimanche »*, *Lea a ajouté Max*, *Sam a quitté le groupe* ou *Zoe a renommé le groupe « Sortie du dimanche matin »* (*Tu as ajouté Max* quand le lecteur en est l’auteur).
+
+Les exemples suivent un même groupe. Lea le crée avec Hugo, Zoe et Sam, puis Sam le quitte. Le lendemain, Lea ajoute Max et Zoe renomme le groupe. Le surlendemain, Lea et Max écrivent. Hugo n’a rien lu depuis la création.
+
+| Message | `id` | `createdAt` |
+| --- | --- | --- |
+| `created` par Lea, « Sortie du dimanche » | `2a4c6e8f-0b2d-4f6a-8b0c-2d4e6f8a0b3c` | `2026-12-04T18:02:11.204Z` |
+| `member_left` de Sam | `6c8e0a2b-4d6f-4b8a-9c1e-3f5a7c9e1b4d` | `2026-12-04T19:30:00.517Z` |
+| `member_added` de Max par Lea | `4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7a9b2d` | `2026-12-05T07:45:12.880Z` |
+| `renamed` par Zoe, « Sortie du dimanche matin » | `7d9f1b3c-5e7a-4c9b-a1d3-5f7b9d1f3a5e` | `2026-12-05T20:01:44.093Z` |
+| `text` de Lea, « Rendez-vous devant la mairie. » | `8e2f4a6c-1b3d-4f5e-a7c9-0d2b4f6a8c1e` | `2026-12-06T08:12:31.402Z` |
+| `text` de Max, « Je serai là. » | `9a1c3e5f-7b9d-4f1a-8c3e-5a7c9e1f3b5d` | `2026-12-06T08:14:02.716Z` |
+
+Groupe : `3f6d2a1b-8c4e-4b7a-9d2f-6e1c0b5a4d39`, créé avec `clientGroupId` `c2a7e9f1-4b3d-4e8a-b6c5-1d0f9e8a7b65`. Les joueurs sont ceux des exemples d’équipes.
+
+## Amis réciproques
+
+### `GET /api/friends/mutual`
+
+- Tout joueur. `200` `{ "friends": Player[] }` : les joueurs qu’il suit et qui le suivent, sans les comptes bannis ou suspendus ni les joueurs bloqués dans un sens ou dans l’autre, par pseudo (casse ignorée) puis identifiant, sans limite, comme `GET /api/friends`. L’application y choisit les joueurs d’une création ou d’un ajout ; un compte privé y figure, puisque l’amitié est réciproque.
+- Pas de débit.
+- Exemple, vu par Lea :
+
+  ```json
+  {
+    "friends": [
+      { "id": "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d", "username": "Hugo", "level": 5, "experience": 4120, "createdAt": "2026-10-02T17:40:00.000Z", "avatarUrl": null, "practicedSport": null, "accountVisibility": "public", "equippedFrame": null },
+      { "id": "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d", "username": "Max", "level": 2, "experience": 1500, "createdAt": "2026-11-20T12:00:00.000Z", "avatarUrl": null, "practicedSport": null, "accountVisibility": "public", "equippedFrame": null },
+      { "id": "e4f5a6b7-c8d9-4e0f-a1b2-c3d4e5f6a7b8", "username": "Sam", "level": 9, "experience": 8300, "createdAt": "2026-08-30T19:21:07.000Z", "avatarUrl": null, "practicedSport": "bike", "accountVisibility": "public", "equippedFrame": null },
+      { "id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a", "username": "Zoe", "level": 6, "experience": 5600, "createdAt": "2026-10-20T06:55:13.000Z", "avatarUrl": null, "practicedSport": "trail", "accountVisibility": "private", "equippedFrame": null }
+    ]
+  }
+  ```
+
+## Groupes
+
+### `GET /api/group-chats`
+
+- Tout joueur. `200` `{ "groups": GroupChatSummary[] }` : tous ses groupes, sans pagination (100 au plus, par le plafond), du plus récemment actif au plus ancien. L’activité d’un groupe est son dernier message visible de l’historique du lecteur, événements compris, sinon l’arrivée du lecteur ; deux groupes ne sont jamais à égalité. Un message masqué ne fait pas remonter un groupe. Sans groupe : `{ "groups": [] }`.
+- Pas de débit.
+- Exemple, vu par Hugo :
+
+  ```json
+  {
+    "groups": [
+      {
+        "id": "3f6d2a1b-8c4e-4b7a-9d2f-6e1c0b5a4d39",
+        "name": "Sortie du dimanche matin",
+        "memberCount": 4,
+        "members": [
+          { "id": "1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71", "username": "Lea", "avatarUrl": "/api/players/1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71/avatar?v=1764320400000", "equippedFrame": null },
+          { "id": "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d", "username": "Max", "avatarUrl": null, "equippedFrame": null },
+          { "id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a", "username": "Zoe", "avatarUrl": null, "equippedFrame": null }
+        ],
+        "lastMessage": {
+          "id": "9a1c3e5f-7b9d-4f1a-8c3e-5a7c9e1f3b5d",
+          "type": "text",
+          "sender": { "id": "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d", "username": "Max", "avatarUrl": null, "equippedFrame": null },
+          "target": null,
+          "text": "Je serai là.",
+          "createdAt": "2026-12-06T08:14:02.716Z"
+        },
+        "unreadCount": 2
+      }
+    ]
+  }
+  ```
+
+### `POST /api/group-chats`
+
+- Tout joueur : crée un groupe dont il devient membre, avec des amis réciproques. Corps :
+
+  ```json
+  {
+    "clientGroupId": "c2a7e9f1-4b3d-4e8a-b6c5-1d0f9e8a7b65",
+    "name": "Sortie du dimanche",
+    "memberIds": ["5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d", "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a", "e4f5a6b7-c8d9-4e0f-a1b2-c3d4e5f6a7b8"]
+  }
+  ```
+
+- `clientGroupId` : UUID tiré par l’application pour cette création et gardé à chaque réessai. `name` : facultatif, voir « Textes » ; deux groupes peuvent porter le même nom. Absent ou `null`, le groupe est créé sans nom : `name` vaut `null` dans les réponses et l’événement `created` n’a pas de texte. Aucun pseudo n’est alors stocké : l’application compose le titre de chaque lecteur avec les autres membres qu’il voit (« Hugo et Lea », « Ana, Ben, Cleo et 2 autres »), et un membre bloqué ou sanctionné en disparaît. Un renommage exige un nom ; on ne revient pas à un groupe sans nom. `memberIds` : 2 à 24 identifiants distincts (casse ignorée), sans le sien ; avec le créateur, le groupe compte de 3 à 25 membres.
+- `201` `{ "group": GroupChatDetails }`, vu par le créateur : dans l’exemple, Lea en tête, puis Hugo, Sam et Zoe. Le groupe commence par l’événement `created` (auteur : le créateur, `text` : le nom), qui est l’arrivée de tous les membres, créateur compris : leur historique commence là, sans non-lu. La création n’ajoute aucun `member_added`.
+- **Réessai** : s’il existe déjà un groupe de ce créateur avec ce `clientGroupId`, l’API le compare au corps, sans autre contrôle. Même nom (après `trim`, à la lettre près, ou nom absent des deux côtés) que l’événement `created`, et même ensemble de membres que ceux arrivés par cet événement et encore membres, créateur compris (ordre et casse ignorés) : `201` avec le détail actuel du groupe (nom et membres d’aujourd’hui), sans aucune écriture. Sinon : `409` « Cette création est déjà associée à un autre groupe. », y compris quand un membre de la création, ou le créateur, a quitté le groupe depuis. Un groupe supprimé n’est plus retrouvé : le même `clientGroupId` crée alors un nouveau groupe.
+- Erreurs, dans l’ordre : `400` « Choisis un nom de 1 à 60 caractères et de 2 à 24 amis. » (corps invalide, y compris son propre identifiant ou un doublon) ; `409` « Cette création est déjà associée à un autre groupe. » ; `404` « Joueur introuvable. » (identifiant inconnu, compte banni ou suspendu, ou blocage dans un sens ou dans l’autre avec le créateur) ; `403` « Il faut vous suivre mutuellement pour ajouter ce joueur. » (un joueur qui ne suit pas le créateur, ou que le créateur ne suit pas) ; `409` « Tu fais déjà partie de 100 groupes. » ; `409` « Un des joueurs choisis fait déjà partie de 100 groupes. ». Chaque contrôle porte sur toute la liste avant le suivant : un joueur introuvable l’emporte sur un joueur non ami, où qu’il soit dans la liste.
+- Débit : 10 par heure. Corps : 8 Kio au plus.
+
+### `GET /api/group-chats/:groupId`
+
+- Membre. `200` `{ "group": GroupChatDetails }`.
+- `members` : le lecteur en tête (`isMe: true`), puis les membres qu’il peut voir, par pseudo (casse ignorée), puis identifiant. `joinedAt` : heure de la dernière arrivée de chacun.
+- Erreurs : `400` « Identifiant de discussion invalide. » ; `404` « Discussion introuvable. ».
+- Pas de débit.
+- Exemple, vu par Hugo :
+
+  ```json
+  {
+    "group": {
+      "id": "3f6d2a1b-8c4e-4b7a-9d2f-6e1c0b5a4d39",
+      "name": "Sortie du dimanche matin",
+      "createdAt": "2026-12-04T18:02:11.204Z",
+      "members": [
+        {
+          "player": { "id": "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d", "username": "Hugo", "level": 5, "experience": 4120, "createdAt": "2026-10-02T17:40:00.000Z", "avatarUrl": null, "practicedSport": null, "accountVisibility": "public", "equippedFrame": null },
+          "joinedAt": "2026-12-04T18:02:11.204Z",
+          "isMe": true
+        },
+        {
+          "player": { "id": "1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71", "username": "Lea", "level": 8, "experience": 7250, "createdAt": "2026-09-14T08:12:45.000Z", "avatarUrl": "/api/players/1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71/avatar?v=1764320400000", "practicedSport": "run", "accountVisibility": "public", "equippedFrame": null },
+          "joinedAt": "2026-12-04T18:02:11.204Z",
+          "isMe": false
+        },
+        {
+          "player": { "id": "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d", "username": "Max", "level": 2, "experience": 1500, "createdAt": "2026-11-20T12:00:00.000Z", "avatarUrl": null, "practicedSport": null, "accountVisibility": "public", "equippedFrame": null },
+          "joinedAt": "2026-12-05T07:45:12.880Z",
+          "isMe": false
+        },
+        {
+          "player": { "id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a", "username": "Zoe", "level": 6, "experience": 5600, "createdAt": "2026-10-20T06:55:13.000Z", "avatarUrl": null, "practicedSport": "trail", "accountVisibility": "private", "equippedFrame": null },
+          "joinedAt": "2026-12-04T18:02:11.204Z",
+          "isMe": false
+        }
+      ]
+    }
+  }
+  ```
+
+### `PUT /api/group-chats/:groupId/name`
+
+- Membre : renomme le groupe. Corps : `{ "name": "Sortie du dimanche matin" }`. `204` sans corps.
+- Un nom différent du nom actuel (après `trim`, à la lettre près) le remplace et ajoute l’événement `renamed` (auteur : le membre, `text` : le nouveau nom). Le nom actuel ne change rien et n’ajoute aucun événement.
+- Erreurs : `400` « Identifiant de discussion invalide. » ; `400` « Le nom du groupe doit contenir de 1 à 60 caractères. » ; `404` « Discussion introuvable. ».
+- Débit : 20 par heure. Corps : 8 Kio au plus.
+
+### `POST /api/group-chats/:groupId/members`
+
+- Membre : ajoute de ses amis réciproques. Corps : `{ "playerIds": ["0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d"] }`, 1 à 24 identifiants distincts (casse ignorée), sans le sien. `204` sans corps.
+- Chaque nouveau membre reçoit un événement `member_added` (auteur : le membre qui ajoute, `target` : le joueur ajouté), dans l’ordre de `playerIds` ; son historique commence à cet événement, sans non-lu. Les joueurs déjà membres sont ignorés, sans erreur : s’ils le sont tous, `204` sans aucune écriture. Tout ou rien : un refus n’ajoute personne.
+- Erreurs, dans l’ordre : `400` « Identifiant de discussion invalide. » ; `400` « Choisis de 1 à 24 amis à ajouter. » (y compris son propre identifiant ou un doublon) ; `404` « Discussion introuvable. » ; `404` « Joueur introuvable. » (identifiant inconnu, compte banni ou suspendu, ou blocage dans un sens ou dans l’autre avec le membre qui ajoute, même pour un joueur déjà membre) ; `403` « Il faut vous suivre mutuellement pour ajouter ce joueur. » (pas ami réciproque du membre qui ajoute, même s’il est déjà membre) ; `409` « Ce groupe est complet. » (membres actuels, masqués et sanctionnés compris, plus les nouveaux : plus de 25) ; `409` « Un des joueurs choisis fait déjà partie de 100 groupes. » (nouveaux membres seulement). Chaque contrôle porte sur toute la liste avant le suivant.
+- Débit : 30 par heure. Corps : 8 Kio au plus.
+
+### `DELETE /api/group-chats/:groupId/members/me`
+
+- Membre : quitte le groupe. Sans corps. `204` sans corps.
+- Son appartenance est supprimée et l’événement `member_left` (auteur : lui) s’ajoute pour les autres. Il perd l’accès à tout l’historique ; réajouté plus tard, il repart de son nouvel ajout.
+- Départ du dernier membre, en comptant les membres masqués et les comptes sanctionnés : le groupe est supprimé avec ses messages, sans événement, et la réponse reste `204`.
+- Erreurs : `400` « Identifiant de discussion invalide. » ; `404` « Discussion introuvable. », y compris pour un départ répété, que l’application traite comme un départ réussi.
+- Pas de débit.
+
+## Messages
+
+### `GET /api/group-chats/:groupId/messages?before=…&limit=…`
+
+- Membre. `200` `{ "messages": GroupChatMessage[], "nextCursor": string | null }`.
+- `messages` : messages et événements visibles de son historique, du plus ancien au plus récent, `limit` au plus (1 à 50, 30 par défaut). Sans `before` : les plus récents ; avec `before` : ceux qui précèdent ce message.
+- `before` : identifiant d’un message du groupe, en pratique le `nextCursor` de la page précédente. Il est cherché dans le groupe sans filtre de visibilité : un message masqué depuis reste un repère valable. Un repère inconnu, d’un autre groupe ou antérieur à l’arrivée du lecteur donne `{ "messages": [], "nextCursor": null }`.
+- `nextCursor` : identifiant du plus ancien message de la page quand des messages visibles plus anciens restent dans son historique, sinon `null`.
+- Erreurs : `400` « Identifiant de discussion invalide. » ; `400` « Paramètres de discussion invalides. » (`before` qui n’est pas un UUID, `limit` hors de 1 à 50 ou non entier, paramètre inconnu) ; `404` « Discussion introuvable. ».
+- Pas de débit : la discussion ouverte relit la page la plus récente toutes les 5 s.
+- Exemple, vu par Hugo, `?limit=4` :
+
+  ```json
+  {
+    "messages": [
+      {
+        "id": "4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7a9b2d",
+        "type": "member_added",
+        "sender": { "id": "1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71", "username": "Lea", "avatarUrl": "/api/players/1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71/avatar?v=1764320400000", "equippedFrame": null },
+        "target": { "id": "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d", "username": "Max", "avatarUrl": null, "equippedFrame": null },
+        "text": null,
+        "createdAt": "2026-12-05T07:45:12.880Z"
+      },
+      {
+        "id": "7d9f1b3c-5e7a-4c9b-a1d3-5f7b9d1f3a5e",
+        "type": "renamed",
+        "sender": { "id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a", "username": "Zoe", "avatarUrl": null, "equippedFrame": null },
+        "target": null,
+        "text": "Sortie du dimanche matin",
+        "createdAt": "2026-12-05T20:01:44.093Z"
+      },
+      {
+        "id": "8e2f4a6c-1b3d-4f5e-a7c9-0d2b4f6a8c1e",
+        "type": "text",
+        "sender": { "id": "1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71", "username": "Lea", "avatarUrl": "/api/players/1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71/avatar?v=1764320400000", "equippedFrame": null },
+        "target": null,
+        "text": "Rendez-vous devant la mairie.",
+        "createdAt": "2026-12-06T08:12:31.402Z"
+      },
+      {
+        "id": "9a1c3e5f-7b9d-4f1a-8c3e-5a7c9e1f3b5d",
+        "type": "text",
+        "sender": { "id": "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d", "username": "Max", "avatarUrl": null, "equippedFrame": null },
+        "target": null,
+        "text": "Je serai là.",
+        "createdAt": "2026-12-06T08:14:02.716Z"
+      }
+    ],
+    "nextCursor": "4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7a9b2d"
+  }
+  ```
+
+- Page suivante, `?before=4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7a9b2d&limit=4` :
+
+  ```json
+  {
+    "messages": [
+      {
+        "id": "2a4c6e8f-0b2d-4f6a-8b0c-2d4e6f8a0b3c",
+        "type": "created",
+        "sender": { "id": "1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71", "username": "Lea", "avatarUrl": "/api/players/1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71/avatar?v=1764320400000", "equippedFrame": null },
+        "target": null,
+        "text": "Sortie du dimanche",
+        "createdAt": "2026-12-04T18:02:11.204Z"
+      },
+      {
+        "id": "6c8e0a2b-4d6f-4b8a-9c1e-3f5a7c9e1b4d",
+        "type": "member_left",
+        "sender": { "id": "e4f5a6b7-c8d9-4e0f-a1b2-c3d4e5f6a7b8", "username": "Sam", "avatarUrl": null, "equippedFrame": null },
+        "target": null,
+        "text": null,
+        "createdAt": "2026-12-04T19:30:00.517Z"
+      }
+    ],
+    "nextCursor": null
+  }
+  ```
+
+- Vu par Max, `?limit=4` renvoie les quatre messages de la première page avec `"nextCursor": null` : son historique commence à son arrivée.
+
+### `POST /api/group-chats/:groupId/messages`
+
+- Membre. Corps : `{ "clientMessageId": "f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b", "text": "J’arrive avec Zoe." }`. `clientMessageId` : UUID tiré par l’application pour ce message et gardé avec son texte à chaque réessai.
+- `201` `{ "message": GroupChatMessage }`, de type `text`. Exemple, envoyé par Hugo :
+
+  ```json
+  {
+    "message": {
+      "id": "0b2d4f6a-8c0e-4a2c-9e4a-6c8e0a2c4e6a",
+      "type": "text",
+      "sender": { "id": "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d", "username": "Hugo", "avatarUrl": null, "equippedFrame": null },
+      "target": null,
+      "text": "J’arrive avec Zoe.",
+      "createdAt": "2026-12-06T08:20:45.118Z"
+    }
+  }
+  ```
+
+- **Réessai** : le même `clientMessageId` avec le même groupe et le même texte (après `trim`) renvoie `201` et le même message (même `id`, même `createdAt`), y compris pour deux envois simultanés. Le même `clientMessageId` avec un autre groupe ou un autre texte donne `409`. Les identifiants d’envoi de la messagerie 1 à 1 sont indépendants : en réutiliser un ici n’est pas un conflit.
+- Erreurs, dans l’ordre : `400` « Identifiant de discussion invalide. » ; `400` « Le message doit contenir entre 1 et 2 000 caractères. » ; `404` « Discussion introuvable. » (réessai après un départ compris) ; `409` « Cet envoi est déjà associé à un autre message. ».
+- Débit : 60 par minute. Corps : 16 Kio au plus. Ni push ni notification : les autres membres voient le message au relevé suivant, et dans leurs non-lus.
+
+### `PUT /api/group-chats/:groupId/read-state`
+
+- Membre. Corps : `{ "through": "9a1c3e5f-7b9d-4f1a-8c3e-5a7c9e1f3b5d" }`, identifiant du message le plus récent affiché, événement compris. `204` sans corps.
+- Le repère de lecture du lecteur passe au plus haut entre l’actuel et ce message : tout message jusqu’à lui compris est lu. Idempotent ; un repère plus ancien ne fait rien reculer. Dans l’exemple, l’`unreadCount` du groupe et le `groupUnreadCount` de Hugo passent de 2 à 0.
+- `through` doit appartenir au groupe et à l’historique du lecteur, à partir de son arrivée. Il est cherché sans filtre de visibilité : un message dont l’auteur est masqué depuis reste valable.
+- Erreurs, dans l’ordre : `400` « Identifiant de discussion invalide. » ; `400` « Repère de lecture invalide. » ; `404` « Discussion introuvable. » ; `404` « Message introuvable dans la discussion. » (identifiant inconnu, d’un autre groupe ou antérieur à l’arrivée).
+- Pas de débit. Corps : 8 Kio au plus.
+
+### `GET /api/messages/unread-count`
+
+- Route existante de la messagerie 1 à 1, qui gagne un champ. `200` `{ "unreadCount": 1, "groupUnreadCount": 2 }`.
+- `unreadCount` ne change pas : messages 1 à 1 reçus non lus, seul nombre que lisent les APK installées. `groupUnreadCount` : somme des non-lus du lecteur dans tous ses groupes, c’est-à-dire des `unreadCount` de `GET /api/group-chats`. Nombres exacts, sans plafond.
+- `Cache-Control: no-store`. Pas de débit : l’application la relit toutes les 5 s tant qu’elle est visible.
+
+## Côté client
+
+- **Pastille** : `unreadCount + (groupUnreadCount ?? 0)` (une API antérieure ne renvoie pas `groupUnreadCount`). Dans l’écran Messages, l’onglet « Conversations » montre `unreadCount` et l’onglet « Groupes » `groupUnreadCount`.
+- **Création** : choisir de 2 à 24 joueurs dans `GET /api/friends/mutual` et un nom de 1 à 60 caractères. Tirer un `clientGroupId` (UUID v4, comme `clientMessageId`) pour un contenu donné : le garder pour réessayer après une erreur réseau, un `5xx` ou un `429`, et en tirer un nouveau dès que le nom ou la sélection change, ainsi qu’après un `201`.
+- **Discussion** : relire la page la plus récente (sans `before`) toutes les 5 s quand l’écran est visible, et la fusionner par identifiant en gardant l’ordre de l’API, comme `mergeLatest` dans la conversation 1 à 1 ; charger l’historique plus ancien avec `before=nextCursor`.
+- **Repère de lecture** : envoyer comme `through` le dernier message de la page la plus récente quand le bas de la discussion est visible, puis relire la pastille. Ignorer tout `404` de cette route : le relevé suivant dira si la discussion a disparu.
+- **Envoi** : garder `clientMessageId` et le texte ensemble jusqu’à la réponse, et réessayer avec la même paire après une erreur réseau, un `5xx` ou un `429`. `400`, `404` et `409` sont des refus durables, sans réessai automatique. Avant l’envoi d’un nom ou d’un message, remplacer chaque tabulation par une espace : l’API refuse tout autre caractère de contrôle que le saut de ligne.
+- **Discussion disparue** : un `404` « Discussion introuvable. » (départ depuis un autre appareil, groupe supprimé) ferme la discussion ou ses informations, abandonne les envois en attente de ce groupe et recharge la liste des groupes.
+- **Départ** : demander confirmation ; `204`, ou `404` pour un départ déjà fait, abandonne les envois en attente de ce groupe et ramène à l’onglet Groupes.
+- **Textes** : l’application affiche ses propres messages d’erreur, au tutoiement, choisis d’après le statut et, si besoin, le message exact de l’API. Libellés : « Groupes », « Groupe », « Membres », « Créer un groupe », « Ajouter des amis », « Quitter le groupe » ; jamais « Équipe », réservé aux équipes (#150).
+
+## Schémas Zod
+
+Bornes tirées de `core/services/groupChatRules.ts`.
+
+```ts
+const identifier = z.string().uuid().transform((value) => value.toLowerCase());
+const distinctIds = (min: number, max: number) =>
+  z.array(identifier).min(min).max(max).refine(hasDistinctPlayerIds);
+
+const groupParams = z.object({ groupId: identifier });
+
+// Puis isValidGroupChatCreationSelection(memberIds, req.user.sub) : son propre identifiant donne le même 400.
+const createGroupBody = z.strictObject({
+  clientGroupId: identifier,
+  name: z.string().trim().refine(isValidGroupChatName).nullable().default(null), // facultatif
+  memberIds: distinctIds(2, 24),
+});
+const renameGroupBody = z.strictObject({ name: z.string().trim().refine(isValidGroupChatName) });
+// Puis isValidGroupChatAddition(playerIds, req.user.sub) : son propre identifiant donne le même 400.
+const addMembersBody = z.strictObject({ playerIds: distinctIds(1, 24) });
+
+const messagesQuery = z.strictObject({
+  before: identifier.optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(30),
+});
+const sendMessageBody = z.strictObject({
+  clientMessageId: identifier,
+  text: z.string().trim().refine(isValidGroupChatMessageText),
+});
+const readStateBody = z.strictObject({ through: identifier });
+```
 
 # Accomplissements du joueur
 

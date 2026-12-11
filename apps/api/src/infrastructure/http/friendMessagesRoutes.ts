@@ -10,6 +10,7 @@ import {
   canSeeActivities,
   visibleProfileDetails,
 } from '../../core/services/profileVisibility.js';
+import type { GroupChatService } from '../../core/services/groupChatService.js';
 import type { AchievementRepository } from '../../core/ports/achievementRepository.js';
 import type { RewardRepository } from '../../core/ports/rewardRepository.js';
 import { equippedBannerView } from '../../core/services/rewards.js';
@@ -62,6 +63,7 @@ export function registerFriendMessagesRoutes(
   players: IPlayerRepository,
   social: ISocialRepository,
   messages: IPrivateMessageRepository,
+  groupChats: Pick<GroupChatService, 'unreadCount'>,
   moderation: Pick<IModerationRepository, 'hiddenPlayerIds'>,
   activities: Pick<IActivityRepository, 'findById'>,
   inboxCursor: ReturnType<typeof createInboxCursor>,
@@ -142,7 +144,12 @@ export function registerFriendMessagesRoutes(
 
   app.get('/api/messages/unread-count', { preHandler: authenticate }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
-    return { unreadCount: await messages.countUnread(req.user.sub) };
+    // `unreadCount` reste le 1 à 1 seul : c'est le seul nombre que lisent les APK installées.
+    const [unreadCount, groupUnreadCount] = await Promise.all([
+      messages.countUnread(req.user.sub),
+      groupChats.unreadCount(req.user.sub),
+    ]);
+    return { unreadCount, groupUnreadCount };
   });
 
   app.get(profileUrl, { preHandler: authenticate }, async (req, reply) => {
