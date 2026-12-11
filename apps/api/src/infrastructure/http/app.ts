@@ -140,6 +140,11 @@ export interface AppDependencies {
    * présenté des duels) ; `new Date()` par défaut. Pour les tests.
    */
   teamClock?: () => Date;
+  /**
+   * Horloge des modifications et suppressions de messages (délai de 15 minutes), 1 à 1 et
+   * groupes ; `new Date()` par défaut. Pour les tests.
+   */
+  messageClock?: () => Date;
   /** Journalisation best-effort des refus AntiCheatService (défaut : adminRepo si fourni). */
   rejectionLogger?: IActivityRejectionLogger;
   /** Vérificateur Auth0 pour « Continuer avec Google » ; absent = connexion Google désactivée. */
@@ -231,6 +236,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   const groupChatService = new GroupChatService(
     defaultGroupChatRepo(deps, playerRepo, socialRepo),
     moderationRepo,
+    { now: deps.messageClock },
   );
   const notificationService = new NotificationService(notificationRepo, deps.achievementRepo);
   const avatarService = new AvatarService(defaultAvatarRepo(deps, playerRepo));
@@ -340,6 +346,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     teamService,
     deps.achievementRepo,
     deps.rewardRepo,
+    deps.messageClock,
   );
 
   registerModerationRoutes(app, authenticate, moderationService);

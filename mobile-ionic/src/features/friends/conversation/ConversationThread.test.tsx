@@ -1,0 +1,738 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { useCallback } from "react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import ToastHost from "../../../components/ToastHost";
+import { ApiError } from "../../../services/apiClient";
+import ConversationThread from "./ConversationThread";
+import type { ConversationEntry, ConversationQuote } from "./conversationEntry";
+import {
+  useConversationThread,
+  type ConversationSource,
+} from "./useConversationThread";
+import { LONG_PRESS_MS } from "./useMessageGestures";
+
+// Feuille d'actions et alerte Ionic rendues simplement (src/test/ionicOverlays.tsx).
+vi.mock("@ionic/react", async (importOriginal) =>
+  (await import("../../../test/ionicOverlays")).withSimpleOverlays(
+    await importOriginal<typeof import("@ionic/react")>(),
+  ),
+);
+
+// jsdom n'a pas d'événement de pointeur : un événement de souris qui en porte les champs,
+// posé sur la fenêtre du document, celle que Testing Library utilise pour créer l'événement.
+beforeAll(() => {
+  const view = document.defaultView;
+  if (!view || typeof view.PointerEvent === "function") return;
+  class TestPointerEvent extends view.MouseEvent {
+    pointerId: number;
+    pointerType: string;
+    isPrimary: boolean;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+      this.pointerType = init.pointerType ?? "mouse";
+      this.isPrimary = init.isPrimary ?? true;
+    }
+  }
+  Object.defineProperty(view, "PointerEvent", {
+    value: TestPointerEvent,
+    configurable: true,
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+interface TestMessage {
+  id: string;
+  senderId: string;
+  text: string;
+  createdAt: string;
+  edited: boolean;
+  deleted: boolean;
+  replyTo: ConversationQuote | null;
+}
+
+const ME = "moi";
+const LEA = { id: "lea", username: "Léa" };
+const minutesAgo = (minutes: number) =>
+  new Date(Date.now() - minutes * 60_000).toISOString();
+
+function message(change: Partial<TestMessage> & { id: string }): TestMessage {
+  return {
+    senderId: LEA.id,
+    text: `Texte ${change.id}`,
+    createdAt: minutesAgo(2),
+    edited: false,
+    deleted: false,
+    replyTo: null,
+    ...change,
+  };
+}
+
+const RECEIVED = message({ id: "recu", text: "Sortie samedi ?" });
+const MINE = message({
+  id: "mien",
+  senderId: ME,
+  text: "Oui, au parc !",
+  createdAt: minutesAgo(1),
+});
+
+function fakeSource(initial: TestMessage[]) {
+  let messages = initial;
+  const source: ConversationSource<TestMessage> = {
+    load: vi.fn(async () => ({ messages, nextCursor: null })),
+    send: vi.fn(async () => undefined),
+    markRead: vi.fn(async () => undefined),
+    edit: vi.fn(async (id: string, text: string) => {
+      const saved = { ...message({ id }), ...find(id), text, edited: true };
+      messages = messages.map((item) => (item.id === id ? saved : item));
+      return saved;
+    }),
+    remove: vi.fn(async (id: string) => {
+      messages = messages.map((item) =>
+        item.id === id ? source.asDeleted(item) : item,
+      );
+    }),
+    asDeleted: (item) => ({
+      ...item,
+      text: "Message supprimé",
+      deleted: true,
+      edited: false,
+      replyTo: null,
+    }),
+    refusal: vi.fn((error: unknown) =>
+      error instanceof ApiError && error.status === 403
+        ? "Conversation fermée."
+        : null,
+    ),
+  };
+  function find(id: string) {
+    return messages.find((item) => item.id === id);
+  }
+  return {
+    source,
+    setMessages: (next: TestMessage[]) => {
+      messages = next;
+    },
+  };
+}
+
+function Harness({ source }: { source: ConversationSource<TestMessage> }) {
+  const thread = useConversationThread(source);
+  const describe = useCallback(
+    (item: TestMessage): ConversationEntry => ({
+      kind: "message",
+      id: item.id,
+      createdAt: item.createdAt,
+      author: item.senderId === ME ? { id: ME, username: "Toi" } : LEA,
+      text: item.text,
+      edited: item.edited,
+      deleted: item.deleted,
+      replyTo: item.replyTo,
+    }),
+    [],
+  );
+  return (
+    <ConversationThread
+      thread={thread}
+      myId={ME}
+      describe={describe}
+      historyLabel="Messages"
+      empty={<p>Aucun message</p>}
+      maxLength={2000}
+    />
+  );
+}
+
+async function renderThread(messages: TestMessage[] = [RECEIVED, MINE]) {
+  const fake = fakeSource(messages);
+  render(
+    <ToastHost>
+      <Harness source={fake.source} />
+    </ToastHost>,
+  );
+  await screen.findByRole("list", { name: "Messages" });
+  return fake;
+}
+
+/** Bulle (élément qui ouvre le menu) du message qui contient ce texte. */
+function bubble(text: string): HTMLElement {
+  return screen.getByRole("button", { name: text });
+}
+
+function openMenu(text: string): HTMLElement {
+  fireEvent.contextMenu(bubble(text));
+  return screen.getByRole("dialog", { name: "Options du message" });
+}
+
+function menuLabels(menu: HTMLElement): string[] {
+  return within(menu)
+    .getAllByRole("button")
+    .map((button) => button.textContent ?? "");
+}
+
+function choose(label: string): void {
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: label }),
+  );
+}
+
+const draftField = () =>
+  screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Ton message" });
+
+describe("menu d’un message", () => {
+  it("ne propose que les actions permises selon le message", async () => {
+    const old = message({
+      id: "ancien",
+      senderId: ME,
+      text: "Hier soir",
+      createdAt: minutesAgo(20),
+    });
+    await renderThread([RECEIVED, old, MINE]);
+
+    expect(menuLabels(openMenu("Sortie samedi ?"))).toEqual([
+      "Répondre",
+      "Copier",
+      "Annuler",
+    ]);
+    choose("Annuler");
+    expect(menuLabels(openMenu("Oui, au parc !"))).toEqual([
+      "Répondre",
+      "Copier",
+      "Modifier",
+      "Supprimer pour tout le monde",
+      "Annuler",
+    ]);
+    choose("Annuler");
+    // Plus de 15 minutes : la modification n'est plus proposée.
+    expect(menuLabels(openMenu("Hier soir"))).toEqual([
+      "Répondre",
+      "Copier",
+      "Supprimer pour tout le monde",
+      "Annuler",
+    ]);
+  });
+
+  it("n’ouvre ni menu ni geste sur un message supprimé", async () => {
+    const deleted = message({
+      id: "supprime",
+      senderId: ME,
+      text: "Message supprimé",
+      deleted: true,
+    });
+    await renderThread([RECEIVED, deleted]);
+
+    const line = screen
+      .getByText("Message supprimé")
+      .closest("[data-message-side]");
+    expect(line).toHaveAttribute("data-message-side", "own");
+    expect(
+      screen.queryByRole("button", { name: "Message supprimé" }),
+    ).not.toBeInTheDocument();
+    fireEvent.contextMenu(screen.getByText("Message supprimé"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("s’ouvre au clavier, avec un seul arrêt de tabulation dans l’historique", async () => {
+    await renderThread();
+
+    expect(bubble("Oui, au parc !")).toHaveAttribute("tabindex", "0");
+    expect(bubble("Sortie samedi ?")).toHaveAttribute("tabindex", "-1");
+    expect(bubble("Oui, au parc !")).toHaveAttribute("aria-haspopup", "dialog");
+
+    bubble("Oui, au parc !").focus();
+    fireEvent.keyDown(bubble("Oui, au parc !"), { key: "ArrowUp" });
+    expect(bubble("Sortie samedi ?")).toHaveFocus();
+    expect(bubble("Sortie samedi ?")).toHaveAttribute("tabindex", "0");
+
+    fireEvent.keyDown(bubble("Sortie samedi ?"), { key: "Enter" });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    choose("Annuler");
+    fireEvent.keyDown(bubble("Sortie samedi ?"), {
+      key: "F10",
+      shiftKey: true,
+    });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("s’ouvre par appui long, sauf si le doigt bouge", async () => {
+    await renderThread();
+    vi.useFakeTimers();
+    const target = bubble("Sortie samedi ?");
+
+    fireEvent.pointerDown(target, {
+      pointerType: "touch",
+      clientX: 10,
+      clientY: 10,
+    });
+    fireEvent.pointerMove(target, {
+      pointerType: "touch",
+      clientX: 10,
+      clientY: 40,
+    });
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.pointerUp(target, { pointerType: "touch" });
+
+    fireEvent.pointerDown(target, {
+      pointerType: "touch",
+      clientX: 10,
+      clientY: 10,
+    });
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("empêche le menu natif au clic droit", async () => {
+    await renderThread();
+    const event = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      bubble("Sortie samedi ?").dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("copie le texte et le confirme", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    await renderThread();
+
+    openMenu("Sortie samedi ?");
+    choose("Copier");
+    await screen.findByText("Message copié.");
+    expect(writeText).toHaveBeenCalledWith("Sortie samedi ?");
+  });
+});
+
+describe("répondre", () => {
+  it("affiche le bandeau, envoie la cible et le retire après l’envoi", async () => {
+    const { source } = await renderThread();
+
+    openMenu("Sortie samedi ?");
+    choose("Répondre");
+    expect(screen.getByText("Réponse à Léa")).toBeInTheDocument();
+    expect(draftField()).toHaveFocus();
+    expect(draftField()).toHaveAccessibleDescription(
+      "Réponse à Léa Sortie samedi ?",
+    );
+
+    fireEvent.change(draftField(), { target: { value: "Oui !" } });
+    fireEvent.keyDown(draftField(), { key: "Enter" });
+    await waitFor(() =>
+      expect(source.send).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "Oui !", replyToId: "recu" }),
+        expect.any(AbortSignal),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Réponse à Léa")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("répond à mon message « à Toi » et s’annule par le bouton ou Échap", async () => {
+    const { source } = await renderThread();
+
+    openMenu("Oui, au parc !");
+    choose("Répondre");
+    expect(screen.getByText("Réponse à Toi")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Annuler la réponse" }));
+    expect(screen.queryByText("Réponse à Toi")).not.toBeInTheDocument();
+
+    openMenu("Oui, au parc !");
+    choose("Répondre");
+    fireEvent.keyDown(draftField(), { key: "Escape" });
+    expect(screen.queryByText("Réponse à Toi")).not.toBeInTheDocument();
+
+    fireEvent.change(draftField(), { target: { value: "Sans réponse" } });
+    fireEvent.keyDown(draftField(), { key: "Enter" });
+    await waitFor(() => expect(source.send).toHaveBeenCalledOnce());
+    expect(vi.mocked(source.send).mock.calls[0][0]).not.toHaveProperty(
+      "replyToId",
+    );
+  });
+
+  it("répond en glissant la bulle vers la droite au-delà du seuil", async () => {
+    await renderThread();
+    const target = bubble("Sortie samedi ?");
+    const line = target.closest("li");
+
+    fireEvent.pointerDown(target, {
+      pointerType: "touch",
+      clientX: 0,
+      clientY: 0,
+    });
+    fireEvent.pointerMove(target, {
+      pointerType: "touch",
+      clientX: 40,
+      clientY: 2,
+    });
+    expect(line?.style.getPropertyValue("--friend-chat-swipe")).toBe("40px");
+    fireEvent.pointerUp(target, { pointerType: "touch" });
+    expect(screen.queryByText("Réponse à Léa")).not.toBeInTheDocument();
+
+    fireEvent.pointerDown(target, {
+      pointerType: "touch",
+      clientX: 0,
+      clientY: 0,
+    });
+    fireEvent.pointerMove(target, {
+      pointerType: "touch",
+      clientX: 200,
+      clientY: 4,
+    });
+    // La bulle suit le doigt, plafonnée.
+    expect(line?.style.getPropertyValue("--friend-chat-swipe")).toBe("88px");
+    fireEvent.pointerUp(target, { pointerType: "touch" });
+    expect(line?.style.getPropertyValue("--friend-chat-swipe")).toBe("0px");
+    expect(screen.getByText("Réponse à Léa")).toBeInTheDocument();
+    expect(draftField()).toHaveFocus();
+  });
+
+  it("garde le brouillon et retire la citation si le message cité n’est plus disponible", async () => {
+    const { source } = await renderThread();
+    vi.mocked(source.send).mockRejectedValueOnce(
+      new ApiError(
+        "Le message auquel tu réponds n’est plus disponible.",
+        409,
+        "REPLY_UNAVAILABLE",
+      ),
+    );
+
+    openMenu("Sortie samedi ?");
+    choose("Répondre");
+    fireEvent.change(draftField(), { target: { value: "Oui !" } });
+    fireEvent.keyDown(draftField(), { key: "Enter" });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Le message auquel tu réponds n’est plus disponible.",
+    );
+    expect(screen.queryByText("Réponse à Léa")).not.toBeInTheDocument();
+    expect(draftField()).toHaveValue("Oui !");
+    expect(source.refusal).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(draftField(), { key: "Enter" });
+    await waitFor(() => expect(source.send).toHaveBeenCalledTimes(2));
+    const [first, second] = vi
+      .mocked(source.send)
+      .mock.calls.map(([submission]) => submission);
+    expect(second).not.toHaveProperty("replyToId");
+    expect(second.clientMessageId).not.toBe(first.clientMessageId);
+  });
+
+  it("garde la citation et le couple d’un envoi en échec jusqu’au réessai", async () => {
+    const { source } = await renderThread();
+    vi.mocked(source.send).mockRejectedValueOnce(new Error("Réseau coupé"));
+
+    openMenu("Sortie samedi ?");
+    choose("Répondre");
+    fireEvent.change(draftField(), { target: { value: "Oui !" } });
+    fireEvent.keyDown(draftField(), { key: "Enter" });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Message non confirmé",
+    );
+
+    // Retirer ou changer la citation ferait repartir le texte sous un nouveau couple, en
+    // double si le premier envoi avait abouti.
+    const pending = "Réessaie d’abord l’envoi en échec, ou modifie son texte.";
+    fireEvent.click(screen.getByRole("button", { name: "Annuler la réponse" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(pending);
+    expect(screen.getByText("Réponse à Léa")).toBeInTheDocument();
+    openMenu("Oui, au parc !");
+    choose("Répondre");
+    expect(screen.getByText("Réponse à Léa")).toBeInTheDocument();
+    expect(screen.queryByText("Réponse à Toi")).not.toBeInTheDocument();
+
+    fireEvent.keyDown(draftField(), { key: "Enter" });
+    await waitFor(() => expect(source.send).toHaveBeenCalledTimes(2));
+    const [first, second] = vi
+      .mocked(source.send)
+      .mock.calls.map(([submission]) => submission);
+    expect(second).toEqual(first);
+    expect(second).toMatchObject({ text: "Oui !", replyToId: "recu" });
+  });
+});
+
+describe("citation dans l’historique", () => {
+  it("cite le message, y ramène et affiche son état", async () => {
+    const reply = message({
+      id: "reponse",
+      senderId: ME,
+      text: "Oui !",
+      replyTo: {
+        id: "recu",
+        author: LEA,
+        text: "Sortie samedi ?",
+        state: "visible",
+      },
+    });
+    const toDeleted = message({
+      id: "r2",
+      text: "Dommage",
+      replyTo: {
+        id: "ailleurs",
+        author: { id: ME, username: "Toi" },
+        text: null,
+        state: "deleted",
+      },
+    });
+    const toHidden = message({
+      id: "r3",
+      text: "Vu",
+      replyTo: { id: "cache", author: null, text: null, state: "unavailable" },
+    });
+    await renderThread([RECEIVED, reply, toDeleted, toHidden]);
+
+    const replyLine = bubble("Oui !").closest("li");
+    expect(replyLine).toHaveTextContent("Tu as répondu à Léa");
+    // Une réponse ouvre un nouveau groupe, même juste après le même auteur.
+    expect(replyLine).toHaveClass("friend-chat-group-start");
+    fireEvent.click(
+      within(replyLine as HTMLElement).getByText("Sortie samedi ?"),
+    );
+    expect(bubble("Sortie samedi ?").closest("li")).toHaveClass(
+      "friend-chat-message-highlight",
+    );
+    expect(bubble("Sortie samedi ?")).toHaveFocus();
+
+    expect(bubble("Dommage").closest("li")).toHaveTextContent(
+      "Léa t’a répondu",
+    );
+    expect(bubble("Dommage").closest("li")).toHaveTextContent(
+      "Message supprimé",
+    );
+    expect(bubble("Vu").closest("li")).toHaveTextContent(
+      "Léa a répondu à un message",
+    );
+    expect(bubble("Vu").closest("li")).toHaveTextContent(
+      "Message indisponible",
+    );
+    // Le menu offre le même retour au clavier, seulement si le message cité est chargé.
+    expect(menuLabels(openMenu("Oui !"))).toContain("Voir le message cité");
+    choose("Annuler");
+    expect(menuLabels(openMenu("Dommage"))).not.toContain(
+      "Voir le message cité",
+    );
+  });
+
+  it("affiche la mention « Modifié »", async () => {
+    await renderThread([{ ...RECEIVED, edited: true }]);
+    expect(
+      within(bubble("Sortie samedi ?").closest("li") as HTMLElement).getByText(
+        "Modifié",
+      ),
+    ).toHaveClass("friend-chat-edited");
+  });
+});
+
+describe("modifier", () => {
+  it("préremplit le champ, enregistre, puis rend le brouillon d’avant", async () => {
+    const { source } = await renderThread();
+    fireEvent.change(draftField(), { target: { value: "Brouillon" } });
+
+    openMenu("Oui, au parc !");
+    choose("Modifier");
+    expect(screen.getByText("Modification du message")).toBeInTheDocument();
+    expect(draftField()).toHaveValue("Oui, au parc !");
+    expect(draftField()).toHaveFocus();
+
+    fireEvent.change(draftField(), { target: { value: "Oui, au lac !" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enregistrer la modification" }),
+    );
+    await waitFor(() =>
+      expect(source.edit).toHaveBeenCalledWith(
+        "mien",
+        "Oui, au lac !",
+        expect.any(AbortSignal),
+      ),
+    );
+    await screen.findByRole("button", { name: "Oui, au lac !" });
+    expect(
+      within(bubble("Oui, au lac !").closest("li") as HTMLElement).getByText(
+        "Modifié",
+      ),
+    ).toBeInTheDocument();
+    expect(draftField()).toHaveValue("Brouillon");
+    expect(
+      screen.queryByText("Modification du message"),
+    ).not.toBeInTheDocument();
+    expect(source.send).not.toHaveBeenCalled();
+    // Relecture de la page récente après la modification.
+    await waitFor(() => expect(source.load).toHaveBeenCalledTimes(2));
+  });
+
+  it("s’annule par Échap et rend le brouillon et la réponse en cours", async () => {
+    const { source } = await renderThread();
+    openMenu("Sortie samedi ?");
+    choose("Répondre");
+    fireEvent.change(draftField(), { target: { value: "Brouillon" } });
+
+    openMenu("Oui, au parc !");
+    choose("Modifier");
+    fireEvent.keyDown(draftField(), { key: "Escape" });
+
+    expect(draftField()).toHaveValue("Brouillon");
+    expect(screen.getByText("Réponse à Léa")).toBeInTheDocument();
+    expect(source.edit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "EDIT_WINDOW_CLOSED",
+      409,
+      "Le délai de 15 minutes pour modifier ce message est passé.",
+    ],
+    ["MESSAGE_DELETED", 409, "Ce message a été supprimé."],
+    ["MESSAGE_NOT_FOUND", 404, "Ce message n’existe plus."],
+  ])(
+    "affiche le refus %s sans fermer la conversation",
+    async (code, status, text) => {
+      const { source } = await renderThread();
+      vi.mocked(source.edit).mockRejectedValueOnce(
+        new ApiError("Refus", status, code),
+      );
+
+      openMenu("Oui, au parc !");
+      choose("Modifier");
+      fireEvent.change(draftField(), { target: { value: "Autre" } });
+      fireEvent.keyDown(draftField(), { key: "Enter" });
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(text);
+      expect(
+        screen.getByRole("list", { name: "Messages" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("Modification du message"),
+      ).not.toBeInTheDocument();
+      expect(draftField()).toHaveValue("");
+      expect(source.refusal).not.toHaveBeenCalled();
+    },
+  );
+
+  it("garde la modification ouverte après une erreur passagère", async () => {
+    const { source } = await renderThread();
+    vi.mocked(source.edit).mockRejectedValueOnce(new TypeError("réseau"));
+
+    openMenu("Oui, au parc !");
+    choose("Modifier");
+    fireEvent.change(draftField(), { target: { value: "Autre" } });
+    fireEvent.keyDown(draftField(), { key: "Enter" });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Modification non enregistrée. Réessaie.",
+    );
+    expect(screen.getByText("Modification du message")).toBeInTheDocument();
+    expect(draftField()).toHaveValue("Autre");
+  });
+
+  it("ferme la conversation sur un refus durable de la source", async () => {
+    const { source } = await renderThread();
+    vi.mocked(source.edit).mockRejectedValueOnce(new ApiError("Non", 403));
+
+    openMenu("Oui, au parc !");
+    choose("Modifier");
+    fireEvent.change(draftField(), { target: { value: "Autre" } });
+    fireEvent.keyDown(draftField(), { key: "Enter" });
+
+    expect(await screen.findByText("Conversation fermée.")).toBeInTheDocument();
+    expect(source.refusal).toHaveBeenCalledWith(expect.any(ApiError), "edit");
+  });
+});
+
+describe("supprimer", () => {
+  it("demande confirmation, puis affiche « Message supprimé »", async () => {
+    const { source } = await renderThread();
+
+    openMenu("Oui, au parc !");
+    choose("Supprimer pour tout le monde");
+    const confirm = screen.getByRole("alertdialog", {
+      name: "Supprimer ce message pour tout le monde ?",
+    });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Annuler" }));
+    expect(source.remove).not.toHaveBeenCalled();
+
+    openMenu("Oui, au parc !");
+    choose("Supprimer pour tout le monde");
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Supprimer",
+      }),
+    );
+    await waitFor(() =>
+      expect(source.remove).toHaveBeenCalledWith(
+        "mien",
+        expect.any(AbortSignal),
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Oui, au parc !" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("Message supprimé")).toHaveClass(
+      "friend-chat-bubble-deleted",
+    );
+  });
+
+  it("garde le focus sur « Message supprimé », focalisable hors de la tabulation", async () => {
+    await renderThread();
+
+    bubble("Oui, au parc !").focus();
+    fireEvent.keyDown(bubble("Oui, au parc !"), { key: "Enter" });
+    choose("Supprimer pour tout le monde");
+    // Comme Ionic à la fermeture de l'alerte, le focus revient sur la bulle. Le navigateur, lui,
+    // l'enverrait sur la page si l'élément réutilisé perdait son tabindex : jsdom ne le fait pas,
+    // d'où l'attribut vérifié plus bas.
+    bubble("Oui, au parc !").focus();
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Supprimer",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText("Message supprimé")).toHaveFocus(),
+    );
+    expect(screen.getByText("Message supprimé")).toHaveAttribute(
+      "tabindex",
+      "-1",
+    );
+    expect(bubble("Sortie samedi ?")).toHaveAttribute("tabindex", "0");
+  });
+
+  it("signale un message disparu sans fermer la conversation", async () => {
+    const { source } = await renderThread();
+    vi.mocked(source.remove).mockRejectedValueOnce(
+      new ApiError("Message introuvable.", 404, "MESSAGE_NOT_FOUND"),
+    );
+
+    openMenu("Oui, au parc !");
+    choose("Supprimer pour tout le monde");
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Supprimer",
+      }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Ce message n’existe plus.",
+    );
+    expect(screen.getByRole("list", { name: "Messages" })).toBeInTheDocument();
+    expect(source.refusal).not.toHaveBeenCalled();
+  });
+});

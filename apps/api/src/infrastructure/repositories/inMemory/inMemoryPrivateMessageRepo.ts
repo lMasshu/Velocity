@@ -5,18 +5,69 @@ import type {
   InboxEntry,
   NewPrivateMessage,
   PrivateMessage,
+  PrivateMessageDeletion,
+  PrivateMessageEdit,
+  PrivateMessageEditRefusal,
 } from '../../../core/ports/privateMessageRepository.js';
+import {
+  decideMessageDeletion,
+  decideMessageEdit,
+  DELETED_MESSAGE_TEXT,
+  replyPreview,
+} from '../../../core/services/messageEditing.js';
 import type { InMemorySocialRepository } from './inMemorySocialRepo.js';
 
 function conversationKey(first: string, second: string): string {
   return [first, second].sort().join(':');
 }
 
-/** `readReceipt` : « Vu » actif chez les deux joueurs quand le destinataire l'a lu (#222). */
-type StoredMessage = PrivateMessage & { position: number; unread: boolean; readReceipt: boolean };
+/** Message tel que stocké, comme une ligne de `private_messages`. */
+interface StoredMessage {
+  id: string;
+  senderId: string;
+  /** `null` une fois supprimé pour tout le monde. */
+  body: string | null;
+  createdAt: Date;
+  editedAt: Date | null;
+  deletedAt: Date | null;
+  /** Message cité de la même conversation, `null` une fois supprimé. */
+  replyToId: string | null;
+  position: number;
+  unread: boolean;
+  /** « Vu » actif chez les deux joueurs quand le destinataire l'a lu (#222). */
+  readReceipt: boolean;
+}
 
-function toMessage({ id, senderId, text, createdAt }: StoredMessage): PrivateMessage {
-  return { id, senderId, text, createdAt };
+/** Message renvoyé par l'API ; `conversation` sert à lire le message cité. */
+function toMessage(message: StoredMessage, conversation: readonly StoredMessage[]): PrivateMessage {
+  const { id, senderId, createdAt } = message;
+  if (message.deletedAt !== null || message.body === null) {
+    return { id, senderId, text: DELETED_MESSAGE_TEXT, createdAt, editedAt: null, deleted: true, replyTo: null };
+  }
+  const quoted = message.replyToId === null
+    ? undefined
+    : conversation.find((candidate) => candidate.id === message.replyToId);
+  return {
+    id,
+    senderId,
+    text: message.body,
+    createdAt,
+    editedAt: message.editedAt,
+    deleted: false,
+    replyTo: quoted
+      ? {
+        id: quoted.id,
+        senderId: quoted.senderId,
+        text: quoted.body === null ? null : replyPreview(quoted.body),
+        deleted: quoted.deletedAt !== null,
+      }
+      : null,
+  };
+}
+
+/** Non-lu du destinataire : reçu de `peerId`, pas encore lu, et non supprimé. */
+function isUnreadFrom(message: StoredMessage, peerId: string): boolean {
+  return message.senderId === peerId && message.unread && message.deletedAt === null;
 }
 
 export class InMemoryPrivateMessageRepository implements IPrivateMessageRepository {
@@ -36,20 +87,23 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
       .filter(({ latest }) => latest.position < cursor)
       .sort((first, second) => second.latest.position - first.latest.position)
       .slice(0, limit)
-      .map(({ peer, latest, messages }) => ({
-        position: String(latest.position),
-        conversation: {
-          peer,
-          lastMessage: { ...toMessage(latest), text: latest.text.slice(0, 160) },
-          unreadCount: messages.filter((message) => message.senderId === peer.id && message.unread).length,
-        },
-      }));
+      .map(({ peer, latest, messages }) => {
+        const lastMessage = toMessage(latest, messages);
+        return {
+          position: String(latest.position),
+          conversation: {
+            peer,
+            lastMessage: { ...lastMessage, text: replyPreview(lastMessage.text) },
+            unreadCount: messages.filter((message) => isUnreadFrom(message, peer.id)).length,
+          },
+        };
+      });
   }
 
   async countUnread(playerId: string): Promise<number> {
     const threads = await this.activeThreads(playerId);
     return threads.reduce((count, { peer, messages }) =>
-      count + messages.filter((message) => message.senderId === peer.id && message.unread).length, 0);
+      count + messages.filter((message) => isUnreadFrom(message, peer.id)).length, 0);
   }
 
   async markRead(playerId: string, peerId: string, through: string): Promise<'marked' | 'forbidden' | 'not-found'> {
@@ -86,33 +140,77 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
       .reverse()
       .map((message) =>
         message.senderId === playerId && shown
-          ? { ...toMessage(message), seen: !message.unread && message.readReceipt }
-          : toMessage(message),
+          ? { ...toMessage(message, messages), seen: !message.unread && message.readReceipt }
+          : toMessage(message, messages),
       );
   }
 
-  async send(input: NewPrivateMessage): Promise<PrivateMessage | 'forbidden' | 'conflict'> {
+  async send(input: NewPrivateMessage): Promise<PrivateMessage | 'forbidden' | 'conflict' | 'reply-unavailable'> {
     const { senderId, recipientId, clientMessageId, text } = input;
+    const replyToId = input.replyToId ?? null;
     if (!this.allowed(senderId, recipientId)) return 'forbidden';
 
+    const key = conversationKey(senderId, recipientId);
+    const messages = this.conversations.get(key) ?? [];
+    // Même identifiant d'envoi : le même message s'il vise le même joueur avec le même texte et
+    // le même message cité ; un message modifié ou supprimé depuis n'a plus le même texte.
     const submissionKey = `${senderId}:${clientMessageId}`;
     const existing = this.submissions.get(submissionKey);
     if (existing) {
-      return existing.peerId === recipientId && existing.message.text === text
-        ? toMessage(existing.message)
-        : 'conflict';
+      const same = existing.peerId === recipientId &&
+        existing.message.body === text &&
+        existing.message.replyToId === replyToId;
+      return same ? toMessage(existing.message, messages) : 'conflict';
     }
 
-    const message = {
-      id: randomUUID(), senderId, text, createdAt: new Date(), position: ++this.position, unread: true,
-      readReceipt: true,
+    if (replyToId !== null) {
+      const quoted = messages.find((message) => message.id === replyToId);
+      if (!quoted || quoted.deletedAt !== null) return 'reply-unavailable';
+    }
+
+    const message: StoredMessage = {
+      id: randomUUID(), senderId, body: text, createdAt: new Date(), editedAt: null, deletedAt: null, replyToId,
+      position: ++this.position, unread: true, readReceipt: true,
     };
-    const key = conversationKey(senderId, recipientId);
-    const messages = this.conversations.get(key) ?? [];
     messages.push(message);
     this.conversations.set(key, messages);
     this.submissions.set(submissionKey, { peerId: recipientId, message });
-    return toMessage(message);
+    return toMessage(message, messages);
+  }
+
+  async edit(request: PrivateMessageEdit): Promise<PrivateMessage | PrivateMessageEditRefusal> {
+    const { playerId, peerId, messageId, text, now } = request;
+    if (!this.allowed(playerId, peerId)) return 'forbidden';
+    const messages = this.conversations.get(conversationKey(playerId, peerId)) ?? [];
+    const message = messages.find((candidate) => candidate.id === messageId);
+    if (!message) return 'message-not-found';
+
+    const decision = decideMessageEdit(message, playerId, text, now);
+    if (decision === 'not-own-message') return 'message-not-found';
+    if (decision === 'message-deleted' || decision === 'edit-window-closed') return decision;
+    if (decision === 'edit') {
+      message.body = text;
+      message.editedAt = new Date(now);
+    }
+    return toMessage(message, messages);
+  }
+
+  async remove(request: PrivateMessageDeletion): Promise<'deleted' | 'forbidden' | 'message-not-found'> {
+    const { playerId, peerId, messageId, now } = request;
+    if (!this.allowed(playerId, peerId)) return 'forbidden';
+    const messages = this.conversations.get(conversationKey(playerId, peerId)) ?? [];
+    const message = messages.find((candidate) => candidate.id === messageId);
+    if (!message) return 'message-not-found';
+
+    const decision = decideMessageDeletion(message, playerId);
+    if (decision === 'not-own-message') return 'message-not-found';
+    if (decision === 'delete') {
+      // Texte et message cité effacés ; l'heure de modification reste.
+      message.body = null;
+      message.replyToId = null;
+      message.deletedAt = new Date(now);
+    }
+    return 'deleted';
   }
 
   /** Conversations ouvertes avec un pair visible : `listFollowing` écarte les comptes restreints. */

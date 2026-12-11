@@ -8,15 +8,35 @@ export interface ConversationAuthor {
   frame?: string | null;
 }
 
+/**
+ * Message cité au-dessus d’une réponse. `unavailable` : le lecteur ne le voit pas (antérieur à
+ * son arrivée dans le groupe, auteur bloqué ou sanctionné), sans auteur ni texte.
+ */
+export interface ConversationQuote {
+  id: string;
+  /** Auteur du message cité ; null s’il est indisponible. */
+  author: ConversationAuthor | null;
+  /** Extrait du message cité ; null s’il est supprimé ou indisponible. */
+  text: string | null;
+  state: "visible" | "deleted" | "unavailable";
+}
+
 /** Message écrit par un joueur : une bulle, à droite pour le lecteur, à gauche pour les autres. */
 export interface ConversationMessageEntry {
   kind: "message";
   id: string;
   createdAt: string;
   author: ConversationAuthor;
+  /** Texte du message ; celui de remplacement de l’API s’il a été supprimé. */
   text: string;
   /** « Vu » : lu par l’autre joueur, sur mes messages d’une conversation privée seulement. */
   seen?: boolean;
+  /** Modifié après son envoi : la bulle porte la mention « Modifié ». */
+  edited: boolean;
+  /** Supprimé pour tout le monde : bulle « Message supprimé », sans menu ni geste. */
+  deleted: boolean;
+  /** Message auquel celui-ci répond, cité au-dessus de la bulle. */
+  replyTo: ConversationQuote | null;
 }
 
 /** Événement de la conversation (arrivée, départ, renommage) : une ligne centrée, sans bulle. */

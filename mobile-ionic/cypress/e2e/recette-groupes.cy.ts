@@ -1,6 +1,6 @@
 /*
  * Recette des discussions de groupe contre l'API réelle : Lea crée un groupe avec Hugo et Zoe,
- * ses amis réciproques, puis y ajoute Max. Les tests se suivent et partagent les comptes
+ * ses amis réciproques, Zoe lui répond, Lea modifie puis supprime un message, et y ajoute Max. Les tests se suivent et partagent les comptes
  * inscrits dans `before()`, car l'inscription est limitée à 10 par minute et par adresse IP.
  * Chaque parcours visible passe par l'interface ; l'API prépare le reste et vérifie ce que
  * l'écran ne montre pas (non-lus d'un autre compte, suppression du groupe).
@@ -29,6 +29,9 @@ const RENDEZ_VOUS = "Rendez-vous devant la mairie.";
 const REPONSE = "Je serai là.";
 const MESSAGE_DE_ZOE = "Partante pour 9 h.";
 const MESSAGE_DE_HUGO = "Je prends les cafés.";
+const A_CORRIGER = "Départ à 9 h 15.";
+const CORRIGE = "Départ à 9 h 30.";
+const REPONSE_DE_ZOE = "Parfait, j’y serai.";
 // La pastille Messages se relit toutes les 5 s.
 const RELEVE = { timeout: 12_000 };
 
@@ -43,6 +46,8 @@ interface MessageLu {
   text: string | null;
   sender: { id: string };
   target: { id: string } | null;
+  deleted: boolean;
+  replyTo: { id: string; state: string } | null;
 }
 
 interface MembreLu {
@@ -150,6 +155,22 @@ function lienDuMembre(compte: Compte) {
   return pageAffichee().find(
     `a[aria-label="Voir le profil de ${compte.username}"]`,
   );
+}
+
+/** Bulle de la discussion affichée qui contient ce texte (jamais une citation). */
+function bulleDuGroupe(texte: string) {
+  return historiqueDuGroupe()
+    .contains("[data-message-side] .friend-chat-bubble", texte)
+    .should("have.length", 1);
+}
+
+/** Action du menu d'un message, ouvert par un clic droit ou au clavier. */
+function choisirDansLeMenu(action: string) {
+  cy.get("ion-action-sheet:visible")
+    .should("have.length", 1)
+    .contains("button", action)
+    .click();
+  cy.get("ion-action-sheet:visible").should("not.exist");
 }
 
 /** Quitte le groupe par les infos, après la confirmation. */
@@ -261,6 +282,77 @@ describe("Recette des discussions de groupe : trois amis, puis un quatrième", (
     nonLusDeGroupe(hugo).should("eq", 0);
     nonLusDeGroupe(lea).should("eq", 1);
     nonLusDeGroupe(zoe).should("eq", 2);
+  });
+
+  it("Zoe répond à Lea depuis le menu, puis Lea modifie et supprime son message", () => {
+    ecrire(lea, A_CORRIGER);
+
+    // Clic droit : l'appui long d'Android émet le même événement.
+    cy.intercept("POST", `**/api/group-chats/${groupeId}/messages`).as(
+      "envoi",
+    );
+    ouvrirLaDiscussion(zoe);
+    bulleDuGroupe(RENDEZ_VOUS).trigger("contextmenu");
+    choisirDansLeMenu("Répondre");
+    pageAffichee()
+      .find(".friend-chat-compose-context")
+      .should("contain.text", `Réponse à ${lea.username}`);
+    envoyerMessage(REPONSE_DE_ZOE);
+    cy.wait("@envoi").then(({ request, response }) => {
+      expect(response?.statusCode).to.eq(201);
+      const citation = response?.body.message.replyTo;
+      expect(citation.id).to.eq(request.body.replyToId);
+      expect(citation.state).to.eq("visible");
+      expect(citation.text).to.eq(RENDEZ_VOUS);
+      expect(citation.sender.id).to.eq(lea.id);
+    });
+    bulleDuGroupe(REPONSE_DE_ZOE)
+      .closest("li")
+      .find(".friend-chat-quote-text")
+      .should("have.text", RENDEZ_VOUS);
+
+    // Lea voit la citation, corrige son message au clavier, puis le supprime pour tous.
+    cy.intercept("PATCH", `**/api/group-chats/${groupeId}/messages/*`).as(
+      "modification",
+    );
+    cy.intercept("DELETE", `**/api/group-chats/${groupeId}/messages/*`).as(
+      "suppression",
+    );
+    ouvrirLaDiscussion(lea);
+    bulleDuGroupe(REPONSE_DE_ZOE)
+      .closest("li")
+      .find(".friend-chat-quote-text")
+      .should("have.text", RENDEZ_VOUS);
+    bulleDuGroupe(A_CORRIGER).focus().type("{enter}");
+    choisirDansLeMenu("Modifier");
+    pageAffichee()
+      .find("textarea#friend-chat-draft")
+      .should("have.value", A_CORRIGER)
+      .clear()
+      .type(`${CORRIGE}{enter}`);
+    cy.wait("@modification").its("response.statusCode").should("eq", 200);
+    bulleDuGroupe(CORRIGE)
+      .closest("li")
+      .find(".friend-chat-edited")
+      .should("have.text", "Modifié");
+
+    bulleDuGroupe(CORRIGE).trigger("contextmenu");
+    choisirDansLeMenu("Supprimer pour tout le monde");
+    alerteOuverte().contains("button", "Supprimer").click();
+    cy.wait("@suppression").its("response.statusCode").should("eq", 204);
+    historiqueDuGroupe()
+      .contains(".friend-chat-bubble-deleted", "Message supprimé")
+      .should("be.visible");
+
+    // Hugo, par l'API : le texte d'origine a disparu, la citation de Zoe reste lisible.
+    messagesVusPar(hugo).then((messages) => {
+      const textes = messages.map(({ text }) => text);
+      expect(textes).not.to.include(A_CORRIGER);
+      expect(textes).not.to.include(CORRIGE);
+      expect(messages.filter(({ deleted }) => deleted)).to.have.length(1);
+      const reponse = messages.find(({ text }) => text === REPONSE_DE_ZOE);
+      expect(reponse?.replyTo?.state).to.eq("visible");
+    });
   });
 
   it("Lea ajoute Max, qui ne lit la discussion qu’à partir de son arrivée", () => {

@@ -1,20 +1,54 @@
 import {
   Fragment,
+  useEffect,
+  useId,
   useMemo,
+  useRef,
+  useState,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { IonIcon } from "@ionic/react";
+import {
+  IonActionSheet,
+  IonAlert,
+  IonIcon,
+  type ActionSheetButton,
+} from "@ionic/react";
 import {
   arrowDownOutline,
+  checkmark,
+  closeOutline,
   refreshOutline,
   send as sendIcon,
 } from "ionicons/icons";
-import PlayerAvatar from "../../../components/PlayerAvatar";
-import type { ConversationEntry } from "./conversationEntry";
-import { groupStarts, separatorFor, timeFormat } from "./conversationLayout";
+import { useToasts } from "../../../hooks/useToasts";
+import ConversationMessage, {
+  type BubbleNavigationKey,
+} from "./ConversationMessage";
+import type {
+  ConversationEntry,
+  ConversationMessageEntry,
+} from "./conversationEntry";
+import { groupStarts, separatorFor } from "./conversationLayout";
+import { copyText } from "./copyText";
+import {
+  excerpt,
+  MESSAGE_ACTION_LABELS,
+  messageActions,
+  type MessageAction,
+} from "./messageActions";
 import type { ConversationThreadState } from "./useConversationThread";
+
+/** Durée de la surbrillance d’un message cité retrouvé. */
+const HIGHLIGHT_MS = 1600;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
 
 export interface ConversationThreadProps<M extends { id: string }> {
   thread: ConversationThreadState<M>;
@@ -33,7 +67,8 @@ export interface ConversationThreadProps<M extends { id: string }> {
 /**
  * Affichage d’une conversation ouverte, privée ou de groupe, façon Instagram : bulles
  * regroupées par auteur, repères centrés de date et d’heure, événements du groupe, « Vu »
- * sous mon dernier message, bouton des derniers messages et champ de saisie.
+ * sous mon dernier message, bouton des derniers messages et champ de saisie. Chaque bulle a
+ * son menu (répondre, copier, modifier, supprimer) et se glisse vers la droite pour répondre.
  */
 export default function ConversationThread<M extends { id: string }>({
   thread,
@@ -45,6 +80,8 @@ export default function ConversationThread<M extends { id: string }>({
   maxLength,
 }: ConversationThreadProps<M>) {
   const { page, readError, denied, sending, failed, sendError, draft } = thread;
+  const { reply, editing } = thread;
+  const { showToast } = useToasts();
   const entries = useMemo(
     () => (page ? page.messages.map(describe) : []),
     [describe, page],
@@ -53,14 +90,181 @@ export default function ConversationThread<M extends { id: string }>({
   // Un groupe neuf ne contient que son événement de création : l'invitation reste affichée
   // tant que personne n'a écrit.
   const hasMessages = entries.some((entry) => entry.kind === "message");
+  const loadedIds = useMemo(
+    () => new Set(entries.map((entry) => entry.id)),
+    [entries],
+  );
+
+  const menuHintId = useId();
+  const contextId = useId();
+  const draftRef = useRef<HTMLTextAreaElement>(null);
+  const [menuFor, setMenuFor] = useState<ConversationMessageEntry | null>(null);
+  // Action choisie dans le menu, lancée une fois la feuille fermée : l'alerte de suppression
+  // ouverte pendant sa fermeture resterait sous le piège à focus de la feuille.
+  const chosenAction = useRef<MessageAction | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const deleteConfirmed = useRef<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [rovingId, setRovingId] = useState<string | null>(null);
+
+  // Une seule bulle est atteinte par Tab : la dernière visitée, sinon la plus récente.
+  const actionableIds = entries.flatMap((entry) =>
+    entry.kind === "message" && !entry.deleted ? [entry.id] : [],
+  );
+  const tabbableId =
+    rovingId && actionableIds.includes(rovingId)
+      ? rovingId
+      : (actionableIds.at(-1) ?? null);
+
+  useEffect(() => {
+    if (focusRequest === 0) return;
+    const field = draftRef.current;
+    if (!field) return;
+    field.focus();
+    const end = field.value.length;
+    field.setSelectionRange(end, end);
+  }, [focusRequest]);
+
+  useEffect(() => {
+    if (!highlightId) return;
+    const timer = window.setTimeout(() => setHighlightId(null), HIGHLIGHT_MS);
+    return () => window.clearTimeout(timer);
+  }, [highlightId]);
+
+  const focusDraft = () => setFocusRequest((count) => count + 1);
+
+  function authorName(entry: ConversationMessageEntry): string {
+    return entry.author.id === myId ? "Toi" : entry.author.username;
+  }
+
+  function startReply(entry: ConversationMessageEntry): void {
+    if (entry.deleted || sending) return;
+    thread.startReply({
+      id: entry.id,
+      authorName: authorName(entry),
+      text: entry.text,
+    });
+    focusDraft();
+  }
+
+  async function copy(entry: ConversationMessageEntry): Promise<void> {
+    const copied = await copyText(entry.text);
+    showToast(
+      copied
+        ? { message: "Message copié.", tone: "info" }
+        : { message: "Impossible de copier le message.", tone: "error" },
+    );
+  }
+
+  function lineOf(messageId: string): HTMLElement | null {
+    const lines =
+      thread.scrollRef.current?.querySelectorAll<HTMLElement>(
+        "[data-message-id]",
+      ) ?? [];
+    return (
+      Array.from(lines).find((line) => line.dataset.messageId === messageId) ??
+      null
+    );
+  }
+
+  /** Ramène au message cité, s'il est chargé, et le met brièvement en valeur. */
+  function jumpTo(messageId: string): void {
+    const line = lineOf(messageId);
+    if (!line) return;
+    line.scrollIntoView?.({
+      block: "center",
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
+    line
+      .querySelector<HTMLElement>("[data-message-actions]")
+      ?.focus({ preventScroll: true });
+    setHighlightId(messageId);
+  }
+
+  function runAction(
+    action: MessageAction,
+    entry: ConversationMessageEntry,
+  ): void {
+    switch (action) {
+      case "reply":
+        startReply(entry);
+        return;
+      case "copy":
+        void copy(entry);
+        return;
+      case "quote":
+        if (entry.replyTo) jumpTo(entry.replyTo.id);
+        return;
+      case "edit":
+        thread.startEdit({ id: entry.id, text: entry.text });
+        focusDraft();
+        return;
+      case "delete":
+        setDeleteTarget(entry.id);
+        return;
+    }
+  }
+
+  function openMenu(entry: ConversationMessageEntry): void {
+    if (entry.deleted || menuFor || deleteTarget) return;
+    setMenuFor(entry);
+  }
+
+  /** Flèches, Début et Fin passent d'une bulle à l'autre de l'historique. */
+  function navigate(from: HTMLElement, key: BubbleNavigationKey): void {
+    const bubbles = Array.from(
+      thread.scrollRef.current?.querySelectorAll<HTMLElement>(
+        "[data-message-actions]",
+      ) ?? [],
+    );
+    const index = bubbles.indexOf(from);
+    const next =
+      key === "Home"
+        ? bubbles[0]
+        : key === "End"
+          ? bubbles.at(-1)
+          : bubbles[index + (key === "ArrowUp" ? -1 : 1)];
+    next?.focus();
+  }
+
+  const menuButtons: ActionSheetButton[] = menuFor
+    ? [
+        ...messageActions(menuFor, {
+          mine: menuFor.author.id === myId,
+          quoteLoaded:
+            menuFor.replyTo !== null && loadedIds.has(menuFor.replyTo.id),
+          now: Date.now(),
+        }).map((action): ActionSheetButton => ({
+          text: MESSAGE_ACTION_LABELS[action],
+          role: action === "delete" ? "destructive" : undefined,
+          handler: () => {
+            chosenAction.current = action;
+          },
+        })),
+        { text: "Annuler", role: "cancel" },
+      ]
+    : [];
 
   function submitForm(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     void thread.send();
   }
 
-  /** Entrée envoie ; Maj+Entrée va à la ligne. */
+  /** Quitte la modification, ou la réponse, et garde le focus dans le champ. */
+  function cancelContext(): void {
+    if (editing) thread.cancelEdit();
+    else thread.cancelReply();
+    focusDraft();
+  }
+
+  /** Entrée envoie ; Maj+Entrée va à la ligne ; Échap quitte la modification ou la réponse. */
   function sendOnEnter(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (event.key === "Escape" && (editing || reply) && !sending) {
+      event.preventDefault();
+      cancelContext();
+      return;
+    }
     if (event.key !== "Enter" || event.shiftKey) return;
     // Pendant une saisie composée (accent, clavier asiatique), Entrée valide le caractère.
     // Safari signale la fin de composition par le code 229 au lieu de isComposing.
@@ -140,55 +344,40 @@ export default function ConversationThread<M extends { id: string }>({
               const endOfGroup =
                 !next || next.kind === "event" || startsGroup[index + 1];
               const mine = entry.author.id === myId;
-              // « Vu » sous mon dernier message seulement, quand c'est le dernier de la conversation.
-              const seen = mine && !next && entry.seen === true;
               const groupClasses = `${startOfGroup ? " friend-chat-group-start" : ""}${
                 endOfGroup ? " friend-chat-group-end" : ""
               }`;
-              const visibleAuthor = showAuthorNames && !mine && startOfGroup;
 
               return (
                 <Fragment key={entry.id}>
                   {separatorItem}
-                  <li
-                    data-message-side={mine ? "own" : "received"}
-                    className={`friend-chat-message${groupClasses}`}
-                  >
-                    {!mine && endOfGroup && (
-                      <PlayerAvatar
-                        username={entry.author.username}
-                        avatarUrl={entry.author.avatarUrl}
-                        frame={entry.author.frame}
-                        className="friend-chat-avatar"
-                      />
-                    )}
-                    <div className="friend-chat-message-copy">
-                      {/* Comme sur Instagram, ni nom ni heure sous les bulles : les lecteurs
-                          d'écran les lisent pour chaque message. En groupe, le pseudo s'affiche
-                          au-dessus de la première bulle reçue de chaque groupe. */}
-                      <span
-                        className={
-                          visibleAuthor
-                            ? "friend-chat-author"
-                            : "sq-visually-hidden"
-                        }
-                      >
-                        {mine ? "Toi" : entry.author.username}
-                      </span>
-                      <p className="friend-chat-bubble">{entry.text}</p>
-                      <time
-                        className="sq-visually-hidden"
-                        dateTime={entry.createdAt}
-                      >
-                        {timeFormat.format(new Date(entry.createdAt))}
-                      </time>
-                      {seen && <span className="friend-chat-seen">Vu</span>}
-                    </div>
-                  </li>
+                  <ConversationMessage
+                    entry={entry}
+                    myId={myId}
+                    groupClasses={groupClasses.trim()}
+                    showAvatar={!mine && endOfGroup}
+                    showAuthor={showAuthorNames && !mine && startOfGroup}
+                    // « Vu » sous mon dernier message seulement, quand c'est le dernier de la conversation.
+                    seen={mine && !next && entry.seen === true}
+                    tabbable={entry.id === tabbableId}
+                    highlighted={entry.id === highlightId}
+                    quoteLoaded={
+                      entry.replyTo !== null && loadedIds.has(entry.replyTo.id)
+                    }
+                    menuHintId={menuHintId}
+                    onOpenMenu={openMenu}
+                    onReply={startReply}
+                    onJumpToQuote={jumpTo}
+                    onFocusBubble={setRovingId}
+                    onNavigate={navigate}
+                  />
                 </Fragment>
               );
             })}
           </ol>
+          <p id={menuHintId} className="sq-visually-hidden">
+            Entrée ou appui long pour les options du message.
+          </p>
         </div>
       )}
       {page && !thread.atBottom && (
@@ -208,12 +397,39 @@ export default function ConversationThread<M extends { id: string }>({
               {sendError}
             </p>
           )}
+          {(editing || reply) && (
+            <div className="friend-chat-compose-context" id={contextId}>
+              <div className="friend-chat-compose-context-copy">
+                <p className="friend-chat-compose-context-title">
+                  {editing
+                    ? "Modification du message"
+                    : `Réponse à ${reply?.authorName ?? ""}`}
+                </p>
+                <p className="friend-chat-compose-context-text">
+                  {excerpt(editing?.text ?? reply?.text ?? "")}
+                </p>
+              </div>
+              <button
+                className="friend-chat-compose-context-cancel"
+                type="button"
+                aria-label={
+                  editing ? "Annuler la modification" : "Annuler la réponse"
+                }
+                disabled={sending}
+                onClick={cancelContext}
+              >
+                <IonIcon icon={closeOutline} aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <div className="friend-chat-compose-row">
             <label className="sq-visually-hidden" htmlFor="friend-chat-draft">
               Ton message
             </label>
             <textarea
+              ref={draftRef}
               id="friend-chat-draft"
+              aria-describedby={editing || reply ? contextId : undefined}
               maxLength={maxLength}
               rows={1}
               enterKeyHint="send"
@@ -229,21 +445,61 @@ export default function ConversationThread<M extends { id: string }>({
               type="submit"
               aria-label={
                 sending
-                  ? "Envoi en cours"
-                  : failed
-                    ? "Réessayer l’envoi"
-                    : "Envoyer"
+                  ? editing
+                    ? "Enregistrement en cours"
+                    : "Envoi en cours"
+                  : editing
+                    ? "Enregistrer la modification"
+                    : failed
+                      ? "Réessayer l’envoi"
+                      : "Envoyer"
               }
               disabled={sending || !draft.trim()}
             >
               <IonIcon
-                icon={failed ? refreshOutline : sendIcon}
+                icon={editing ? checkmark : failed ? refreshOutline : sendIcon}
                 aria-hidden="true"
               />
             </button>
           </div>
         </form>
       )}
+      {/* Toujours montées : démontées pendant leur fermeture, elles n'émettraient jamais
+          leur DidDismiss, que ToastHost attend pour réafficher les toasts. */}
+      <IonActionSheet
+        isOpen={menuFor !== null}
+        header="Options du message"
+        subHeader={menuFor ? excerpt(menuFor.text, 80) : undefined}
+        buttons={menuButtons}
+        onDidDismiss={() => {
+          const action = chosenAction.current;
+          const entry = menuFor;
+          chosenAction.current = null;
+          setMenuFor(null);
+          if (action && entry) runAction(action, entry);
+        }}
+      />
+      <IonAlert
+        isOpen={deleteTarget !== null}
+        header="Supprimer ce message pour tout le monde ?"
+        message="Ce message disparaîtra pour toi et pour les autres membres de la conversation."
+        buttons={[
+          { text: "Annuler", role: "cancel" },
+          {
+            text: "Supprimer",
+            role: "destructive",
+            handler: () => {
+              deleteConfirmed.current = deleteTarget;
+            },
+          },
+        ]}
+        onDidDismiss={() => {
+          const messageId = deleteConfirmed.current;
+          deleteConfirmed.current = null;
+          setDeleteTarget(null);
+          if (messageId) void thread.remove(messageId);
+        }}
+      />
     </main>
   );
 }

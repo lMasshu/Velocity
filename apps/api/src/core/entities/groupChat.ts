@@ -78,10 +78,19 @@ export interface StoredGroupChatMessage {
   clientMessageId: string | null;
   /**
    * Texte (`text`), nom initial (`created`, `null` pour un groupe créé sans nom) ou nouveau nom
-   * (`renamed`) ; `null` sinon.
+   * (`renamed`) ; `null` sinon, et pour un message `text` supprimé.
    */
   body: string | null;
   createdAt: Date;
+  /**
+   * Message `text` du même groupe auquel celui-ci répond (`text` seulement) ; `null` sinon, une
+   * fois supprimé, ou quand le message cité a disparu avec le compte de son auteur.
+   */
+  replyToId: string | null;
+  /** Dernière modification (`text` seulement), `null` sinon. */
+  editedAt: Date | null;
+  /** Suppression pour tout le monde (`text` seulement) : `body` et `replyToId` sont alors `null`. */
+  deletedAt: Date | null;
 }
 
 /** Joueur réduit : auteur ou cible d'un message, avatar de l'aperçu d'un groupe. */
@@ -94,13 +103,41 @@ export interface GroupChatPlayer {
   equippedFrame: string | null;
 }
 
+/**
+ * État du message cité par une réponse, pour le lecteur :
+ * - `visible` : son auteur et l'extrait sont renvoyés ;
+ * - `deleted` : supprimé pour tout le monde, auteur renvoyé, sans texte ;
+ * - `unavailable` : le lecteur ne le voit pas (antérieur à son arrivée, auteur bloqué dans un
+ *   sens ou l'autre ou sanctionné) ; ni auteur ni texte.
+ */
+export type GroupChatReplyState = 'visible' | 'deleted' | 'unavailable';
+
+/** Message cité au-dessus d'une réponse, vu par le lecteur (`toGroupChatReply`). */
+export interface GroupChatReply {
+  id: string;
+  /** Auteur du message cité, `null` s'il est indisponible pour le lecteur. */
+  sender: GroupChatPlayer | null;
+  /** 160 premiers caractères (`replyPreview`), `null` s'il est supprimé ou indisponible. */
+  text: string | null;
+  state: GroupChatReplyState;
+}
+
 interface GroupChatMessageBase {
   id: string;
   sender: GroupChatPlayer;
   createdAt: Date;
+  /** Dernière modification d'un message `text` non supprimé, sinon `null`. */
+  editedAt: Date | null;
+  /** Message `text` supprimé pour tout le monde (`text` vaut alors `DELETED_MESSAGE_TEXT`). */
+  deleted: boolean;
+  /** Message cité par une réponse (`text` seulement), sinon `null`. */
+  replyTo: GroupChatReply | null;
 }
 
-/** Message écrit par un membre : 1 à 2 000 caractères, sauts de ligne permis. */
+/**
+ * Message écrit par un membre : 1 à 2 000 caractères, sauts de ligne permis. Supprimé, son
+ * texte est remplacé par `DELETED_MESSAGE_TEXT` et `deleted` vaut `true`.
+ */
 export interface GroupChatTextMessage extends GroupChatMessageBase {
   type: 'text';
   text: string;

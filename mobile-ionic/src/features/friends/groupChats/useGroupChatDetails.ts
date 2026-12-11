@@ -1,3 +1,4 @@
+import { messageRefusalOf } from "../conversation/messageActions";
 import { useCallback } from "react";
 import { ApiError, apiClient } from "../../../services/apiClient";
 import type {
@@ -13,10 +14,15 @@ import {
  * Discussion disparue pour moi : groupe supprimé au départ de son dernier membre, départ
  * depuis un autre appareil, ou groupe dont je ne fais pas partie. À n'appliquer qu'aux routes
  * dont le seul `404` est « Discussion introuvable. » (détail, page de messages, envoi,
- * renommage, départ) : l'ajout et le repère de lecture ont un autre `404`.
+ * renommage, départ) : l'ajout et le repère de lecture ont un autre `404`. Le `404`
+ * `MESSAGE_NOT_FOUND` d'une modification ou d'une suppression ne vise que le message.
  */
 export function isGroupChatGone(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 404;
+  return (
+    error instanceof ApiError &&
+    error.status === 404 &&
+    messageRefusalOf(error) === null
+  );
 }
 
 /**

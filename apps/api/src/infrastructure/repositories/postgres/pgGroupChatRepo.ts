@@ -12,6 +12,9 @@ import type {
   GroupChatAdditionRefusal,
   GroupChatCreationRefusal,
   GroupChatDeparture,
+  GroupChatMessageDeletion,
+  GroupChatMessageEdit,
+  GroupChatMessageEditRefusal,
   GroupChatPageRequest,
   GroupChatReader,
   GroupChatReadMark,
@@ -28,7 +31,14 @@ import {
   isSameGroupChatCreation,
   toGroupChatMessage,
   toGroupChatPreview,
+  toGroupChatReply,
 } from '../../../core/services/groupChatRules.js';
+import {
+  decideMessageDeletion,
+  decideMessageEdit,
+  REPLY_PREVIEW_LENGTH,
+  type EditableMessage,
+} from '../../../core/services/messageEditing.js';
 import { restrictedAccountSql, visibleAccountSql } from './accountRestriction.js';
 import { isUuid } from './pgErrors.js';
 import { PUBLIC_COLUMNS, toPublicPlayer, type PublicPlayerRow } from './pgSocialRepo.js';
@@ -105,6 +115,7 @@ function unreadMessageSql(message: string, membership: string, reader: string, h
   return `(${alias}.group_id = ${member}.group_id
            AND ${alias}.position > ${member}.last_read_position
            AND ${alias}.type = 'text'
+           AND ${alias}.deleted_at IS NULL
            AND ${alias}.sender_id <> ${readerId}
            AND NOT (${alias}.sender_id = ANY(${hiddenIds}::uuid[]))
            AND NOT EXISTS (SELECT 1 FROM players restricted
@@ -141,15 +152,72 @@ function maxGroupCountSql(ids: string): string {
                     GROUP BY player_id) counts)`;
 }
 
+/** Colonnes de `group_chat_messages` que lit `messageViewSql`. */
+type MessageColumn =
+  | 'id'
+  | 'type'
+  | 'body'
+  | 'created_at'
+  | 'edited_at'
+  | 'deleted_at'
+  | 'sender_id'
+  | 'target_id'
+  | 'reply_to_id';
+
 /**
- * Message et ses joueurs, sous les noms que lit `toMessage`. Les champs sont nuls quand le
- * message vient d'une jointure externe sans ligne (groupe sans message visible).
+ * Colonnes d'un message, de ses joueurs et de son message cité, sous les noms de `MessageRow`,
+ * et les jointures qui les lisent. `column` donne l'expression de chaque colonne du message
+ * (`page.body`, `s.latest_body`…). Le message cité est jugé pour le lecteur `reader`
+ * (paramètre uuid), arrivé à la position `joined` (colonne), avec ses joueurs masqués `hidden`
+ * (paramètre uuid[]) : miroir de `isGroupChatQuotedVisible`, mêmes filtres que la lecture.
+ * Indisponible, ni son auteur ni son texte ne sont lus (`CASE` et jointure conditionnelle).
+ */
+function messageViewSql(
+  column: (name: MessageColumn) => string,
+  joined: string,
+  reader: string,
+  hidden: string,
+): { columns: string; joins: string } {
+  const c = (name: MessageColumn) => checked(column(name), SQL_COLUMN);
+  const joinedPosition = checked(joined, SQL_COLUMN);
+  return {
+    columns: `${c('id')} AS message_id, ${c('type')} AS message_type, ${c('body')} AS message_body,
+              ${c('created_at')} AS message_created_at, ${c('edited_at')} AS message_edited_at,
+              ${c('deleted_at')} IS NOT NULL AS message_deleted,
+              sender.id AS sender_id, sender.username AS sender_username,
+              sender.avatar_updated_at AS sender_avatar_updated_at,
+              sender.equipped_frame AS sender_equipped_frame,
+              target.id AS target_id, target.username AS target_username,
+              target.avatar_updated_at AS target_avatar_updated_at,
+              target.equipped_frame AS target_equipped_frame,
+              quoted.id AS quoted_id, COALESCE(quoted_view.visible, false) AS quoted_visible,
+              quoted.deleted_at IS NOT NULL AS quoted_deleted,
+              CASE WHEN quoted_view.visible THEN LEFT(quoted.body, ${REPLY_PREVIEW_LENGTH}) END AS quoted_body,
+              quoted_sender.id AS quoted_sender_id, quoted_sender.username AS quoted_sender_username,
+              quoted_sender.avatar_updated_at AS quoted_sender_avatar_updated_at,
+              quoted_sender.equipped_frame AS quoted_sender_equipped_frame`,
+    joins: `LEFT JOIN players sender ON sender.id = ${c('sender_id')}
+            LEFT JOIN players target ON target.id = ${c('target_id')}
+            LEFT JOIN group_chat_messages quoted ON quoted.id = ${c('reply_to_id')}
+            LEFT JOIN LATERAL (
+              SELECT (quoted.position >= ${joinedPosition}
+                      AND ${visibleMessageSql('quoted', reader, hidden)}) AS visible
+            ) quoted_view ON quoted.id IS NOT NULL
+            LEFT JOIN players quoted_sender ON quoted_view.visible AND quoted_sender.id = quoted.sender_id`,
+  };
+}
+
+/**
+ * Message, ses joueurs et son message cité, sous les noms que lit `toMessage`. Les champs sont
+ * nuls quand le message vient d'une jointure externe sans ligne (groupe sans message visible).
  */
 interface MessageRow {
   message_id: string | null;
   message_type: GroupChatMessageType | null;
   message_body: string | null;
   message_created_at: Date | null;
+  message_edited_at: Date | null;
+  message_deleted: boolean | null;
   sender_id: string | null;
   sender_username: string | null;
   sender_avatar_updated_at: Date | null;
@@ -158,6 +226,14 @@ interface MessageRow {
   target_username: string | null;
   target_avatar_updated_at: Date | null;
   target_equipped_frame: string | null;
+  quoted_id: string | null;
+  quoted_visible: boolean | null;
+  quoted_deleted: boolean | null;
+  quoted_body: string | null;
+  quoted_sender_id: string | null;
+  quoted_sender_username: string | null;
+  quoted_sender_avatar_updated_at: Date | null;
+  quoted_sender_equipped_frame: string | null;
 }
 
 interface SummaryRow extends MessageRow {
@@ -195,6 +271,21 @@ function toMessage(row: MessageRow): GroupChatMessage {
   if (row.message_id === null || row.message_type === null || row.message_created_at === null || !sender) {
     throw new Error(`Message de groupe illisible : ${row.message_id ?? 'sans identifiant'}`);
   }
+  const replyTo =
+    row.quoted_id === null
+      ? null
+      : toGroupChatReply({
+          id: row.quoted_id,
+          sender: groupChatPlayer(
+            row.quoted_sender_id,
+            row.quoted_sender_username,
+            row.quoted_sender_avatar_updated_at,
+            row.quoted_sender_equipped_frame,
+          ),
+          body: row.quoted_body,
+          deleted: row.quoted_deleted === true,
+          visible: row.quoted_visible === true,
+        });
   return toGroupChatMessage({
     id: row.message_id,
     type: row.message_type,
@@ -202,6 +293,9 @@ function toMessage(row: MessageRow): GroupChatMessage {
     target: groupChatPlayer(row.target_id, row.target_username, row.target_avatar_updated_at, row.target_equipped_frame),
     body: row.message_body,
     createdAt: row.message_created_at,
+    editedAt: row.message_edited_at,
+    deleted: row.message_deleted === true,
+    replyTo,
   });
 }
 
@@ -248,6 +342,7 @@ export class PgGroupChatRepository implements IGroupChatRepository {
     // Une ligne par membre d'aperçu (trois au plus, une ligne sans aperçu sinon), regroupées par
     // groupe dans l'ordre d'activité : une seule instruction, donc un seul instantané pour le
     // compte des membres, leur aperçu, le dernier message et les non-lus.
+    const latest = messageViewSql((column) => `s.latest_${column}`, 's.joined_position', '$1', '$2');
     const { rows } = await this.pool.query<SummaryRow>(
       `WITH mine AS (
          SELECT m.group_id, m.joined_position, m.last_read_position
@@ -255,7 +350,7 @@ export class PgGroupChatRepository implements IGroupChatRepository {
           WHERE m.player_id = $1
        ),
        summaries AS (
-         SELECT g.id AS group_id, g.name AS group_name,
+         SELECT g.id AS group_id, g.name AS group_name, mine.joined_position,
                 COALESCE(latest.position, mine.joined_position) AS activity,
                 (SELECT count(*)::int
                    FROM group_chat_members vm
@@ -264,14 +359,17 @@ export class PgGroupChatRepository implements IGroupChatRepository {
                 (SELECT count(*)::int
                    FROM group_chat_messages unread
                   WHERE ${unreadMessageSql('unread', 'mine', '$1', '$2')}) AS unread_count,
-                latest.id AS message_id, latest.type AS message_type,
-                LEFT(latest.body, $3) AS message_body, latest.created_at AS message_created_at,
-                latest.sender_id AS latest_sender_id, latest.target_id AS latest_target_id
+                latest.id AS latest_id, latest.type AS latest_type,
+                LEFT(latest.body, $3) AS latest_body, latest.created_at AS latest_created_at,
+                latest.edited_at AS latest_edited_at, latest.deleted_at AS latest_deleted_at,
+                latest.sender_id AS latest_sender_id, latest.target_id AS latest_target_id,
+                latest.reply_to_id AS latest_reply_to_id
            FROM mine
            JOIN group_chats g ON g.id = mine.group_id
            -- Dernier message visible de son historique, événements compris.
            LEFT JOIN LATERAL (
-             SELECT msg.id, msg.position, msg.type, msg.sender_id, msg.target_id, msg.body, msg.created_at
+             SELECT msg.id, msg.position, msg.type, msg.sender_id, msg.target_id, msg.body, msg.created_at,
+                    msg.edited_at, msg.deleted_at, msg.reply_to_id
                FROM group_chat_messages msg
               WHERE msg.group_id = mine.group_id
                 AND msg.position >= mine.joined_position
@@ -281,19 +379,12 @@ export class PgGroupChatRepository implements IGroupChatRepository {
            ) latest ON true
        )
        SELECT s.group_id, s.group_name, s.member_count, s.unread_count,
-              s.message_id, s.message_type, s.message_body, s.message_created_at,
-              sender.id AS sender_id, sender.username AS sender_username,
-              sender.avatar_updated_at AS sender_avatar_updated_at,
-              sender.equipped_frame AS sender_equipped_frame,
-              target.id AS target_id, target.username AS target_username,
-              target.avatar_updated_at AS target_avatar_updated_at,
-              target.equipped_frame AS target_equipped_frame,
+              ${latest.columns},
               preview.id AS preview_id, preview.username AS preview_username,
               preview.avatar_updated_at AS preview_avatar_updated_at,
               preview.equipped_frame AS preview_equipped_frame
          FROM summaries s
-         LEFT JOIN players sender ON sender.id = s.latest_sender_id
-         LEFT JOIN players target ON target.id = s.latest_target_id
+         ${latest.joins}
          -- Trois autres membres visibles au plus, par pseudo puis identifiant.
          LEFT JOIN LATERAL (
            SELECT p.id, p.username, p.avatar_updated_at, p.equipped_frame
@@ -512,18 +603,13 @@ export class PgGroupChatRepository implements IGroupChatRepository {
     // Une seule instruction, donc un seul instantané pour l'appartenance, le repère et la page :
     // aucune ligne hors du groupe, une ligne vide pour un membre sans message visible, sinon une
     // ligne par message, du plus récent au plus ancien. Filtres de visibilité avant la limite.
+    const view = messageViewSql((column) => `page.${column}`, 'mine.joined_position', '$2', '$4');
     const { rows } = await this.pool.query<MessageRow>(
-      `SELECT page.id AS message_id, page.type AS message_type, page.body AS message_body,
-              page.created_at AS message_created_at,
-              sender.id AS sender_id, sender.username AS sender_username,
-              sender.avatar_updated_at AS sender_avatar_updated_at,
-              sender.equipped_frame AS sender_equipped_frame,
-              target.id AS target_id, target.username AS target_username,
-              target.avatar_updated_at AS target_avatar_updated_at,
-              target.equipped_frame AS target_equipped_frame
+      `SELECT ${view.columns}
          FROM group_chat_members mine
          LEFT JOIN LATERAL (
-           SELECT msg.id, msg.position, msg.type, msg.body, msg.created_at, msg.sender_id, msg.target_id
+           SELECT msg.id, msg.position, msg.type, msg.body, msg.created_at, msg.sender_id, msg.target_id,
+                  msg.reply_to_id, msg.edited_at, msg.deleted_at
              FROM group_chat_messages msg
             WHERE msg.group_id = $1
               AND msg.position >= mine.joined_position
@@ -536,8 +622,7 @@ export class PgGroupChatRepository implements IGroupChatRepository {
             ORDER BY msg.position DESC
             LIMIT $5
          ) page ON true
-         LEFT JOIN players sender ON sender.id = page.sender_id
-         LEFT JOIN players target ON target.id = page.target_id
+         ${view.joins}
         WHERE mine.group_id = $1 AND mine.player_id = $2
         ORDER BY page.position DESC`,
       [groupId, playerId, before ?? null, uuidList(request.hiddenIds), limit],
@@ -546,41 +631,88 @@ export class PgGroupChatRepository implements IGroupChatRepository {
     return rows.filter((row) => row.message_id !== null).map(toMessage);
   }
 
-  async send(message: NewGroupChatMessage): Promise<GroupChatMessage | 'group-not-found' | 'message-conflict'> {
+  async send(
+    message: NewGroupChatMessage,
+  ): Promise<GroupChatMessage | 'group-not-found' | 'message-conflict' | 'reply-unavailable'> {
     const { groupId, senderId, clientMessageId, text } = message;
+    const replyToId = message.replyToId ?? null;
+    const hiddenIds = uuidList(message.hiddenIds ?? []);
     if (!isUuid(groupId) || !isUuid(senderId)) return 'group-not-found';
-    return this.transaction<GroupChatMessage | 'group-not-found' | 'message-conflict'>(async (client) => {
+    type Result = GroupChatMessage | 'group-not-found' | 'message-conflict' | 'reply-unavailable';
+    return this.transaction<Result>(async (client) => {
       // Verrou du groupe AVANT l'INSERT qui appelle la séquence : les positions d'un groupe
       // deviennent visibles dans l'ordre, et aucun filigrane ne dépasse un message validé plus
       // tard. L'appartenance est relue sous ce verrou, réessai après un départ compris.
       const group = await this.lockGroup(client, groupId, 'FOR NO KEY UPDATE');
       if (!group || !(await this.isMember(client, groupId, senderId))) return { rollback: 'group-not-found' };
 
-      // Même identifiant d'envoi : la mise à jour sans effet renvoie le message déjà enregistré
-      // (même id, même date) pour le même groupe et le même texte, et aucune ligne sinon.
-      const { rows } = await client.query<MessageRow>(
-        `WITH sent AS (
-           INSERT INTO group_chat_messages (group_id, sender_id, type, client_message_id, body)
-           VALUES ($1, $2, 'text', $3, $4)
-           ON CONFLICT (sender_id, client_message_id) DO UPDATE SET body = EXCLUDED.body
-             WHERE group_chat_messages.group_id = EXCLUDED.group_id
-               AND group_chat_messages.body = EXCLUDED.body
-           RETURNING id, type, body, created_at, sender_id
-         )
-         SELECT sent.id AS message_id, sent.type AS message_type, sent.body AS message_body,
-                sent.created_at AS message_created_at,
-                sender.id AS sender_id, sender.username AS sender_username,
-                sender.avatar_updated_at AS sender_avatar_updated_at,
-                sender.equipped_frame AS sender_equipped_frame,
-                NULL::uuid AS target_id, NULL::text AS target_username,
-                NULL::timestamptz AS target_avatar_updated_at,
-                NULL::text AS target_equipped_frame
-           FROM sent
-           JOIN players sender ON sender.id = sent.sender_id`,
-        [groupId, senderId, clientMessageId, text],
+      // Cible d'une réponse, vérifiée sous le verrou du groupe (une suppression le prend aussi),
+      // sauf pour un réessai : son message déjà enregistré est comparé par l'INSERT qui suit.
+      if (replyToId !== null && !(await this.hasSubmission(client, senderId, clientMessageId))) {
+        if (!(await this.isValidReplyTarget(client, groupId, senderId, replyToId, hiddenIds))) {
+          return { rollback: 'reply-unavailable' };
+        }
+      }
+
+      // Même identifiant d'envoi : la mise à jour sans effet garde le message déjà enregistré
+      // (même id, même date) pour le même groupe, le même texte et le même message cité, et ne
+      // renvoie aucune ligne sinon (message modifié ou supprimé depuis compris).
+      const { rows } = await client.query<{ id: string }>(
+        `INSERT INTO group_chat_messages (group_id, sender_id, type, client_message_id, body, reply_to_id)
+         VALUES ($1, $2, 'text', $3, $4, $5)
+         ON CONFLICT (sender_id, client_message_id) DO UPDATE SET body = EXCLUDED.body
+           WHERE group_chat_messages.group_id = EXCLUDED.group_id
+             AND group_chat_messages.body = EXCLUDED.body
+             AND group_chat_messages.reply_to_id IS NOT DISTINCT FROM EXCLUDED.reply_to_id
+         RETURNING id`,
+        [groupId, senderId, clientMessageId, text, replyToId],
       );
-      const [row] = rows;
-      return row ? { commit: toMessage(row) } : { rollback: 'message-conflict' };
+      const [sent] = rows;
+      if (!sent) return { rollback: 'message-conflict' };
+      return { commit: await this.readMessage(client, groupId, sent.id, senderId, hiddenIds) };
+    });
+  }
+
+  async editMessage(request: GroupChatMessageEdit): Promise<GroupChatMessage | GroupChatMessageEditRefusal> {
+    const { groupId, playerId, messageId, text, now } = request;
+    if (!isUuid(groupId) || !isUuid(playerId)) return 'group-not-found';
+    return this.transaction<GroupChatMessage | GroupChatMessageEditRefusal>(async (client) => {
+      const located = await this.lockOwnable(client, groupId, playerId, messageId);
+      if (located === 'group-not-found' || located === 'own-message-not-found') return { rollback: located };
+
+      // Décision prise avec l'heure de Node, sur la ligne relue sous son verrou.
+      const decision = decideMessageEdit(located, playerId, text, now);
+      if (decision === 'not-own-message') return { rollback: 'own-message-not-found' };
+      if (decision === 'message-deleted' || decision === 'edit-window-closed') return { rollback: decision };
+      if (decision === 'edit') {
+        await client.query('UPDATE group_chat_messages SET body = $2, edited_at = $3 WHERE id = $1', [
+          messageId,
+          text,
+          now,
+        ]);
+      }
+      return { commit: await this.readMessage(client, groupId, messageId, playerId, uuidList(request.hiddenIds)) };
+    });
+  }
+
+  async deleteMessage(
+    request: GroupChatMessageDeletion,
+  ): Promise<'deleted' | 'group-not-found' | 'own-message-not-found'> {
+    const { groupId, playerId, messageId, now } = request;
+    if (!isUuid(groupId) || !isUuid(playerId)) return 'group-not-found';
+    return this.transaction<'deleted' | 'group-not-found' | 'own-message-not-found'>(async (client) => {
+      const located = await this.lockOwnable(client, groupId, playerId, messageId);
+      if (located === 'group-not-found' || located === 'own-message-not-found') return { rollback: located };
+
+      const decision = decideMessageDeletion(located, playerId);
+      if (decision === 'not-own-message') return { rollback: 'own-message-not-found' };
+      if (decision === 'already-deleted') return { rollback: 'deleted' };
+      // Texte et message cité effacés de la base ; l'heure de modification reste.
+      await client.query(
+        'UPDATE group_chat_messages SET body = NULL, reply_to_id = NULL, deleted_at = $2 WHERE id = $1',
+        [messageId, now],
+      );
+      return { commit: 'deleted' };
     });
   }
 
@@ -716,6 +848,102 @@ export class PgGroupChatRepository implements IGroupChatRepository {
     if (hasReachedGroupChatLimit(state.creator_group_count)) return 'creator-group-limit';
     if (hasReachedGroupChatLimit(state.member_group_count)) return 'member-group-limit';
     return null;
+  }
+
+  /**
+   * Message relu par l'un des membres, comme dans sa page d'historique (`messageViewSql`) : le
+   * sien, juste écrit ou modifié, dans la transaction qui l'écrit.
+   */
+  private async readMessage(
+    db: Db,
+    groupId: string,
+    messageId: string,
+    readerId: string,
+    hiddenIds: string[],
+  ): Promise<GroupChatMessage> {
+    const view = messageViewSql((column) => `msg.${column}`, 'mine.joined_position', '$3', '$4');
+    const { rows } = await db.query<MessageRow>(
+      `SELECT ${view.columns}
+         FROM group_chat_members mine
+         JOIN group_chat_messages msg ON msg.id = $2 AND msg.group_id = mine.group_id
+         ${view.joins}
+        WHERE mine.group_id = $1 AND mine.player_id = $3`,
+      [groupId, messageId, readerId, hiddenIds],
+    );
+    const [row] = rows;
+    if (!row) throw new Error(`Message de groupe illisible : ${messageId}`);
+    return toMessage(row);
+  }
+
+  /** Un envoi de ce joueur porte déjà cet identifiant, dans n'importe quel groupe. */
+  private async hasSubmission(db: Db, senderId: string, clientMessageId: string): Promise<boolean> {
+    if (!isUuid(clientMessageId)) return false;
+    const { rowCount } = await db.query(
+      'SELECT 1 FROM group_chat_messages WHERE sender_id = $1 AND client_message_id = $2',
+      [senderId, clientMessageId],
+    );
+    return (rowCount ?? 0) > 0;
+  }
+
+  /**
+   * Cible valable d'une réponse (miroir de `isValidGroupChatReplyTarget`) : message `text` non
+   * supprimé du groupe, dans l'historique de l'auteur de la réponse, d'un joueur qu'il voit.
+   */
+  private async isValidReplyTarget(
+    db: Db,
+    groupId: string,
+    senderId: string,
+    replyToId: string,
+    hiddenIds: string[],
+  ): Promise<boolean> {
+    if (!isUuid(replyToId)) return false;
+    const { rowCount } = await db.query(
+      `SELECT 1
+         FROM group_chat_messages quoted
+         JOIN group_chat_members mine ON mine.group_id = quoted.group_id AND mine.player_id = $3
+        WHERE quoted.id = $1 AND quoted.group_id = $2
+          AND quoted.type = 'text'
+          AND quoted.deleted_at IS NULL
+          AND quoted.position >= mine.joined_position
+          AND ${visibleMessageSql('quoted', '$3', '$4')}`,
+      [replyToId, groupId, senderId, hiddenIds],
+    );
+    return (rowCount ?? 0) > 0;
+  }
+
+  /**
+   * Début commun de la modification et de la suppression : verrou du groupe, appartenance relue
+   * sous ce verrou, puis le message relu `FOR UPDATE` s'il est un message `text` du groupe dans
+   * l'historique du membre. L'auteur est vérifié ensuite par la règle du core.
+   */
+  private async lockOwnable(
+    client: PoolClient,
+    groupId: string,
+    playerId: string,
+    messageId: string,
+  ): Promise<EditableMessage | 'group-not-found' | 'own-message-not-found'> {
+    const group = await this.lockGroup(client, groupId, 'FOR NO KEY UPDATE');
+    if (!group || !(await this.isMember(client, groupId, playerId))) return 'group-not-found';
+    if (!isUuid(messageId)) return 'own-message-not-found';
+
+    const { rows } = await client.query<{
+      sender_id: string;
+      body: string | null;
+      created_at: Date;
+      deleted_at: Date | null;
+    }>(
+      `SELECT msg.sender_id, msg.body, msg.created_at, msg.deleted_at
+         FROM group_chat_messages msg
+         JOIN group_chat_members mine ON mine.group_id = msg.group_id AND mine.player_id = $3
+        WHERE msg.id = $2 AND msg.group_id = $1
+          AND msg.type = 'text'
+          AND msg.position >= mine.joined_position
+          FOR UPDATE OF msg`,
+      [groupId, messageId, playerId],
+    );
+    const [row] = rows;
+    if (!row) return 'own-message-not-found';
+    return { senderId: row.sender_id, body: row.body, createdAt: row.created_at, deletedAt: row.deleted_at };
   }
 
   /** Verrou du groupe, par lequel commence toute écriture sur un groupe existant ; `null` s'il n'existe pas. */

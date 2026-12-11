@@ -82,6 +82,22 @@ export interface GroupChatPlayerDto {
   equippedFrame: string | null;
 }
 
+/**
+ * État du message cité pour le lecteur : `unavailable` s'il ne le voit pas (antérieur à son
+ * arrivée, auteur bloqué ou sanctionné), sans auteur ni texte.
+ */
+export type GroupChatQuoteState = "visible" | "deleted" | "unavailable";
+
+/** Message cité par une réponse, réduit à ses 160 premiers caractères. */
+export interface GroupChatQuoteDto {
+  id: string;
+  /** `null` si le message cité est indisponible pour le lecteur. */
+  sender: GroupChatPlayerDto | null;
+  /** `null` si le message cité est supprimé ou indisponible. */
+  text: string | null;
+  state: GroupChatQuoteState;
+}
+
 interface GroupChatMessageBaseDto {
   id: string;
   /** Auteur du message ou de l'action. */
@@ -93,9 +109,18 @@ interface GroupChatMessageBaseDto {
 /** Message écrit par un membre : une bulle, avec son auteur sur les bulles reçues. */
 export interface GroupChatTextMessageDto extends GroupChatMessageBaseDto {
   type: "text";
-  /** Texte complet dans la discussion ; ses 160 premiers caractères dans la liste des groupes. */
+  /**
+   * Texte complet dans la discussion ; ses 160 premiers caractères dans la liste des groupes ;
+   * « Message supprimé » (texte fixe de l'API) s'il a été supprimé.
+   */
   text: string;
   target: null;
+  /** Dernière modification ; `null` jamais modifié, supprimé, ou face à une API antérieure. */
+  editedAt: string | null;
+  /** Supprimé pour tout le monde ; `false` face à une API antérieure. */
+  deleted: boolean;
+  /** Message cité ; `null` sans réponse, cité effacé avec son compte, ou API antérieure. */
+  replyTo: GroupChatQuoteDto | null;
 }
 
 /** Création du groupe (`text` : nom initial, `null` pour un groupe créé sans nom). */
@@ -209,6 +234,8 @@ export interface NewGroupChatMessageDto {
   clientMessageId: string;
   /** Texte passé par `normalizeGroupChatMessageText`. */
   text: string;
+  /** Message auquel celui-ci répond ; absent hors réponse. */
+  replyToId?: string;
 }
 
 /** Non-lus de `GET /api/messages/unread-count`. */
@@ -338,22 +365,98 @@ export function toGroupChatPlayer(value: unknown): GroupChatPlayerDto | null {
   };
 }
 
+/** Champ absent (API antérieure) ou nul. */
+function isMissing(value: unknown): value is null | undefined {
+  return value === undefined || value === null;
+}
+
+function isQuoteState(value: unknown): value is GroupChatQuoteState {
+  return value === "visible" || value === "deleted" || value === "unavailable";
+}
+
+/**
+ * Message cité. Un message indisponible ne garde ni auteur ni texte, un message supprimé
+ * pas de texte, quoi qu'en dise la réponse : le lecteur n'a pas à les voir.
+ */
+function toGroupChatQuote(value: unknown): GroupChatQuoteDto | null {
+  if (!isRecord(value)) return null;
+
+  const { id, text, state } = value;
+  const sender = isMissing(value.sender)
+    ? null
+    : toGroupChatPlayer(value.sender);
+  if (
+    !isText(id) ||
+    !isQuoteState(state) ||
+    (!isMissing(value.sender) && sender === null) ||
+    (text !== null && typeof text !== "string")
+  ) {
+    return null;
+  }
+
+  // Une citation visible a toujours un auteur et un texte.
+  if (state === "visible") {
+    return sender && typeof text === "string"
+      ? { id, sender, text, state }
+      : null;
+  }
+  return {
+    id,
+    sender: state === "deleted" ? sender : null,
+    text: null,
+    state,
+  };
+}
+
+/**
+ * Champs ajoutés aux messages écrits par les réponses, la modification et la suppression.
+ * Absents (API antérieure) : `null`, `false`, `null` ; présents, ils doivent avoir le bon
+ * type, sinon le message est illisible. `undefined` pour une valeur illisible.
+ */
+function toTextMessageFields(
+  value: Record<string, unknown>,
+):
+  | Pick<GroupChatTextMessageDto, "editedAt" | "deleted" | "replyTo">
+  | undefined {
+  const { editedAt, deleted, replyTo } = value;
+  if (
+    (!isMissing(editedAt) && !isDate(editedAt)) ||
+    (deleted !== undefined && typeof deleted !== "boolean")
+  ) {
+    return undefined;
+  }
+
+  const quote = isMissing(replyTo) ? null : toGroupChatQuote(replyTo);
+  if (!isMissing(replyTo) && quote === null) return undefined;
+
+  const isDeleted = deleted === true;
+  return {
+    editedAt: isDeleted || isMissing(editedAt) ? null : editedAt,
+    deleted: isDeleted,
+    replyTo: isDeleted ? null : quote,
+  };
+}
+
 /**
  * Message ou événement lisible, selon son type : `text` exigé pour un message ou un
  * renommage, facultatif pour une création (groupe sans nom), `target` exigé pour un ajout ; les champs sans objet pour le type sont
- * ramenés à `null`. Un type inconnu (API plus récente) donne `null`.
+ * ramenés à `null`. Un type inconnu (API plus récente) donne `null`. Un événement ne porte
+ * ni modification, ni suppression, ni citation : ces champs sont vérifiés puis ignorés.
  */
 export function toGroupChatMessage(value: unknown): GroupChatMessageDto | null {
   if (!isRecord(value)) return null;
 
   const { id, type, text, createdAt } = value;
   const sender = toGroupChatPlayer(value.sender);
-  if (!isText(id) || !sender || !isDate(createdAt)) return null;
+  const fields = toTextMessageFields(value);
+  if (!isText(id) || !sender || !isDate(createdAt) || !fields) return null;
 
   const base = { id, sender, createdAt };
   switch (type) {
     case "text":
-      return isText(text) ? { ...base, type, text, target: null } : null;
+      return isText(text)
+        ? { ...base, ...fields, type, text, target: null }
+        : null;
     case "created":
       return text === null || isText(text)
         ? { ...base, type, text, target: null }

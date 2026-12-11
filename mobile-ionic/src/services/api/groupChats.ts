@@ -29,6 +29,16 @@ async function readGroupChatResponse(
   return group;
 }
 
+/** Message écrit d'une réponse `{ message }` (envoi, modification). */
+async function readTextMessage(
+  response: Response,
+): Promise<GroupChatTextMessageDto> {
+  const data: unknown = await response.json();
+  const message = toGroupChatMessage(responseField(data, "message"));
+  if (message?.type !== "text") throw new Error("Message de groupe invalide.");
+  return message;
+}
+
 /** Adresse d'un groupe, ou d'une de ses sous-ressources (`/name`, `/messages`…). */
 function groupChatPath(groupId: string, suffix = ""): string {
   return `/api/group-chats/${encodeURIComponent(groupId)}${suffix}`;
@@ -175,17 +185,57 @@ export class GroupChatsApi extends DuelsApi {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        // Le corps est strict : `replyToId` n'est transmis que pour une réponse.
         body: JSON.stringify({
           clientMessageId: message.clientMessageId,
           text: message.text,
+          ...(message.replyToId === undefined
+            ? {}
+            : { replyToId: message.replyToId }),
         }),
         signal,
       },
     );
-    const data: unknown = await response.json();
-    const sent = toGroupChatMessage(responseField(data, "message"));
-    if (sent?.type !== "text") throw new Error("Message de groupe invalide.");
-    return sent;
+    return readTextMessage(response);
+  }
+
+  /**
+   * Modifie un de mes messages de moins de 15 minutes (texte passé par
+   * `normalizeGroupChatMessageText`) et renvoie le message enregistré. Refus propres au
+   * message : `MESSAGE_NOT_FOUND`, `EDIT_WINDOW_CLOSED`, `MESSAGE_DELETED`.
+   */
+  async editGroupChatMessage(
+    groupId: string,
+    messageId: string,
+    text: string,
+    signal?: AbortSignal,
+  ): Promise<GroupChatTextMessageDto> {
+    const response = await this.authorizedFetch(
+      groupChatPath(groupId, `/messages/${encodeURIComponent(messageId)}`),
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+        signal,
+      },
+    );
+    const message = await readTextMessage(response);
+    if (!isSameId(message.id, messageId)) {
+      throw new Error("Message de groupe invalide.");
+    }
+    return message;
+  }
+
+  /** Supprime un de mes messages pour tout le monde ; déjà supprimé, rien ne change. */
+  async deleteGroupChatMessage(
+    groupId: string,
+    messageId: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await this.authorizedFetch(
+      groupChatPath(groupId, `/messages/${encodeURIComponent(messageId)}`),
+      { method: "DELETE", signal },
+    );
   }
 
   /**

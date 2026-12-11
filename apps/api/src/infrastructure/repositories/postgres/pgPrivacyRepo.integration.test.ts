@@ -26,10 +26,15 @@ describe.skipIf(!url)('demandes RGPD PostgreSQL', () => {
         );
       }
       await pool.query('INSERT INTO privacy_officers (player_id) VALUES ($1)', [officerId]);
+      // Le correspondant répond au message du joueur : sa réponse doit survivre, sans cible.
       await pool.query(
-        `INSERT INTO private_messages (sender_id, recipient_id, client_message_id, body)
-         VALUES ($1, $2, gen_random_uuid(), 'Message à effacer'),
-                ($2, $1, gen_random_uuid(), 'Message du correspondant')`,
+        `WITH erased AS (
+           INSERT INTO private_messages (sender_id, recipient_id, client_message_id, body)
+           VALUES ($1, $2, gen_random_uuid(), 'Message à effacer')
+           RETURNING id
+         )
+         INSERT INTO private_messages (sender_id, recipient_id, client_message_id, body, reply_to_id)
+         SELECT $2, $1, gen_random_uuid(), 'Message du correspondant', id FROM erased`,
         [playerId, otherId],
       );
       // Parcours publié par le joueur (#203) et retrait d'un autre de ses parcours, au journal.
@@ -73,6 +78,17 @@ describe.skipIf(!url)('demandes RGPD PostgreSQL', () => {
         [lonelyGroup, otherId],
       );
       const sharedGroup = await groupOf('Groupe partagé', [playerId, otherId]);
+      // Même chose dans le groupe partagé : le correspondant répond à un message du joueur.
+      await pool.query(
+        `WITH erased AS (
+           INSERT INTO group_chat_messages (group_id, sender_id, type, body, client_message_id)
+           VALUES ($1, $2, 'text', 'Message de groupe à effacer', gen_random_uuid())
+           RETURNING id
+         )
+         INSERT INTO group_chat_messages (group_id, sender_id, type, body, client_message_id, reply_to_id)
+         SELECT $1, $3, 'text', 'Réponse du correspondant', gen_random_uuid(), id FROM erased`,
+        [sharedGroup, playerId, otherId],
+      );
       await repository.submit(playerId, 'erasure', '', 'test-hash');
       requestId = (await repository.listMine(playerId))[0].id;
       expect(await repository.respond(officerId, requestId, 'erasing', 'Approbation', null)).toBe('unavailable');
@@ -98,9 +114,14 @@ describe.skipIf(!url)('demandes RGPD PostgreSQL', () => {
         `SELECT 1 FROM admin_audit_logs WHERE details->>'publisherId' = $1`, [playerId],
       )).rowCount).toBe(0);
       const { rows: savedMessages } = await pool.query(
-        'SELECT recipient_id, body FROM private_messages WHERE sender_id = $1', [otherId],
+        'SELECT recipient_id, body, reply_to_id FROM private_messages WHERE sender_id = $1', [otherId],
       );
-      expect(savedMessages).toEqual([{ recipient_id: null, body: 'Message du correspondant' }]);
+      expect(savedMessages).toEqual([{ recipient_id: null, body: 'Message du correspondant', reply_to_id: null }]);
+      const { rows: savedGroupMessages } = await pool.query(
+        `SELECT sender_id, body, reply_to_id FROM group_chat_messages WHERE group_id = $1 AND type = 'text'`,
+        [sharedGroup],
+      );
+      expect(savedGroupMessages).toEqual([{ sender_id: otherId, body: 'Réponse du correspondant', reply_to_id: null }]);
       expect(journal.record).toHaveBeenCalledWith(playerId, requestId);
       expect(receipt).toHaveBeenCalledWith(`${playerId}@example.test`, requestId);
       expect((await pool.query(
