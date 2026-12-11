@@ -753,6 +753,52 @@ export class PgGroupChatRepository implements IGroupChatRepository {
     return state.found ? 'marked' : 'message-not-found';
   }
 
+  async signalRecipients(groupId: string, authorId: string): Promise<string[]> {
+    const rows = await this.signalRecipientRows(groupId, authorId);
+    return rows.map((row) => row.player_id);
+  }
+
+  async typingRecipients(groupId: string, authorId: string): Promise<string[] | null> {
+    const rows = await this.signalRecipientRows(groupId, authorId);
+    if (!rows.some((row) => row.player_id === authorId)) return null;
+    // `read_receipts` vaut déjà faux pour tout le monde si l'auteur a coupé son « Vu ».
+    return rows.filter((row) => row.player_id !== authorId && row.read_receipts).map((row) => row.player_id);
+  }
+
+  /**
+   * Membres qui voient l'auteur, vus depuis chacun d'eux (miroir de `visiblePlayerSql`), en une
+   * requête : blocage dans un sens ou l'autre lu par la clé primaire de `player_blocks`, comptes
+   * restreints en `NOT EXISTS` sur l'index partiel. Le contrôle de l'auteur ne dépend d'aucune
+   * ligne : PostgreSQL l'évalue une fois. L'auteur se voit lui-même (blocage de soi interdit).
+   * `read_receipts` : « Vu » actif chez le membre ET chez l'auteur (même `bool_and` que la
+   * lecture 1 à 1), lu par la clé primaire de `players` pour chacune des 25 lignes au plus.
+   */
+  private async signalRecipientRows(
+    groupId: string,
+    authorId: string,
+  ): Promise<{ player_id: string; read_receipts: boolean }[]> {
+    if (!isUuid(groupId) || !isUuid(authorId)) return [];
+    const { rows } = await this.pool.query<{ player_id: string; read_receipts: boolean }>(
+      `SELECT m.player_id,
+              COALESCE((SELECT bool_and(p.read_receipts) FROM players p WHERE p.id IN (m.player_id, $2)), false)
+                AS read_receipts
+         FROM group_chat_members m
+        WHERE m.group_id = $1
+          AND NOT EXISTS (SELECT 1 FROM player_blocks b
+                           WHERE b.blocker_id = m.player_id AND b.blocked_id = $2)
+          AND NOT EXISTS (SELECT 1 FROM player_blocks b
+                           WHERE b.blocker_id = $2 AND b.blocked_id = m.player_id)
+          AND NOT EXISTS (SELECT 1 FROM players restricted
+                           WHERE restricted.id = m.player_id
+                             AND ${restrictedAccountSql('restricted')})
+          AND NOT EXISTS (SELECT 1 FROM players author
+                           WHERE author.id = $2
+                             AND ${restrictedAccountSql('author')})`,
+      [groupId, authorId],
+    );
+    return rows;
+  }
+
   /**
    * Détail vu par un membre : le lecteur en tête, puis les membres qu'il voit par pseudo (casse
    * ignorée) et identifiant. Aucune ligne, donc `null`, s'il n'est pas membre : le lecteur est

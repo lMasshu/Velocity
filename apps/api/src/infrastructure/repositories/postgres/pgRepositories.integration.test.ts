@@ -97,7 +97,8 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       ]);
       expect(await reopened.inbox(bob.id, inbox[0].position, 10)).toEqual([]);
       expect(await reopened.markRead(bob.id, alice.id, response.id)).toBe('marked');
-      expect(await reopened.markRead(bob.id, alice.id, response.id)).toBe('marked');
+      // Déjà lu : rien à marquer, donc rien à signaler.
+      expect(await reopened.markRead(bob.id, alice.id, response.id)).toBe('unchanged');
       expect(await writer.countUnread(bob.id)).toBe(0);
       expect(await writer.countUnread(alice.id)).toBe(1);
       expect((await writer.list(alice.id, bob.id, undefined, 10))?.map((item) => item.seen)).toEqual([undefined, true]);

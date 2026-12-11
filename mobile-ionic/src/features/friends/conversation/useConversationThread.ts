@@ -1,20 +1,32 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type RefObject,
 } from "react";
+import { AuthContext } from "../../../auth/authContext";
+import { useMessageEvents, useMessageFeed } from "../../../data/messageEvents";
 import { useMessageUnread } from "../../../data/messageUnread";
 import {
   pushMessageEvent,
   type PushMessage,
 } from "../../../services/androidPush";
+import type { MessageSignal } from "../../../services/messageSignals";
 import { messageRefusalOf, messageRefusalText } from "./messageActions";
 
-/** Relevé de la page la plus récente tant que l’écran est visible. */
+/**
+ * Relevé de secours de la page la plus récente tant que l’écran est visible : rapide quand le
+ * flux temps réel est coupé, espacé quand il est ouvert.
+ */
 const REFRESH_MS = 5000;
+const CONNECTED_REFRESH_MS = 30_000;
+/** « En train d’écrire » : au plus un signal envoyé par intervalle. */
+export const TYPING_SIGNAL_INTERVAL_MS = 3000;
+/** « En train d’écrire » reçu : affiché jusqu’à ce délai après le dernier signal du joueur. */
+export const TYPING_VISIBLE_MS = 6000;
 /** Distance au bas de l’historique (px) sous laquelle le lecteur est considéré en bas. */
 const BOTTOM_THRESHOLD_PX = 48;
 const UNCONFIRMED = "Message non confirmé. Réessaie l’envoi.";
@@ -120,6 +132,14 @@ export interface ConversationSource<M extends { id: string }> {
    * Absent pour un groupe, qui n’écoute pas les notifications push.
    */
   pushPeerId?: string;
+  /** Signal du flux temps réel qui vise cette conversation : la page récente est relue. */
+  matches(signal: MessageSignal): boolean;
+  /** Joueur qui écrit dans cette conversation d’après ce signal, sinon null. */
+  typist(signal: MessageSignal): string | null;
+  /** Auteur du message, null pour un événement : son arrivée retire son « écrit… ». */
+  senderOf(message: M): string | null;
+  /** Signale aux autres que j’écris ; la réponse et les erreurs sont ignorées. */
+  sendTyping(signal: AbortSignal): Promise<unknown>;
 }
 
 /** État d’une conversation ouverte, à afficher avec `ConversationThread`. */
@@ -168,6 +188,16 @@ export interface ConversationThreadState<M> {
   cancelEdit: () => void;
   /** Supprime ce message pour tout le monde. */
   remove: (messageId: string) => Promise<void>;
+  /** Joueurs en train d’écrire, dans l’ordre où ils ont commencé. */
+  typing: readonly string[];
+}
+
+/** Mêmes identifiants dans le même ordre. */
+function sameIds(left: readonly string[], right: readonly string[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((id, index) => id === right[index])
+  );
 }
 
 /** Ajoute la page la plus récente à l’historique chargé, sans perdre les pages précédentes. */
@@ -187,14 +217,19 @@ export function mergeLatest<M extends { id: string }>(
 }
 
 /**
- * Conversation ouverte : relevé toutes les 5 secondes (et à chaque notification push du
- * joueur), pages précédentes, repère de lecture tant que le lecteur est en bas, envoi
+ * Conversation ouverte : relecture à chaque signal du flux temps réel qui la vise et à chaque
+ * (re)connexion du flux, relevé de secours (5 s flux coupé, 30 s flux ouvert) et à chaque
+ * notification push du joueur, « en train d’écrire » dans les deux sens, pages précédentes, repère de lecture tant que le lecteur est en bas, envoi
  * dédoublonné par son couple, et position de défilement.
  */
 export function useConversationThread<M extends { id: string }>(
   source: ConversationSource<M>,
 ): ConversationThreadState<M> {
   const { refreshUnread } = useMessageUnread();
+  const { connected } = useMessageEvents();
+  // « En train d’écrire » suit le « Vu », réciproque : coupé chez moi, le serveur ne le
+  // transmettrait jamais. Lu sans exiger de session, pour les écrans de test.
+  const readReceipts = useContext(AuthContext)?.player?.readReceipts !== false;
   const [page, setPage] = useState<ConversationPage<M> | null>(null);
   const [draft, setDraft] = useState("");
   const [failed, setFailed] = useState<ConversationSubmission | null>(null);
@@ -219,6 +254,14 @@ export function useConversationThread<M extends { id: string }>(
   const previousScroll = useRef<{ height: number; top: number } | null>(null);
   /** Copie de `atBottom` pour l'observateur de taille, créé une seule fois. */
   const atBottomRef = useRef(true);
+  const [typing, setTyping] = useState<readonly string[]>([]);
+  /** Fin d’affichage de chaque joueur qui écrit, dans l’ordre où ils ont commencé. */
+  const typingUntil = useRef(new Map<string, number>());
+  const typingTimer = useRef<number | undefined>(undefined);
+  const lastTypingSent = useRef(0);
+  const typingRequest = useRef<AbortController | null>(null);
+  /** Dernier message de la page précédente ; undefined avant la première page. */
+  const lastSeenId = useRef<string | null | undefined>(undefined);
 
   const deny = useCallback((message: string) => {
     setPage(null);
@@ -271,27 +314,80 @@ export function useConversationThread<M extends { id: string }>(
     [deny, source],
   );
 
+  /** Relit la page récente, ou juste après la lecture en cours qui pourrait être dépassée. */
+  const refreshLatest = useCallback((): void => {
+    if (document.hidden) return;
+    if (readRequest.current) pushRefreshPending.current = true;
+    else void load();
+  }, [load]);
+
+  /** Retire les joueurs dont l’affichage a expiré et prévoit la prochaine expiration. */
+  const publishTyping = useCallback((): void => {
+    const now = Date.now();
+    const until = typingUntil.current;
+    for (const [playerId, end] of until) {
+      if (end <= now) until.delete(playerId);
+    }
+    const ids = [...until.keys()];
+    // Même liste : aucun rendu, un signal répété ne fait que repousser l’expiration.
+    setTyping((current) => (sameIds(current, ids) ? current : ids));
+    window.clearTimeout(typingTimer.current);
+    typingTimer.current =
+      ids.length > 0
+        ? window.setTimeout(publishTyping, Math.min(...until.values()) - now)
+        : undefined;
+  }, []);
+
+  useMessageFeed((event) => {
+    if (event.type === "connected") {
+      refreshLatest();
+      return;
+    }
+    const typist = source.typist(event);
+    if (typist !== null) {
+      const known = typingUntil.current.has(typist);
+      typingUntil.current.set(typist, Date.now() + TYPING_VISIBLE_MS);
+      if (!known) publishTyping();
+      return;
+    }
+    if (source.matches(event)) refreshLatest();
+  });
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(typingTimer.current);
+      typingRequest.current?.abort();
+      typingRequest.current = null;
+    },
+    [],
+  );
+
+  // Relevé de secours, séparé pour qu’un changement d’état du flux n’abandonne aucun envoi.
+  useEffect(() => {
+    const timer = window.setInterval(
+      refreshLatest,
+      connected ? CONNECTED_REFRESH_MS : REFRESH_MS,
+    );
+    return () => window.clearInterval(timer);
+  }, [connected, refreshLatest]);
+
   useEffect(() => {
     const refresh = () => {
       if (!document.hidden) void load();
     };
     const pushRefresh = (event: Event) => {
       if (
-        document.hidden ||
         !source.pushPeerId ||
         (event as CustomEvent<PushMessage>).detail.peerId !== source.pushPeerId
       )
         return;
-      if (readRequest.current) pushRefreshPending.current = true;
-      else void load();
+      refreshLatest();
     };
     void load();
-    const timer = window.setInterval(refresh, REFRESH_MS);
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("online", refresh);
     window.addEventListener(pushMessageEvent, pushRefresh);
     return () => {
-      window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("online", refresh);
       window.removeEventListener(pushMessageEvent, pushRefresh);
@@ -305,7 +401,26 @@ export function useConversationThread<M extends { id: string }>(
       removeRequest.current?.abort();
       removeRequest.current = null;
     };
-  }, [load, source]);
+  }, [load, refreshLatest, source]);
+
+  // Un nouveau message d’un joueur qui écrivait remplace son « écrit… ».
+  useEffect(() => {
+    const messages = page?.messages;
+    if (!messages) return;
+    const previous = lastSeenId.current;
+    lastSeenId.current = messages.at(-1)?.id ?? null;
+    if (previous === undefined || typingUntil.current.size === 0) return;
+    const start =
+      previous === null
+        ? 0
+        : messages.findIndex((message) => message.id === previous) + 1;
+    let changed = false;
+    for (const message of messages.slice(start)) {
+      const sender = source.senderOf(message);
+      if (sender !== null && typingUntil.current.delete(sender)) changed = true;
+    }
+    if (changed) publishTyping();
+  }, [page, publishTyping, source]);
 
   const latestId = page?.messages.at(-1)?.id;
   useLayoutEffect(() => {
@@ -319,7 +434,8 @@ export function useConversationThread<M extends { id: string }>(
     } else if (atBottom) {
       scroller.scrollTop = scroller.scrollHeight;
     }
-  }, [page, atBottom]);
+    // La bulle « écrit… » s’ajoute sous le dernier message : elle reste visible en bas.
+  }, [page, atBottom, typing]);
 
   useLayoutEffect(() => {
     atBottomRef.current = atBottom;
@@ -380,11 +496,43 @@ export function useConversationThread<M extends { id: string }>(
 
   const jumpToLatest = useCallback(() => setAtBottom(true), []);
 
-  const changeDraft = useCallback((value: string) => {
-    setDraft(value);
-    setFailed(null);
-    setSendError(null);
-  }, []);
+  /**
+   * Signale que j’écris : au plus une fois par intervalle, jamais pendant une modification ni
+   * un envoi, ni quand mon « Vu » est coupé.
+   */
+  const announceTyping = useCallback(
+    (value: string): void => {
+      if (
+        !readReceipts ||
+        !value.trim() ||
+        editingRef.current ||
+        sendRequest.current ||
+        document.hidden
+      )
+        return;
+      const now = Date.now();
+      if (now - lastTypingSent.current < TYPING_SIGNAL_INTERVAL_MS) return;
+      lastTypingSent.current = now;
+      const controller = new AbortController();
+      typingRequest.current = controller;
+      source.sendTyping(controller.signal).then(
+        () => undefined,
+        // Limite de débit, réseau ou conversation fermée : la lecture suivante le dira.
+        () => undefined,
+      );
+    },
+    [readReceipts, source],
+  );
+
+  const changeDraft = useCallback(
+    (value: string) => {
+      setDraft(value);
+      setFailed(null);
+      setSendError(null);
+      announceTyping(value);
+    },
+    [announceTyping],
+  );
 
   /** Abandonne la lecture en cours et relit la page la plus récente. */
   const reloadLatest = useCallback((): void => {
@@ -635,5 +783,6 @@ export function useConversationThread<M extends { id: string }>(
     startEdit,
     cancelEdit,
     remove,
+    typing,
   };
 }

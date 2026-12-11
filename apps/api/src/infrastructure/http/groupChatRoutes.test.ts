@@ -171,7 +171,7 @@ describe('discussions de groupe : amis réciproques, groupes et membres (HTTP, d
     const activities = new InMemoryActivityRepository();
     social = new InMemorySocialRepository(players, activities);
     moderation = new InMemoryModerationRepository(players, social);
-    groupChats = new InMemoryGroupChatRepository(players, social);
+    groupChats = new InMemoryGroupChatRepository(players, social, moderation);
     app = await buildTestApp({
       playerRepo: players,
       activityRepo: activities,

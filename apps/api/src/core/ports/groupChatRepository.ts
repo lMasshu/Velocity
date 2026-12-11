@@ -350,4 +350,25 @@ export interface IGroupChatRepository {
    * (`advanceGroupChatReadPosition`). Idempotent ; un repère plus ancien ne fait rien reculer.
    */
   markRead(request: GroupChatReadMark): Promise<'marked' | 'group-not-found' | 'message-not-found'>;
+
+  /**
+   * Destinataires d'un signal de messagerie en temps réel (`MessageSignals`) dont `authorId`
+   * est l'auteur : membres actuels du groupe qui voient l'auteur, mêmes règles que la lecture
+   * (`isGroupChatMessageVisible`) vues depuis chaque membre. Aucun blocage dans un sens ou
+   * l'autre entre le membre et l'auteur, aucun des deux restreint (`activeAccountRestriction`) :
+   * un auteur restreint n'a aucun destinataire. L'auteur figure dans la liste s'il est membre
+   * (ses autres appareils) : son absence sert de contrôle d'appartenance à « en train d'écrire ».
+   * Une seule requête, sans verrou ni relecture membre par membre ; groupe inconnu ou supprimé :
+   * liste vide. Ordre non garanti.
+   */
+  signalRecipients(groupId: string, authorId: string): Promise<string[]>;
+
+  /**
+   * Destinataires de « en train d'écrire » de `authorId` : `null` si l'auteur n'est pas membre
+   * (même contrôle que l'envoi : la route répond `404`), sinon les AUTRES membres de
+   * `signalRecipients` dont le « Vu » (`readReceipts`, #222) est actif, et seulement si celui de
+   * l'auteur l'est aussi (liste vide sinon) : comme sur Instagram, les trois points suivent le
+   * réglage qui cache les confirmations de lecture. Même requête unique que `signalRecipients`.
+   */
+  typingRecipients(groupId: string, authorId: string): Promise<string[] | null>;
 }

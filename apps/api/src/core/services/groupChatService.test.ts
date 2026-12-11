@@ -154,6 +154,16 @@ class RecordingGroupChatRepository implements IGroupChatRepository {
     this.calls.push(['markRead', request]);
     return this.marking;
   }
+
+  async signalRecipients(groupId: string, authorId: string): Promise<string[]> {
+    this.calls.push(['signalRecipients', { groupId, authorId }]);
+    return [];
+  }
+
+  async typingRecipients(groupId: string, authorId: string): Promise<string[] | null> {
+    this.calls.push(['typingRecipients', { groupId, authorId }]);
+    return null;
+  }
 }
 
 /** Refus levé par l'action, ou échec du test si elle réussit ou lève autre chose. */

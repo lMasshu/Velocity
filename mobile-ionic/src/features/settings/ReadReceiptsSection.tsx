@@ -17,10 +17,10 @@ type SaveStatus =
   | { state: "error"; retry: boolean };
 
 /**
- * Paramètres › Confidentialité : « Vu » des conversations (#222). Réciproque, comme sur
- * WhatsApp : coupé, mes amis ne savent plus quand je lis leurs messages et je ne vois plus
- * leur « Vu ». Le serveur fige le réglage à chaque lecture : ce que je lis coupé ne
- * s'affichera jamais comme vu.
+ * Paramètres › Confidentialité : « Vu » des conversations (#222) et « en train d'écrire ».
+ * Réciproque, comme sur Instagram : coupé, mes amis ne savent plus quand je lis leurs
+ * messages ni quand j'écris, et je ne vois plus leur « Vu » ni quand ils écrivent. Le serveur
+ * fige le « Vu » à chaque lecture : ce que je lis coupé ne s'affichera jamais comme vu.
  */
 const ReadReceiptsSection: React.FC<ReadReceiptsSectionProps> = ({
   player,
@@ -55,8 +55,8 @@ const ReadReceiptsSection: React.FC<ReadReceiptsSectionProps> = ({
     setStatus({
       state: "done",
       message: enabled
-        ? "Tes amis voient de nouveau quand tu lis leurs messages."
-        : "Tes amis ne voient plus quand tu lis leurs messages.",
+        ? "Tes amis voient de nouveau quand tu lis leurs messages et quand tu écris."
+        : "Tes amis ne voient plus quand tu lis leurs messages ni quand tu écris.",
     });
     try {
       await onChanged?.();
@@ -75,9 +75,10 @@ const ReadReceiptsSection: React.FC<ReadReceiptsSectionProps> = ({
         <h2 id="read-receipts-heading">Confirmations de lecture</h2>
         <p>
           Tes amis voient « Vu » sous leur dernier message quand tu l’as lu,
-          sans l’heure. Si tu le coupes, tu ne vois plus non plus le leur, et
-          rien de ce qui est lu pendant ce temps, par toi ou par eux, ne
-          s’affichera jamais comme vu.
+          sans l’heure, et savent quand tu leur écris. Si tu le coupes, tu ne
+          vois plus quand tes amis ont lu tes messages ni quand ils écrivent, et
+          eux non plus. Rien de ce qui est lu pendant ce temps, par toi ou par
+          eux, ne s’affichera jamais comme vu.
         </p>
       </div>
 

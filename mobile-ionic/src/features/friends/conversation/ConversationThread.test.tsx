@@ -10,9 +10,17 @@ import { useCallback } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import ToastHost from "../../../components/ToastHost";
 import { ApiError } from "../../../services/apiClient";
+import { fakeAuth, TEST_PLAYER, withAuth } from "../../../test/authTestUtils";
+import { fakeMessageEvents } from "../../../test/fakeMessageEvents";
 import ConversationThread from "./ConversationThread";
-import type { ConversationEntry, ConversationQuote } from "./conversationEntry";
+import type {
+  ConversationAuthor,
+  ConversationEntry,
+  ConversationQuote,
+} from "./conversationEntry";
 import {
+  TYPING_SIGNAL_INTERVAL_MS,
+  TYPING_VISIBLE_MS,
   useConversationThread,
   type ConversationSource,
 } from "./useConversationThread";
@@ -65,6 +73,8 @@ interface TestMessage {
 
 const ME = "moi";
 const LEA = { id: "lea", username: "Léa" };
+/** Identifiant de Léa dans les signaux du flux temps réel. */
+const LEA_PEER_ID = "0a3e5c1d-6f1b-4c58-9d6e-2b7a8f9c0d11";
 const minutesAgo = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();
 
@@ -116,6 +126,15 @@ function fakeSource(initial: TestMessage[]) {
         ? "Conversation fermée."
         : null,
     ),
+    matches: (signal) =>
+      signal.type === "conversation" && signal.peerId === LEA_PEER_ID,
+    typist: (signal) => {
+      if (signal.type !== "typing") return null;
+      if ("groupId" in signal) return signal.playerId;
+      return signal.peerId === LEA_PEER_ID ? LEA.id : null;
+    },
+    senderOf: (item) => item.senderId,
+    sendTyping: vi.fn(async () => undefined),
   };
   function find(id: string) {
     return messages.find((item) => item.id === id);
@@ -128,8 +147,17 @@ function fakeSource(initial: TestMessage[]) {
   };
 }
 
-function Harness({ source }: { source: ConversationSource<TestMessage> }) {
+function Harness({
+  source,
+  typingAuthor,
+  onRender,
+}: {
+  source: ConversationSource<TestMessage>;
+  typingAuthor?: (playerId: string) => ConversationAuthor | null;
+  onRender?: () => void;
+}) {
   const thread = useConversationThread(source);
+  onRender?.();
   const describe = useCallback(
     (item: TestMessage): ConversationEntry => ({
       kind: "message",
@@ -151,6 +179,7 @@ function Harness({ source }: { source: ConversationSource<TestMessage> }) {
       historyLabel="Messages"
       empty={<p>Aucun message</p>}
       maxLength={2000}
+      typingAuthor={typingAuthor}
     />
   );
 }
@@ -734,5 +763,242 @@ describe("supprimer", () => {
     );
     expect(screen.getByRole("list", { name: "Messages" })).toBeInTheDocument();
     expect(source.refusal).not.toHaveBeenCalled();
+  });
+});
+
+describe("temps réel", () => {
+  const OTHER_PEER = "7d1f0e2c-3b4a-4c5d-8e6f-9a0b1c2d3e4f";
+
+  async function renderLive(
+    options: {
+      connected?: boolean;
+      readReceipts?: boolean;
+      typingAuthor?: (playerId: string) => ConversationAuthor | null;
+      messages?: TestMessage[];
+    } = {},
+  ) {
+    const feed = fakeMessageEvents();
+    const fake = fakeSource(options.messages ?? [RECEIVED, MINE]);
+    const renders = { count: 0 };
+    render(
+      withAuth(
+        <feed.Provider connected={options.connected}>
+          <ToastHost>
+            <Harness
+              source={fake.source}
+              typingAuthor={options.typingAuthor}
+              onRender={() => {
+                renders.count += 1;
+              }}
+            />
+          </ToastHost>
+        </feed.Provider>,
+        fakeAuth({
+          player: {
+            ...TEST_PLAYER,
+            readReceipts: options.readReceipts ?? true,
+          },
+        }),
+      ),
+    );
+    await screen.findByRole("list", { name: "Messages" });
+    await waitFor(() => expect(fake.source.load).toHaveBeenCalledTimes(1));
+    return { ...fake, feed, renders };
+  }
+
+  const typingStatus = () =>
+    screen
+      .getAllByRole("status")
+      .find((element) => element.classList.contains("sq-visually-hidden"));
+
+  it("relit la page récente sur un signal de cette conversation seulement", async () => {
+    const { source, feed, setMessages } = await renderLive({ connected: true });
+
+    feed.emit({ type: "conversation", peerId: OTHER_PEER });
+    feed.emit({ type: "groups" });
+    feed.emit({ type: "group", groupId: OTHER_PEER });
+    expect(source.load).toHaveBeenCalledTimes(1);
+
+    setMessages([RECEIVED, MINE, message({ id: "neuf", text: "J’arrive" })]);
+    feed.emit({ type: "conversation", peerId: LEA_PEER_ID });
+    expect(await screen.findByText("J’arrive")).toBeInTheDocument();
+    expect(source.load).toHaveBeenCalledTimes(2);
+
+    // Reconnexion du flux : les signaux perdus pendant la coupure sont rattrapés.
+    feed.emit({ type: "connected" });
+    await waitFor(() => expect(source.load).toHaveBeenCalledTimes(3));
+  });
+
+  it("relève toutes les 5 s quand le flux est coupé", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const cut = await renderLive({ connected: false });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(cut.source.load).toHaveBeenCalledTimes(2);
+  });
+
+  it("espace le relevé de secours quand le flux est ouvert", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { source } = await renderLive({ connected: true });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(source.load).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(25_000);
+    });
+    expect(source.load).toHaveBeenCalledTimes(2);
+  });
+
+  it("affiche « Léa écrit… » avec son avatar, sans rendu pour un signal répété, puis l’efface après 6 s", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { feed, renders } = await renderLive();
+    expect(typingStatus()).toBeEmptyDOMElement();
+
+    feed.emit({ type: "typing", peerId: LEA_PEER_ID });
+    expect(typingStatus()).toHaveTextContent("Léa écrit…");
+    const indicator = document.querySelector(".friend-chat-typing");
+    expect(indicator).toHaveAttribute("aria-hidden", "true");
+    expect(indicator?.querySelectorAll(".friend-chat-avatar")).toHaveLength(1);
+    expect(indicator?.querySelectorAll(".friend-chat-typing-dot")).toHaveLength(
+      3,
+    );
+
+    // Signal répété 4 s plus tard : rien ne change à l’écran, aucun rendu.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_000);
+    });
+    const before = renders.count;
+    feed.emit({ type: "typing", peerId: LEA_PEER_ID });
+    expect(renders.count).toBe(before);
+
+    // L’expiration part du dernier signal.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TYPING_VISIBLE_MS - 1_000);
+    });
+    expect(typingStatus()).toHaveTextContent("Léa écrit…");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(typingStatus()).toBeEmptyDOMElement();
+    expect(document.querySelector(".friend-chat-typing")).toBeNull();
+  });
+
+  it("retire « écrit… » dès que la page relue contient un nouveau message de Léa", async () => {
+    const { feed, setMessages } = await renderLive();
+    feed.emit({ type: "typing", peerId: LEA_PEER_ID });
+    expect(typingStatus()).toHaveTextContent("Léa écrit…");
+
+    // Un de mes messages ne change rien.
+    setMessages([RECEIVED, MINE, message({ id: "a-moi", senderId: ME })]);
+    feed.emit({ type: "conversation", peerId: LEA_PEER_ID });
+    await screen.findByText("Texte a-moi");
+    expect(typingStatus()).toHaveTextContent("Léa écrit…");
+
+    setMessages([
+      RECEIVED,
+      MINE,
+      message({ id: "a-moi", senderId: ME }),
+      message({ id: "de-lea", text: "Me voilà" }),
+    ]);
+    feed.emit({ type: "conversation", peerId: LEA_PEER_ID });
+    await screen.findByText("Me voilà");
+    await waitFor(() => expect(typingStatus()).toBeEmptyDOMElement());
+  });
+
+  it("nomme deux membres, puis « Plusieurs membres », avec trois avatars au plus", async () => {
+    const members: Record<string, ConversationAuthor> = {
+      hugo: { id: "hugo", username: "Hugo" },
+      max: { id: "max", username: "Max" },
+      zoe: { id: "zoe", username: "Zoé" },
+    };
+    const { feed } = await renderLive({
+      typingAuthor: (playerId) => members[playerId] ?? null,
+    });
+    const typing = (playerId: string) =>
+      feed.emit({ type: "typing", groupId: "groupe", playerId });
+
+    typing(LEA.id);
+    typing("hugo");
+    expect(typingStatus()).toHaveTextContent("Léa et Hugo écrivent…");
+
+    typing("max");
+    typing("zoe");
+    typing("inconnu");
+    expect(typingStatus()).toHaveTextContent("Plusieurs membres écrivent…");
+    expect(
+      document.querySelectorAll(".friend-chat-typing .friend-chat-avatar"),
+    ).toHaveLength(3);
+  });
+
+  it("ignore mon propre signal et affiche un membre introuvable sans avatar", async () => {
+    const { feed } = await renderLive();
+    feed.emit({ type: "typing", groupId: "groupe", playerId: ME });
+    expect(document.querySelector(".friend-chat-typing")).toBeNull();
+
+    feed.emit({ type: "typing", groupId: "groupe", playerId: "inconnu" });
+    expect(typingStatus()).toHaveTextContent("Un membre écrit…");
+    expect(document.querySelector(".friend-chat-typing")).toHaveClass(
+      "is-anonymous",
+    );
+  });
+});
+
+describe("envoi de « en train d’écrire »", () => {
+  async function renderTyping(readReceipts = true) {
+    const fake = fakeSource([RECEIVED, MINE]);
+    render(
+      withAuth(
+        <ToastHost>
+          <Harness source={fake.source} />
+        </ToastHost>,
+        fakeAuth({ player: { ...TEST_PLAYER, readReceipts } }),
+      ),
+    );
+    await screen.findByRole("list", { name: "Messages" });
+    return fake;
+  }
+
+  it("envoie au plus un signal toutes les 3 s, jamais pour un brouillon vide", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { source } = await renderTyping();
+
+    fireEvent.change(draftField(), { target: { value: "   " } });
+    expect(source.sendTyping).not.toHaveBeenCalled();
+
+    fireEvent.change(draftField(), { target: { value: "S" } });
+    fireEvent.change(draftField(), { target: { value: "Sa" } });
+    expect(source.sendTyping).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TYPING_SIGNAL_INTERVAL_MS);
+    });
+    fireEvent.change(draftField(), { target: { value: "Sal" } });
+    expect(source.sendTyping).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignore l’échec d’un signal", async () => {
+    const { source } = await renderTyping();
+    vi.mocked(source.sendTyping).mockRejectedValue(
+      new ApiError("Trop de requêtes.", 429),
+    );
+    fireEvent.change(draftField(), { target: { value: "Salut" } });
+    await waitFor(() => expect(source.sendTyping).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("n’envoie rien pendant la modification d’un message", async () => {
+    const { source } = await renderTyping();
+    openMenu("Oui, au parc !");
+    choose("Modifier");
+    fireEvent.change(draftField(), { target: { value: "Oui, au lac !" } });
+    expect(source.sendTyping).not.toHaveBeenCalled();
+  });
+
+  it("n’envoie rien quand mon « Vu » est coupé", async () => {
+    const { source } = await renderTyping(false);
+    fireEvent.change(draftField(), { target: { value: "Salut" } });
+    expect(source.sendTyping).not.toHaveBeenCalled();
   });
 });

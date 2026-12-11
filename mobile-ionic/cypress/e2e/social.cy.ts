@@ -763,6 +763,77 @@ describe("Découverte et conversation entre amis", () => {
     cy.get("@envoi.all").should("have.length", 1);
   });
 
+  it("affiche « … écrit » puis le nouveau message dès les signaux du flux temps réel", () => {
+    const history = [
+      {
+        id: "premier",
+        text: "Sortie au parc ?",
+        senderId: peer.id,
+        createdAt: "2026-11-30T10:00:00.000Z",
+      },
+    ];
+    const reponse = {
+      id: "reponse",
+      text: "Je pars dans 10 minutes",
+      senderId: peer.id,
+      createdAt: "2026-11-30T10:02:00.000Z",
+    };
+    const flux = (...signaux: object[]) => ({
+      statusCode: 200,
+      headers: {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+      },
+      body: [": connecté", ...signaux.map((s) => `data: ${JSON.stringify(s)}`)]
+        .map((ligne) => `${ligne}\n\n`)
+        .join(""),
+    });
+    preparerConversation();
+    cy.intercept("GET", `${peerApi}/messages`, (req) =>
+      req.reply({ messages: history, nextCursor: null }),
+    );
+    cy.intercept("POST", `${peerApi}/typing`, { statusCode: 204 }).as(
+      "jEcris",
+    );
+    // Le serveur simulé ferme chaque flux aussitôt : le client se reconnecte après 1 s.
+    // Premier flux, servi une fois la conversation ouverte (le flux s'ouvre dès le lancement
+    // de l'application) : Camille écrit. Les suivants : sa réponse est arrivée.
+    let connexions = 0;
+    cy.intercept("GET", "**/api/messages/events", (req) => {
+      connexions += 1;
+      if (connexions === 1) {
+        req.reply({ ...flux({ type: "typing", peerId: peer.id }), delay: 2000 });
+        return;
+      }
+      if (!history.includes(reponse)) history.push(reponse);
+      req.reply(flux({ type: "conversation", peerId: peer.id }));
+    }).as("flux");
+
+    visit(`${peerPath}/messages`);
+    cy.contains("Sortie au parc ?").should("be.visible");
+    cy.wait("@flux")
+      .its("request.headers.authorization")
+      .should("eq", "Bearer fixture");
+
+    cy.get(".friend-chat-typing")
+      .should("be.visible")
+      .and("have.attr", "aria-hidden", "true")
+      .find(".friend-chat-typing-dot")
+      .should("have.length", 3);
+    cy.contains('[role="status"]', `${peer.username} écrit…`).should("exist");
+
+    // Bien avant le relevé de secours de 5 s : la réponse remplace « … écrit ».
+    cy.contains(".friend-chat-bubble", "Je pars dans 10 minutes", {
+      timeout: 4000,
+    }).should("be.visible");
+    cy.get(".friend-chat-typing").should("not.exist");
+
+    // Ma saisie prévient Camille une seule fois toutes les 3 s.
+    cy.get("textarea").type("J’arrive");
+    cy.wait("@jEcris");
+    cy.get("@jEcris.all").should("have.length", 1);
+  });
+
   it("présente les suggestions en cartes et suit un joueur depuis sa carte", () => {
     let following = false;
     const longName = "Jean-Eudes-Alexandre-De-La-Tour-D-Auvergne";

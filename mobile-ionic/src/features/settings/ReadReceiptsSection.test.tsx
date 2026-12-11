@@ -44,7 +44,9 @@ describe("Réglage « Vu » (Paramètres)", () => {
     expect(toggle()).toBeChecked();
     expect(toggle()).toBeEnabled();
     expect(
-      screen.getByText(/tu ne vois plus non plus le leur/),
+      screen.getByText(
+        /tu ne vois plus quand tes amis ont lu tes messages ni quand ils écrivent, et eux non plus/,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -66,7 +68,7 @@ describe("Réglage « Vu » (Paramètres)", () => {
     expect(update).toHaveBeenCalledWith(false);
     expect(
       await screen.findByText(
-        "Tes amis ne voient plus quand tu lis leurs messages.",
+        "Tes amis ne voient plus quand tu lis leurs messages ni quand tu écris.",
       ),
     ).toBeInTheDocument();
     expect(onChanged).toHaveBeenCalledOnce();
@@ -82,7 +84,7 @@ describe("Réglage « Vu » (Paramètres)", () => {
 
     expect(
       await screen.findByText(
-        "Tes amis ne voient plus quand tu lis leurs messages.",
+        "Tes amis ne voient plus quand tu lis leurs messages ni quand tu écris.",
       ),
     ).toBeInTheDocument();
     await waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
@@ -122,7 +124,7 @@ describe("Réglage « Vu » (Paramètres)", () => {
 
     expect(
       await screen.findByText(
-        "Tes amis voient de nouveau quand tu lis leurs messages.",
+        "Tes amis voient de nouveau quand tu lis leurs messages et quand tu écris.",
       ),
     ).toBeInTheDocument();
     expect(update).toHaveBeenLastCalledWith(true);
