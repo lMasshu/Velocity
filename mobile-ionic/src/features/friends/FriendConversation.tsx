@@ -49,8 +49,12 @@ type Submission = { clientMessageId: string; text: string };
  * sans limite de durée.
  */
 const GROUP_GAP_MS = 5 * 60 * 1000;
-/** Pause après laquelle l'heure s'affiche, centrée, au-dessus du message qui la suit. */
-const LONG_PAUSE_MS = 60 * 60 * 1000;
+/**
+ * Pause après laquelle l'heure s'affiche, centrée, au-dessus du message qui la suit. Aucune
+ * heure n'apparaît sous les bulles : avec une heure de seuil, un silence de 34 minutes ne
+ * laissait rien lire.
+ */
+const LONG_PAUSE_MS = 15 * 60 * 1000;
 
 type MessageTiming = { senderId: string; createdAt: string };
 type Separator = { text: string; newDay: boolean };

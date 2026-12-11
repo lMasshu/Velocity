@@ -126,7 +126,7 @@ describe("conversation individuelle", () => {
       items.map((item) => item.classList.contains("friend-chat-group-end")),
     ).toEqual([false, true, true, true, true, true, true]);
     // Repères centrés : la date et l’heure au premier message d’un jour, l’heure seule
-    // après une pause d’au moins une heure, masquée aux lecteurs d’écran qui lisent déjà
+    // après une pause d’au moins 15 minutes, masquée aux lecteurs d’écran qui lisent déjà
     // celle de chaque message. Ni nom ni heure sous les bulles, sauf pour ces lecteurs.
     const dayTime = new Intl.DateTimeFormat("fr-FR", {
       dateStyle: "long",
@@ -191,6 +191,55 @@ describe("conversation individuelle", () => {
     expect(
       items.map((item) => item.classList.contains("friend-chat-group-end")),
     ).toEqual([false, true, false, true]);
+  });
+
+  it("affiche l’heure après un quart d’heure sans message", async () => {
+    const at = (
+      text: string,
+      hour: number,
+      minute: number,
+      second: number,
+    ): PrivateMessageDto => ({
+      id: text,
+      senderId: "moi",
+      text,
+      createdAt: new Date(2026, 11, 11, hour, minute, second).toISOString(),
+    });
+    const messages = [
+      at("hello", 15, 45, 29),
+      at("ll", 15, 51, 3),
+      // 34 min 44 s de silence : sans heure sous les bulles, rien ne le disait.
+      at("dd", 16, 25, 47),
+      // 14 min 59 s : pas encore une pause.
+      at("ok", 16, 40, 46),
+      // 15 min pile : une pause.
+      at("re", 16, 55, 46),
+    ];
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages,
+      nextCursor: null,
+    });
+    render(<FriendConversation myId="moi" peer={peer} />);
+
+    const history = await screen.findByRole("list", {
+      name: "Messages de la conversation",
+    });
+    const dayTime = new Intl.DateTimeFormat("fr-FR", {
+      dateStyle: "long",
+      timeStyle: "short",
+    });
+    const time = new Intl.DateTimeFormat("fr-FR", { timeStyle: "short" });
+    const dateOf = (index: number) => new Date(messages[index].createdAt);
+    expect(
+      Array.from(
+        history.querySelectorAll(".friend-chat-date"),
+        (separator) => separator.textContent,
+      ),
+    ).toEqual([
+      dayTime.format(dateOf(0)),
+      time.format(dateOf(2)),
+      time.format(dateOf(4)),
+    ]);
   });
 
   it("affiche « Vu » sous mon dernier message une fois lu, et seulement là", async () => {
