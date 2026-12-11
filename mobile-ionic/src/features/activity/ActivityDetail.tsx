@@ -344,7 +344,7 @@ function OwnerActivityContent({
 }
 
 function OwnerActivityDetail({ activityId }: { activityId: string }) {
-  const { player } = useAuth();
+  const { player, refreshPlayer } = useAuth();
   const fromHome =
     new URLSearchParams(useLocation().search).get("depuis") === "accueil";
   const [exportable, setExportable] = useState<ActivityExportMenuProps>();
@@ -365,6 +365,7 @@ function OwnerActivityDetail({ activityId }: { activityId: string }) {
             <ActivityExportMenu
               {...exportable}
               mapPrivacy={trackPrivacyOf(player)}
+              onMapOutdated={refreshPlayer}
             />
           )
         }

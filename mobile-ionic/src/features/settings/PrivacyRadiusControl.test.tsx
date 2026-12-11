@@ -14,6 +14,12 @@ const WARNING =
   "Sans masquage, tes abonnés voient aussi ton départ et ton arrivée, souvent ton domicile.";
 const SMALL_WARNING =
   "À 50 m, la zone cachée est petite : ton départ se devine à quelques dizaines de mètres près.";
+const LIBRARY =
+  "Les parcours que tes sorties ajoutent à la bibliothèque, et ceux que tu y publies, cachent cette distance, 200 m au moins.";
+const CROSSING_WARNING =
+  "Tes parcours de la bibliothèque cachent 200 m, une autre zone que celle de tes abonnés : un abonné qui en reconnaît un pourrait croiser les deux zones et situer plus précisément ton départ. À 200 m ou plus, c’est la même zone.";
+const LIBRARY_HIDDEN_MAP =
+  "Les parcours que tes sorties ajoutent à la bibliothèque, et ceux que tu y publies, cachent cette distance autour de ton départ et de ton arrivée, 200 m au moins.";
 const LABELS = ["Aucun", "50 m", "100 m", "200 m", "500 m", "1 km"];
 
 function renderControl(props: Partial<PrivacyRadiusControlProps> = {}) {
@@ -48,7 +54,7 @@ describe("PrivacyRadiusControl", () => {
   it("décrit le masquage sous un groupe légendé", () => {
     renderControl();
 
-    expect(group()).toHaveAccessibleDescription(HELP);
+    expect(group()).toHaveAccessibleDescription(`${HELP} ${LIBRARY}`);
     expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
     expect(screen.queryByText(SMALL_WARNING)).not.toBeInTheDocument();
   });
@@ -105,7 +111,18 @@ describe("PrivacyRadiusControl", () => {
     renderControl({ value: 0 });
 
     expect(screen.getByText(WARNING)).toBeInTheDocument();
-    expect(group()).toHaveAccessibleDescription(`${HELP} ${WARNING}`);
+    expect(group()).toHaveAccessibleDescription(
+      `${HELP} ${LIBRARY} ${WARNING}`,
+    );
+  });
+
+  it("carte cachée, ne parle que de la bibliothèque, sans avertissement (#213)", () => {
+    for (const value of [0, 50, 500]) {
+      const { unmount } = renderControl({ value, mapShown: false });
+      expect(group()).toHaveAccessibleDescription(LIBRARY_HIDDEN_MAP);
+      expect(screen.queryByText(HELP)).not.toBeInTheDocument();
+      unmount();
+    }
   });
 });
 
@@ -115,6 +132,29 @@ describe("PrivacyRadiusControl à 50 m (#210)", () => {
 
     expect(screen.getByText(SMALL_WARNING)).toBeInTheDocument();
     expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
-    expect(group()).toHaveAccessibleDescription(`${HELP} ${SMALL_WARNING}`);
+    expect(group()).toHaveAccessibleDescription(
+      `${HELP} ${LIBRARY} ${SMALL_WARNING} ${CROSSING_WARNING}`,
+    );
+  });
+});
+
+describe("PrivacyRadiusControl et la bibliothèque (#213)", () => {
+  it("avertit qu'à 50 ou 100 m, la bibliothèque tire une autre zone que les abonnés", () => {
+    renderControl({ value: 100 });
+    expect(group()).toHaveAccessibleDescription(
+      `${HELP} ${LIBRARY} ${CROSSING_WARNING}`,
+    );
+  });
+
+  it("ne le signale pas à partir de 200 m, ni carte cachée", () => {
+    for (const props of [
+      { value: 200 },
+      { value: 500 },
+      { value: 100, mapShown: false },
+    ]) {
+      const { unmount } = renderControl(props);
+      expect(screen.queryByText(CROSSING_WARNING)).not.toBeInTheDocument();
+      unmount();
+    }
   });
 });

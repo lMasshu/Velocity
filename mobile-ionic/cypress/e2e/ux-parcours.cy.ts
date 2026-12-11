@@ -165,7 +165,7 @@ describe("Bibliothèque vers fiche de parcours", () => {
         req.reply({ ...activity, libraryPublication: publication }),
       );
       // Partie publiée : le tracé sans ses bouts, masqués autour du départ et de l'arrivée,
-      // ou le tracé entier avec « Aucun » (#210).
+      // ou le tracé entier avec « Aucun » (#210, #213).
       cy.intercept("GET", `${sortieApi}/route-preview?maskMeters=*`, (req) =>
         req.reply({
           trace:
@@ -209,10 +209,11 @@ describe("Bibliothèque vers fiche de parcours", () => {
       "Publier dans la bibliothèque",
     ).click();
 
-    // L'aperçu montre ce que verront les autres joueurs, avant tout envoi, avec le rayon
-    // de la carte présélectionné.
+    // L'aperçu montre ce que verront les autres joueurs, avant tout envoi, masqué avec la
+    // distance de la carte : seul « Aucun » s'y ajoute (#213).
     cy.wait("@apercu").its("request.query.maskMeters").should("eq", "200");
     cy.contains("ion-modal label", "200 m").find("input").should("be.checked");
+    cy.get('ion-modal input[type="radio"]').should("have.length", 2);
     cy.get('ion-modal svg[aria-label^="Aperçu du parcours publié"]').should(
       "be.visible",
     );
@@ -223,17 +224,17 @@ describe("Bibliothèque vers fiche de parcours", () => {
     cy.get(".sq-publish-route-input").type("Boucle du jardin", {
       scrollBehavior: "center",
     });
-    // Un autre rayon relit l'aperçu avant de laisser publier.
+    // Changer de choix relit l'aperçu avant de laisser publier.
     cy.contains("ion-modal label", "Aucun").click();
     cy.wait("@apercu").its("request.query.maskMeters").should("eq", "0");
     cy.contains("ion-modal", "publié en entier").should("be.visible");
-    cy.contains("ion-modal label", "100 m").click();
-    cy.wait("@apercu").its("request.query.maskMeters").should("eq", "100");
+    cy.contains("ion-modal label", "200 m").click();
+    cy.wait("@apercu").its("request.query.maskMeters").should("eq", "200");
     cy.contains("ion-modal button", "Publier le parcours").click();
     cy.wait("@publication").its("request.body").should("deep.equal", {
       activityId: sortie,
       name: "Boucle du jardin",
-      maskMeters: 100,
+      maskMeters: 200,
     });
     cy.contains("Parcours publié dans la bibliothèque.").should("be.visible");
 

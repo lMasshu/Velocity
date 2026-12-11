@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
 import type { CoordinatePair } from '../../../core/entities/activity.js';
+import type { FounderMask } from '../../../core/ports/routeLibraryRepository.js';
 import { metersBetween, RouteLibraryService } from '../../../core/services/routeLibrary.js';
 import { libraryRouteTrace, MASK_GEOMETRY_VERSION } from '../../../core/services/trackPrivacy.js';
 import { toLineStringGeoJson } from './pgActivityRepo.js';
@@ -359,6 +360,13 @@ describe.skipIf(!url)('bibliothèque de parcours PostGIS', () => {
          RETURNING id`,
       );
       const [lea, hugo, chef] = players.map((player) => player.id);
+      const founderOf = async (playerId: string) => {
+        const { rows: [row] } = await pool.query<{ track_mask_meters: FounderMask['maskMeters']; track_mask_seed: string }>(
+          'SELECT track_mask_meters, track_mask_seed FROM players WHERE id = $1',
+          [playerId],
+        );
+        return { maskMeters: row.track_mask_meters, seed: row.track_mask_seed };
+      };
       const outing = async (playerId: string, east = 0) => {
         const coordinates = loop(east);
         const startedAt = new Date(Date.UTC(2026, 11, 1, 7));
@@ -386,13 +394,17 @@ describe.skipIf(!url)('bibliothèque de parcours PostGIS', () => {
       const service = new RouteLibraryService(repo);
       const near = { origin: { longitude: LNG, latitude: LAT }, radiusKm: 2, sport: null } as const;
       const sortie = await outing(lea);
-      const published = await service.publish(sortie, 'Tour du parc');
+      const published = await service.publish(sortie, 'Tour du parc', await founderOf(lea));
       expect(published).toEqual({ status: 'published', routeId: expect.any(String) });
       const routeId = published.status === 'published' ? published.routeId : '';
-      expect(await service.publish(sortie, 'Encore')).toEqual({ status: 'already-published', routeId });
+      expect(await service.publish(sortie, 'Encore', await founderOf(lea))).toEqual({
+        status: 'already-published',
+        routeId,
+      });
 
       // Publié sans attendre trois personnes, sans compteur. Sans rayon choisi (APK antérieure à
-      // #210) : 200 m au moins, donc aucun point visible à moins de 100 m.
+      // #210) : la distance des parcours communautaires, ici les 200 m de la carte de Léa, donc
+      // aucun point visible à moins de 100 m.
       const [route] = await service.listNearby(near);
       expect(route).toMatchObject({
         id: routeId,
@@ -429,13 +441,30 @@ describe.skipIf(!url)('bibliothèque de parcours PostGIS', () => {
       await pool.query(`UPDATE players SET account_status = 'active' WHERE id = $1`, [lea]);
       expect(await service.getRoute(routeId)).not.toBeNull();
 
-      // Changement de rayon de la carte, 50 m compris : le parcours publié garde le sien (#210).
-      for (const maskMeters of [1000, 50]) {
-        await pool.query('UPDATE players SET track_mask_meters = $2 WHERE id = $1', [lea, maskMeters]);
-        expect(await service.refreshPublicTraces(lea)).toEqual({ refreshed: 0, failures: [] });
-        expect((await service.getRoute(routeId))?.trace).toEqual(route.trace);
-      }
+      // Changement de rayon de la carte : le parcours publié le suit, comme ses parcours
+      // communautaires (#213). À 1 km, sa boucle de 2 km n'est plus montrée ; à 50 m, il revient
+      // aux 200 m des parcours communautaires, donc au même tracé.
+      await pool.query('UPDATE players SET track_mask_meters = 1000 WHERE id = $1', [lea]);
+      expect(await service.refreshPublicTraces(lea)).toEqual({ refreshed: 1, failures: [] });
+      expect(await stored()).toEqual({ publish_mask_meters: 1000, public_mask_version: MASK_GEOMETRY_VERSION });
+      expect(await service.getRoute(routeId)).toBeNull();
+      await pool.query('UPDATE players SET track_mask_meters = 50 WHERE id = $1', [lea]);
+      expect(await service.refreshPublicTraces(lea)).toEqual({ refreshed: 1, failures: [] });
+      expect(await stored()).toEqual({ publish_mask_meters: 200, public_mask_version: MASK_GEOMETRY_VERSION });
+      expect((await service.getRoute(routeId))?.trace).toEqual(route.trace);
       await pool.query('UPDATE players SET track_mask_meters = 200 WHERE id = $1', [lea]);
+      expect(await service.refreshPublicTraces(lea)).toEqual({ refreshed: 0, failures: [] });
+
+      // Parcours publié avec une autre distance que celle de la carte (#210, avant #213) : le
+      // démarrage le recalcule une fois avec la distance des parcours communautaires.
+      await pool.query(
+        'UPDATE library_routes SET publish_mask_meters = 500, public_mask_meters = 500 WHERE id = $1',
+        [routeId],
+      );
+      expect(await service.refreshPublicTraces()).toEqual({ refreshed: 1, failures: [] });
+      expect(await service.refreshPublicTraces()).toEqual({ refreshed: 0, failures: [] });
+      expect(await stored()).toEqual({ publish_mask_meters: 200, public_mask_version: MASK_GEOMETRY_VERSION });
+      expect((await service.getRoute(routeId))?.trace).toEqual(route.trace);
 
       // Parcours publié avant #210 : la migration 041, rejouée, reprend le rayon de son tracé
       // public, et l'API le recalcule une fois avec les nouvelles proportions.
@@ -453,13 +482,23 @@ describe.skipIf(!url)('bibliothèque de parcours PostGIS', () => {
       expect(await stored()).toEqual({ publish_mask_meters: 200, public_mask_version: MASK_GEOMETRY_VERSION });
       expect((await service.getRoute(routeId))?.trace).toEqual(route.trace);
 
-      // Publié avec « Aucun » : tracé entier, départ compris, et retrait par l'auteur seulement.
+      // Publié avec « Aucun » : tracé entier, départ compris, que la carte ne change pas, et
+      // retrait par l'auteur seulement. Une autre distance que celle de la carte est refusée.
       const secondOuting = await outing(lea, 3000);
-      const second = await service.publish(secondOuting, 'Deuxième boucle', 0);
+      expect(await service.publish(secondOuting, 'Deuxième boucle', await founderOf(lea), 500)).toEqual({
+        status: 'mask-changed',
+        maskMeters: 200,
+      });
+      const second = await service.publish(secondOuting, 'Deuxième boucle', await founderOf(lea), 0);
       const secondId = second.status === 'published' ? second.routeId : '';
       const secondRoute = await service.getRoute(secondId);
       expect(secondRoute?.trace).toHaveLength(1);
       expect(metersBetween(secondRoute!.trace[0][0], secondOuting.coordinates[0])).toBeLessThan(0.5);
+      await pool.query('UPDATE players SET track_mask_meters = 500 WHERE id = $1', [lea]);
+      expect(await service.refreshPublicTraces(lea)).toEqual({ refreshed: 1, failures: [] });
+      expect((await service.getRoute(secondId))?.trace).toEqual(secondRoute?.trace);
+      await pool.query('UPDATE players SET track_mask_meters = 200 WHERE id = $1', [lea]);
+      expect(await service.refreshPublicTraces(lea)).toEqual({ refreshed: 1, failures: [] });
       expect(await service.removePublishedRoute(secondId, hugo)).toBe(false);
       expect(await service.removePublishedRoute(secondId, lea)).toBe(true);
       expect(await service.getRoute(secondId)).toBeNull();
@@ -495,7 +534,7 @@ describe.skipIf(!url)('bibliothèque de parcours PostGIS', () => {
       });
 
       // Compte supprimé : ses parcours publiés partent avec lui.
-      const third = await service.publish(await outing(lea, 6000), 'Troisième boucle');
+      const third = await service.publish(await outing(lea, 6000), 'Troisième boucle', await founderOf(lea));
       const thirdId = third.status === 'published' ? third.routeId : '';
       await pool.query('DELETE FROM players WHERE id = $1', [lea]);
       const { rowCount } = await pool.query('SELECT 1 FROM library_routes WHERE id = $1', [thirdId]);

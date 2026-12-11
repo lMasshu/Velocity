@@ -425,7 +425,8 @@ export function followerThumbnail(
 /**
  * Rayon masqué minimal d'un parcours communautaire, rendu public par l'application et non par
  * son auteur : un rayon de 0 à 100 m, choisi pour ses abonnés, n'y suffit pas. Un parcours
- * que l'auteur publie lui-même garde le rayon qu'il choisit en le publiant (#210).
+ * que l'auteur publie lui-même et masque prend le même (#213) : un autre rayon tirerait un
+ * autre disque, et les cercles de deux rayons se croisent près du départ.
  */
 export const LIBRARY_MIN_MASK_METERS = 200;
 

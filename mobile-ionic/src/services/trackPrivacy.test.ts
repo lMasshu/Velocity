@@ -3,8 +3,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_TRACK_MASK_METERS,
+  LIBRARY_MIN_MASK_METERS,
   MIN_FOLLOWER_TRACE_METERS,
   TRACK_MASK_METERS,
+  publicationMaskMeters,
   toTracePieces,
   trackPrivacyOf,
 } from "./trackPrivacy";
@@ -55,6 +57,17 @@ describe("réglage de la carte des sorties", () => {
     expect(source).toContain(
       `export const MIN_VISIBLE_METERS = ${MIN_FOLLOWER_TRACE_METERS};`,
     );
+  });
+
+  it("publie un parcours masqué avec la distance de la carte, 200 m au moins, comme l'API (#213)", () => {
+    const source = fs.readFileSync(API_TRACK_PRIVACY_PATH, "utf8");
+
+    expect(source).toContain(
+      `export const LIBRARY_MIN_MASK_METERS = ${LIBRARY_MIN_MASK_METERS};`,
+    );
+    expect(TRACK_MASK_METERS.map(publicationMaskMeters)).toEqual([
+      200, 200, 200, 200, 500, 1000,
+    ]);
   });
 
   it("lit le réglage du profil, carte cachée et 200 m par défaut", () => {

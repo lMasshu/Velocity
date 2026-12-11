@@ -249,7 +249,7 @@ describe("Fiche d'un parcours", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/personne|passage/)).not.toBeInTheDocument();
     // Bouts visibles nommés comme ceux d'un parcours communautaire, sans rien promettre
-    // du rayon : son auteur l'a choisi, « Aucun » compris (#210).
+    // du masquage : son auteur a pu le publier en entier avec « Aucun » (#213).
     expect(screen.getByText("Début du tracé")).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -282,7 +282,9 @@ describe("Fiche d'un parcours", () => {
         await screen.findByText("Vélo • Partagé par toi"),
       ).toBeInTheDocument();
       expect(
-        screen.getByText(/Changer le réglage de ta carte ne le modifie pas/),
+        screen.getByText(
+          "Les autres joueurs voient ce tracé masqué avec la distance de ta carte, 200 m au moins, et il suit ce réglage si tu le changes. Publié avec « Aucun », il reste entier.",
+        ),
       ).toBeInTheDocument();
       fireEvent.click(
         screen.getByRole("button", { name: "Retirer de la bibliothèque" }),

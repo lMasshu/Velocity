@@ -23,8 +23,8 @@ export interface PublicRouteTrace {
   /** Morceaux visibles ; vide quand le parcours n'est pas montré. */
   pieces: CoordinatePair[][];
   /**
-   * Rayon masqué appliqué, en mètres. Comparé au réglage de l'auteur pour recalculer un
-   * parcours communautaire ; rayon de publication d'un parcours publié, qui ne le suit pas.
+   * Rayon masqué appliqué, en mètres. Comparé au réglage de l'auteur pour recalculer le
+   * parcours, publié masqué compris (#213) ; 0 pour un parcours publié en entier.
    */
   maskMeters: number;
   /** Proportions du disque (`MASK_GEOMETRY_VERSION`) : une autre version fait recalculer le tracé. */
@@ -53,9 +53,10 @@ export interface PublishRouteInput {
   /** Parcours publiés au plus par joueur. */
   maxPerPlayer: number;
   /**
-   * Parcours tiré de la sortie avec la graine de l'auteur ; `null` si trop peu reste visible.
-   * Le rayon appliqué (`publicTrace.maskMeters`) devient le rayon de publication, enregistré :
-   * un changement ultérieur de la carte de l'auteur ne le modifie pas (#210).
+   * Parcours tiré de la sortie avec la graine de l'auteur, lue sous le verrou ; `null` si trop
+   * peu reste visible. Le rayon appliqué (`publicTrace.maskMeters`) est enregistré : 0 pour un
+   * tracé publié en entier, sinon celui des parcours communautaires de l'auteur, que le
+   * recalcul suit quand il change le réglage de sa carte (#213).
    */
   build: (founder: FounderMask) => NewLibraryRoute | null;
 }
@@ -126,18 +127,18 @@ export interface StalePublicTrace {
   /** Réglage actuel de l'auteur, `null` s'il est inconnu (compte supprimé, parcours ancien). */
   founder: FounderMask | null;
   /**
-   * Rayon choisi par l'auteur en publiant le parcours (#210), à garder tel quel ; `null`
-   * pour un parcours communautaire, masqué selon la carte de son auteur.
+   * Parcours publié en entier par son auteur (« Aucun ») : son tracé reste sans masque. Tout
+   * autre parcours, publié ou communautaire, est masqué selon la carte de son auteur, 200 m au
+   * moins : un seul disque autour de son départ (#213).
    */
-  publishedMaskMeters: number | null;
+  entire: boolean;
 }
 
 /**
  * Recalcul des tracés publics périmés : manquants (créés avant #120), calculés avec d'autres
- * proportions du disque (version autre que `maskVersion`, #210) ou, pour un parcours
- * communautaire, d'un rayon appliqué autre que max(`minMaskMeters`, rayon actuel de
- * l'auteur). Un parcours publié garde le rayon choisi en le publiant, et un auteur inconnu ne
- * rend jamais périmé le rayon d'un tracé déjà calculé.
+ * proportions du disque (version autre que `maskVersion`, #210) ou d'un rayon appliqué autre
+ * que max(`minMaskMeters`, rayon actuel de l'auteur), 0 pour un parcours publié en entier
+ * (#213). Un auteur inconnu ne rend jamais périmé le rayon d'un tracé déjà calculé.
  */
 export interface PublicTraceRefresh {
   minMaskMeters: number;

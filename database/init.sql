@@ -537,9 +537,10 @@ CREATE INDEX IF NOT EXISTS library_routes_publisher_idx ON library_routes (publi
 CREATE INDEX IF NOT EXISTS library_routes_published_at_idx
     ON library_routes (published_at DESC) WHERE publisher_id IS NOT NULL;
 
--- Masquage proportionné (#210) : rayon choisi par l'auteur en publiant, gardé quel que soit
--- ensuite le réglage de sa carte, et version des proportions du disque du tracé public.
--- Voir database/migrations/041_masquage_proportionne.sql.
+-- Masquage proportionné (#210) : rayon du tracé public d'un parcours publié, et version des
+-- proportions du disque du tracé public. Depuis #213, un parcours publié masqué suit la carte
+-- de son auteur (200 m au moins), recalculé comme ses parcours communautaires : seul 0, publié
+-- en entier, reste un choix de publication. Voir database/migrations/041_masquage_proportionne.sql.
 ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS publish_mask_meters SMALLINT
     CHECK (publish_mask_meters IN (0, 50, 100, 200, 500, 1000));
 ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS public_mask_version SMALLINT;
