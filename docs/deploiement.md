@@ -704,10 +704,12 @@ Dépôt Borg chiffré sur **VM1** (`/var/backups/borg`), alimenté chaque nuit �
 
 Le code et les images Docker ne sont pas sauvegardés : git et le déploiement les reconstruisent.
 
-- **Taille** : environ 0,7 Mo par sauvegarde au départ ; les nuits suivantes n'ajoutent que ce qui a changé.
+- **Taille** : environ 0,7 Mo par sauvegarde : une base de quelques Mo tient dans un ou deux blocs Borg, la déduplication joue peu à cette taille. Moins de 25 Mo pour 30 jours.
 - **Quota de 2 Go** (`borg init --storage-quota`) : au-delà, Borg refuse d'écrire, le disque de VM1 n'est jamais rempli.
 - **Rétention** : 30 sauvegardes quotidiennes (`keep_daily: 30`), puis suppression (RGPD).
 - **Vérifications** : dépôt chaque semaine, archives chaque mois (`checks`).
+- **Test de restauration** le 1er de chaque mois à 04:30 (`/usr/local/sbin/stride-restore-test`, journal `journalctl -t stride-restore-test`) : dernière sauvegarde restaurée dans un conteneur `postgis` jetable sans réseau, puis comparée à la production.
+- **Supervision** : chaque sauvegarde et chaque test réussis écrivent leur heure dans `/var/lib/node_exporter/textfile` ; une alerte part si la sauvegarde a plus de 26 h ou le test plus de 35 jours.
 
 **Installer ou mettre à jour** (idempotent) :
 1. 🟨 VM2 : `sudo bash export-config-vm2.sh <utilisateur>` (copie de `infrastructure/deploy/backup/`).
@@ -730,4 +732,41 @@ sudo borgmatic extract --archive latest --path root/.borgmatic --destination /tm
 # Dump : /tmp/restore/root/.borgmatic/postgresql_databases/10.10.0.2/stride_quest
 pg_restore -h 10.10.0.2 -U stride_admin -d <base cible> --no-owner --no-privileges <dump>
 ```
-Le test de restauration complet se relance avec `install-vm1.sh` (étape 7 du script).
+Le test de restauration complet se relance à la main : 🟦 `sudo stride-restore-test`.
+
+## Supervision (Prometheus, Grafana, Alertmanager)
+
+Hébergée sur **VM2** (`/opt/stride-monitoring`, fichiers dans `infrastructure/deploy/vm2/monitoring/`) :
+VM2 n'est pas exposée et surveille VM1. Prometheus **va chercher** les mesures de VM1 par le tunnel
+WireGuard ; VM1 n'a aucun accès à la supervision. Aucun port sur le réseau : Grafana (3000),
+Prometheus (9090) et Alertmanager (9093) n'écoutent que sur `127.0.0.1` de VM2.
+
+| Mesure | Collecteur |
+|---|---|
+| CPU, mémoire, disque des 2 VMs | `node-exporter` (VM1 : `10.10.0.1:9100`) |
+| CPU et mémoire de chaque conteneur | `cadvisor` (VM1 : `10.10.0.1:8081`) |
+| File des défis collectifs, workers connectés | plugin Prometheus de RabbitMQ (`10.10.0.1:15692`) |
+| Disponibilité et temps de réponse de l'API et du panel | sonde `blackbox` (HTTPS, CA du projet) |
+| Âge de la dernière sauvegarde et du dernier test de restauration | fichiers texte de borgmatic (VM1) |
+
+Les collecteurs de VM1 sont dans son compose (réseau hôte, écoute sur le tunnel seulement) ;
+`supervision-vm1.sh` ouvre 9100 et 8081 à `10.10.0.2` sur `wg0` et fait démarrer Docker après le tunnel.
+Historique : 15 jours ou 2 Go. L'API n'expose pas de métriques : ses erreurs 500 ne sont pas comptées,
+seule sa disponibilité l'est.
+
+**Alertes Discord** (`alerts.yml`) : cible injoignable, site indisponible, disque < 15 %, mémoire < 10 %,
+conteneur manquant (VM1) ou PostgreSQL arrêté, aucun worker sur la file, file bloquée,
+sauvegarde ou test de restauration en retard. Envoi sortant uniquement, sans données de joueurs.
+L'URL du webhook est un secret : `/opt/stride-monitoring/secrets/discord_webhook` (440, lisible
+par Alertmanager seulement). Limite : si VM2 tombe, aucune alerte ne part.
+
+**Installer ou mettre à jour** :
+1. 🟦 VM1 : `sudo bash supervision-vm1.sh` (une fois), puis déployer le compose de VM1.
+2. Copier `infrastructure/deploy/vm2/monitoring/` sur VM2 et `ca.crt` (public) dans son dossier `blackbox/`.
+3. 🟨 VM2 : `sudo bash install.sh` depuis cette copie. La 1re fois, il demande l'URL du webhook
+   (saisie masquée) et génère le mot de passe Grafana (`/opt/stride-monitoring/.env`). Il vérifie
+   les configurations, démarre la pile, liste les cibles et envoie une alerte de test sur Discord.
+
+**Ouvrir Grafana** depuis le PC (VPN IUT) : `ssh -N -L 3000:127.0.0.1:3000 sae-vm2`, puis
+<http://localhost:3000> (utilisateur `admin`, mot de passe : 🟨 `sudo cat /opt/stride-monitoring/.env`),
+tableau « Stride Quest — supervision ». Même principe pour Prometheus (9090) et Alertmanager (9093).
