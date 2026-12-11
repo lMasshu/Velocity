@@ -24,7 +24,7 @@ export interface MapTraceProjection extends TraceProjection {
   camera: string;
 }
 
-export type TraceVariant = "card" | "hero";
+export type TraceVariant = "card" | "hero" | "pinned";
 
 export interface TraceFrame {
   width: number;
@@ -34,12 +34,15 @@ export interface TraceFrame {
 }
 
 /**
- * Cadre du dessin, identique à celui de l'image Mapbox (servie en @2x) : vignette des
- * listes et grande carte du détail d'une sortie.
+ * Cadre du dessin, identique à celui de l'image Mapbox (servie en @2x) et aux proportions
+ * de la carte affichée (`ActivityTrace` en tire son `aspect-ratio`) : vignette des listes,
+ * grande carte du détail d'une sortie, et cette carte épinglée au-dessus des graphiques,
+ * plus basse pour leur laisser la place.
  */
 export const TRACE_FRAMES: Record<TraceVariant, TraceFrame> = {
   card: { width: 640, height: 256, maxPoints: 200 },
   hero: { width: 640, height: 400, maxPoints: 400 },
+  pinned: { width: 640, height: 280, maxPoints: 400 },
 };
 
 /** Marge autour du tracé, en points du cadre : les extrémités restent dans l'image. */

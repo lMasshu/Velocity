@@ -83,9 +83,10 @@
 }
 
 /* Téléphone en portrait : la carte reste épinglée en haut pendant qu'on lit les
-   graphiques, et elle est plus basse (≈ 160 px de haut sur 390 px de large) pour que la
-   carte et les deux courbes (≈ 420 px) tiennent ensemble entre la barre du haut et
-   les onglets, même sur un petit téléphone. */
+   graphiques, et elle est plus basse (cadre `pinned`, 16/7 : ≈ 160 px de haut sur 390 px
+   de large) pour que la carte et les deux courbes (≈ 420 px) tiennent ensemble entre la
+   barre du haut et les onglets, même sur un petit téléphone. Ses proportions viennent du
+   cadre, pas d'ici : l'image Mapbox et le tracé sont calculés pour elles. */
 .sq-activity-detail-explore--pinned .sq-activity-detail-map {
   position: sticky;
   top: 0;
@@ -93,10 +94,6 @@
   padding-top: var(--sq-space-1);
   margin-top: calc(-1 * var(--sq-space-1));
   background: var(--sq-bg-base);
-}
-
-.sq-activity-detail-explore--pinned .sq-activity-preview--hero {
-  aspect-ratio: 16 / 7;
 }
 
 /* Téléphone à l'horizontale : trop peu de hauteur pour épingler quoi que ce soit. */

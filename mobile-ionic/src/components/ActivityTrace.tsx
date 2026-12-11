@@ -19,7 +19,10 @@ export interface ActivityTraceProps {
   portions?: TracePortion[];
   label: string;
   className?: string;
-  /** `hero` : grande carte du détail d'une sortie ; `card` : vignette. */
+  /**
+   * `hero` : grande carte du détail d'une sortie ; `pinned` : la même, plus basse, épinglée
+   * au-dessus des graphiques ; `card` : vignette.
+   */
   variant?: TraceVariant;
   /** Position pointée sur les graphiques, projetée avec la même caméra que le tracé. */
   cursor?: TracePoint | null;
@@ -144,7 +147,7 @@ const ActivityTrace: React.FC<ActivityTraceProps> = ({
   const cursorPoint = cursor ? projection.project(cursor) : null;
   const classes = [
     "sq-activity-preview",
-    variant === "hero" ? "sq-activity-preview--hero" : "",
+    variant === "card" ? "" : "sq-activity-preview--hero",
     showMap && resolvedMapTheme === "dark"
       ? "sq-activity-preview--dark-map"
       : "",
@@ -153,8 +156,13 @@ const ActivityTrace: React.FC<ActivityTraceProps> = ({
     .filter(Boolean)
     .join(" ");
 
+  // Les proportions viennent du cadre, jamais d'une feuille de style : l'image Mapbox,
+  // demandée à ses dimensions, s'étirerait sinon sous le tracé (`meet`).
   return (
-    <div className={classes}>
+    <div
+      className={classes}
+      style={{ aspectRatio: `${frame.width} / ${frame.height}` }}
+    >
       {showMap && (
         <img
           key={imageUrl}
