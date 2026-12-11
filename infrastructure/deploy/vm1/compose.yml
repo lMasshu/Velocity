@@ -132,8 +132,8 @@ services:
       start_period: 60s
     networks: [backend]
 
-  # Services pas encore écrits par les devs : activés avec COMPOSE_PROFILES=realtime dans le .env
-  # quand apps/ws et apps/workers existeront (même contrat que l'API, voir node-app.Dockerfile).
+  # Service pas encore écrit par les devs : activé avec COMPOSE_PROFILES=realtime dans le .env
+  # quand apps/ws existera (même contrat que l'API, voir node-app.Dockerfile).
   ws:
     <<: *node
     profiles: [realtime]
@@ -150,9 +150,12 @@ services:
       JWT_SECRET: ${JWT_SECRET:?}
       REDIS_URL: redis://:${REDIS_PASSWORD:?}@${DB_HOST:?}:6379
 
+  # Worker des défis collectifs : relaie les lots de raid_jobs (PostgreSQL) vers RabbitMQ et les
+  # applique. Toujours démarré, il reste inactif tant que l'API a RAID_WORKER_ENABLED=false.
+  # Ne jamais passer l'API à true sans lui : les lots attendraient (sans être perdus).
+  # Plusieurs copies possibles (--scale workers=2) : SKIP LOCKED évite de traiter un lot deux fois.
   workers:
     <<: *node
-    profiles: [realtime]
     build:
       context: ../../..
       dockerfile: infrastructure/deploy/node-app.Dockerfile
@@ -163,8 +166,9 @@ services:
     environment:
       NODE_ENV: production
       AMQP_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672
-      REDIS_URL: redis://:${REDIS_PASSWORD:?}@${DB_HOST:?}:6379
       DATABASE_URL: postgres://stride_app:${APP_DB_PASSWORD:?}@${DB_HOST:?}:5432/${POSTGRES_DB:?}
+    mem_limit: 256m
+    memswap_limit: 256m
     depends_on:
       rabbitmq:
         condition: service_healthy
