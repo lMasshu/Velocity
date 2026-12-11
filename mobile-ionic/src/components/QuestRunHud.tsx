@@ -416,7 +416,7 @@ const QuestRunHud: React.FC<QuestRunHudProps> = ({
             <p role="alert">
               {needsConfirmation
                 ? "Confirmation impossible."
-                : "Abandon impossible. Réessayez."}
+                : "Abandon impossible. Réessaie."}
               {needsConfirmation && (
                 <>
                   {" "}

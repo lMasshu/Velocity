@@ -2,7 +2,7 @@ import type { SportType } from "./activityStats";
 import type { PracticedSport } from "./practicedSports";
 import { RECORDABLE_SPORTS } from "./workoutSport";
 
-/** Nombre maximal de sports dans « Vos favoris ». */
+/** Nombre maximal de sports dans « Tes favoris ». */
 export const MAX_FAVORITE_SPORTS = 3;
 
 /**
@@ -29,7 +29,7 @@ const PRACTICED_TO_RECORDABLE: Record<PracticedSport, SportType[]> = {
 const RECORDABLE_IDS = RECORDABLE_SPORTS.map((sport) => sport.id);
 
 /**
- * « Vos favoris » : d'abord le sport pratiqué (ses disciplines pour un sport enchaîné),
+ * « Tes favoris » : d'abord le sport pratiqué (ses disciplines pour un sport enchaîné),
  * puis les sports enregistrés le plus souvent, jusqu'à 3 sports.
  */
 export function favoriteSports(

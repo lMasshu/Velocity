@@ -48,7 +48,7 @@ export function useLibraryRouteRemoval(
       } else {
         showToast({
           message:
-            "Impossible de retirer le parcours. Vérifiez votre connexion et réessayez.",
+            "Impossible de retirer le parcours. Vérifie ta connexion et réessaie.",
           tone: "error",
         });
       }
@@ -61,7 +61,7 @@ export function useLibraryRouteRemoval(
     <IonAlert
       isOpen={target !== undefined}
       header="Retirer ce parcours de la bibliothèque ?"
-      message="Les autres joueurs ne le verront plus. Votre sortie reste dans votre historique."
+      message="Les autres joueurs ne le verront plus. Ta sortie reste dans ton historique."
       onDidDismiss={() => {
         const routeId = confirmed.current;
         confirmed.current = undefined;

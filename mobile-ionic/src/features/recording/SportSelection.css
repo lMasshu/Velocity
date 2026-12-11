@@ -24,7 +24,7 @@
   color: var(--sq-text-muted);
 }
 
-/* Groupes « Vos favoris » et « Autres sports ». */
+/* Groupes « Tes favoris » et « Autres sports ». */
 .sq-sport-selection-group h2 {
   margin: 0 0 8px;
   font-size: 0.85rem;

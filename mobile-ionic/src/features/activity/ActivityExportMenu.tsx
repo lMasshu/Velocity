@@ -66,7 +66,7 @@ const STATUS_MESSAGES: Partial<Record<ExportState["state"], string>> = {
   sending: "Envoi vers Strava en cours…",
   processing: "Envoi vers Strava en cours…",
   unknown: "Résultat à vérifier dans Strava.",
-  failed: "Échec de l’envoi. Vous pouvez réessayer.",
+  failed: "Échec de l’envoi. Tu peux réessayer.",
 };
 
 export interface ActivityExportMenuProps {
@@ -133,7 +133,7 @@ function ExportMenu({
       });
     } else if (exportStatus.state === "failed") {
       showToast({
-        message: "Échec de l’envoi vers Strava. Vous pouvez réessayer.",
+        message: "Échec de l’envoi vers Strava. Tu peux réessayer.",
         tone: "error",
       });
     }

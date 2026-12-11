@@ -17,7 +17,7 @@ export default function LegalLinks() {
 export function LegalConsent() {
   return (
     <p className="legal-consent">
-      En continuant, vous acceptez nos{" "}
+      En continuant, tu acceptes nos{" "}
       <a href="/legal.html#conditions">conditions d’utilisation</a> et notre{" "}
       <a href="/privacypolicy.html">politique de confidentialité</a>.
     </p>

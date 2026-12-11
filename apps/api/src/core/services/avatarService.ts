@@ -47,7 +47,7 @@ export function detectImageMime(bytes: Buffer): AvatarMime | null {
 export function decodeAvatar(dataUrl: string): AvatarImage {
   const match = DATA_URL.exec(dataUrl);
   if (!match) {
-    throw new InvalidAvatarError('Format non pris en charge : utilisez une image JPEG, PNG ou WebP.');
+    throw new InvalidAvatarError('Format non pris en charge : utilise une image JPEG, PNG ou WebP.');
   }
   const declared = match[1] as AvatarMime;
   const bytes = Buffer.from(match[2], 'base64');

@@ -356,7 +356,7 @@ describe("duels de l'équipe", () => {
 
     expect(
       await screen.findByText(
-        "Défie une autre équipe avec « Proposer un duel » : la distance cumulée de vos participants désignera l’équipe gagnante.",
+        "Défie une autre équipe avec « Proposer un duel » : la distance cumulée des participants de chaque équipe désignera l’équipe gagnante.",
       ),
     ).toBeInTheDocument();
     const toggle = screen.getByRole("button", { name: "Proposer un duel" });

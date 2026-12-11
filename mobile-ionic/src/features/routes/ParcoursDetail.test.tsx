@@ -222,7 +222,7 @@ describe("Fiche d'un parcours", () => {
     expect(
       await screen.findByText("Rue de la Gare, Meximieux"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/à 400 m de vous/)).toBeInTheDocument();
+    expect(screen.getByText(/à 400 m de toi/)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Retour aux parcours" }),
     ).toHaveAttribute("href", "/parcours?rayon=5");
@@ -279,10 +279,10 @@ describe("Fiche d'un parcours", () => {
       renderDetail(`/parcours/${ID}`);
 
       expect(
-        await screen.findByText("Vélo • Partagé par vous"),
+        await screen.findByText("Vélo • Partagé par toi"),
       ).toBeInTheDocument();
       expect(
-        screen.getByText(/Changer le réglage de votre carte ne le modifie pas/),
+        screen.getByText(/Changer le réglage de ta carte ne le modifie pas/),
       ).toBeInTheDocument();
       fireEvent.click(
         screen.getByRole("button", { name: "Retirer de la bibliothèque" }),

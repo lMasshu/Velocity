@@ -56,7 +56,7 @@ export function registerPasskeyRoutes(app: FastifyInstance, deps: {
     if (age < 0 || age > 5 * 60) {
       return reply.status(403).send({
         code: 'RECENT_SIGN_IN_REQUIRED',
-        error: 'Reconnectez-vous pour modifier vos clés d’accès.',
+        error: 'Reconnecte-toi pour modifier tes clés d’accès.',
       });
     }
   };
@@ -153,7 +153,7 @@ export function registerPasskeyRoutes(app: FastifyInstance, deps: {
       ? await passkeys.remove(req.user.sub, parsed.data.id, deps.googleLoginAvailable)
       : 'missing';
     if (result === 'removed') return reply.status(204).send();
-    if (result === 'last') return reply.status(409).send({ error: 'Conservez au moins une méthode de connexion.' });
+    if (result === 'last') return reply.status(409).send({ error: 'Conserve au moins une méthode de connexion.' });
     return reply.status(404).send({ error: 'Clé d’accès introuvable.' });
   });
 }

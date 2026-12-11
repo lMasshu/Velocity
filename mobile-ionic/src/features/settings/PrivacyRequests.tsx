@@ -34,9 +34,9 @@ type Load<T> =
 /** Message lisible : un délai dépassé ou un réseau coupé ne doit pas afficher une erreur technique. */
 function describeFailure(failure: unknown, fallback: string): string {
   if (failure instanceof DOMException && failure.name === "TimeoutError")
-    return "Le serveur ne répond pas. Vérifiez votre connexion puis réessayez.";
+    return "Le serveur ne répond pas. Vérifie ta connexion puis réessaie.";
   if (failure instanceof TypeError)
-    return "Connexion impossible. Vérifiez votre réseau puis réessayez.";
+    return "Connexion impossible. Vérifie ton réseau puis réessaie.";
   if (failure instanceof Error && failure.message) return failure.message;
   return fallback;
 }
@@ -109,7 +109,7 @@ export default function PrivacyRequests() {
         state: "error",
         message: describeFailure(
           failure,
-          "Impossible de charger vos demandes.",
+          "Impossible de charger tes demandes.",
         ),
       });
     }
@@ -133,8 +133,8 @@ export default function PrivacyRequests() {
       setDetail("");
       setMessage(
         status === "confirmation_pending"
-          ? "Ouvrez le lien reçu par e-mail pour confirmer votre demande."
-          : "Votre demande a été enregistrée.",
+          ? "Ouvre le lien reçu par e-mail pour confirmer ta demande."
+          : "Ta demande a été enregistrée.",
       );
       void loadHistory();
     } catch (failure) {
@@ -153,7 +153,7 @@ export default function PrivacyRequests() {
       await apiClient.confirmPrivacyErasure(token);
       navigate({ search, hash: "" }, { replace: true });
       setMessage(
-        "Votre demande de suppression est confirmée. L’équipe doit encore la traiter.",
+        "Ta demande de suppression est confirmée. L’équipe doit encore la traiter.",
       );
       void loadHistory();
     } catch (failure) {
@@ -175,7 +175,7 @@ export default function PrivacyRequests() {
     try {
       await apiClient.addPrivacySupplement(id, value);
       form.reset();
-      setMessage("Votre complément a été envoyé.");
+      setMessage("Ton complément a été envoyé.");
       void loadHistory();
     } catch (failure) {
       setError(describeFailure(failure, "Impossible d’envoyer le complément."));
@@ -236,8 +236,8 @@ export default function PrivacyRequests() {
       <IonContent className="settings-page-content">
         <main className="settings-container privacy-page">
           <p className="privacy-intro">
-            Consultez, corrigez ou supprimez les données liées à votre compte.
-            Chaque demande reçoit une réponse dans l’application.
+            Consulte, corrige ou supprime les données liées à ton compte. Chaque
+            demande reçoit une réponse dans l’application.
           </p>
 
           {configuration.state === "loading" && (
@@ -262,16 +262,14 @@ export default function PrivacyRequests() {
 
           {config?.pilot && (
             <p className="privacy-notice">
-              Recette : utilisez uniquement un compte de test autorisé.
+              Recette : utilise uniquement un compte de test autorisé.
             </p>
           )}
 
           {config?.enabled === false && (
             <p className="privacy-notice">
               Les demandes en ligne ne sont pas encore ouvertes.
-              {config.contact
-                ? " Vous pouvez écrire à l’adresse ci-dessous."
-                : ""}
+              {config.contact ? " Tu peux écrire à l’adresse ci-dessous." : ""}
             </p>
           )}
 
@@ -284,8 +282,8 @@ export default function PrivacyRequests() {
                 >
                   <h2 id="privacy-confirm-title">Confirmer la suppression</h2>
                   <p>
-                    Confirmez que vous avez demandé la suppression de votre
-                    compte. L’accès sera bloqué dès la validation par l’équipe.
+                    Confirme que tu as demandé la suppression de ton compte.
+                    L’accès sera bloqué dès la validation par l’équipe.
                   </p>
                   <button
                     type="button"
@@ -336,12 +334,12 @@ export default function PrivacyRequests() {
                       onChange={(event) => setDetail(event.target.value)}
                     />
                     <p id="privacy-detail-help" className="privacy-help">
-                      N’indiquez ni mot de passe ni donnée de santé.
+                      N’indique ni mot de passe ni donnée de santé.
                     </p>
                   </div>
                   {kind === "erasure" && (
                     <p className="privacy-help privacy-help--warning">
-                      Un e-mail de confirmation vous sera envoyé. La suppression
+                      Un e-mail de confirmation te sera envoyé. La suppression
                       est définitive une fois traitée.
                     </p>
                   )}
@@ -379,7 +377,7 @@ export default function PrivacyRequests() {
                 {history.state === "loading" && (
                   <p className="privacy-state" role="status">
                     <span className="privacy-spinner" aria-hidden="true" />
-                    Chargement de vos demandes…
+                    Chargement de tes demandes…
                   </p>
                 )}
                 {history.state === "error" && (
@@ -430,7 +428,7 @@ export default function PrivacyRequests() {
                           >
                             <div className="privacy-field">
                               <label htmlFor={`supplement-${request.id}`}>
-                                Votre complément
+                                Ton complément
                               </label>
                               <textarea
                                 id={`supplement-${request.id}`}
@@ -492,7 +490,7 @@ export default function PrivacyRequests() {
               </p>
             )}
             <a href="/privacypolicy.html#droits">
-              Politique de confidentialité et vos droits
+              Politique de confidentialité et tes droits
             </a>
           </footer>
         </main>

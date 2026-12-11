@@ -195,10 +195,10 @@ const SportSelection: React.FC = () => {
               className="sq-sport-selection-group"
               aria-labelledby="sport-favorites-heading"
             >
-              <h2 id="sport-favorites-heading">Vos favoris</h2>
+              <h2 id="sport-favorites-heading">Tes favoris</h2>
               <SportPicker
                 variant="cards"
-                label="Vos favoris"
+                label="Tes favoris"
                 options={favorites}
                 value={sport}
                 onChange={chooseSport}

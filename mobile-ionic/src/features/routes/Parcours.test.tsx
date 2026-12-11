@@ -162,7 +162,7 @@ describe("Bibliothèque de parcours", () => {
     expect(card).not.toHaveTextContent("personne");
     expect(
       screen.getByRole("link", { name: /Mon tour du lac/ }),
-    ).toHaveTextContent("Partagé par vous");
+    ).toHaveTextContent("Partagé par toi");
   });
 
   it("se relit après une publication ou un retrait", async () => {
@@ -284,7 +284,7 @@ describe("Bibliothèque de parcours", () => {
     const list = vi.spyOn(apiClient, "getLibraryRoutes");
     renderList();
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Autorisez la localisation",
+      "Autorise la localisation",
     );
     fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
     expect(retry).toHaveBeenCalled();

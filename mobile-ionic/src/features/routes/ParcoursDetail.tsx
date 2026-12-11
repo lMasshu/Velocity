@@ -46,7 +46,7 @@ function maskNotice(route: LibraryRouteDto): string {
   if (route.source === "community")
     return "Le départ et l’arrivée de la personne qui a créé ce parcours restent masqués pour protéger son domicile : le tracé commence et s’arrête à au moins 100 m de ces points.";
   if (route.mine)
-    return "Les autres joueurs voient ce tracé avec la distance masquée choisie en le publiant, ou en entier si vous avez choisi « Aucun ». Changer le réglage de votre carte ne le modifie pas.";
+    return "Les autres joueurs voient ce tracé avec la distance masquée choisie en le publiant, ou en entier si tu as choisi « Aucun ». Changer le réglage de ta carte ne le modifie pas.";
   return "Le membre qui a partagé ce parcours a choisi ce qui reste masqué autour de son départ et de son arrivée.";
 }
 
@@ -246,7 +246,7 @@ export default function ParcoursDetail(): React.JSX.Element {
                     </>
                   ) : route.source === "published" ? (
                     route.mine ? (
-                      "Partagé par vous"
+                      "Partagé par toi"
                     ) : (
                       SHARED_ROUTE_LABEL
                     )
@@ -291,7 +291,7 @@ export default function ParcoursDetail(): React.JSX.Element {
                     {distanceFromMe !== null && (
                       <span className="sq-route-detail-muted">
                         {" "}
-                        ({distanceFromMeLabel(distanceFromMe)} de vous)
+                        ({distanceFromMeLabel(distanceFromMe)} de toi)
                       </span>
                     )}
                   </dd>
@@ -326,7 +326,7 @@ export default function ParcoursDetail(): React.JSX.Element {
         <IonFooter className="sq-route-detail-footer">
           {workoutInProgress && (
             <p className="sq-route-detail-muted" id="route-launch-hint">
-              Une sortie est déjà en cours : terminez-la avant d’en lancer une
+              Une sortie est déjà en cours : termine-la avant d’en lancer une
               autre.
             </p>
           )}

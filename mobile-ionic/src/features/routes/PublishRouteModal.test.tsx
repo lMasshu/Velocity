@@ -123,7 +123,7 @@ describe("publier une sortie dans la bibliothèque (#203)", () => {
       .spyOn(apiClient, "publishRoute")
       .mockRejectedValueOnce(
         new ApiError(
-          "Vous avez publié 20 parcours, le maximum : retirez-en un pour en publier un autre.",
+          "Tu as publié 20 parcours, le maximum : retires-en un pour en publier un autre.",
           409,
           "ROUTE_PUBLISH_LIMIT",
         ),
@@ -246,7 +246,7 @@ describe("distance masquée choisie à la publication (#210)", () => {
       .spyOn(apiClient, "getRoutePreview")
       .mockRejectedValueOnce(
         new ApiError(
-          "Avec cette distance masquée, il resterait moins de 200 m de tracé visible. Choisissez une distance plus petite ci-dessus, ou « Aucun » pour publier le tracé entier.",
+          "Avec cette distance masquée, il resterait moins de 200 m de tracé visible. Choisis une distance plus petite ci-dessus, ou « Aucun » pour publier le tracé entier.",
           422,
           "ROUTE_TOO_SHORT_VISIBLE",
         ),
@@ -295,7 +295,7 @@ describe("distance masquée choisie à la publication (#210)", () => {
     ).not.toBeInTheDocument();
     // Carte montrée sans masquage : aucun second disque à croiser, donc pas d'écart signalé.
     expect(
-      within(dialog).queryByText(/diffère de celui de votre carte/),
+      within(dialog).queryByText(/diffère de celui de ta carte/),
     ).not.toBeInTheDocument();
   });
 
@@ -306,7 +306,7 @@ describe("distance masquée choisie à la publication (#210)", () => {
     fireEvent.click(radius(dialog, "Aucun"));
     expect(
       await within(dialog).findByText(
-        "Le tracé sera publié en entier : votre départ et votre arrivée seront visibles par tous les joueurs.",
+        "Le tracé sera publié en entier : ton départ et ton arrivée seront visibles par tous les joueurs.",
       ),
     ).toBeInTheDocument();
     // Lu avec le groupe des distances, au moment du choix.
@@ -317,14 +317,14 @@ describe("distance masquée choisie à la publication (#210)", () => {
     ).toHaveAccessibleDescription(/publié en entier/);
   });
 
-  it("précise « pas seulement par vos abonnés » quand la carte leur est montrée", async () => {
+  it("précise « pas seulement par tes abonnés » quand la carte leur est montrée", async () => {
     vi.spyOn(apiClient, "getRoutePreview").mockResolvedValue([COORDINATES]);
 
     const { dialog } = renderModal({ visibility: "followers", maskMeters: 0 });
     fireEvent.click(radius(dialog, "Aucun"));
     expect(
       await within(dialog).findByText(
-        "Le tracé sera publié en entier : votre départ et votre arrivée seront visibles par tous les joueurs, pas seulement par vos abonnés.",
+        "Le tracé sera publié en entier : ton départ et ton arrivée seront visibles par tous les joueurs, pas seulement par tes abonnés.",
       ),
     ).toBeInTheDocument();
   });
@@ -342,7 +342,7 @@ describe("distance masquée choisie à la publication (#210)", () => {
     fireEvent.click(radius(dialog, "50 m"));
     expect(
       await within(dialog).findByText(
-        "À 50 m, la zone cachée est petite : votre départ se devine à quelques dizaines de mètres près.",
+        "À 50 m, la zone cachée est petite : ton départ se devine à quelques dizaines de mètres près.",
       ),
     ).toBeInTheDocument();
   });
@@ -352,12 +352,12 @@ describe("distance masquée choisie à la publication (#210)", () => {
     const shown = renderModal({ visibility: "followers", maskMeters: 200 });
     await findPreview(shown.dialog);
     expect(
-      within(shown.dialog).queryByText(/diffère de celui de votre carte/),
+      within(shown.dialog).queryByText(/diffère de celui de ta carte/),
     ).not.toBeInTheDocument();
 
     fireEvent.click(radius(shown.dialog, "500 m"));
     expect(
-      await within(shown.dialog).findByText(/diffère de celui de votre carte/),
+      await within(shown.dialog).findByText(/diffère de celui de ta carte/),
     ).toBeInTheDocument();
   });
 
@@ -369,7 +369,7 @@ describe("distance masquée choisie à la publication (#210)", () => {
     fireEvent.click(radius(dialog, "500 m"));
     await findPreview(dialog);
     expect(
-      within(dialog).queryByText(/diffère de celui de votre carte/),
+      within(dialog).queryByText(/diffère de celui de ta carte/),
     ).not.toBeInTheDocument();
   });
 });

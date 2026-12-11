@@ -155,9 +155,9 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
         if (title == null || ("messages".equals(category) && !isUuid(peer))) return;
         // Texte générique : le contenu d'un message ne transite jamais par FCM.
         String text = switch (category) {
-            case "messages" -> "Appuyez pour ouvrir la conversation.";
-            case "quests" -> "Un défi Distance vous attend aujourd’hui. Appuyez pour le découvrir.";
-            default -> "Participez à l’objectif commun depuis l’onglet Défis.";
+            case "messages" -> "Appuie pour ouvrir la conversation.";
+            case "quests" -> "Un défi Distance t’attend aujourd’hui. Appuie pour le découvrir.";
+            default -> "Participe à l’objectif commun depuis l’onglet Défis.";
         };
         long expires;
         try {
@@ -215,7 +215,7 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
             var senderBuilder = new Person.Builder().setName(fromFriend ? senderName : "Velocity").setKey(slot);
             if (logo != null) senderBuilder.setIcon(IconCompat.createWithBitmap(logo));
             Person sender = senderBuilder.build();
-            String line = fromFriend ? "Vous a envoyé un message." : title + "\n" + text;
+            String line = fromFriend ? "T’a envoyé un message." : title + "\n" + text;
             var conversation = new NotificationCompat.MessagingStyle(new Person.Builder().setName("Vous").build())
                 .addMessage(line, System.currentTimeMillis(), sender);
             notification.setPublicVersion(publicVersion)

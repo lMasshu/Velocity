@@ -144,7 +144,7 @@ describe("Profile Page", () => {
       "+31 points de progression",
     );
     expect(gain.closest("article")).not.toHaveTextContent(/\bXP\b/);
-    expect(screen.getByText("Vos dernières sorties")).toBeInTheDocument();
+    expect(screen.getByText("Tes dernières sorties")).toBeInTheDocument();
 
     // L'aria-label remplace le contenu du lien : chaque sortie associe son propre
     // gain en toutes lettres par aria-describedby, jamais « pts ».

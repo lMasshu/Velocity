@@ -242,7 +242,7 @@ describe("Bibliothèque vers fiche de parcours", () => {
     cy.contains("ion-action-sheet button", "Voir le parcours publié").click();
     cy.location("pathname").should("eq", `/parcours/${PUBLISHED_ID}`);
     cy.get(".sq-route-detail h1").should("have.text", "Boucle du jardin");
-    cy.contains(".sq-route-detail", "Partagé par vous").should("be.visible");
+    cy.contains(".sq-route-detail", "Partagé par toi").should("be.visible");
 
     cy.contains("button", "Retirer de la bibliothèque").click();
     cy.contains("ion-alert:not(.overlay-hidden) button", "Retirer").click();

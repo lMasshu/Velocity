@@ -48,9 +48,9 @@ export interface PublishRouteModalProps {
 }
 
 const NETWORK_ERROR =
-  "Publication impossible pour le moment. Vérifiez votre connexion et réessayez.";
+  "Publication impossible pour le moment. Vérifie ta connexion et réessaie.";
 const RATE_LIMIT_ERROR =
-  "Trop de publications d’affilée. Réessayez dans une minute.";
+  "Trop de publications d’affilée. Réessaie dans une minute.";
 const MISSING_ACTIVITY_ERROR =
   "Cette sortie est introuvable. Elle a peut-être été supprimée.";
 const TOO_SHORT_CODE = "ROUTE_TOO_SHORT_VISIBLE";
@@ -67,11 +67,11 @@ const PUBLISH_REFUSAL_CODES = new Set([
 ]);
 
 const MASKED_LEGEND =
-  "En trait plein, ce que verront les autres joueurs. En pointillés, la partie cachée autour de votre départ et de votre arrivée. La zone est décalée pour ne pas désigner votre domicile : elle couvre environ la distance choisie, entre la moitié et une fois et demie selon la direction.";
+  "En trait plein, ce que verront les autres joueurs. En pointillés, la partie cachée autour de ton départ et de ton arrivée. La zone est décalée pour ne pas désigner ton domicile : elle couvre environ la distance choisie, entre la moitié et une fois et demie selon la direction.";
 const SMALL_MASK_WARNING =
-  "À 50 m, la zone cachée est petite : votre départ se devine à quelques dizaines de mètres près.";
+  "À 50 m, la zone cachée est petite : ton départ se devine à quelques dizaines de mètres près.";
 const OTHER_RADIUS_WARNING =
-  "Ce rayon diffère de celui de votre carte : un abonné qui reconnaît ce parcours pourrait croiser les deux zones cachées et situer plus précisément votre départ.";
+  "Ce rayon diffère de celui de ta carte : un abonné qui reconnaît ce parcours pourrait croiser les deux zones cachées et situer plus précisément ton départ.";
 
 interface PreviewNote {
   text: string;
@@ -79,7 +79,7 @@ interface PreviewNote {
 }
 
 /**
- * Ce que le rayon choisi montre aux autres joueurs, et ses risques. « Pas seulement par vos
+ * Ce que le rayon choisi montre aux autres joueurs, et ses risques. « Pas seulement par tes
  * abonnés » et le croisement des deux zones ne valent que si la carte leur est montrée,
  * avec une zone cachée.
  */
@@ -91,8 +91,8 @@ function radiusNotes(
   if (maskMeters === 0) {
     return [
       {
-        text: `Le tracé sera publié en entier : votre départ et votre arrivée seront visibles par tous les joueurs${
-          mapShown ? ", pas seulement par vos abonnés" : ""
+        text: `Le tracé sera publié en entier : ton départ et ton arrivée seront visibles par tous les joueurs${
+          mapShown ? ", pas seulement par tes abonnés" : ""
         }.`,
         warning: true,
       },
@@ -271,11 +271,11 @@ export default function PublishRouteModal({
           }}
         >
           <p className="sq-publish-route-intro">
-            Votre sortie rejoint la bibliothèque de parcours : les autres
-            joueurs pourront la suivre. Ils voient son nom, son tracé, sa
-            distance, son dénivelé et sa durée arrondis, jamais votre nom. Vos
-            abonnés, qui voient les chiffres de vos sorties, pourraient
-            toutefois la reconnaître.
+            Ta sortie rejoint la bibliothèque de parcours : les autres joueurs
+            pourront la suivre. Ils voient son nom, son tracé, sa distance, son
+            dénivelé et sa durée arrondis, jamais ton nom. Tes abonnés, qui
+            voient les chiffres de tes sorties, pourraient toutefois la
+            reconnaître.
           </p>
 
           <section
@@ -339,7 +339,7 @@ export default function PublishRouteModal({
             )}
             {preview.status === "error" && (
               <div className="sq-parcours-notice" role="alert">
-                <p>Aperçu indisponible. Vérifiez votre connexion.</p>
+                <p>Aperçu indisponible. Vérifie ta connexion.</p>
                 <button type="button" onClick={() => setAttempt((n) => n + 1)}>
                   Réessayer
                 </button>
@@ -385,8 +385,8 @@ export default function PublishRouteModal({
             {sending ? "Publication…" : "Publier le parcours"}
           </button>
           <p className="sq-publish-route-muted">
-            Vous pourrez retirer ce parcours à tout moment, depuis cette sortie
-            ou depuis sa fiche.
+            Tu pourras retirer ce parcours à tout moment, depuis cette sortie ou
+            depuis sa fiche.
           </p>
         </form>
       </IonContent>
