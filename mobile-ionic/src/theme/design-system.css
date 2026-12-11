@@ -39,9 +39,11 @@
   --sq-gold-rpg-shade: #d97706;
   --sq-gold-rpg-bg: rgba(245, 158, 11, 0.12);
   /* Accent et or utilisables en texte ou en icône : le lime et l'or clair
-     sont illisibles sur fond clair, ces teintes gardent le contraste AA. */
-  --sq-accent-text: #aff33e;
-  --sq-gold-rpg-text: #b45309;
+     sont illisibles sur fond clair, ces teintes gardent le contraste AA
+     (4,5:1) sur chaque surface ci-dessus, ce que vérifie design-system.test.ts.
+     #4d7c0f et #b45309 n'y suffisent plus depuis que les fonds sont grisés (#215). */
+  --sq-accent-text: #3f6212;
+  --sq-gold-rpg-text: #92400e;
 
   --sq-danger-raid: #ef4444;
   --sq-danger-raid-tint: #f87171;

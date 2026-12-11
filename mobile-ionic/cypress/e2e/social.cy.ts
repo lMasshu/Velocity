@@ -678,9 +678,11 @@ describe("Découverte et conversation entre amis", () => {
         win.localStorage.setItem("stride_color_palette", "lime-frost");
       },
     });
-    iconeDeSection().should("have.css", "color", "rgb(175, 243, 62)");
+    // En clair, l'accent de Lime Frost est un vert foncé lisible (#3f6212, #215) ; l'anneau
+    // de l'avatar garde le lime de la couleur principale.
+    iconeDeSection().should("have.css", "color", "rgb(63, 98, 18)");
     ouvrirProfil();
-    verifierProfil("rgb(175, 243, 62)", "rgb(175, 243, 62)");
+    verifierProfil("rgb(175, 243, 62)", "rgb(63, 98, 18)");
 
     ouvrirParametres();
     cy.contains('[role="radio"]', "Violet Bloom").click();
