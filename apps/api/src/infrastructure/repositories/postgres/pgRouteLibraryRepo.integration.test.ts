@@ -5,7 +5,12 @@ import { describe, expect, it } from 'vitest';
 import type { CoordinatePair } from '../../../core/entities/activity.js';
 import type { FounderMask } from '../../../core/ports/routeLibraryRepository.js';
 import { metersBetween, RouteLibraryService } from '../../../core/services/routeLibrary.js';
-import { libraryRouteTrace, MASK_GEOMETRY_VERSION } from '../../../core/services/trackPrivacy.js';
+import {
+  libraryRouteTrace,
+  MASK_GEOMETRY_VERSION,
+  MASK_OFFSET_RATIO,
+  MASK_RADIUS_RATIO,
+} from '../../../core/services/trackPrivacy.js';
 import { toLineStringGeoJson } from './pgActivityRepo.js';
 import { PgAdminRepository } from './pgAdminRepo.js';
 import { LIBRARY_ROUTE_ASSIGN_LOCK, PgRouteLibraryRepository } from './pgRouteLibraryRepo.js';
@@ -442,12 +447,20 @@ describe.skipIf(!url)('bibliothèque de parcours PostGIS', () => {
       expect(await service.getRoute(routeId)).not.toBeNull();
 
       // Changement de rayon de la carte : le parcours publié le suit, comme ses parcours
-      // communautaires (#213). À 1 km, sa boucle de 2 km n'est plus montrée ; à 50 m, il revient
-      // aux 200 m des parcours communautaires, donc au même tracé.
+      // communautaires (#213) ; à 50 m, il revient aux 200 m des parcours communautaires, donc
+      // au même tracé. À 1 km, le centre du disque est décalé de 250 à 500 m selon la graine de
+      // Léa, tirée au hasard : la boucle de 2 km disparaît le plus souvent, mais un morceau peut
+      // dépasser du disque (environ une graine sur cinq). Seule garantie : rien de visible à
+      // moins de R moins le décalage maximal, soit 500 m du départ.
       await pool.query('UPDATE players SET track_mask_meters = 1000 WHERE id = $1', [lea]);
       expect(await service.refreshPublicTraces(lea)).toEqual({ refreshed: 1, failures: [] });
       expect(await stored()).toEqual({ publish_mask_meters: 1000, public_mask_version: MASK_GEOMETRY_VERSION });
-      expect(await service.getRoute(routeId)).toBeNull();
+      const atOneKilometer = (await service.getRoute(routeId))?.trace.flat() ?? [];
+      const nearestAtOneKilometer = Math.min(
+        Infinity,
+        ...atOneKilometer.map((point) => metersBetween(point, [LNG, LAT])),
+      );
+      expect(nearestAtOneKilometer).toBeGreaterThanOrEqual((MASK_RADIUS_RATIO - MASK_OFFSET_RATIO) * 1000 - 1);
       await pool.query('UPDATE players SET track_mask_meters = 50 WHERE id = $1', [lea]);
       expect(await service.refreshPublicTraces(lea)).toEqual({ refreshed: 1, failures: [] });
       expect(await stored()).toEqual({ publish_mask_meters: 200, public_mask_version: MASK_GEOMETRY_VERSION });
