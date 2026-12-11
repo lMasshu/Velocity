@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MessageUnreadContext } from "../../../data/messageUnread";
 import { apiClient } from "../../../services/apiClient";
+import { fakeMessageEvents } from "../../../test/fakeMessageEvents";
 import type { GroupChatSummaryDto } from "../../../services/groupChatsDto";
 import GroupChatList from "./GroupChatList";
 import {
@@ -267,6 +268,40 @@ describe("liste des groupes de l'écran Messages", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("relit la liste sur un signal de groupe ou de liste et à la reconnexion du flux", async () => {
+    const feed = fakeMessageEvents();
+    const added = groupSummary({ id: OTHER_GROUP_ID, name: "Sortie vélo" });
+    const getGroupChats = mockGroups(
+      [groupSummary()],
+      [groupSummary(), added],
+      [groupSummary(), added],
+      [groupSummary(), added],
+    );
+    render(<feed.Provider connected>{listUi()}</feed.Provider>);
+    await screen.findByRole("list", { name: "Groupes" });
+
+    feed.emit({ type: "groups" });
+    expect(await screen.findByText("Sortie vélo")).toBeInTheDocument();
+    expect(getGroupChats).toHaveBeenCalledTimes(2);
+
+    // Une conversation 1 à 1 ou « en train d'écrire » ne concernent pas la liste.
+    feed.emit({ type: "conversation", peerId: LEA.id });
+    feed.emit({ type: "typing", groupId: GROUP_ID, playerId: LEA.id });
+    expect(getGroupChats).toHaveBeenCalledTimes(2);
+
+    feed.emit({ type: "group", groupId: GROUP_ID });
+    await waitFor(() => expect(getGroupChats).toHaveBeenCalledTimes(3));
+    feed.emit({ type: "connected" });
+    await waitFor(() => expect(getGroupChats).toHaveBeenCalledTimes(4));
+  });
+
+  it("n'écoute pas le flux tant que l'onglet Groupes n'est pas affiché", () => {
+    const feed = fakeMessageEvents();
+    mockGroups();
+    render(<feed.Provider>{listUi({ active: false })}</feed.Provider>);
+    expect(feed.listenerCount()).toBe(0);
   });
 
   it("ne lit rien tant que l'onglet Groupes n'est pas affiché", () => {

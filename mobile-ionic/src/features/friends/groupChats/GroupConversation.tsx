@@ -4,6 +4,7 @@ import {
   type ConversationSource,
 } from "../conversation/useConversationThread";
 import { ApiError, apiClient } from "../../../services/apiClient";
+import { isSameId } from "../../../services/api/validation";
 import { formatMetricNumber } from "../../../services/formatMetricNumber";
 import {
   GROUP_CHAT_MESSAGE_MAX_LENGTH,
@@ -114,6 +115,16 @@ function groupConversation(
       }
       return null;
     },
+    matches: (signal) =>
+      signal.type === "group" && isSameId(signal.groupId, groupId),
+    typist: (signal) =>
+      signal.type === "typing" &&
+      "groupId" in signal &&
+      isSameId(signal.groupId, groupId)
+        ? signal.playerId
+        : null,
+    senderOf: (message) => (message.type === "text" ? message.sender.id : null),
+    sendTyping: (signal) => apiClient.sendGroupChatTyping(groupId, signal),
   };
 }
 
@@ -199,6 +210,15 @@ export default function GroupConversation({
     (message: GroupChatMessageDto) => describeGroupMessage(message, myId),
     [myId],
   );
+  // Membre qui écrit, d'après les détails du groupe déjà chargés ; à défaut, l'écran cherche
+  // parmi les auteurs des messages, sans requête de plus.
+  const typingAuthor = useCallback(
+    (playerId: string): ConversationAuthor | null => {
+      const member = members.find((item) => isSameId(item.id, playerId));
+      return member ? groupAuthor(member) : null;
+    },
+    [members],
+  );
 
   useEffect(() => {
     if (thread.denied) onUnavailable();
@@ -219,6 +239,7 @@ export default function GroupConversation({
       historyLabel="Messages du groupe"
       maxLength={GROUP_CHAT_MESSAGE_MAX_LENGTH}
       showAuthorNames
+      typingAuthor={typingAuthor}
       empty={
         <>
           <GroupChatAvatars members={members} />

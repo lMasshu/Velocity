@@ -1544,4 +1544,54 @@ describe.skipIf(!url)('discussions de groupe en PostgreSQL', () => {
       expect(await seenBy(ana, group.id, answer.id)).toEqual({ ...answer, replyTo: null });
     }, 30_000);
   });
+  describe('destinataires des signaux en temps réel', () => {
+    const sorted = (list: string[] | null) => (list === null ? null : [...list].sort());
+
+    it('ne garde que les membres actuels qui voient l’auteur, et le « Vu » des deux pour « en train d’écrire »', async () => {
+      const lea = await newPlayer('a');
+      const hugo = await newPlayer('b');
+      const blocker = await newPlayer('c');
+      const blocked = await newPlayer('d');
+      const banned = await newPlayer('e');
+      const expired = await newPlayer('f');
+      const outsider = await newPlayer('g');
+      await befriend(lea, hugo, blocker, blocked, banned, expired);
+      const group = await createGroup(lea, [hugo, blocker, blocked, banned, expired].map(({ id }) => id));
+
+      // Blocages dans les deux sens, une sanction active et une suspension échue (visible).
+      await moderation.block(blocker.id, lea.id);
+      await moderation.block(lea.id, blocked.id);
+      await sanction(banned, 'banni');
+      await sanction(expired, 'echue');
+
+      expect(sorted(await groups.signalRecipients(group.id, lea.id))).toEqual(sorted([lea.id, hugo.id, expired.id]));
+      expect(sorted(await groups.signalRecipients(group.id, hugo.id))).toEqual(
+        sorted([lea.id, hugo.id, blocker.id, blocked.id, expired.id]),
+      );
+      // Auteur restreint : personne.
+      expect(await groups.signalRecipients(group.id, banned.id)).toEqual([]);
+      // Non-membre : il ne figure pas dans la liste, qui reste celle des membres qui le voient.
+      expect(await groups.signalRecipients(group.id, outsider.id)).not.toContain(outsider.id);
+      expect(await groups.signalRecipients(randomUUID(), lea.id)).toEqual([]);
+
+      // « En train d'écrire » : sans l'auteur, membres dont le « Vu » est actif, auteur compris.
+      expect(sorted(await groups.typingRecipients(group.id, lea.id))).toEqual(sorted([hugo.id, expired.id]));
+      await players.updateReadReceipts(expired.id, false);
+      expect(await groups.typingRecipients(group.id, lea.id)).toEqual([hugo.id]);
+      // Le membre qui a coupé son « Vu » reste membre : liste vide, pas `null`.
+      expect(await groups.typingRecipients(group.id, expired.id)).toEqual([]);
+      await players.updateReadReceipts(lea.id, false);
+      expect(await groups.typingRecipients(group.id, lea.id)).toEqual([]);
+      expect(await groups.typingRecipients(group.id, outsider.id)).toBeNull();
+      expect(await groups.typingRecipients(randomUUID(), lea.id)).toBeNull();
+      expect(await groups.typingRecipients('pas-un-uuid', lea.id)).toBeNull();
+
+      // Départ : le partant n'est plus destinataire ni membre pour « en train d'écrire ».
+      expect(await leave(hugo, group.id)).toBe('left');
+      expect(sorted(await groups.signalRecipients(group.id, hugo.id))).toEqual(
+        sorted([lea.id, blocker.id, blocked.id, expired.id]),
+      );
+      expect(await groups.typingRecipients(group.id, hugo.id)).toBeNull();
+    }, 30_000);
+  });
 });

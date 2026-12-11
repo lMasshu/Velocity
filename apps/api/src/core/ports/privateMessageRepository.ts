@@ -104,8 +104,11 @@ export interface IPrivateMessageRepository {
   /**
    * Marque lus les messages reçus de `peerId` jusqu'à `through` et fige pour chacun les
    * réglages « Vu » des deux joueurs à cet instant (vrai seulement si les deux l'ont actif).
+   * `unchanged` quand aucun message n'était à marquer (conversation déjà lue, ou repère sur
+   * un message du lecteur) : rien n'est alors signalé, sinon le pair saurait quand le lecteur
+   * ouvre la conversation.
    */
-  markRead(playerId: string, peerId: string, through: string): Promise<'marked' | 'forbidden' | 'not-found'>;
+  markRead(playerId: string, peerId: string, through: string): Promise<'marked' | 'unchanged' | 'forbidden' | 'not-found'>;
 
   /** Plus récents en premier, `seen` sur les messages de `playerId`. null si le suivi réciproque est absent. */
   list(

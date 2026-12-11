@@ -13,6 +13,7 @@ import {
   type PrivateMessageDto,
   type PublicPlayerDto,
 } from "../../services/apiClient";
+import { fakeMessageEvents } from "../../test/fakeMessageEvents";
 import FriendConversation from "./FriendConversation";
 
 // Feuille d'actions et alerte Ionic rendues simplement (src/test/ionicOverlays.tsx).
@@ -775,5 +776,39 @@ describe("réponses, modification et suppression 1 à 1", () => {
       "Départ à 10 h",
       expect.any(AbortSignal),
     );
+  });
+});
+
+describe("conversation individuelle en temps réel", () => {
+  const LEA_ID = "1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71";
+  const lea: PublicPlayerDto = { ...peer, id: LEA_ID };
+
+  it("relit sur un signal de Léa, affiche « Léa écrit… » et signale ma saisie", async () => {
+    const feed = fakeMessageEvents();
+    const load = vi
+      .spyOn(apiClient, "getPrivateMessages")
+      .mockResolvedValue({ messages: [first], nextCursor: null });
+    const sendTyping = vi
+      .spyOn(apiClient, "sendPrivateTyping")
+      .mockResolvedValue(undefined);
+    render(
+      <feed.Provider connected>
+        <FriendConversation myId="moi" peer={lea} />
+      </feed.Provider>,
+    );
+    await screen.findByText("Sortie samedi ?");
+
+    feed.emit({ type: "typing", groupId: LEA_ID, playerId: LEA_ID });
+    expect(screen.queryByText("Léa écrit…")).not.toBeInTheDocument();
+    feed.emit({ type: "typing", peerId: LEA_ID });
+    expect(screen.getByText("Léa écrit…")).toBeInTheDocument();
+
+    feed.emit({ type: "conversation", peerId: LEA_ID });
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Ton message" }), {
+      target: { value: "Salut" },
+    });
+    expect(sendTyping).toHaveBeenCalledWith(LEA_ID, expect.any(AbortSignal));
   });
 });

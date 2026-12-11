@@ -6,6 +6,7 @@ import {
   type PrivateMessageDto,
   type PublicPlayerDto,
 } from "../../services/apiClient";
+import { isSameId } from "../../services/api/validation";
 import ConversationThread from "./conversation/ConversationThread";
 import type {
   ConversationAuthor,
@@ -60,6 +61,16 @@ function privateConversation(
       return null;
     },
     pushPeerId: peerId,
+    matches: (signal) =>
+      signal.type === "conversation" && isSameId(signal.peerId, peerId),
+    typist: (signal) =>
+      signal.type === "typing" &&
+      "peerId" in signal &&
+      isSameId(signal.peerId, peerId)
+        ? peerId
+        : null,
+    senderOf: (message) => message.senderId,
+    sendTyping: (signal) => apiClient.sendPrivateTyping(peerId, signal),
   };
 }
 
@@ -72,6 +83,18 @@ export default function FriendConversation({
 }) {
   const source = useMemo(() => privateConversation(peer.id), [peer.id]);
   const thread = useConversationThread(source);
+  const typingAuthor = useCallback(
+    (playerId: string): ConversationAuthor | null =>
+      playerId === peer.id
+        ? {
+            id: peer.id,
+            username: peer.username,
+            avatarUrl: peer.avatarUrl,
+            frame: peer.equippedFrame,
+          }
+        : null,
+    [peer.avatarUrl, peer.equippedFrame, peer.id, peer.username],
+  );
   const describe = useCallback(
     (message: PrivateMessageDto): ConversationEntry => {
       const authorOf = (senderId: string): ConversationAuthor =>
@@ -111,6 +134,7 @@ export default function FriendConversation({
       describe={describe}
       historyLabel="Messages de la conversation"
       maxLength={MAX_TEXT_LENGTH}
+      typingAuthor={typingAuthor}
       empty={
         <>
           <PlayerAvatar

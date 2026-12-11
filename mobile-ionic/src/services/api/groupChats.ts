@@ -254,4 +254,15 @@ export class GroupChatsApi extends DuelsApi {
       signal,
     });
   }
+
+  /** « En train d'écrire » : signal aux autres membres, rien n'est stocké (`204`). */
+  async sendGroupChatTyping(
+    groupId: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await this.authorizedFetch(groupChatPath(groupId, "/typing"), {
+      method: "POST",
+      signal,
+    });
+  }
 }

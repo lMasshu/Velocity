@@ -11,8 +11,9 @@ import type {
   GroupChatMessageDto,
   GroupChatTextMessageDto,
 } from "../../../services/groupChatsDto";
+import { fakeMessageEvents } from "../../../test/fakeMessageEvents";
 import GroupConversation from "./GroupConversation";
-import { GROUP_ID, HUGO, LEA, ME } from "./groupChatTestData";
+import { GROUP_ID, HUGO, LEA, ME, OTHER_GROUP_ID } from "./groupChatTestData";
 
 // Feuille d'actions et alerte Ionic rendues simplement (src/test/ionicOverlays.tsx).
 vi.mock("@ionic/react", async (importOriginal) =>
@@ -213,5 +214,47 @@ describe("réponses dans une discussion de groupe", () => {
       expect.any(AbortSignal),
     );
     expect(onUnavailable).not.toHaveBeenCalled();
+  });
+});
+
+describe("discussion de groupe en temps réel", () => {
+  it("relit sur un signal de ce groupe, affiche qui écrit et signale ma saisie", async () => {
+    const feed = fakeMessageEvents();
+    const load = vi
+      .spyOn(apiClient, "getGroupChatMessages")
+      .mockResolvedValue({ messages: [FROM_LEA], nextCursor: null });
+    const sendTyping = vi
+      .spyOn(apiClient, "sendGroupChatTyping")
+      .mockResolvedValue(undefined);
+    render(
+      <feed.Provider connected>
+        <GroupConversation
+          groupId={GROUP_ID}
+          myId={ME.id}
+          members={[LEA, HUGO]}
+          onUnavailable={() => undefined}
+          onLatestEvent={() => undefined}
+        />
+      </feed.Provider>,
+    );
+    await screen.findByText("Départ du parc à 9 h");
+    expect(load).toHaveBeenCalledTimes(1);
+
+    feed.emit({ type: "group", groupId: OTHER_GROUP_ID });
+    feed.emit({ type: "conversation", peerId: LEA.id });
+    expect(load).toHaveBeenCalledTimes(1);
+    feed.emit({ type: "group", groupId: GROUP_ID.toUpperCase() });
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+
+    // Hugo n'a rien écrit de la page chargée : son pseudo vient des membres du groupe.
+    feed.emit({ type: "typing", groupId: OTHER_GROUP_ID, playerId: HUGO.id });
+    expect(screen.queryByText("Hugo écrit…")).not.toBeInTheDocument();
+    feed.emit({ type: "typing", groupId: GROUP_ID, playerId: HUGO.id });
+    expect(screen.getByText("Hugo écrit…")).toHaveAttribute("role", "status");
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Ton message" }), {
+      target: { value: "J’arrive" },
+    });
+    expect(sendTyping).toHaveBeenCalledWith(GROUP_ID, expect.any(AbortSignal));
   });
 });
