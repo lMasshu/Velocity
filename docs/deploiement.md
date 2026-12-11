@@ -690,3 +690,44 @@ déploiement suivant revient à une seule copie.
 **Retour arrière** : remettre `RAID_WORKER_ENABLED=false` et recréer l'API. Le worker, toujours
 démarré, termine les lots déjà reçus. Pour reprendre un lot épuisé après correction, remettre à zéro
 `failed_attempts` et `publish_after` dans `raid_jobs`.
+
+## Sauvegardes (Borg)
+
+Dépôt Borg chiffré sur **VM1** (`/var/backups/borg`), alimenté chaque nuit à 03:15 par borgmatic
+(`/etc/cron.d/stride-borgmatic`). La base est sauvegardée hors de la machine qui la porte (VM2).
+
+| Contenu | Origine |
+|---|---|
+| Base `stride_quest` (`pg_dump` via le tunnel, photos comprises : elles sont en base) | VM2 |
+| `.env`, certificats, clé Firebase, WireGuard, UFW, `sshd_config.d` | VM1 |
+| Archive de config de VM2 (`/opt/stride-data`, WireGuard, UFW, SSH) | VM2, instantané manuel |
+
+Le code et les images Docker ne sont pas sauvegardés : git et le déploiement les reconstruisent.
+
+- **Taille** : environ 0,7 Mo par sauvegarde au départ ; les nuits suivantes n'ajoutent que ce qui a changé.
+- **Quota de 2 Go** (`borg init --storage-quota`) : au-delà, Borg refuse d'écrire, le disque de VM1 n'est jamais rempli.
+- **Rétention** : 30 sauvegardes quotidiennes (`keep_daily: 30`), puis suppression (RGPD).
+- **Vérifications** : dépôt chaque semaine, archives chaque mois (`checks`).
+
+**Installer ou mettre à jour** (idempotent) :
+1. 🟨 VM2 : `sudo bash export-config-vm2.sh <utilisateur>` (copie de `infrastructure/deploy/backup/`).
+2. Depuis le PC : `scp -3 sae-vm2:vm2-config.tgz sae-vm1:` puis supprimer l'archive de VM2.
+3. 🟦 VM1 : `sudo bash install-vm1.sh <utilisateur>` : paquets, dépôt, config, planification,
+   1re sauvegarde et restauration test dans un conteneur `postgis` jetable sans réseau.
+
+À refaire après un changement de config sur VM2 (étapes 1 à 3) ou de mot de passe PostgreSQL (étape 3).
+
+**Phrase de passe** : `/etc/borgmatic/passphrase` (root, 600). La recopier dans un gestionnaire de
+mots de passe : sans elle, les sauvegardes sont illisibles.
+
+**Consulter** (🟦 VM1) : `sudo borgmatic list`, `sudo borgmatic info`, `sudo du -sh /var/backups/borg`,
+journal : `journalctl -t borgmatic`.
+
+**Restaurer la base** : extraire le dump puis le restaurer, jamais `borgmatic restore` sans cible
+(il écrirait sur la base de production) :
+```bash
+sudo borgmatic extract --archive latest --path root/.borgmatic --destination /tmp/restore
+# Dump : /tmp/restore/root/.borgmatic/postgresql_databases/10.10.0.2/stride_quest
+pg_restore -h 10.10.0.2 -U stride_admin -d <base cible> --no-owner --no-privileges <dump>
+```
+Le test de restauration complet se relance avec `install-vm1.sh` (étape 7 du script).
