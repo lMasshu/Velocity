@@ -1,0 +1,31 @@
+.sq-rail-wrap {
+  position: relative;
+  min-width: 0;
+}
+.sq-rail-wrap > div {
+  overflow-x: auto;
+  /* Le rail retient le geste en butée au lieu de faire défiler la page. */
+  overscroll-behavior-x: contain;
+}
+.sq-rail-more {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 4px;
+  min-width: 32px;
+  min-height: 44px;
+  border: 1px solid var(--sq-border);
+  border-radius: 8px;
+  background: var(--sq-surface-card);
+  color: var(--sq-text-main);
+  font-size: 24px;
+  box-shadow: -6px 0 8px #0002;
+  transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.sq-rail-more:active {
+  transform: scale(0.9);
+}
+.friends-bubble-item,
+.notif-filter-chip {
+  flex-shrink: 0;
+}

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "💬 Documentation & Directives d'Architecture"
+    url: "https://github.com/lMasshu/strave-like-rpg/blob/develop/AGENTS.md"
+    about: "Consulter les directives d'ingénierie et l'état de l'existant avant de proposer une modification majeure."

@@ -1,0 +1,139 @@
+/* ==========================================================================
+   Corps du détail d'une sortie : titre et grande carte (les sections ont leur
+   cadre commun, .sq-detail-section, dans la feuille de la page).
+   ========================================================================== */
+
+.sq-activity-detail-report {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sq-space-2);
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sq-activity-detail-report {
+    animation: sq-activity-detail-enter 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+@keyframes sq-activity-detail-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Titre : le sport, puis le départ, l'arrivée et la provenance. */
+.sq-activity-detail-heading {
+  min-width: 0;
+}
+
+.sq-activity-detail-heading h1 {
+  margin: 0;
+  color: var(--sq-text-main);
+  font-family: var(--sq-font-heading);
+  font-size: clamp(1.6rem, 6.4vw, 2.1rem);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+.sq-activity-detail-start,
+.sq-activity-detail-meta {
+  margin: 0;
+  color: var(--sq-text-muted);
+  line-height: 1.4;
+}
+
+.sq-activity-detail-start {
+  margin-top: var(--sq-space-1);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.sq-activity-detail-meta {
+  margin-top: var(--sq-space-half);
+  font-size: 0.85rem;
+}
+
+.sq-activity-detail-source {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+/* Grande carte : coins et filet des cartes de la page. */
+.sq-activity-detail-map {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sq-space-1);
+  min-width: 0;
+  margin: 0;
+}
+
+/* Carte, statistiques et graphiques : le même écart que le reste du détail. */
+.sq-activity-detail-explore {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sq-space-2);
+  min-width: 0;
+}
+
+/* Téléphone en portrait : la carte reste épinglée en haut pendant qu'on lit les
+   graphiques, et elle est plus basse (cadre `pinned`, 16/7 : ≈ 160 px de haut sur 390 px
+   de large) pour que la carte et les deux courbes (≈ 420 px) tiennent ensemble entre la
+   barre du haut et les onglets, même sur un petit téléphone. Ses proportions viennent du
+   cadre, pas d'ici : l'image Mapbox et le tracé sont calculés pour elles. */
+.sq-activity-detail-explore--pinned .sq-activity-detail-map {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-top: var(--sq-space-1);
+  margin-top: calc(-1 * var(--sq-space-1));
+  background: var(--sq-bg-base);
+}
+
+/* Téléphone à l'horizontale : trop peu de hauteur pour épingler quoi que ce soit. */
+@media (max-height: 500px) {
+  .sq-activity-detail-explore--pinned .sq-activity-detail-map {
+    position: static;
+  }
+}
+
+/* Ce que les abonnés voient de la carte du propriétaire (#120), collé sous la carte. */
+.sq-activity-detail-map-caption {
+  margin: calc(-1 * var(--sq-space-1)) 0 0;
+  color: var(--sq-text-muted);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.sq-activity-detail-map-caption a {
+  color: var(--sq-accent-text);
+  font-weight: 600;
+  text-underline-offset: 2px;
+}
+
+.sq-activity-preview.sq-activity-detail-trace {
+  border-radius: var(--sq-radius-lg);
+  outline: 1px solid var(--sq-border);
+  outline-offset: -1px;
+}
+
+/* Sans carte : un encart sobre, beaucoup moins haut que la carte. Fond de carte : le
+   texte secondaire n'avait que 4,34:1 sur la surface subtile en lime clair, et cette
+   surface rosée passait pour une alerte en scarlet clair. */
+.sq-activity-detail-no-trace {
+  margin: 0;
+  padding: var(--sq-space-3) var(--sq-space-2);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg);
+  background: var(--sq-surface-card);
+  color: var(--sq-text-muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  text-align: center;
+}

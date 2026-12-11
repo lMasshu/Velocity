@@ -1,0 +1,6 @@
+.sq-trophy-medal-art path {
+  /* Le palier change : le tracé arrive flou puis net, en grandissant sur place. */
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sq-trophy-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}

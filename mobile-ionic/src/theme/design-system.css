@@ -1,0 +1,724 @@
+/**
+ * Design System Velocity - "Strava Pro Outdoor + HUD RPG Tactile"
+ * Tokens CSS bimodaux (Daylight Outdoor & Night Trail), classes utilitaires et micro-interactions.
+ */
+
+/* ==========================================================================
+   Tokens Thème Clair (Défaut & Explicite [data-theme="light"]) - Lime Frost
+   ========================================================================== */
+:root,
+[data-theme="light"] {
+  /* Surfaces & Fonds Givrés */
+  /* Blanc cassé : fond légèrement grisé, cartes un cran plus claires que le fond. */
+  --sq-bg-base: #e9eee4;
+  --sq-surface-card: #f4f7f0;
+  --sq-surface-card-hover: #e9eee4;
+  --sq-surface-card-subtle: #e2e9da;
+  --sq-surface-muted: #e2e8f0;
+  --sq-surface-overlay: rgba(233, 238, 228, 0.92);
+
+  /* Bordures */
+  --sq-border: #e2e8f0;
+  --sq-border-subtle: rgba(15, 23, 42, 0.08);
+  --sq-border-highlight: rgba(175, 243, 62, 0.45);
+  --sq-border-focus: #aff33e;
+
+  /* Couleurs sémantiques & Accents Lime Frost */
+  --sq-green-athletic: #aff33e;
+  --sq-green-athletic-tint: #c3f668;
+  --sq-green-athletic-shade: #8ec72f;
+  --sq-green-athletic-bg: rgba(175, 243, 62, 0.15);
+
+  --sq-color-primary: var(--sq-green-athletic);
+  --sq-primary-rgb: 175, 243, 62;
+  --sq-primary-fg: #000000;
+  --sq-primary-fg-rgb: 0, 0, 0;
+
+  --sq-gold-rpg: #f59e0b;
+  --sq-gold-rpg-tint: #fbbf24;
+  --sq-gold-rpg-shade: #d97706;
+  --sq-gold-rpg-bg: rgba(245, 158, 11, 0.12);
+  /* Accent et or utilisables en texte ou en icône : le lime et l'or clair
+     sont illisibles sur fond clair, ces teintes gardent le contraste AA
+     (4,5:1) sur chaque surface ci-dessus, ce que vérifie design-system.test.ts.
+     #4d7c0f et #b45309 n'y suffisent plus depuis que les fonds sont grisés (#215). */
+  --sq-accent-text: #3f6212;
+  --sq-gold-rpg-text: #92400e;
+
+  --sq-danger-raid: #ef4444;
+  --sq-danger-raid-tint: #f87171;
+  --sq-danger-raid-shade: #dc2626;
+  --sq-danger-raid-bg: rgba(239, 68, 68, 0.12);
+
+  --sq-accent-cyan: #0284c7;
+  --sq-accent-cyan-bg: rgba(2, 132, 199, 0.12);
+
+  /* Textes & Contrastes */
+  --sq-text-main: #0f172a;
+  /* Gris ardoise assombris pour le contraste AA en clair (même teinte). */
+  --sq-text-muted: #52617a;
+  --sq-text-secondary: #52617a;
+  --sq-text-subtle: #5f6e85;
+  --sq-text-inverse: #f8fafc;
+
+  /* Rayons de courbure */
+  --sq-radius-sm: 8px;
+  --sq-radius-md: 12px;
+  --sq-radius-lg: 16px;
+  --sq-radius-xl: 20px;
+  --sq-radius-full: 9999px;
+
+  /* Espacements : échelle de 8 px, demi-pas de 4 px pour les petits écarts. Loi de proximité :
+     plus deux éléments sont liés, plus ils sont proches (lignes d'un même bloc 4, libellé et
+     champ 8, blocs d'une section 16, sections 24 et plus). Marges, marges intérieures et
+     écarts du projet n'utilisent que ces valeurs : 4, 8, 12, 16, 24, 32, 40, 48, 56, 64. */
+  --sq-space-half: 4px;
+  --sq-space-1: 8px;
+  --sq-space-1-half: 12px;
+  --sq-space-2: 16px;
+  --sq-space-3: 24px;
+  --sq-space-4: 32px;
+  --sq-space-5: 40px;
+  --sq-space-6: 48px;
+
+  /* Ombres Douces Givrés */
+  --sq-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --sq-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --sq-bg-header: rgba(233, 238, 228, 0.92);
+  --sq-shadow-lg: 0 8px 24px rgba(15, 23, 42, 0.12);
+
+  /* Typographie Lime Frost */
+  --sq-font-family:
+    "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", sans-serif;
+  --sq-font-sans: var(--sq-font-family);
+  --sq-font-mono:
+    "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
+
+  /* Alias & Compatibilité composants */
+  --sq-color-primary: var(--sq-green-athletic);
+}
+
+/* ==========================================================================
+   Tokens Thème Sombre (Explicite [data-theme="dark"] et media query) - Lime Frost Dark
+   ========================================================================== */
+[data-theme="dark"],
+[data-theme="dark"][data-palette="lime-frost"] {
+  /* Surfaces & Fonds Nuit Noire & Ardoise */
+  --sq-bg-base: #020617;
+  --sq-surface-card: #0f172a;
+  --sq-surface-card-hover: #1e293b;
+  --sq-surface-card-subtle: #1e293b;
+  --sq-surface-muted: #1e293b;
+  --sq-surface-overlay: rgba(2, 6, 23, 0.92);
+
+  /* Bordures */
+  --sq-border: #1e293b;
+  --sq-border-subtle: #293548;
+  --sq-border-highlight: rgba(175, 243, 62, 0.45);
+  --sq-border-focus: #aff33e;
+
+  /* Couleurs sémantiques & Accents Lime Frost */
+  --sq-green-athletic: #aff33e;
+  --sq-green-athletic-tint: #c3f668;
+  --sq-green-athletic-shade: #8ec72f;
+  --sq-green-athletic-bg: rgba(175, 243, 62, 0.15);
+
+  --sq-color-primary: var(--sq-green-athletic);
+  --sq-primary-rgb: 175, 243, 62;
+  --sq-primary-fg: #000000;
+  --sq-primary-fg-rgb: 0, 0, 0;
+
+  --sq-gold-rpg: #f59e0b;
+  --sq-gold-rpg-tint: #fbbf24;
+  --sq-gold-rpg-shade: #d97706;
+  --sq-gold-rpg-bg: rgba(245, 158, 11, 0.15);
+  --sq-accent-text: #c3f668;
+  --sq-gold-rpg-text: #fbbf24;
+
+  --sq-danger-raid: #ef4444;
+  --sq-danger-raid-tint: #f87171;
+  --sq-danger-raid-shade: #dc2626;
+  --sq-danger-raid-bg: rgba(239, 68, 68, 0.15);
+
+  --sq-accent-cyan: #38bdf8;
+  --sq-accent-cyan-bg: rgba(56, 189, 248, 0.15);
+
+  /* Textes & Contrastes */
+  --sq-text-main: #f8fafc;
+  --sq-text-muted: #94a3b8;
+  --sq-text-secondary: #94a3b8;
+  --sq-text-subtle: #64748b;
+  --sq-text-inverse: #020617;
+
+  /* Rayons de courbure */
+  --sq-radius-sm: 8px;
+  --sq-radius-md: 12px;
+  --sq-radius-lg: 16px;
+  --sq-radius-xl: 20px;
+  --sq-radius-full: 9999px;
+
+  /* Ombres */
+  --sq-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --sq-shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --sq-bg-header: rgba(2, 6, 23, 0.92);
+  --sq-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.55);
+
+  /* Typographie */
+  --sq-font-family:
+    "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", sans-serif;
+  --sq-font-sans: var(--sq-font-family);
+  --sq-font-mono:
+    "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
+
+  /* Alias & Compatibilité composants */
+  --sq-color-primary: var(--sq-green-athletic);
+}
+
+/* Palettes chromatiques indépendantes du mode d'apparence */
+[data-palette="violet-bloom"] {
+  --sq-bg-base: #fdfdfd;
+  --sq-surface-card: #fdfdfd;
+  --sq-surface-card-hover: #f7f5ff;
+  --sq-surface-card-subtle: #f5f5f5;
+  --sq-surface-muted: #edf0f4;
+  --sq-surface-overlay: rgba(253, 253, 253, 0.92);
+  --sq-border: #e7e7ee;
+  --sq-border-subtle: rgba(112, 51, 255, 0.12);
+  --sq-border-highlight: rgba(112, 51, 255, 0.42);
+  --sq-border-focus: #7033ff;
+  --sq-green-athletic: #7033ff;
+  --sq-green-athletic-tint: #8c5cff;
+  --sq-green-athletic-shade: #5724d6;
+  --sq-green-athletic-bg: rgba(112, 51, 255, 0.12);
+  --sq-color-primary: #7033ff;
+  --sq-primary-rgb: 112, 51, 255;
+  --sq-accent-text: #5724d6;
+  --sq-primary-fg: #ffffff;
+  --sq-primary-fg-rgb: 255, 255, 255;
+  --sq-text-main: #000000;
+  --sq-text-muted: #484848;
+  --sq-text-secondary: #484848;
+  --sq-text-subtle: #666666;
+  --sq-bg-header: rgba(253, 253, 253, 0.92);
+}
+
+[data-theme="dark"][data-palette="violet-bloom"] {
+  --sq-bg-base: #1a1b1e;
+  --sq-surface-card: #222327;
+  --sq-surface-card-hover: #2a2c33;
+  --sq-surface-card-subtle: #2a2c33;
+  --sq-surface-muted: #2a2c33;
+  --sq-surface-overlay: rgba(26, 27, 30, 0.92);
+  --sq-border: #33353a;
+  --sq-border-subtle: rgba(140, 92, 255, 0.2);
+  --sq-border-highlight: rgba(140, 92, 255, 0.5);
+  --sq-border-focus: #8c5cff;
+  --sq-green-athletic: #8c5cff;
+  --sq-green-athletic-tint: #a98aff;
+  --sq-green-athletic-shade: #7033ff;
+  --sq-green-athletic-bg: rgba(140, 92, 255, 0.15);
+  --sq-color-primary: #8c5cff;
+  --sq-primary-rgb: 140, 92, 255;
+  --sq-accent-text: #a98aff;
+  --sq-primary-fg: #ffffff;
+  --sq-primary-fg-rgb: 255, 255, 255;
+  --sq-text-main: #f0f0f0;
+  --sq-text-muted: #a0a0a0;
+  --sq-text-secondary: #a0a0a0;
+  --sq-text-subtle: #737373;
+  --sq-bg-header: rgba(26, 27, 30, 0.92);
+}
+
+[data-palette="scarlet-snow"] {
+  --sq-bg-base: #fffafa;
+  --sq-surface-card: #ffffff;
+  --sq-surface-card-hover: #fff1f3;
+  --sq-surface-card-subtle: #fff1f3;
+  --sq-surface-muted: #ffe4e8;
+  --sq-surface-overlay: rgba(255, 250, 250, 0.92);
+  --sq-border: #f1d7dc;
+  --sq-border-subtle: rgba(225, 29, 72, 0.12);
+  --sq-border-highlight: rgba(225, 29, 72, 0.42);
+  --sq-border-focus: #e11d48;
+  --sq-green-athletic: #e11d48;
+  --sq-green-athletic-tint: #f43f5e;
+  --sq-green-athletic-shade: #be123c;
+  --sq-green-athletic-bg: rgba(225, 29, 72, 0.12);
+  --sq-color-primary: #e11d48;
+  --sq-primary-rgb: 225, 29, 72;
+  --sq-accent-text: #be123c;
+  --sq-primary-fg: #ffffff;
+  --sq-primary-fg-rgb: 255, 255, 255;
+  --sq-text-main: #1f1114;
+  --sq-text-muted: #6f4b53;
+  --sq-text-secondary: #6f4b53;
+  --sq-text-subtle: #7f5862;
+  --sq-bg-header: rgba(255, 250, 250, 0.92);
+}
+
+[data-theme="dark"][data-palette="scarlet-snow"] {
+  --sq-bg-base: #190d10;
+  --sq-surface-card: #251316;
+  --sq-surface-card-hover: #351b21;
+  --sq-surface-card-subtle: #351b21;
+  --sq-surface-muted: #351b21;
+  --sq-surface-overlay: rgba(25, 13, 16, 0.92);
+  --sq-border: #4a252d;
+  --sq-border-subtle: rgba(251, 113, 133, 0.2);
+  --sq-border-highlight: rgba(251, 113, 133, 0.5);
+  --sq-border-focus: #fb7185;
+  --sq-green-athletic: #fb7185;
+  --sq-green-athletic-tint: #fda4af;
+  --sq-green-athletic-shade: #f43f5e;
+  --sq-green-athletic-bg: rgba(251, 113, 133, 0.15);
+  --sq-color-primary: #fb7185;
+  --sq-primary-rgb: 251, 113, 133;
+  --sq-accent-text: #fda4af;
+  --sq-primary-fg: #190d10;
+  --sq-primary-fg-rgb: 25, 13, 16;
+  --sq-text-main: #fff1f2;
+  --sq-text-muted: #d6a5ae;
+  --sq-text-secondary: #d6a5ae;
+  --sq-text-subtle: #a86f7a;
+  --sq-bg-header: rgba(25, 13, 16, 0.92);
+}
+
+/* Palettes régionales (#168) : services/regionalPalettes.ts pose les --sq-region-* sur html
+   et body. Seuls les accents changent ; surfaces, textes et ombres restent ceux de Lime Frost.
+   L'accent en texte et le contour de focus prennent la teinte lisible de chaque mode. En
+   sombre, la couleur principale est aussi cette teinte, avec un texte noir comme le lime :
+   les textes colorés par --sq-color-primary ou --sq-green-athletic y restent lisibles. */
+[data-theme="light"][data-palette^="region-"] {
+  --sq-border-highlight: rgba(var(--sq-region-rgb), 0.45);
+  --sq-border-focus: var(--sq-region-accent-light);
+  --sq-green-athletic: var(--sq-region-primary);
+  --sq-green-athletic-tint: var(--sq-region-tint);
+  --sq-green-athletic-shade: var(--sq-region-shade);
+  --sq-green-athletic-bg: rgba(var(--sq-region-rgb), 0.15);
+  --sq-color-primary: var(--sq-region-primary);
+  --sq-primary-rgb: var(--sq-region-rgb);
+  --sq-primary-fg: var(--sq-region-fg);
+  --sq-primary-fg-rgb: var(--sq-region-fg-rgb);
+  --sq-accent-text: var(--sq-region-accent-light);
+}
+
+[data-theme="dark"][data-palette^="region-"] {
+  --sq-border-highlight: rgba(var(--sq-region-dark-rgb), 0.45);
+  --sq-border-focus: var(--sq-region-accent-dark);
+  --sq-green-athletic: var(--sq-region-accent-dark);
+  --sq-green-athletic-tint: var(--sq-region-dark-tint);
+  --sq-green-athletic-shade: var(--sq-region-dark-shade);
+  --sq-green-athletic-bg: rgba(var(--sq-region-dark-rgb), 0.15);
+  --sq-color-primary: var(--sq-region-accent-dark);
+  --sq-primary-rgb: var(--sq-region-dark-rgb);
+  --sq-primary-fg: #000000;
+  --sq-primary-fg-rgb: 0, 0, 0;
+  --sq-accent-text: var(--sq-region-accent-dark);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-palette="violet-bloom"]):not(
+      [data-palette="scarlet-snow"]
+    ):not([data-palette^="region-"]) {
+    --sq-bg-base: #020617;
+    --sq-surface-card: #0f172a;
+    --sq-surface-card-subtle: #1e293b;
+    --sq-surface-muted: #1e293b;
+    --sq-bg-header: rgba(2, 6, 23, 0.92);
+    --sq-border: #1e293b;
+    --sq-border-subtle: #293548;
+    --sq-border-highlight: rgba(175, 243, 62, 0.45);
+    --sq-border-focus: #aff33e;
+    --sq-text-main: #f8fafc;
+    --sq-text-muted: #94a3b8;
+    --sq-text-subtle: #64748b;
+    --sq-text-secondary: #94a3b8;
+    --sq-green-athletic: #aff33e;
+    --sq-green-athletic-tint: #c3f668;
+    --sq-green-athletic-shade: #8ec72f;
+    --sq-green-athletic-bg: rgba(175, 243, 62, 0.15);
+    --sq-color-primary: #aff33e;
+    --sq-primary-fg: #000000;
+    --sq-gold-rpg: #f59e0b;
+    --sq-gold-rpg-tint: #fbbf24;
+    --sq-terracotta: #f59e0b;
+    --sq-accent-text: #c3f668;
+    --sq-gold-rpg-text: #fbbf24;
+    --sq-danger-raid: #ef4444;
+  }
+}
+
+/* Identité Velocity : titres. */
+:root {
+  --sq-font-heading: "Space Grotesk", var(--sq-font-sans);
+}
+
+h1,
+h2,
+.top-bar ion-title {
+  font-family: var(--sq-font-heading);
+}
+
+/* Base de l'application */
+body {
+  background-color: var(--sq-bg-base);
+  color: var(--sq-text-main);
+  font-family: var(--sq-font-family);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Surcharge propre des conteneurs Ionic */
+ion-content {
+  --background: var(--sq-bg-base);
+  --color: var(--sq-text-main);
+}
+
+ion-toolbar {
+  --background: var(--sq-bg-base);
+  --color: var(--sq-text-main);
+  --border-color: var(--sq-border);
+}
+
+ion-tab-bar {
+  --background: var(--sq-bg-base);
+  --border: 1px solid var(--sq-border);
+}
+
+/* ==========================================================================
+   Classes Utilitaires - Cartes & Panneaux
+   ========================================================================== */
+
+.sq-card {
+  background-color: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg);
+  box-shadow: var(--sq-shadow-md);
+  padding: 16px;
+  overflow: hidden;
+  position: relative;
+  transition:
+    transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 0.15s ease-out,
+    background-color 0.15s ease-out,
+    box-shadow 0.15s ease-out;
+}
+
+.sq-card-interactive {
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sq-card-interactive:active {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) {
+  .sq-card-interactive:hover {
+    border-color: var(--sq-green-athletic);
+    background-color: var(--sq-surface-card-hover);
+    box-shadow: var(--sq-shadow-lg);
+  }
+}
+
+/* ==========================================================================
+   Classes Utilitaires - Boutons Tactiles
+   ========================================================================== */
+
+.sq-profile-edit-button {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  color: var(--ion-text-color);
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+
+.sq-profile-edit-button:focus-visible {
+  outline: 2px solid var(--sq-accent-text);
+  outline-offset: -2px;
+  border-radius: var(--sq-radius-md);
+}
+
+.sq-button-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: var(--sq-green-athletic);
+  color: var(--sq-primary-fg, #000000);
+  font-weight: 700;
+  font-size: 0.95rem;
+  padding: 12px 24px;
+  border-radius: var(--sq-radius-md);
+  border: none;
+  cursor: pointer;
+  text-decoration: none;
+  box-shadow: var(--sq-shadow-sm);
+  transition:
+    transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.15s ease-out,
+    opacity 0.15s ease-out;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sq-button-primary:hover {
+  background-color: var(--sq-green-athletic-shade);
+}
+
+.sq-button-primary:active {
+  transform: scale(0.98);
+  background-color: var(--sq-green-athletic-shade);
+}
+
+.sq-button-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.sq-button-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: var(--sq-surface-muted);
+  color: var(--sq-text-main);
+  font-weight: 600;
+  font-size: 0.95rem;
+  padding: 12px 24px;
+  border-radius: var(--sq-radius-md);
+  border: 1px solid var(--sq-border);
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.15s ease-out;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sq-button-secondary:active {
+  transform: scale(0.98);
+  background-color: var(--sq-surface-card);
+}
+
+.sq-button-gold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: var(--sq-gold-rpg);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.95rem;
+  padding: 12px 24px;
+  border-radius: var(--sq-radius-md);
+  border: none;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.15s ease-out;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sq-button-gold:active {
+  transform: scale(0.98);
+  background-color: var(--sq-gold-rpg-shade);
+}
+
+/* ==========================================================================
+   Classes Utilitaires - Métriques & Télémétrie
+   ========================================================================== */
+
+.sq-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.sq-metric-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--sq-text-main);
+  line-height: 1.1;
+}
+
+/* ==========================================================================
+   Classes Utilitaires - Badges & Puces d'État
+   ========================================================================== */
+
+.sq-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--sq-radius-full);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.sq-badge-green {
+  background-color: var(--sq-green-athletic-bg);
+  color: var(--sq-green-athletic-tint);
+  border: 1px solid var(--sq-border-highlight);
+}
+
+.sq-badge-gold {
+  background-color: var(--sq-gold-rpg-bg);
+  color: var(--sq-gold-rpg-tint);
+  border: 1px solid rgba(217, 119, 6, 0.35);
+}
+
+.sq-badge-danger {
+  background-color: var(--sq-danger-raid-bg);
+  color: var(--sq-danger-raid-tint);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.sq-badge-muted {
+  background-color: var(--sq-surface-muted);
+  color: var(--sq-text-muted);
+  border: 1px solid var(--sq-border);
+}
+
+.sq-profile-team-label {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  max-width: 100%;
+  margin: 0;
+  color: var(--sq-text-secondary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sq-profile-team-label ion-icon {
+  flex: none;
+  color: var(--sq-accent-text);
+}
+
+a.sq-profile-team-label {
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ==========================================================================
+   Classes Utilitaires - Barres de Progression RPG
+   ========================================================================== */
+
+.sq-progress {
+  width: 100%;
+  height: 8px;
+  background-color: var(--sq-surface-muted);
+  border-radius: var(--sq-radius-full);
+  overflow: hidden;
+  position: relative;
+}
+
+.sq-progress-bar {
+  height: 100%;
+  border-radius: var(--sq-radius-full);
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sq-progress-green {
+  background-color: var(--sq-green-athletic);
+}
+
+.sq-progress-gold {
+  background-color: var(--sq-gold-rpg);
+}
+
+.sq-progress-raid {
+  background-color: var(--sq-danger-raid);
+}
+
+/* ==========================================================================
+   Raretés des trophées
+   --sq-trophy-title : teinte vive pour le mode sombre ;
+   --sq-trophy-title-light : teinte foncée, lisible sur fond clair.
+   La palette des quêtes peut fournir --sq-rarity-* ; seul Commune est confirmé.
+   ========================================================================== */
+
+.sq-trophy-common {
+  --sq-trophy-title: var(--sq-rarity-common, #fdfefe);
+  --sq-trophy-title-light: #344154;
+}
+
+.sq-trophy-uncommon {
+  --sq-trophy-title: var(--sq-rarity-uncommon, #49ff91);
+  --sq-trophy-title-light: #087238;
+}
+
+.sq-trophy-rare {
+  --sq-trophy-title: var(--sq-rarity-rare, #52c5ff);
+  --sq-trophy-title-light: #005dc3;
+}
+
+.sq-trophy-epic {
+  --sq-trophy-title: var(--sq-rarity-epic, #da78ff);
+  --sq-trophy-title-light: #8d16ba;
+}
+
+.sq-trophy-legendary {
+  --sq-trophy-title: var(--sq-rarity-legendary, #ffcb36);
+  --sq-trophy-title-light: #895000;
+}
+
+/* ==========================================================================
+   Mise en page & Textes
+   ========================================================================== */
+
+.sq-container {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.sq-section-title {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+  margin: 0 0 12px 0;
+  letter-spacing: -0.01em;
+}
+
+.sq-text-muted {
+  color: var(--sq-text-muted);
+}
+
+.sq-text-subtle {
+  color: var(--sq-text-subtle);
+}
+
+.sq-text-green {
+  color: var(--sq-green-athletic);
+}
+
+.sq-text-gold {
+  color: var(--sq-gold-rpg);
+}
+
+.sq-text-danger {
+  color: var(--sq-danger-raid);
+}

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Velocity — Icône</title>
+  <rect width="256" height="256" rx="56" fill="#0F172A"/>
+  <g transform="translate(0 14)">
+    <path fill="#AFF33E" d="M56 59L88 49V96L128 147L168 96V49L200 59V107L128 185L56 107Z"/>
+    <path fill="#AFF33E" d="M109 43H147V84L128 108L109 84Z"/>
+    <path fill="#8EC72F" d="M128 43H147V84L128 108Z"/>
+  </g>
+</svg>

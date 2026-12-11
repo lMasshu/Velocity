@@ -1,0 +1,165 @@
+/* ==========================================================================
+   Distance masquée autour du départ et de l'arrivée, en contrôle segmenté.
+   Les boutons radio natifs couvrent chaque segment, transparents : le clic, le
+   toucher et les flèches du clavier restent ceux du navigateur.
+   ========================================================================== */
+
+/* Un fieldset prend par défaut la largeur de son contenu : il déborderait à 320 px.
+   Conteneur de requête : la piste se règle sur la place réelle, Paramètres ou fenêtre. */
+.sq-privacy-radius {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  container-type: inline-size;
+}
+
+.sq-privacy-radius .sq-privacy-radius-legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--sq-text-main);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* Piste du contrôle segmenté, comme le choix du sport. */
+.sq-privacy-radius .sq-privacy-radius-options {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+}
+
+/* Six segments ne tiennent plus sous environ 330 px (« Aucun » demande 48 px) : deux
+   rangées de trois, dans le même ordre de lecture. */
+@container (max-width: 330px) {
+  .sq-privacy-radius .sq-privacy-radius-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.sq-privacy-radius .sq-privacy-radius-option {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sq-privacy-radius .sq-privacy-radius-input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Texte principal : le texte secondaire ne donnait que 4,34:1 sur la piste en lime clair. */
+.sq-privacy-radius .sq-privacy-radius-text {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 4px;
+  border-radius: calc(var(--sq-radius-md, 12px) - 4px);
+  color: var(--sq-text-main);
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Option choisie : teinte d'accent posée sur la carte et non sur la piste, liseré et
+   texte d'accent. Sur la piste, le texte tombait à 4,4:1 (lime clair, violet sombre)
+   et le liseré foncé à 1,85:1 ; ici, au moins 4,75:1 et 4,56:1. */
+.sq-privacy-radius .sq-privacy-radius-input:checked + .sq-privacy-radius-text {
+  background-color: var(--sq-surface-card);
+  background-image: linear-gradient(
+    var(--sq-green-athletic-bg),
+    var(--sq-green-athletic-bg)
+  );
+  box-shadow: inset 0 0 0 1px var(--sq-accent-text);
+  color: var(--sq-accent-text);
+  font-weight: 700;
+}
+
+.sq-privacy-radius
+  .sq-privacy-radius-input:focus-visible
+  + .sq-privacy-radius-text {
+  outline: 2px solid var(--sq-accent-text);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .sq-privacy-radius
+    .sq-privacy-radius-input:not(:checked):hover
+    + .sq-privacy-radius-text {
+    background: var(--sq-surface-card-hover);
+  }
+}
+
+/* Réglage du compte pas encore lu : même rendu que les autres choix indisponibles. */
+.sq-privacy-radius:disabled .sq-privacy-radius-options {
+  opacity: 0.7;
+}
+
+.sq-privacy-radius:disabled .sq-privacy-radius-option {
+  cursor: not-allowed;
+}
+
+.sq-privacy-radius .sq-privacy-radius-help {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--sq-text-muted);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+/* Sans masquage : avertissement en liseré d'attention, texte principal pour le contraste. */
+.sq-privacy-radius .sq-privacy-radius-warning {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--sq-danger-raid);
+  border-radius: var(--sq-radius-sm, 8px);
+  background: var(--sq-danger-raid-bg);
+  color: var(--sq-text-main);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sq-privacy-radius .sq-privacy-radius-text {
+    transition: transform 150ms ease-out;
+  }
+
+  .sq-privacy-radius .sq-privacy-radius-input:active + .sq-privacy-radius-text {
+    transform: scale(0.96);
+  }
+
+  .sq-privacy-radius .sq-privacy-radius-warning {
+    animation: sq-privacy-radius-fade-in 180ms ease-out both;
+  }
+}
+
+@keyframes sq-privacy-radius-fade-in {
+  from {
+    opacity: 0;
+  }
+}

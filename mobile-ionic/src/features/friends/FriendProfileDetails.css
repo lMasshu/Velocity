@@ -1,0 +1,135 @@
+/* Profil public d'un joueur : même langage que la fiche de profil (Profile.css),
+   uniquement avec des jetons du design system pour suivre la palette et le mode.
+   Les grilles bornent leur colonne (minmax(0, 1fr)) : sinon un badge ou un pseudo
+   sans espace élargit la colonne et la carte déborde de l'écran à 320 px. */
+
+.friend-detail-profile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: min(calc(100% - 24px), 40rem);
+  margin: 16px auto max(24px, env(safe-area-inset-bottom));
+}
+
+.friend-detail-profile h1,
+.friend-detail-profile h2,
+.friend-detail-profile p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* L'en-tête (.friend-profile-hero) reprend celui de « Profil » : ProfileHero.css. */
+.friend-profile-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: clamp(16px, 4.5vw, 24px);
+  border-radius: var(--sq-radius-lg);
+}
+
+.friend-profile-hint {
+  color: var(--sq-text-secondary);
+  font-size: 0.85rem;
+}
+
+/* ---------- Panneaux ---------- */
+
+.friend-profile-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.friend-profile-panel h2 {
+  color: var(--sq-text-main);
+  font-size: 1.1rem;
+  font-weight: 750;
+}
+
+.friend-profile-panel-header p {
+  color: var(--sq-text-secondary);
+  font-size: 0.8rem;
+}
+
+.friend-profile-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.friend-profile-stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px clamp(8px, 2.6vw, 12px);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md);
+  background: var(--sq-surface-card-subtle);
+}
+
+.friend-profile-stats dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--sq-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
+.friend-profile-stats dt ion-icon {
+  flex: none;
+  color: var(--sq-accent-text);
+  font-size: 0.95rem;
+}
+
+.friend-profile-stats dd {
+  margin: 0;
+  color: var(--sq-text-main);
+  font-size: clamp(0.98rem, 4.4vw, 1.3rem);
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Doublement qualifié : la règle partagée .sq-skeleton impose son propre arrondi. */
+.friend-profile-stats .friend-profile-stat-skeleton {
+  height: 72px;
+  border-radius: var(--sq-radius-md);
+}
+
+.friend-profile-empty {
+  padding: 16px;
+  border: 1px dashed var(--sq-border);
+  border-radius: var(--sq-radius-md);
+  color: var(--sq-text-secondary);
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+.friend-profile-locked {
+  justify-items: center;
+  text-align: center;
+}
+
+.friend-profile-locked-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  color: var(--sq-text-secondary);
+  font-size: 1.35rem;
+}
+
+.friend-profile-locked .friend-profile-hint {
+  max-width: 34ch;
+}

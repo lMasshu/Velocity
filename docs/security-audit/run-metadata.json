@@ -1,0 +1,71 @@
+{
+  "run_id": "run-1",
+  "repo": "strave-like-rpg",
+  "target": "/mnt/c/Users/lefeu/Desktop/code/Sae-Strava-like-rpg/strave-like-rpg",
+  "source_ref": {
+    "commit": "2a922fd0413d7b1aefc29965d7c2226ee44e1076",
+    "dirty": true,
+    "modified_paths": [
+      "apps/api/package-lock.json",
+      "apps/api/package.json",
+      "mobile-ionic/package-lock.json",
+      "mobile-ionic/package.json",
+      "mobile-ionic/vite.config.ts"
+    ]
+  },
+  "profile": "standard",
+  "scope_paths": [
+    "."
+  ],
+  "budget": null,
+  "execution_policy": "sandboxed-source-and-local-only",
+  "selected_companion_files": [
+    "AI-AND-LLM.md",
+    "CLIENT-SIDE.md",
+    "CLOUD-AND-DEPLOYMENT.md",
+    "DATA-ISOLATION-AND-LIFECYCLE.md",
+    "DESKTOP-MOBILE-AND-LOCAL-IPC.md",
+    "PROTOCOLS-RPC-AND-MESSAGING.md",
+    "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md",
+    "SUPPLY-CHAIN-AND-RELEASE.md",
+    "WEB-PROTOCOL-AND-AUTH.md"
+  ],
+  "prior_run_paths": [],
+  "shared_file_owners": {
+    "all": "parent"
+  },
+  "run_status": "complete",
+  "planning": {
+    "seeded_units": 21,
+    "hunters_wave_1": 7,
+    "mandatory_critics_minimum": 2,
+    "candidate_validation_reserve": "two independent calls per surviving candidate; no strict budget",
+    "reconnaissance_calls": 4,
+    "prior_compatible_ledgers": 0
+  },
+  "execution_blocker": "No approved OS sandbox with network isolation, empty environment, RO target/toolchain, scratch-only writes and complete resource limits.",
+  "audit_date": "2026-11-24",
+  "completion_scope": "source-review workflow complete; dynamic validation and deployed/native-package facts remain unresolved as explicitly reported",
+  "agent_accounting": {
+    "reconnaissance_assignments": 4,
+    "hunter_assignments": 10,
+    "critic_assignments": 6,
+    "candidate_verifiers": 10,
+    "final_record_verifiers": 6,
+    "source_message_restitution_followups": 7,
+    "fresh_agent_assignments": 36,
+    "total_agent_invocations": 43,
+    "budget": null,
+    "planned_baseline": "4 reconnaissance + 7 first-wave hunters + at least 2 critics, plus 2 independent verifications per surviving candidate; subsequent source-backed waves not capped"
+  },
+  "outcome": {
+    "coverage_units": 24,
+    "confirmed": 0,
+    "needs_validation": 6,
+    "rejected": 4,
+    "final_critic": "clean",
+    "target_code_executed": false,
+    "target_modified_by_audit": false,
+    "validators": "both passed after the terminal metadata update, on the delivered findings.json and coverage-ledger.json"
+  }
+}

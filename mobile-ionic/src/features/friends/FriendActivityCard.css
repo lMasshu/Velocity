@@ -1,0 +1,163 @@
+/* ==========================================================================
+   Sortie d'un ami dans le fil : toute la carte est un lien vers le détail.
+   Surface, bordure, rayon et ombre viennent de .sq-card.
+   ========================================================================== */
+
+.friend-activity-card {
+  min-width: 0;
+}
+
+.friend-activity-card-link {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.friend-activity-card-link:active {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) {
+  .friend-activity-card-link:hover {
+    border-color: var(--sq-border-highlight);
+    background-color: var(--sq-surface-card-hover);
+  }
+}
+
+.friend-activity-card-link:focus-visible {
+  outline: 2px solid var(--sq-accent-text);
+  outline-offset: 2px;
+}
+
+/* En-tête : avatar, pseudo et date de départ */
+.friend-activity-card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Comme les avatars de la page Amis : disque sombre, anneau d'accent, initiale dorée. */
+.friend-activity-card-avatar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--sq-surface-card-subtle);
+  color: var(--sq-gold-rpg-text);
+  font-size: 1rem;
+  font-weight: 700;
+  box-shadow:
+    0 0 0 2px var(--sq-surface-card),
+    0 0 0 4px var(--sq-color-primary);
+}
+
+.friend-activity-card-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Un pseudo très long se tronque sur une ligne ; le nom du lien le garde entier. */
+.friend-activity-card-username {
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--sq-text-main);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.friend-activity-card-date {
+  overflow: hidden;
+  font-size: 0.78rem;
+  color: var(--sq-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Sport : titre de la sortie */
+.friend-activity-card-sport {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--sq-font-heading);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+}
+
+.friend-activity-card-sport-icon {
+  flex-shrink: 0;
+  font-size: 1.2rem;
+  color: var(--sq-accent-text);
+}
+
+.friend-activity-card-sport-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Mesures : libellé au-dessus de la valeur, retour à la ligne sur écran étroit. */
+.friend-activity-card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+}
+
+/* Quatre mesures sous 360 px : deux lignes de deux plutôt que 3 + 1 et un dénivelé
+   orphelin. */
+@media (max-width: 359px) {
+  .friend-activity-card-stat:first-child:nth-last-child(4),
+  .friend-activity-card-stat:first-child:nth-last-child(4)
+    ~ .friend-activity-card-stat {
+    flex: 1 1 calc(50% - 20px);
+  }
+}
+
+.friend-activity-card-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.friend-activity-card-stat dt {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--sq-text-muted);
+}
+
+.friend-activity-card-stat dd {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .friend-activity-card-link {
+    transition: none;
+  }
+
+  .friend-activity-card-link:active {
+    transform: none;
+  }
+}

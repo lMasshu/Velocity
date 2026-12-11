@@ -1,0 +1,98 @@
+name: Deploy recette (VM IUT)
+
+# Les VMs sont sur le réseau privé de l'IUT : GitHub ne peut pas s'y connecter.
+# Un runner auto-hébergé tourne sur VM1 (utilisateur deploy) et vient chercher les jobs
+# en connexion SORTANTE vers GitHub. Rien n'est ouvert vers l'extérieur.
+on:
+  # Déploiement auto : après une CI verte sur develop (branche par défaut).
+  # Les autres branches ne passent la CI que par leur PR et ne sont jamais déployées.
+  workflow_run:
+    workflows: ["Continuous Integration"]
+    types: [completed]
+    branches: [develop]
+  # Redéploiement manuel d'un commit validé de develop (ex. après un changement du .env de VM1).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-manual-deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Vérifier la CI du commit demandé
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          conclusion=$(gh api --method GET \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f branch=develop -f event=push -f "head_sha=$GITHUB_SHA" -F per_page=1 \
+            --jq '.workflow_runs[0].conclusion // ""')
+          if [[ "$conclusion" != success ]]; then
+            echo "::error::Le commit $GITHUB_SHA doit avoir une CI réussie sur develop."
+            exit 1
+          fi
+
+  deploy:
+    needs: verify-manual-deploy
+    # Le contrôle manuel est ignoré lors d'un déploiement automatique.
+    # Auto : seulement la CI d'un push sur develop de ce dépôt. Le filtre `branches` ne lit que le
+    # nom de la branche : sans ces conditions, la CI verte d'une PR ouverte depuis un fork avec sa
+    # propre branche « develop » ferait déployer son code sur VM1 (dépôt public).
+    if: >-
+      ${{ !cancelled() &&
+          ((github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+            github.event.workflow_run.event == 'push' &&
+            github.event.workflow_run.head_branch == 'develop' &&
+            github.event.workflow_run.head_repository.full_name == github.repository) ||
+           (github.event_name == 'workflow_dispatch' && needs.verify-manual-deploy.result == 'success')) }}
+    concurrency:
+      group: deploy-recette
+      cancel-in-progress: false
+    runs-on: [self-hosted, linux, stride-vm1]
+    timeout-minutes: 30
+    env:
+      COMPOSE: docker compose -p stride-quest -f infrastructure/deploy/vm1/compose.yml --env-file /opt/stride-quest/.env
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Build des images
+        # Un service à la fois : en parallèle, les builds Vite (front) et TypeScript (API)
+        # cumulaient leur pic mémoire sur VM1 (3,8 Go) pendant que les services tournent.
+        run: |
+          for service in $($COMPOSE config --services); do
+            $COMPOSE build --pull "$service"
+          done
+
+      - name: Migrations PostgreSQL (VM2 via WireGuard)
+        run: $COMPOSE run --rm migrate
+
+      - name: Démarrage / mise à jour des conteneurs
+        run: $COMPOSE up -d --remove-orphans
+
+      - name: Vérification HTTPS de bout en bout
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS --cacert /opt/stride-quest/certs/ca.crt https://10.1.136.55/health; then exit 0; fi
+            sleep 2
+          done
+          $COMPOSE ps
+          $COMPOSE logs --tail 50 api nginx
+          exit 1
+
+      - name: Nettoyage des anciennes images et du cache de build
+        if: always()
+        # Le cache de build n'était jamais vidé : 10,8 Go au 8/12 sur un disque de 30 Go.
+        # Plafond en taille et non en âge : avec plusieurs déploiements par jour, tout le cache a
+        # moins d'une semaine et un filtre de 7 jours le laissait remonter à 8,7 Go. Au-delà de 3 Go,
+        # Docker supprime les étapes les plus anciennes ; le dernier build reste réutilisable.
+        run: |
+          docker image prune -f
+          docker builder prune -f --max-used-space 3gb

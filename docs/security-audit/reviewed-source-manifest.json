@@ -1,0 +1,394 @@
+{
+  ".github/workflows/ci.yml": {
+    "sha256": "d4ec0ce8f43006974ec81e4a7ee3818b153f525939c0b85210fcee48cb5549ac",
+    "size": 837
+  },
+  ".gitignore": {
+    "sha256": "7053a4be8842bfb4425b19efdfe641ddf23fbf87977ba1681b23a57ae1dc5756",
+    "size": 262
+  },
+  ".npmrc": {
+    "sha256": "2d2a164460fb5bcd1d8e4b4bab8dfd4b05680863a3f3af56aa4b2b016ef843cc",
+    "size": 23
+  },
+  "README.md": {
+    "sha256": "bc794eeff8728642a474c3587797d48648a7fd470cd4bf645e9bac5c51594a4f",
+    "size": 9890
+  },
+  "apps/api/package-lock.json": {
+    "sha256": "f27737d432fdd92b325fb5ce77ddedaa1dccc60b7cf12a9d862a01692be967dc",
+    "size": 93960
+  },
+  "apps/api/package.json": {
+    "sha256": "f32e0522a0273c683150ee54464b4437f4c29177b0b46e01635ab279cb69262c",
+    "size": 777
+  },
+  "apps/api/src/core/entities/activity.ts": {
+    "sha256": "fcfca20e3d1aa9d85436bcb8f9095b5412c190b2c5bdd080c569da9e958f0e7a",
+    "size": 1769
+  },
+  "apps/api/src/core/entities/player.ts": {
+    "sha256": "f8e2eace8ec2ba065133e65cffb372537fac37ff6a00fa8a49baca2614a638de",
+    "size": 2544
+  },
+  "apps/api/src/core/ports/activityRepository.ts": {
+    "sha256": "64294eb44671510e7ef17b63b373629e5c15b9368d54e99408c0eae2e13f449d",
+    "size": 1267
+  },
+  "apps/api/src/core/ports/eventPublisher.ts": {
+    "sha256": "e00983c8587d6e8666baa74918ecbffb8a395a7a8a1fd9b95b80a6d442d7b6aa",
+    "size": 133
+  },
+  "apps/api/src/core/ports/playerRepository.ts": {
+    "sha256": "a73b7b94327bbc7c6e2c0b8ec9012e8b9326e5c657ebf4b0e2b75ab274126219",
+    "size": 1435
+  },
+  "apps/api/src/core/ports/socialRepository.ts": {
+    "sha256": "dd72bb01dfb7a2a6f0224506aa03c38ed66a5ca75a9fd982dba60f522e4b0782",
+    "size": 2534
+  },
+  "apps/api/src/core/services/activityService.test.ts": {
+    "sha256": "12bf808e176ed19016399abfaaa97789ce92c29d57f1d17c739f37b39953f895",
+    "size": 6192
+  },
+  "apps/api/src/core/services/activityService.ts": {
+    "sha256": "3a939f69589590ff7d29d35fc16b11b86c4bb6abbfbd332e4b412603bf64ec9f",
+    "size": 6198
+  },
+  "apps/api/src/core/services/antiCheatService.ts": {
+    "sha256": "a363cb608bbfd2a7f9ca000c193c18e6682659b07aa2f18bc634f0c94b2b6860",
+    "size": 2528
+  },
+  "apps/api/src/core/services/authService.test.ts": {
+    "sha256": "0bd29dcb5e3848621d87fa38a1caf4da8ca7d9a3dc4bea67d4596d2064b51b2d",
+    "size": 4325
+  },
+  "apps/api/src/core/services/authService.ts": {
+    "sha256": "b4030b9cfd923705fde2514111e84ce9fd249765e1f63aecb456fc14d6386183",
+    "size": 5446
+  },
+  "apps/api/src/core/services/coachService.ts": {
+    "sha256": "791d7c2c4aed2b732a9d8baa38ff815c75c894c10d197834f55783c117d9ce0a",
+    "size": 20141
+  },
+  "apps/api/src/core/services/homeZone.ts": {
+    "sha256": "2f4b9e68e03617c585e481d6c2416671e46c35d5ad0d57c2de5a11e52e73a3fb",
+    "size": 3943
+  },
+  "apps/api/src/core/services/ollamaClient.ts": {
+    "sha256": "eb7884325202bf5b9805bdbbd8953450b3f44207354982fd40ba6285a23f3d29",
+    "size": 5570
+  },
+  "apps/api/src/core/services/passwordHasher.ts": {
+    "sha256": "d241a1e6645f5f14d47d4e038443eee239be65b7de1e27837cabe18f33019342",
+    "size": 2246
+  },
+  "apps/api/src/core/services/recordingValidation.test.ts": {
+    "sha256": "2710b1d1b981e8e62e7a012326ab5c6b99727fe367ff8995fab5b7fae9bb2c30",
+    "size": 3173
+  },
+  "apps/api/src/core/services/recordingValidation.ts": {
+    "sha256": "543bbffcc61ad9cd56ee0bd8de4d0c102c8c5210661fd3f68021e12e0627f87b",
+    "size": 5990
+  },
+  "apps/api/src/core/services/socialService.ts": {
+    "sha256": "168c7148935713e96b9f5e312bdb39fc598b0f3bc862833bf13f63a802c79dad",
+    "size": 4700
+  },
+  "apps/api/src/index.ts": {
+    "sha256": "f13250ef2a192abebc7e4f02d661cb29810dc771035385eaac321e9ddec6ba6b",
+    "size": 3044
+  },
+  "apps/api/src/infrastructure/auth/auth0IdentityVerifier.ts": {
+    "sha256": "6ec7f1f3f6cb7e47d9d3a7c069db19e8dcec68c7f41a029909ac9674ceecabfd",
+    "size": 1704
+  },
+  "apps/api/src/infrastructure/events/README.md": {
+    "sha256": "883473ad0f0163e6bd55d1aa3121f70d39e990ace2a3c789f85a4ea2cf8cc86c",
+    "size": 1036
+  },
+  "apps/api/src/infrastructure/events/inMemoryEventPublisher.ts": {
+    "sha256": "60a1b6a6a17624d3da5e92bbc259af203752cbcdf9441124f1f53a2467df1203",
+    "size": 467
+  },
+  "apps/api/src/infrastructure/http/app.ts": {
+    "sha256": "77f5acf3a63640cf1e09dd55b9d901d522a7762d60c711ef82a01fbf7b08a697",
+    "size": 22851
+  },
+  "apps/api/src/infrastructure/http/recordingSchema.ts": {
+    "sha256": "c3bb99a4c69f918950ad732d0b293182f5a36402831a60d505089829ef0de9f5",
+    "size": 1553
+  },
+  "apps/api/src/infrastructure/repositories/inMemory/inMemoryActivityRepo.ts": {
+    "sha256": "c292d33ee3a53107bc68bd2442c478d52ffe196b48cd5cbf0ffe2c7fa9b42fd1",
+    "size": 2610
+  },
+  "apps/api/src/infrastructure/repositories/inMemory/inMemoryCoachRepo.ts": {
+    "sha256": "87b5471b085cc09f2462c875e0e3ed35d8497e637e29dd9114fad625806cbb65",
+    "size": 2966
+  },
+  "apps/api/src/infrastructure/repositories/inMemory/inMemoryPlayerRepo.ts": {
+    "sha256": "46f64011dfbe360d48b26db072787c31392419a934a06722e7a647c2f573d9c0",
+    "size": 3281
+  },
+  "apps/api/src/infrastructure/repositories/inMemory/inMemorySocialRepo.ts": {
+    "sha256": "8cdd6019c2e7c5eb7844774283103f26ce8c02e7487c3ed7a4f6d2dd9dbb22bd",
+    "size": 5203
+  },
+  "apps/api/src/infrastructure/repositories/postgres/pgActivityRepo.ts": {
+    "sha256": "c978b6acb30b12ed8898c42bef98f06786f4cd4813cf2d678a0866dbe9689276",
+    "size": 6335
+  },
+  "apps/api/src/infrastructure/repositories/postgres/pgCoachRepo.ts": {
+    "sha256": "b9b4970dc254a8dc7d36a9c87dc3e0450aecd8162902dec2fd4d193112fec31c",
+    "size": 3946
+  },
+  "apps/api/src/infrastructure/repositories/postgres/pgPlayerRepo.ts": {
+    "sha256": "912c7e146cfd89ffa46655271b117e5fdd3380568dfb98d0ba600b5a23b52318",
+    "size": 4550
+  },
+  "apps/api/src/infrastructure/repositories/postgres/pgSocialRepo.ts": {
+    "sha256": "c5a41188cdaae151bddae4068f926b603d4f9c852c247a0cfcedb0dc8e3799e7",
+    "size": 6864
+  },
+  "database/init.sql": {
+    "sha256": "46722960cea12212af64a12c3f4e473fb69afe7195f4b38939f762c70c340096",
+    "size": 6317
+  },
+  "database/migrations/001_activities_external_device.sql": {
+    "sha256": "056cd4b2b0a61866de94e7b0830af80b965117f0ebbdbe0086955192a22ad882",
+    "size": 510
+  },
+  "database/migrations/002_coach_guild_master.sql": {
+    "sha256": "258cf5866431a8cf42920f7785aac840749cb08a1024d839e4bf5a10f57dd99d",
+    "size": 1628
+  },
+  "database/migrations/003_follows.sql": {
+    "sha256": "f7b738588f89b8fac1e2eaf2734d3eb1eb3258fffd928669a16a9515fe98279d",
+    "size": 827
+  },
+  "database/queries_workers.sql": {
+    "sha256": "69d35e999679ba7f433ea4e89635ac5912251b4477788ed65a67723db7ed25d1",
+    "size": 913
+  },
+  "database/redis/apply_raid_damage.lua": {
+    "sha256": "19f0047d9874f7271edf672cbbb37585463152654d32f48f84dfd8020daae041",
+    "size": 1926
+  },
+  "infrastructure/docker-compose.yml": {
+    "sha256": "0e861408cc717e42aaf1e25e91de2a604c0e2c46224d4ad562d34979e7e470f0",
+    "size": 1219
+  },
+  "mobile-ionic/.gitignore": {
+    "sha256": "4e232ca5f6a2c7f51e298da7308ceafea2537c6b40de60330677679d05a98602",
+    "size": 478
+  },
+  "mobile-ionic/.npmrc": {
+    "sha256": "2d2a164460fb5bcd1d8e4b4bab8dfd4b05680863a3f3af56aa4b2b016ef843cc",
+    "size": 23
+  },
+  "mobile-ionic/android/.gitignore": {
+    "sha256": "e1e2389e85e0216d031e1d50fb05f1c1818c1b093bb615bba5e51e5d79a23076",
+    "size": 1925
+  },
+  "mobile-ionic/android/app/build.gradle": {
+    "sha256": "eec39870fb5ab33877d9354421ced787fe7960cc245c5747bcb105c59f9f7b1e",
+    "size": 2184
+  },
+  "mobile-ionic/android/app/capacitor.build.gradle": {
+    "sha256": "2b890c2fab8b5d69f05472141fdc1cb0d2e78b78f6a90367e8218e06e221fe2f",
+    "size": 696
+  },
+  "mobile-ionic/android/app/src/main/AndroidManifest.xml": {
+    "sha256": "7bf04b9d56d92289f981d4a222911722eeaeeaa5bac186bfbde305bfdb4c866d",
+    "size": 1912
+  },
+  "mobile-ionic/android/app/src/main/assets/capacitor.config.json": {
+    "sha256": "44205886fa3b3e88c72364bccae5775596b7149d022f70f8d8f13ced72380d92",
+    "size": 80
+  },
+  "mobile-ionic/android/app/src/main/assets/capacitor.plugins.json": {
+    "sha256": "bdba35d0d429b0efb33ad2d2841a44331bb4d15b29765bfad1933f6318f2efbc",
+    "size": 518
+  },
+  "mobile-ionic/android/app/src/main/assets/public/index.html": {
+    "sha256": "017747e1e9a16141cc02ace753e55416ce2a5c3806cfa840ef01e07bbf066b60",
+    "size": 3141
+  },
+  "mobile-ionic/android/app/src/main/java/io/ionic/starter/MainActivity.java": {
+    "sha256": "738e626919545d46939a48b07ded33d30be688f79d892e4f75af5bdaaab76820",
+    "size": 125
+  },
+  "mobile-ionic/android/app/src/main/res/xml/file_paths.xml": {
+    "sha256": "a290266da65e30675e410cd8e1c17cde04de40170c9c3b900504e7a24ca79626",
+    "size": 217
+  },
+  "mobile-ionic/android/build.gradle": {
+    "sha256": "735dafec431688f5202b4f4bb40e0ef9a78e3a3dccb98fcdb5b2725195564bfe",
+    "size": 666
+  },
+  "mobile-ionic/android/gradle.properties": {
+    "sha256": "36d3c285af953b7c93df14160d0809a303e695425e7d1fcd391719475c19048a",
+    "size": 1075
+  },
+  "mobile-ionic/android/gradle/wrapper/gradle-wrapper.properties": {
+    "sha256": "1adf3caeedad6ae5b3a0a410e1dd94ca552d6e6f02ee68cbaf849cd5e7877d17",
+    "size": 260
+  },
+  "mobile-ionic/android/settings.gradle": {
+    "sha256": "9c6c826e55d5cd4feb1f18f49ce3ab7d19f33bf30893d8750afb2c3b45872934",
+    "size": 212
+  },
+  "mobile-ionic/capacitor.config.ts": {
+    "sha256": "db9f635642c32e23956a5b9850988b9b4caec6a67caaa17a0bb021dd8cf3d3cf",
+    "size": 190
+  },
+  "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/Bridge.java": {
+    "sha256": "619700a31548504d7f81552c696273d652c655ebe317a006bda3f9398bdecdf5",
+    "size": 60158
+  },
+  "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/BridgeActivity.java": {
+    "sha256": "344dda9fcee959138cbd70fbe2f66f73938727048455d1082188527266297c67",
+    "size": 6664
+  },
+  "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/BridgeWebViewClient.java": {
+    "sha256": "c9098b2e7f1586d24acdd767a8af9962b7f78023a0484026a983b943b2b6b3e0",
+    "size": 3896
+  },
+  "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/CapConfig.java": {
+    "sha256": "fec94ade74e402a9189626d90944c8b816292fc0f1447548cd7c6b9ec397a2ba",
+    "size": 25220
+  },
+  "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/MessageHandler.java": {
+    "sha256": "5fa05c9148c4e24958f72b2d81747b416a73356693a8cb99249c557fdc9dec1a",
+    "size": 6347
+  },
+  "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/PluginHandle.java": {
+    "sha256": "cef84ae91f325d25a481dd05271fa04557cac6f1347cab9d28bd2739ade753a7",
+    "size": 5320
+  },
+  "mobile-ionic/node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/WebViewLocalServer.java": {
+    "sha256": "3b7fb9b16fd96dc0ef18050120c06b6bf0b72c4b6690a2967219a21b3e65c3ab",
+    "size": 31688
+  },
+  "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/AndroidManifest.xml": {
+    "sha256": "6b6d428dccfc80162fe85c0d68d1e92ee16da74bd0703b9e679ffee782b0a20a",
+    "size": 5318
+  },
+  "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/java/app/capgo/plugin/health/HealthManager.kt": {
+    "sha256": "7722d86917380f894cab0b5713f3afc99b991234c39d7619fa9c722109093c90",
+    "size": 56697
+  },
+  "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/java/app/capgo/plugin/health/HealthPlugin.kt": {
+    "sha256": "f96d8d5f8aa30edf6c90d0fd3ebe29de36e7ebf22a909240346922ff50a05beb",
+    "size": 19417
+  },
+  "mobile-ionic/node_modules/@capgo/capacitor-health/android/src/main/java/app/capgo/plugin/health/PermissionsRationaleActivity.kt": {
+    "sha256": "37a88f2e89e1fc4e39c15e5c9df92a3e9a4626f8c99a42bfd8722cb2ede9a5e2",
+    "size": 1731
+  },
+  "mobile-ionic/package-lock.json": {
+    "sha256": "e4eb9c6be00a3591d0830646dd500d98a275764de6f45389ce7d325f93444f71",
+    "size": 420844
+  },
+  "mobile-ionic/package.json": {
+    "sha256": "a3c4bbf6a38033dc40a08d33ad1e66a21ab5b9c9edb0bf0be12d94d892d635ce",
+    "size": 2030
+  },
+  "mobile-ionic/src/App.tsx": {
+    "sha256": "96fe966fe3b396890faca8b1297039f5e14fac27995daa6543fb23178d957bb1",
+    "size": 5983
+  },
+  "mobile-ionic/src/auth/AuthProvider.tsx": {
+    "sha256": "1e10680cf7a555db7d2f753d1ea021a449155f277d96e8c39428a958044c8a30",
+    "size": 4854
+  },
+  "mobile-ionic/src/auth/sessionStorage.ts": {
+    "sha256": "83432cce8d2150d264dfc116ada36da2c01c902346023bfb05c59036e2b11aa5",
+    "size": 737
+  },
+  "mobile-ionic/src/components/GeolocationDebugConsole.tsx": {
+    "sha256": "d6a06c6f435e79be56ebce11854c7cf05ffc2d8129a07ef7c8bc904627f08a67",
+    "size": 18595
+  },
+  "mobile-ionic/src/components/GuildMasterModal.tsx": {
+    "sha256": "71f1b39fd666d341683224f17c5954d7927a7e732177bae121f1b9caba81d4fa",
+    "size": 16197
+  },
+  "mobile-ionic/src/components/QuestGeneratorModal.tsx": {
+    "sha256": "85b52e9b25dd0a6bcb6e0310bdc2a744203c1980a900a354c72b9cc27fcac077",
+    "size": 10285
+  },
+  "mobile-ionic/src/components/QuestRunHud.tsx": {
+    "sha256": "2b4c85c06d24c1ca8076ca94e539ebfe839fe60db872deaa5eee44fa20de4bb3",
+    "size": 6465
+  },
+  "mobile-ionic/src/hooks/useActiveWorkout.ts": {
+    "sha256": "8f36b260edd067ffabc4d559391dd3dab3c784c7e6016fa1328ccd610359b480",
+    "size": 10712
+  },
+  "mobile-ionic/src/hooks/useGeolocationTracker.test.ts": {
+    "sha256": "9cd0671e2afcf4b6683bf02294c845e61888b27a3b9e13b5f6eff2aa5d3efb11",
+    "size": 19282
+  },
+  "mobile-ionic/src/hooks/useGeolocationTracker.ts": {
+    "sha256": "89d1f38ee52681e85ad39cd901b11516d2b779c9c0e36ec0d86f07e299cc0873",
+    "size": 12089
+  },
+  "mobile-ionic/src/hooks/useQuestRun.ts": {
+    "sha256": "7f8c933cb52f2fcf1f61af58ddd4069036115aead0230161578c3d4b3dd638cd",
+    "size": 4033
+  },
+  "mobile-ionic/src/hooks/useWatchLink.ts": {
+    "sha256": "276ca86dc47a4a0e57e447ea9e4ce645a4844ab4486f7652ffb8e474c94ff635",
+    "size": 2483
+  },
+  "mobile-ionic/src/main.tsx": {
+    "sha256": "95af329294b338d2390910b201044cb3381517558d0aaf46d2967f56e5dde7e2",
+    "size": 299
+  },
+  "mobile-ionic/src/pages/Map.tsx": {
+    "sha256": "8dd02955233fe65eac348f805d77db6f42d2dd1e5cc264579d667fb10c5fa34b",
+    "size": 36916
+  },
+  "mobile-ionic/src/pages/Profile.tsx": {
+    "sha256": "f49bb7e78cef5e270636bc2b677e73a807ebca9cfb18a1bac7767509244ecc43",
+    "size": 23456
+  },
+  "mobile-ionic/src/services/apiClient.ts": {
+    "sha256": "2e8a2392575808c24d9f36b70c9b84d585c0d154f1acb7cf4fb09286a7d9245c",
+    "size": 17984
+  },
+  "mobile-ionic/src/services/mapboxDirections.ts": {
+    "sha256": "246f73f77e99eb1e7fdf9db827a0bf74d16f099d52aac4dbb8fd6ff5fe890bd7",
+    "size": 10704
+  },
+  "mobile-ionic/src/services/mapboxGeocoding.ts": {
+    "sha256": "6ce0f94d593f6effa3fff6851256d933e46b1e18a56b70cc94b753339b99c080",
+    "size": 6053
+  },
+  "mobile-ionic/src/services/questGenerator.ts": {
+    "sha256": "e6c33252dcc5807307806c636536463c486ee426f6da2fcf7f2c91ded2423ef4",
+    "size": 35569
+  },
+  "mobile-ionic/src/services/questMarker.ts": {
+    "sha256": "5e2a590bca316cd338feb60783eaa101272b228e2eea06bcc78d2be8f41c6504",
+    "size": 558
+  },
+  "mobile-ionic/src/services/watchLink.ts": {
+    "sha256": "9c5f017f480d278b0a79a3535d43506b2b0c839d749482fd14f6526441c72df0",
+    "size": 8271
+  },
+  "mobile-ionic/src/services/watchSync.ts": {
+    "sha256": "b95e6c8684f6d005c6596c364ecef7b6c9baa37d5e00d653d2bd8119282e72f7",
+    "size": 5805
+  },
+  "mobile-ionic/src/services/workoutRecording.ts": {
+    "sha256": "eadff8ca11a859fbe2b7b116e410105f26a78ecb9bf53836f505ecef9068b918",
+    "size": 9119
+  },
+  "mobile-ionic/vite.config.ts": {
+    "sha256": "1f2b2cc4191e482106eb13742cd614d62e6ab47a589aeba248fa962157e9ba3f",
+    "size": 611
+  }
+}

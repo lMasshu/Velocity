@@ -1,0 +1,560 @@
+/**
+ * Styles de la fiche de profil (Profile.tsx)
+ * Thème sombre athlétique & RPG - Velocity
+ */
+
+.sq-profile-page-content {
+  --background: var(--sq-bg-base, #0b0f19);
+}
+
+.sq-profile-container {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 16px 16px calc(var(--sq-tab-bar-height, 60px) + 24px) 16px;
+  box-sizing: border-box;
+}
+
+/* « Modifier le profil » : échelle d'espacement de 8 px et loi de proximité. Plus deux
+   éléments sont liés, plus ils sont proches :
+   - 4 px (demi-pas) entre deux lignes d'un même bloc (pseudo et e-mail) ;
+   - 8 px entre un libellé et son champ, un titre et sa description, des boutons voisins ;
+   - 16 px entre les blocs d'une même section ;
+   - 24 px de part et d'autre du filet qui sépare deux sections.
+   Jetons --sq-space-* : design-system.css. Les sections Compte et Sport viennent des
+   Paramètres : leur rythme propre à cette fenêtre n'est repris qu'ici. */
+.sq-profile-editor {
+  display: grid;
+  gap: var(--sq-space-3);
+}
+
+.sq-profile-editor > section {
+  margin: 0;
+}
+
+.sq-profile-editor > section + section {
+  padding-block-start: var(--sq-space-3);
+  border-block-start: 1px solid var(--sq-border);
+}
+
+.sq-profile-editor .settings-section-heading {
+  display: grid;
+  gap: var(--sq-space-1);
+  margin-bottom: var(--sq-space-2);
+}
+
+.sq-profile-editor .settings-section-heading h2 {
+  margin: 0;
+}
+
+.sq-profile-editor .account-card {
+  gap: var(--sq-space-2);
+  padding: var(--sq-space-2);
+}
+
+.sq-profile-editor .account-identity {
+  gap: var(--sq-space-2);
+}
+
+.sq-profile-editor .account-names {
+  gap: var(--sq-space-half);
+}
+
+.sq-profile-editor .account-photo,
+.sq-profile-editor .account-photo-actions,
+.sq-profile-editor .practiced-sport-field {
+  gap: var(--sq-space-1);
+}
+
+.sq-profile-editor .account-photo-button {
+  gap: var(--sq-space-1);
+  padding: 0 var(--sq-space-2);
+}
+
+.sq-profile-editor .practiced-sport-status {
+  margin: var(--sq-space-1) 0 0;
+}
+
+.sq-profile-editor .practiced-sport-field select {
+  padding: 0 var(--sq-space-2);
+}
+
+.sq-featured-editor {
+  display: grid;
+  gap: var(--sq-space-2);
+}
+
+.sq-featured-editor-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sq-space-1) var(--sq-space-2);
+}
+
+.sq-featured-editor-header h2,
+.sq-featured-editor p {
+  margin: 0;
+}
+
+.sq-featured-count,
+.sq-featured-hint {
+  color: var(--sq-text-main);
+  font-size: 0.875rem;
+}
+
+.sq-featured-count {
+  white-space: nowrap;
+}
+
+/* La consigne décrit les emplacements : elle leur est collée (8 px) ; le pied du formulaire
+   s'en détache (16 px de part et d'autre de son filet). */
+.sq-featured-form {
+  display: grid;
+  gap: var(--sq-space-1);
+}
+
+.sq-featured-options {
+  display: grid;
+  gap: var(--sq-space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sq-featured-slot {
+  display: grid;
+  gap: var(--sq-space-1);
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.sq-featured-slot button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content 0.5rem;
+  align-items: center;
+  column-gap: var(--sq-space-1);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--sq-space-1) var(--sq-space-2);
+  border: 1px solid var(--sq-border);
+  border-radius: 0.5rem;
+  background: var(--sq-surface-card);
+  color: var(--ion-text-color);
+  font: inherit;
+  text-align: left;
+}
+
+.sq-featured-slot button > :first-child {
+  overflow-wrap: anywhere;
+}
+
+.sq-featured-slot button .sq-featured-rarity {
+  grid-column: 2;
+  margin: 0;
+}
+
+.sq-featured-slot ul {
+  max-height: 12rem;
+  overflow: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--sq-border);
+  border-radius: 0.5rem;
+}
+
+.sq-featured-slot li button {
+  border-color: transparent;
+}
+
+.sq-featured-slot li + li {
+  border-block-start: 1px solid var(--sq-border);
+}
+
+.sq-featured-slot button[aria-pressed="true"] {
+  border-color: var(--sq-border);
+}
+
+.sq-featured-chevron {
+  grid-column: 3;
+  grid-row: 1;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-inline-start: auto;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+
+.sq-featured-slot button[aria-expanded="true"] .sq-featured-chevron {
+  transform: rotate(225deg);
+}
+
+.sq-featured-editor-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sq-space-1);
+  margin-block-start: var(--sq-space-1);
+  padding-block-start: var(--sq-space-2);
+  border-block-start: 1px solid var(--sq-border);
+}
+
+.sq-featured-editor-footer .sq-featured-action {
+  margin-block-start: 0;
+}
+
+/* ==========================================================================
+   Sections Communes
+   ========================================================================== */
+
+.sq-profile-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sq-profile-section-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+
+.sq-profile-section-sub {
+  margin: 4px 0 0 0;
+  font-size: 0.8rem;
+  color: var(--sq-text-subtle, #64748b);
+}
+
+/* ==========================================================================
+   Histogramme Distance par Semaine (Nature Remix CSS Bar Chart)
+   ========================================================================== */
+
+.sq-profile-barchart-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg);
+}
+
+.sq-profile-barchart {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  height: 140px;
+  padding-top: 8px;
+}
+
+.sq-barchart-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  height: 100%;
+}
+
+.sq-barchart-val {
+  font-family: var(--sq-font-mono, monospace);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--sq-text-muted);
+}
+
+.sq-barchart-bar-track {
+  width: 100%;
+  max-width: 36px;
+  flex: 1;
+  background: var(--sq-surface-card-subtle);
+  border-radius: var(--sq-radius-sm);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.sq-barchart-bar-fill {
+  width: 100%;
+  background: var(--sq-border);
+  border-radius: var(--sq-radius-sm);
+  transition: height 0.4s ease-out;
+}
+
+.sq-barchart-bar-fill.is-current {
+  background: var(--sq-green-athletic);
+}
+
+.sq-barchart-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--sq-text-muted);
+}
+
+/* ==========================================================================
+   Grille de Statistiques
+   ========================================================================== */
+
+.sq-profile-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 520px) {
+  .sq-profile-stats-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* ==========================================================================
+   Étagère de Badges
+   ========================================================================== */
+
+.sq-profile-badges-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 540px) {
+  .sq-profile-badges-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ==========================================================================
+   Historique des Sorties
+   ========================================================================== */
+
+.sq-profile-activities-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sq-profile-activity-card {
+  text-decoration: none;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.sq-profile-activity-card .sq-activity-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.sq-profile-activity-card .sq-activity-type-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sq-green-athletic);
+  font-size: 1.35rem;
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+
+.sq-profile-activity-card .sq-activity-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.sq-profile-activity-card .sq-activity-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sq-profile-activity-card .sq-activity-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--sq-text-main, #f8fafc);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sq-profile-activity-card .sq-activity-xp {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--sq-gold-rpg-tint, #f59e0b);
+  flex-shrink: 0;
+}
+
+.sq-profile-activity-card .sq-activity-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--sq-text-subtle, #64748b);
+}
+
+.sq-profile-activity-card .sq-activity-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Provenance : téléphone ou montre connectée (nom du modèle si connu) */
+.sq-profile-activity-card .sq-activity-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--sq-text-muted);
+}
+
+.sq-profile-activity-card .sq-activity-metrics-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sq-border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+.sq-profile-activity-card .sq-activity-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sq-profile-activity-card .sq-activity-metric-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--sq-text-subtle, #64748b);
+}
+
+.sq-profile-activity-card .sq-activity-metric-value {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--sq-text-main, #f8fafc);
+}
+
+.sq-profile-activity-card .sq-activity-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--sq-radius-sm, 8px);
+  background: var(--sq-gold-rpg-bg, rgba(217, 119, 6, 0.15));
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  color: var(--sq-gold-rpg-tint, #f59e0b);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.sq-profile-activity-card .sq-activity-detail-link {
+  align-self: flex-start;
+  color: var(--ion-color-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sq-profile-activity-card:hover .sq-activity-detail-link,
+.sq-profile-activity-card:focus-visible .sq-activity-detail-link {
+  text-decoration: underline;
+}
+
+/* ==========================================================================
+   Section Authentification Auth0 (Profile.tsx)
+   ========================================================================== */
+.sq-profile-cloud-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--sq-text-main);
+}
+
+.sq-profile-cloud-icon {
+  font-size: 20px;
+  color: var(--sq-color-primary);
+  flex-shrink: 0;
+}
+
+.sq-profile-login-btn {
+  background: var(--sq-color-primary);
+  color: #000000;
+  border: none;
+  border-radius: var(--sq-radius-md);
+  padding: 8px 16px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    opacity 0.15s ease;
+  white-space: nowrap;
+}
+
+.sq-profile-login-btn:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+.sq-profile-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sq-profile-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: var(--sq-radius-full, 9999px);
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  color: #4ade80;
+}
+
+.sq-profile-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sq-surface-muted, #1e293b);
+  border: 1px solid var(--sq-border);
+  color: var(--sq-text-muted);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.sq-profile-refresh-btn:hover {
+  color: var(--sq-text-main);
+  border-color: var(--sq-border-focus);
+}
+/* Sport pratiqué pas encore choisi : lien vers l’éditeur du profil */
+.sq-profile-sport-add {
+  --padding-start: 0;
+  --padding-end: 0;
+  margin: 0;
+  min-height: 24px;
+  height: 24px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: none;
+}

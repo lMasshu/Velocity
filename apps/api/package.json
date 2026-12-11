@@ -1,0 +1,39 @@
+{
+  "name": "@stride-quest/api",
+  "version": "1.0.0",
+  "description": "Velocity REST API",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "worker:raid": "node dist/raidWorker.mjs",
+    "routes:import": "tsx src/scripts/importOsmRoutes.ts",
+    "test": "vitest run",
+    "typecheck:tests": "tsc -p tsconfig.tests.json"
+  },
+  "dependencies": {
+    "@fastify/cors": "^10.0.2",
+    "@fastify/jwt": "^10.2.9",
+    "@fastify/rate-limit": "10.3.0",
+    "@simplewebauthn/server": "14.1.0",
+    "amqplib": "^2.4.3",
+    "dotenv": "^16.4.7",
+    "fastify": "^5.2.1",
+    "google-auth-library": "^11.3.4",
+    "jose": "5.10.0",
+    "nodemailer": "^10.6.6",
+    "pg": "8.23.1",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.8",
+    "@types/node": "^22.13.10",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "8.23.1",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vite": "8.3.8",
+    "vitest": "^5.1.1"
+  }
+}

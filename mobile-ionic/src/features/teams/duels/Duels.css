@@ -1,0 +1,1018 @@
+/* ==========================================================================
+   Duels de l'onglet Équipes (#150) : liste, proposition, détail, sélection et
+   confirmation individuelle. Complète Teams.css (boutons, listes, messages),
+   chargée par TeamsPanel. Les couleurs de texte passent par les jetons du
+   design system, lisibles dans chaque palette, en clair comme en sombre.
+   ========================================================================== */
+
+/* Cibles de focus après une action (le bouton utilisé a disparu) : jamais
+   atteintes au clavier, elles n'ont pas besoin de contour. */
+.sq-duels:focus,
+.sq-duel-detail:focus,
+.sq-duel-confirm:focus,
+.sq-duel-opponent:focus {
+  outline: none;
+}
+
+/* Panneau (en-tête, actions) puis cartes des duels, au même niveau. */
+.sq-duels {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.sq-duels-propose {
+  align-self: flex-start;
+}
+
+/* Recherche et résultats forment un seul panneau : les résultats en sont la
+   suite, séparée par un filet, et non une nouvelle section. */
+.sq-duel-finder {
+  gap: 0;
+  overflow: hidden;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg, 12px);
+}
+
+.sq-duel-finder-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+}
+
+.sq-duel-finder-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-top: 1px solid var(--sq-border);
+}
+
+.sq-duel-finder-results:empty {
+  display: none;
+}
+
+.sq-duel-search {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 44px;
+  align-items: center;
+  color: var(--sq-text-secondary);
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 8px);
+}
+
+.sq-duel-search:focus-within {
+  outline: 2px solid var(--sq-accent-text);
+  outline-offset: 1px;
+}
+
+.sq-duel-search ion-icon {
+  justify-self: center;
+  font-size: 1.25rem;
+}
+
+.sq-duel-search .sq-team-input {
+  min-width: 0;
+  min-height: 48px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.sq-duel-search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.sq-duel-search-clear {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--sq-radius-md, 8px);
+  cursor: pointer;
+}
+
+.sq-duel-search-clear:focus-visible {
+  outline: 2px solid var(--sq-accent-text);
+  outline-offset: -3px;
+}
+
+.sq-duel-search-sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* --------------------------------------------------------------------------
+   Liste : en cours et à venir, puis terminés
+   -------------------------------------------------------------------------- */
+
+.sq-duel-groups,
+.sq-duel-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sq-duel-groups {
+  gap: 16px;
+}
+
+.sq-duel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/*
+ * Groupes séparés par 16 px, sans filet : en-tête, issue, échéance, puis action.
+ * Deux tailles de texte : 0,8 rem pour les libellés et le contexte, 0,92 rem pour les valeurs.
+ */
+.sq-duel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg, 12px);
+  scroll-margin-top: 16px;
+  transition:
+    border-color 320ms ease-in-out,
+    box-shadow 320ms ease-in-out;
+}
+
+.sq-duel-card p {
+  margin: 0;
+}
+
+.sq-duel-card-meta-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* En-tête de carte : titre et contexte à gauche, logo de l'équipe adverse seul à droite. */
+.sq-duel-card-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* Logo plus grand que les avatars de liste : c'est lui qui distingue les demandes. */
+.sq-duel-card-avatar {
+  width: 52px;
+  height: 52px;
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+/* Carte dépliée : bordure d'accent et ombres courtes empilées, elle passe au premier plan. */
+.sq-duel-card.is-expanded {
+  border-color: color-mix(
+    in srgb,
+    var(--sq-color-primary) 45%,
+    var(--sq-border)
+  );
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.18),
+    0 6px 16px -6px rgb(0 0 0 / 0.35);
+}
+
+/* Bouton de dépliage : le chevron tourne d'un demi-tour quand la carte est ouverte. */
+.sq-duel-card-toggle ion-icon {
+  font-size: 1.05em;
+  transition: transform 320ms ease-in-out;
+}
+
+.sq-duel-card-toggle[aria-expanded="true"] ion-icon {
+  transform: rotate(180deg);
+}
+
+/* Suite de la carte : déroulée de 0fr à 1fr, sans hauteur fixe. */
+.sq-duel-card-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: -16px;
+  opacity: 0;
+  transition:
+    grid-template-rows 320ms ease-in-out,
+    margin-top 320ms ease-in-out,
+    opacity 240ms ease-in-out;
+}
+
+.sq-duel-card-more[data-open] {
+  grid-template-rows: 1fr;
+  margin-top: 0;
+  opacity: 1;
+}
+
+.sq-duel-card-more-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/*
+ * Dépliée, la carte place « Replier » en bas, sous la suite : là où le pouce arrive en fin de
+ * lecture. Seul l'ordre visuel change (le bouton reste avant la zone qu'il contrôle dans le
+ * DOM) ; un filet le sépare du détail.
+ */
+.sq-duel-card.is-expanded .sq-duel-card-more {
+  order: 1;
+}
+
+.sq-duel-card.is-expanded .sq-duel-card-foot {
+  order: 2;
+  padding-top: 16px;
+  border-top: 1px solid var(--sq-border);
+}
+
+/* Détail déplié : un filet le sépare de la carte, sans carte dans la carte. */
+.sq-duel-detail.is-embedded {
+  padding-top: 16px;
+  border-top: 1px solid var(--sq-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-duel-card,
+  .sq-duel-card-toggle ion-icon,
+  .sq-duel-card-more {
+    transition: none;
+  }
+}
+
+/* Titre et contexte (sport, format) se lisent ensemble : plus près que le groupe suivant. */
+.sq-duel-card-intro {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Échéance : libellé, date, délai, empilés comme dans le calendrier du détail. */
+.sq-duel-card-when {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sq-duel-card-when-label {
+  font-size: 0.8rem;
+  color: var(--sq-text-secondary);
+}
+
+.sq-duel-card-when-value {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--sq-text-main);
+}
+
+.sq-duel-card-when-rel {
+  margin-top: -2px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--sq-accent-text);
+}
+
+/* Issue du duel : score et résultat dans une même surface. */
+.sq-duel-card-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--sq-surface-card-subtle);
+  border-radius: var(--sq-radius-md, 8px);
+}
+
+/* Note personnelle et bouton ; le bouton nomme l'action attendue de moi, s'il y en a une. */
+.sq-duel-card-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sq-duel-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.sq-duel-card-title {
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--sq-text-main);
+  overflow-wrap: anywhere;
+}
+
+.sq-duel-card-meta {
+  font-size: 0.8rem;
+  color: var(--sq-text-secondary);
+}
+
+.sq-duel-card-line {
+  font-size: 0.92rem;
+  color: var(--sq-text-main);
+}
+
+.sq-duel-card-score {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 0.92rem;
+  color: var(--sq-text-main);
+}
+
+.sq-duel-card-score strong {
+  font-family: var(--sq-font-mono, monospace);
+  color: var(--sq-accent-text);
+}
+
+.sq-duel-card-result {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--sq-accent-text);
+}
+
+.sq-duel-card-open {
+  align-self: flex-start;
+}
+
+/* --------------------------------------------------------------------------
+   Badge de statut
+   -------------------------------------------------------------------------- */
+
+.sq-duel-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 4px 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  border-radius: 999px;
+}
+
+.sq-duel-badge.is-waiting {
+  color: var(--sq-accent-text);
+  background: var(--sq-green-athletic-bg);
+  border-color: var(--sq-green-athletic-shade);
+}
+
+.sq-duel-badge.is-live {
+  color: var(--sq-accent-text);
+  background: var(--sq-green-athletic-bg);
+  border-color: var(--sq-border-highlight);
+}
+
+.sq-duel-badge.is-syncing {
+  background: var(--sq-accent-cyan-bg);
+  border-color: var(--sq-accent-cyan);
+}
+
+.sq-duel-badge.is-off {
+  color: var(--sq-text-secondary);
+}
+
+/* --------------------------------------------------------------------------
+   Détail d'un duel
+   -------------------------------------------------------------------------- */
+
+/* Trois écarts : 8 px dans un groupe, 16 px entre les éléments d'un bloc, 24 px entre blocs. */
+.sq-duel-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/*
+ * Sections du détail (score, calendrier, participants) : à plat, séparées par un filet et de
+ * l'air. Les actions du joueur se rangent dans la section qu'elles modifient.
+ */
+.sq-duel-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 24px;
+  border-top: 1px solid var(--sq-border);
+}
+
+/* Titre, statut, faits et situation : un seul bloc, plus serré que les sections. */
+.sq-duel-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sq-duel-lead {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--sq-text-secondary);
+}
+
+/* État acquis (participation confirmée) : une ligne, coche à l'accent. */
+.sq-duel-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--sq-text-main);
+}
+
+.sq-duel-state.is-done ion-icon {
+  flex-shrink: 0;
+  font-size: 1.15rem;
+  color: var(--sq-accent-text);
+}
+
+/* Action secondaire d'un état acquis : à sa largeur, pas en pleine ligne. */
+.sq-team-button.is-compact {
+  align-self: flex-start;
+  padding-inline: 16px;
+}
+
+/* Annulation : un lien rouge isolé en bas, pas un gros bouton qui concurrence l'action. */
+/* Annulation : vrai bouton pleine largeur (cible tactile), contour rouge discret. */
+.sq-team-button.sq-duel-cancel {
+  width: 100%;
+  color: var(--sq-danger-raid);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--sq-danger-raid) 45%, transparent);
+}
+
+.sq-team-button.sq-duel-cancel:hover {
+  background: color-mix(in srgb, var(--sq-danger-raid) 8%, transparent);
+}
+
+.sq-duel-detail-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Titre et statut ensemble : le statut qualifie le duel, il ne se range pas avec les faits. */
+.sq-duel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+/* En-tête de bloc : pastille d'icône et titre, pour savoir de quoi parle la zone. */
+.sq-duel-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sq-duel-panel-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: 0.95rem;
+  color: var(--sq-text-secondary);
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 8px);
+}
+
+.sq-duel-panel-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--sq-text-main);
+}
+
+/* Actions du joueur (réponse, confirmation, sélection) : à plat, un filet entre deux blocs. */
+.sq-duel-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sq-duel-danger:empty {
+  display: none;
+}
+
+.sq-duel-actions > .sq-duel-block + .sq-duel-block {
+  padding-top: 16px;
+  border-top: 1px solid var(--sq-border);
+}
+
+/* Annulation : isolée en bas, hors de la zone d'action. */
+.sq-duel-danger {
+  padding-top: 24px;
+  border-top: 1px solid var(--sq-border);
+}
+
+.sq-duel-danger > .sq-duel-block {
+  width: 100%;
+}
+
+.sq-duel-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--sq-text-main);
+  overflow-wrap: anywhere;
+}
+
+.sq-duel-text {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--sq-text-main);
+}
+
+.sq-duel-block,
+.sq-duel-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sq-duel-scoreboard {
+  gap: 12px;
+}
+
+.sq-duel-block-title {
+  margin: 0;
+  padding: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+}
+
+/*
+ * Une échéance par ligne : libellé au-dessus, date dessous, délai en dessous.
+ * Échelle des sections du duel : 4 px dans une paire libellé/valeur, 16 px entre éléments,
+ * 24 px entre sections. Pas de filet entre les lignes : l'écart suffit à les séparer.
+ */
+.sq-duel-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+}
+
+.sq-duel-timeline-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sq-duel-timeline-row dt {
+  font-size: 0.8rem;
+  color: var(--sq-text-secondary);
+}
+
+.sq-duel-timeline-row dd {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--sq-text-main);
+}
+
+/* Délai sous la date, à la taille du libellé : la date reste la valeur lue en premier. */
+.sq-duel-timeline-rel {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--sq-accent-text);
+}
+
+/* Totaux des deux équipes : ton équipe à gauche, l'adversaire à droite. */
+.sq-duel-scores {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.sq-duel-score {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 8px);
+}
+
+.sq-duel-score.is-mine {
+  background: var(--sq-green-athletic-bg);
+  border-color: var(--sq-border-highlight);
+}
+
+.sq-duel-score dt {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sq-duel-score-side {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sq-text-secondary);
+}
+
+.sq-duel-score-team {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+  overflow-wrap: anywhere;
+}
+
+.sq-duel-score dd {
+  margin: 0;
+  font-family: var(--sq-font-mono, monospace);
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--sq-accent-text);
+}
+
+.sq-duel-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--sq-accent-text);
+}
+
+.sq-duel-result.is-draw {
+  color: var(--sq-text-main);
+}
+
+.sq-duel-contribution {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 0.88rem;
+  color: var(--sq-text-main);
+  border: 1px dashed var(--sq-border);
+  border-radius: var(--sq-radius-md, 8px);
+}
+
+.sq-duel-contribution strong {
+  font-family: var(--sq-font-mono, monospace);
+  color: var(--sq-accent-text);
+}
+
+/* Participants : deux colonnes séparées par un filet, « mon équipe | adversaire ». */
+.sq-duel-sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sq-duel-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding-right: 16px;
+}
+
+.sq-duel-side + .sq-duel-side {
+  align-self: stretch;
+  padding: 0 0 0 16px;
+  border-left: 1px solid var(--sq-border);
+}
+
+.sq-duel-side-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  min-width: 0;
+}
+
+/* Une ligne par nom d'équipe : les deux listes démarrent à la même hauteur. */
+.sq-duel-side-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--sq-text-main);
+}
+
+.sq-duel-side-count {
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--sq-text-secondary);
+}
+
+/* Dans une demi-colonne, un participant tient sur deux lignes, sans carte autour. */
+.sq-duel-side .sq-team-list {
+  gap: 16px;
+}
+
+.sq-duel-side .sq-team-row,
+.sq-duel-side .sq-team-row.is-me {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.sq-duel-side .sq-team-avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 0.85rem;
+}
+
+/* Statut aligné sous le pseudo : avatar 32 px + écart 8 px. */
+.sq-duel-side .sq-duel-lineup-state {
+  padding-left: 40px;
+  line-height: 1.3;
+}
+
+.sq-duel-side .sq-team-player {
+  min-height: 36px;
+}
+
+.sq-duel-side .sq-team-row .sq-team-player {
+  width: 100%;
+}
+
+/*
+ * Aucun participant : une place vide en pointillés, alignée à gauche comme une ligne de
+ * participant, plutôt qu'une carte pleine qui pèse plus que la liste d'en face.
+ */
+.sq-duel-side .sq-team-empty {
+  padding: 8px 16px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  text-align: left;
+  background: transparent;
+  border: 1px dashed var(--sq-border);
+}
+
+.sq-duel-side-hidden {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--sq-text-secondary);
+}
+
+.sq-duel-side-hidden ion-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  font-size: 1rem;
+}
+
+.sq-duel-lineup-state {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--sq-text-secondary);
+}
+
+.sq-duel-lineup-state.is-confirmed {
+  color: var(--sq-accent-text);
+}
+
+/* --------------------------------------------------------------------------
+   Confirmation individuelle
+   -------------------------------------------------------------------------- */
+
+.sq-duel-confirm {
+  gap: 20px;
+  padding: 20px 16px;
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border-highlight);
+  border-radius: var(--sq-radius-lg, 12px);
+}
+
+.sq-duel-confirm-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Déroulé du duel : trois étapes reliées par un fil vertical. */
+.sq-duel-steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sq-duel-step {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding-bottom: 20px;
+}
+
+.sq-duel-step:last-child {
+  padding-bottom: 0;
+}
+
+.sq-duel-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 36px;
+  bottom: 4px;
+  left: 15px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--sq-border);
+}
+
+.sq-duel-step-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  font-size: 1rem;
+  color: var(--sq-accent-text);
+  background: var(--sq-green-athletic-bg);
+  border-radius: 50%;
+}
+
+.sq-duel-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 5px;
+}
+
+.sq-duel-step-body p {
+  margin: 0;
+}
+
+.sq-duel-step-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--sq-text-main);
+}
+
+.sq-duel-step-text {
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--sq-text-secondary);
+}
+
+/* --------------------------------------------------------------------------
+   Sélection des participants par le capitaine
+   -------------------------------------------------------------------------- */
+
+/* Déjà dans la zone d'action : pas de seconde boîte, la sélection s'y range à plat. */
+.sq-duel-selection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sq-duel-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sq-duel-candidate {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 4px 12px;
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid transparent;
+  border-radius: var(--sq-radius-md, 8px);
+  transition:
+    background-color 160ms ease-out,
+    border-color 160ms ease-out;
+}
+
+.sq-duel-candidate:hover {
+  background: var(--sq-surface-card-hover);
+}
+
+/* Joueur retenu : la ligne se soulève et prend le contour de marque, sans aplat teinté. */
+.sq-duel-candidate:has(input:checked) {
+  background: var(--sq-surface-card);
+  border-color: var(--sq-color-primary);
+}
+
+.sq-duel-candidate input {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--sq-color-primary);
+}
+
+.sq-duel-candidate input:focus-visible {
+  outline: 3px solid var(--sq-border-highlight);
+  outline-offset: 2px;
+}
+
+/* Toute la ligne est cliquable : la cible tactile dépasse 44 px. */
+.sq-duel-candidate-label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.sq-duel-candidate input:disabled + .sq-duel-candidate-label {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* --------------------------------------------------------------------------
+   Proposition d'un duel
+   -------------------------------------------------------------------------- */
+
+.sq-duel-opponent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--sq-green-athletic-bg);
+  border: 1px solid var(--sq-border-highlight);
+  border-radius: var(--sq-radius-lg, 12px);
+}
+
+.sq-duel-select {
+  appearance: auto;
+  cursor: pointer;
+}
+
+/* Participant adverse au compte privé : un cadenas à la place de l'avatar. */
+.sq-duel-alias-avatar {
+  font-size: 1.1rem;
+  color: var(--sq-text-secondary);
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-duel-candidate {
+    transition: none;
+  }
+}

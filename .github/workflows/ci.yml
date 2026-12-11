@@ -1,0 +1,180 @@
+name: Continuous Integration
+
+# pull_request vérifie les PR, push vérifie develop, dont la CI verte déclenche le
+# déploiement (deploy.yml). Un push sur toutes les branches relançait la CI pour chaque
+# commit de PR et doublait les minutes Actions consommées. En contrepartie, une branche
+# sans PR, ou une PR en conflit avec sa base, n'a pas de CI.
+on:
+  push:
+    branches: [develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-mobile:
+    name: Validate Mobile Frontend
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: mobile-ionic
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile-ionic/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint with ESLint
+        run: npm run lint
+
+      - name: Check formatting with Prettier
+        run: npm run format:check
+
+      - name: Run unit tests
+        run: npm run test.unit -- --run
+
+      - name: Build application
+        run: npm run build
+
+  validate-api:
+    name: Validate Backend API
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: stride
+          POSTGRES_PASSWORD: stride_test
+          POSTGRES_DB: stride_test
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U stride -d stride_test" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://stride:stride_test@127.0.0.1:5432/stride_test
+
+    defaults:
+      run:
+        working-directory: apps/api
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/api/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Initialize PostGIS schema
+        run: docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U stride -d stride_test < ../../database/init.sql
+
+      - name: Check init.sql and migrations describe the same schema
+        run: sh ../../scripts/check-schema-drift.sh ${{ job.services.postgres.id }} stride
+
+      - name: Run API unit and integration tests
+        run: npm run test
+
+      - name: Typecheck API tests
+        run: npm run typecheck:tests
+
+      - name: Build API TypeScript
+        run: npm run build
+
+  validate-e2e:
+    name: Cypress user journeys (${{ matrix.spec }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        spec: [test, recette-course, recette-raid, social, ux-loading, ux-navigation, ux-parcours, equipes, recette-equipes]
+    services:
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: stride
+          RABBITMQ_DEFAULT_PASS: stride_test
+        ports:
+          - 5672:5672
+        options: --health-cmd "rabbitmq-diagnostics -q check_running" --health-interval 5s --health-timeout 5s --health-retries 12
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: stride
+          POSTGRES_PASSWORD: stride_test
+          POSTGRES_DB: stride_test
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U stride -d stride_test" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://stride:stride_test@127.0.0.1:5432/stride_test
+      JWT_SECRET: local-e2e-only-signing-key-not-for-deployment
+      CORS_ORIGINS: http://localhost:5173
+      VITE_API_BASE_URL: http://localhost:3000
+      RAID_WORKER_ENABLED: "true"
+      AMQP_URL: amqp://stride:stride_test@127.0.0.1:5672
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            apps/api/package-lock.json
+            mobile-ionic/package-lock.json
+      - name: Initialize PostGIS schema
+        run: docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U stride -d stride_test < database/init.sql
+      - name: Seed E2E raid
+        run: docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U stride -d stride_test < mobile-ionic/cypress/fixtures/live-raid.sql
+      - name: Install and build API
+        working-directory: apps/api
+        run: |
+          npm ci
+          npm run build
+      - name: Start API
+        working-directory: apps/api
+        run: |
+          node dist/index.js > "$RUNNER_TEMP/stride-api.log" 2>&1 &
+          curl --fail --retry 30 --retry-connrefused --retry-delay 1 http://localhost:3000/health
+      - name: Build and start frontend
+        working-directory: mobile-ionic
+        run: |
+          npm ci
+          npm run build
+          npm run preview -- --host localhost --port 5173 --strictPort > "$RUNNER_TEMP/stride-frontend.log" 2>&1 &
+          curl --fail --retry 30 --retry-connrefused --retry-delay 1 --output /dev/null http://localhost:5173/
+      - name: Run Cypress
+        uses: cypress-io/github-action@v7
+        env:
+          STRIDE_CYPRESS_WORKER_LOG: ${{ runner.temp }}/stride-worker.log
+        with:
+          working-directory: mobile-ionic
+          install: false
+          browser: chrome
+          spec: cypress/e2e/${{ matrix.spec }}.cy.ts
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: cypress-diagnostics-${{ matrix.spec }}
+          path: |
+            mobile-ionic/cypress/screenshots
+            ${{ runner.temp }}/stride-api.log
+            ${{ runner.temp }}/stride-worker.log
+            ${{ runner.temp }}/stride-frontend.log

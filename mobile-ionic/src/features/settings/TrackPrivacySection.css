@@ -1,0 +1,55 @@
+/* Carte des sorties (#120). Les cartes de choix viennent d'AccountVisibilitySection.css. */
+
+/* Même espacement que la visibilité du compte. */
+.track-privacy-section {
+  margin-bottom: 40px;
+}
+
+.track-privacy-radius {
+  margin-top: 20px;
+}
+
+/* Hauteur d'une ligne réservée sous le réglage : le statut n'y décale rien. */
+.track-privacy-feedback {
+  display: grid;
+  gap: 8px;
+  min-height: 1.3rem;
+  margin-top: 8px;
+}
+
+.track-privacy-status {
+  margin: 0;
+  color: var(--sq-text-muted);
+  font-size: 0.85rem;
+  line-height: 1.3rem;
+}
+
+.track-privacy-status-text.is-saved {
+  color: var(--sq-accent-text);
+  font-weight: 600;
+}
+
+/* Échec : liseré et teinte de danger, texte principal pour le contraste. */
+.track-privacy-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--sq-danger-raid);
+  border-radius: var(--sq-radius-sm, 8px);
+  background: var(--sq-danger-raid-bg);
+  color: var(--sq-text-main);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .track-privacy-status-text,
+  .track-privacy-error {
+    animation: track-privacy-fade-in 180ms ease-out both;
+  }
+}
+
+@keyframes track-privacy-fade-in {
+  from {
+    opacity: 0;
+  }
+}

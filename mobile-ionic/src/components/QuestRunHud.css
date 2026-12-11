@@ -1,0 +1,165 @@
+/* ==========================================================================
+   HUD de Quête Active en Plein Air (Outdoor Tactical RPG HUD)
+   ========================================================================== */
+
+.quest-run-hud-container {
+  position: absolute;
+  top: calc(14px + 44px + env(safe-area-inset-top, 6px));
+  left: 14px;
+  right: 14px;
+  max-width: 520px;
+  margin: 0 auto;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.quest-run-hud-container > * {
+  pointer-events: auto;
+}
+
+.quest-run-hud {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg);
+  background: var(--sq-surface-card);
+  color: var(--sq-text-main);
+  box-shadow: var(--sq-shadow-lg);
+  pointer-events: auto;
+}
+
+.quest-hud-top-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--sq-border);
+}
+
+.quest-hud-title-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.quest-hud-badge-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quest-hud-type-icon {
+  font-size: 0.85rem;
+}
+
+.quest-hud-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--sq-text-muted);
+}
+
+.quest-hud-xp {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+  background: var(--sq-gold-rpg-bg);
+  padding: 1px 8px;
+  border-radius: 4px;
+}
+
+.quest-hud-quest-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+  overflow-wrap: anywhere;
+}
+
+.quest-hud-close-btn {
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  color: var(--sq-text-main);
+  width: 44px;
+  height: 44px;
+  border-radius: var(--sq-radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.quest-hud-close-btn:hover:not(:disabled) {
+  background: var(--sq-danger-raid-bg);
+  border-color: var(--sq-danger-raid);
+}
+
+.quest-hud-metrics-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 16px;
+}
+
+.quest-run-stat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.quest-stat-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--sq-text-muted);
+}
+
+.quest-stat-meta ion-icon {
+  font-size: 0.85rem;
+}
+
+.quest-stat-meta small {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.quest-run-value {
+  font-family: var(--sq-font-mono, monospace);
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: var(--sq-text-main);
+}
+
+.quest-run-value.urgent {
+  text-decoration: underline;
+  text-decoration-color: var(--sq-danger-raid);
+  text-underline-offset: 0.2em;
+}
+
+.quest-run-message {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--sq-text-main);
+  text-align: center;
+  background: var(--sq-surface-card-subtle);
+  padding: 4px;
+  border-radius: var(--sq-radius-sm);
+  font-weight: 600;
+}

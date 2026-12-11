@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="160" android:viewportHeight="160">
+    <!-- Silhouette de velocity-symbol-monochrome.svg, sur fond transparent pour Android. -->
+    <group android:translateX="-48" android:translateY="-34">
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M56,59L88,49V96L128,147L168,96V49L200,59V107L128,185L56,107ZM109,43H147V84L128,108L109,84Z" />
+    </group>
+</vector>

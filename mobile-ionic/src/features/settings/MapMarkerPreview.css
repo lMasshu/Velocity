@@ -1,0 +1,34 @@
+/* Aperçu d'un marqueur : une vignette aux couleurs d'une carte claire, quel que soit le mode,
+   pour juger le marqueur sur le fond où il sert le plus souvent. */
+.map-marker-preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  width: 88px;
+  height: 56px;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-sm);
+  background:
+    linear-gradient(
+      100deg,
+      transparent 46%,
+      #ffffff 46%,
+      #ffffff 54%,
+      transparent 54%
+    ),
+    #e7ebe3;
+}
+
+.map-marker-preview-dot {
+  width: 16px;
+  height: 16px;
+  filter: drop-shadow(0 1px 2px rgba(2, 6, 23, 0.6));
+}
+
+.map-marker-preview-arrow {
+  width: 26px;
+  height: 32px;
+  margin-top: 8px;
+  filter: drop-shadow(0 1px 2px rgba(2, 6, 23, 0.6));
+}

@@ -1,0 +1,216 @@
+/* Trophées et exploits d'un autre joueur (FriendTrophies.tsx). Les cartes, l'en-tête
+   et l'état vide reprennent les classes de FriendProfileDetails.css. */
+
+.friend-trophies-count {
+  flex: none;
+  border: 1px solid var(--sq-gold-rpg-shade);
+  background:
+    linear-gradient(var(--sq-gold-rpg-bg), var(--sq-gold-rpg-bg)),
+    var(--sq-surface-card);
+  color: var(--sq-gold-rpg-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Exploits ---------- */
+
+.friend-exploits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.friend-exploits > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md);
+  background: var(--sq-surface-card-subtle);
+}
+
+.friend-exploits dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sq-text-secondary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.friend-exploits dt ion-icon {
+  flex: none;
+  color: var(--sq-gold-rpg-text);
+  font-size: 1rem;
+}
+
+.friend-exploits dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin: 0;
+  min-width: 0;
+}
+
+.friend-exploit-value {
+  color: var(--sq-text-main);
+  font-size: clamp(1.1rem, 4.8vw, 1.35rem);
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.friend-exploit-detail {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--sq-text-secondary);
+  font-size: 0.78rem;
+}
+
+.friend-exploit-detail ion-icon {
+  flex: none;
+  color: var(--sq-accent-text);
+  font-size: 0.9rem;
+}
+
+/* ---------- Trophées ---------- */
+
+.friend-trophies-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Teinte de la rareté (design-system.css) : foncée en clair, vive en sombre. */
+.friend-trophy {
+  --friend-trophy-ink: var(--sq-trophy-title-light, var(--sq-text-main));
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md);
+  background: var(--sq-surface-card);
+}
+
+[data-theme="dark"] .friend-trophy {
+  --friend-trophy-ink: var(--sq-trophy-title, var(--sq-text-main));
+}
+
+.friend-trophy-medal {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+}
+
+.friend-trophy-medal:not(.friend-trophy-medal-custom) {
+  border: 2px solid var(--friend-trophy-ink);
+  border-radius: 50%;
+  background: color-mix(
+    in srgb,
+    var(--friend-trophy-ink) 12%,
+    var(--sq-surface-card)
+  );
+  color: var(--friend-trophy-ink);
+  font-size: 1.35rem;
+}
+
+.friend-trophy-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+}
+
+.friend-trophy-name {
+  color: var(--sq-text-main);
+  font-size: 0.95rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.friend-trophy-meta {
+  color: var(--sq-text-secondary);
+  font-size: 0.75rem;
+}
+
+.friend-trophy-rarity {
+  color: var(--friend-trophy-ink);
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.friend-trophy-desc {
+  color: var(--sq-text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.friend-trophies-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-full);
+  background: transparent;
+  color: var(--sq-text-main);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.friend-trophies-toggle:focus-visible {
+  outline: 2px solid var(--sq-color-primary);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .friend-trophies-toggle:hover {
+    background: var(--sq-surface-card-subtle);
+  }
+}
+
+/* ---------- États ---------- */
+
+.friend-trophies-error {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.friend-trophies-error ion-button {
+  min-height: 44px;
+  margin: 0;
+}
+
+/* Doublement qualifié : la règle partagée .sq-skeleton impose son propre arrondi. */
+.friend-trophies .friend-trophies-skeleton-tile {
+  height: 88px;
+  border-radius: var(--sq-radius-md);
+}
+
+.friend-trophies .friend-trophies-skeleton-row {
+  height: 70px;
+  border-radius: var(--sq-radius-md);
+}

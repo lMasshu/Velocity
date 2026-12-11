@@ -1,0 +1,125 @@
+/* Même espacement que les autres sections des Paramètres (compte : 36 px). */
+.blocked-players-section {
+  margin-bottom: 40px;
+}
+
+/* Bouton qui déplie la liste : même carte que les lignes de la liste. */
+.blocked-players-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--sq-text-main);
+  text-align: left;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+  cursor: pointer;
+}
+
+.blocked-players-toggle-icon {
+  flex-shrink: 0;
+  font-size: 1.1rem;
+  transition: transform 180ms ease;
+}
+
+.blocked-players-toggle[aria-expanded="true"] .blocked-players-toggle-icon {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blocked-players-toggle-icon {
+    transition: none;
+  }
+}
+
+.blocked-players-panel {
+  margin-top: 8px;
+}
+
+.blocked-players-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.blocked-player {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+}
+
+/* Cercle à l'initiale (ou photo) : même rendu que dans la liste d'amis. */
+.blocked-player-avatar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #ffffff;
+  background: linear-gradient(
+    135deg,
+    var(--sq-color-primary, #16a34a) 0%,
+    #0d682f 100%
+  );
+  border-radius: 50%;
+}
+
+.blocked-player-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.blocked-player button,
+.blocked-players-status.is-error button {
+  min-height: 44px;
+  padding: 0 16px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--sq-text-main);
+  background: transparent;
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+  cursor: pointer;
+}
+
+.blocked-player button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.blocked-players-status {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+  color: var(--sq-text-muted);
+}
+
+.blocked-players-status.is-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--sq-text-main);
+}
+
+.blocked-players-status.is-error p {
+  margin: 0;
+}

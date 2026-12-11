@@ -1,0 +1,86 @@
+.sq-sport-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 4px;
+  background: var(--sq-surface-card-subtle, rgba(148, 163, 184, 0.08));
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
+}
+
+.sq-sport-picker button {
+  min-height: 44px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--sq-text-muted);
+  background: transparent;
+  border: none;
+  border-radius: calc(var(--sq-radius-md, 12px) - 4px);
+  cursor: pointer;
+}
+
+.sq-sport-picker button.is-active {
+  color: var(--ion-color-primary-contrast, #0f172a);
+  background: var(--sq-green-athletic);
+}
+
+.sq-sport-picker button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.sq-sport-picker button:focus-visible {
+  outline: 3px solid var(--sq-border-highlight);
+  outline-offset: 2px;
+}
+
+/* Variante « cartes » : choix du sport avant une nouvelle sortie. */
+.sq-sport-picker--cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 0;
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.sq-sport-picker--cards button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 128px;
+  padding: 16px 8px;
+  font-size: 1rem;
+  color: var(--sq-text-main);
+  background: var(--sq-surface-card);
+  border: 2px solid var(--sq-border);
+  border-radius: var(--sq-radius-lg, 16px);
+  box-shadow: var(--sq-shadow-sm);
+}
+
+.sq-sport-picker--cards .sq-sport-picker-icon {
+  font-size: 2.25rem;
+  color: var(--sq-text-muted);
+}
+
+.sq-sport-picker--cards button.is-active {
+  color: var(--sq-text-main);
+  background: var(--sq-green-athletic-bg);
+  border-color: var(--sq-green-athletic-shade);
+  box-shadow: 0 0 0 2px var(--sq-green-athletic-shade);
+}
+
+.sq-sport-picker--cards button.is-active .sq-sport-picker-icon {
+  color: var(--sq-text-main);
+}
+
+/* Rayon intérieur = rayon du sélecteur (12 px) − padding (0) : les boutons suivent ses coins. */
+.sq-sport-picker--cards button,
+.sq-sport-picker--cards button.is-active {
+  border-radius: 12px;
+}

@@ -1,0 +1,78 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    ports:
+      - "127.0.0.1:5672:5672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: stride_quest_postgres
+    environment:
+      POSTGRES_DB: stride_quest
+      POSTGRES_USER: stride
+      POSTGRES_PASSWORD: stride_dev
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../database/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+      - ../database/seed.sql:/docker-entrypoint-initdb.d/002-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stride -d stride_quest"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: stride_quest_redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+      - ../database/redis:/scripts:ro
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  raid-worker:
+    profiles: [raids]
+    build:
+      context: ..
+      dockerfile: infrastructure/deploy/node-app.Dockerfile
+      args:
+        APP_DIR: apps/api
+    command: ["node", "dist/raidWorker.mjs"]
+    environment:
+      DATABASE_URL: postgres://stride:stride_dev@postgres:5432/stride_quest
+      AMQP_URL: amqp://guest:guest@rabbitmq:5672
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: stride_quest_ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  rabbitmq_data:
+  postgres_data:
+  redis_data:
+  ollama_data:

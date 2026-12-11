@@ -1,0 +1,54 @@
+/* ==========================================================================
+   Meilleurs efforts : une grille sobre, le temps en grand et l'allure en retrait.
+   Carte, marges et titre viennent de .sq-card et .sq-detail-section (page du détail).
+   ========================================================================== */
+
+/* Deux colonnes sur téléphone, davantage sur un écran large (sauf trois efforts, plus bas). */
+.sq-best-efforts .sq-best-efforts-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  gap: 16px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Trois efforts (sortie de 5 à 10 km, le cas le plus courant) : une ligne au lieu de
+   2 + 1 avec un vide à droite. Dès 300 px, une colonne garde 70 px, assez pour
+   « 1:59:59 ». Sans :has(), la grille ci-dessus s'applique. */
+@media (min-width: 300px) {
+  .sq-best-efforts
+    .sq-best-efforts-list:has(> .sq-best-effort:nth-child(3):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.sq-best-efforts .sq-best-effort {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sq-best-effort .sq-best-effort-label {
+  color: var(--sq-text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sq-best-effort .sq-best-effort-time {
+  color: var(--sq-text-main);
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.sq-best-effort .sq-best-effort-pace {
+  color: var(--sq-text-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

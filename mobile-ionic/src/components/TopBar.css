@@ -1,0 +1,201 @@
+.top-bar ion-toolbar {
+  --background: var(--sq-bg-header, var(--sq-surface-card, #ffffff));
+  --border-width: 0 0 1px 0;
+  --border-color: var(--sq-border, #e2e8f0);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  padding: 0 4px;
+}
+
+.top-bar ion-title {
+  font-family: var(--sq-font-sans, system-ui, sans-serif);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-align: center;
+  color: var(--sq-text-main, #f1f5f9);
+}
+
+.top-bar-action-btn {
+  --color: var(--sq-text-main);
+  width: 38px;
+  height: 38px;
+  border-radius: var(--sq-radius-md, 8px);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.top-bar-action-btn:hover {
+  background: var(--sq-surface-card-subtle, rgba(255, 255, 255, 0.04));
+}
+
+/* Même retrait que `.top-bar ion-toolbar`, et dans la grille de `top-bar-navigation` (sans
+   marge autour des boutons) la marge qu'Ionic donne aux boutons d'une barre ordinaire : la
+   flèche de Messages et du profil d'un joueur tombe au même endroit que celle des Paramètres. */
+.top-bar-navigation,
+.messages-header ion-toolbar {
+  padding: 0 4px;
+}
+
+.top-bar-navigation .page-back-button {
+  margin-inline-start: 4px;
+}
+
+.top-bar-navigation::part(container) {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, max-content) 1fr;
+}
+
+.top-bar-navigation ion-buttons[slot="start"] {
+  justify-self: start;
+}
+
+.top-bar-navigation ion-buttons[slot="end"] {
+  justify-self: end;
+}
+
+.top-bar-navigation ion-buttons,
+.top-bar-navigation .top-bar-action-btn {
+  margin-inline: 0;
+}
+
+.top-bar-navigation .top-bar-action-btn {
+  width: 44px;
+  height: 44px;
+}
+
+.top-bar-navigation ion-title {
+  position: static;
+  width: 100%;
+  padding-inline: 0;
+}
+
+.top-bar-notif-btn {
+  position: relative;
+}
+
+.messages-shortcut {
+  position: relative;
+  width: 44px;
+  height: 44px;
+}
+
+.messages-shortcut .top-bar-badge {
+  top: 3px;
+  right: 2px;
+  background: var(--sq-color-primary);
+  color: var(--sq-primary-fg);
+  box-shadow: none;
+}
+
+.messages-header ion-toolbar {
+  --background: var(--sq-bg-base);
+  --color: var(--sq-text-main);
+  --border-color: var(--sq-border);
+}
+
+.messages-header ion-title {
+  font-weight: 750;
+}
+
+/* Flèche de retour (PageBackButton) : reprend `ion-back-button` sans texte en mode md,
+   celui des Paramètres. Cercle de 48 px, icône de 24 px, couleur du texte environnant,
+   voile au survol (4 %) et au focus clavier (12 %), onde au toucher (`ion-activatable`). */
+.page-back-button {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.page-back-button ion-icon {
+  font-size: 1.5rem;
+  pointer-events: none;
+}
+
+.page-back-button::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  content: "";
+  opacity: 0;
+}
+
+@media (any-hover: hover) {
+  .page-back-button:hover::after {
+    opacity: 0.04;
+  }
+}
+
+.page-back-button:focus {
+  outline: none;
+}
+
+.page-back-button:focus-visible::after {
+  opacity: 0.12;
+}
+
+.top-bar-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-family: var(--sq-font-mono, monospace);
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  background: #ef4444;
+  color: #ffffff;
+  border: 2px solid var(--sq-bg-base, #0b0f19);
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.55);
+}
+
+.top-bar ion-button.top-bar-profile-connected {
+  --padding-start: 0;
+  --padding-end: 0;
+  min-width: 44px;
+}
+
+.top-bar-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #654539;
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+}
+.top-bar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  vertical-align: middle;
+  font-weight: 700;
+}
+
+.top-bar-brand img {
+  flex: none;
+}
