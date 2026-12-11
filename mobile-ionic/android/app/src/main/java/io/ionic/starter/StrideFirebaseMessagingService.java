@@ -25,10 +25,15 @@ import androidx.core.graphics.drawable.IconCompat;
 import com.getcapacitor.JSObject;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -42,6 +47,46 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
         "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", Pattern.CASE_INSENSITIVE);
     static volatile StridePushPlugin plugin;
     static volatile String visiblePeer;
+
+    // Aperçu choisi par le destinataire : au plus 5 messages de 120 caractères côté serveur.
+    // Le fichier garde, par conversation, l'heure du dernier message affiché (jamais le texte).
+    private static final String PREVIEW_SHOWN = "stride_push_preview";
+    private static final int PREVIEW_MAX_MESSAGES = 5;
+    private static final int PREVIEW_MAX_TEXT = 300;
+
+    static final class PreviewMessage {
+        final String text;
+        final long sentAt;
+
+        PreviewMessage(String text, long sentAt) {
+            this.text = text;
+            this.sentAt = sentAt;
+        }
+    }
+
+    /**
+     * Derniers messages non lus envoyés par le serveur, du plus ancien au plus récent.
+     * Liste vide si le champ manque ou s'écarte du format attendu : la notification
+     * garde alors sa phrase générique.
+     */
+    static List<PreviewMessage> previewMessages(String raw) {
+        List<PreviewMessage> messages = new ArrayList<>();
+        if (raw == null || raw.length() > 4_000) return messages;
+        try {
+            JSONArray items = new JSONArray(raw);
+            if (items.length() > PREVIEW_MAX_MESSAGES) return new ArrayList<>();
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.getJSONObject(i);
+                long sentAt = item.optLong("sentAt", 0);
+                if (!(item.opt("text") instanceof String text) || text.trim().isEmpty()
+                    || text.length() > PREVIEW_MAX_TEXT || sentAt <= 0) return new ArrayList<>();
+                messages.add(new PreviewMessage(text, sentAt));
+            }
+        } catch (JSONException exception) {
+            return new ArrayList<>();
+        }
+        return messages;
+    }
 
     static boolean isUuid(String value) {
         return value != null && UUID.matcher(value).matches();
@@ -153,7 +198,8 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
             default -> null;
         };
         if (title == null || ("messages".equals(category) && !isUuid(peer))) return;
-        // Texte générique : le contenu d'un message ne transite jamais par FCM.
+        // Texte générique : le contenu d'un message ne transite par FCM que si le destinataire
+        // a choisi l'aperçu (champ « messages », voir plus bas), jamais dans la version publique.
         String text = switch (category) {
             case "messages" -> "Appuie pour ouvrir la conversation.";
             case "quests" -> "Un défi Distance t’attend aujourd’hui. Appuie pour le découvrir.";
@@ -207,8 +253,8 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
             boolean fromFriend = "messages".equals(category) && senderName != null && !senderName.trim().isEmpty();
             var publicVersion = notification.build();
             // À gauche, comme dans une messagerie : la photo de profil de l'ami, ou le logo
-            // Velocity pour les défis et pour un ami sans photo. Le texte d'un message n'est
-            // jamais envoyé par FCM : phrase générique.
+            // Velocity pour les défis et pour un ami sans photo. Sans aperçu choisi par le
+            // destinataire, la conversation affiche une phrase générique.
             Bitmap logo = fromFriend ? senderAvatar(peer) : null;
             if (logo == null) logo = velocityLogo();
             if (logo != null) logo = round(logo);
@@ -216,8 +262,21 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
             if (logo != null) senderBuilder.setIcon(IconCompat.createWithBitmap(logo));
             Person sender = senderBuilder.build();
             String line = fromFriend ? "T’a envoyé un message." : title + "\n" + text;
-            var conversation = new NotificationCompat.MessagingStyle(new Person.Builder().setName("Vous").build())
-                .addMessage(line, System.currentTimeMillis(), sender);
+            var conversation = new NotificationCompat.MessagingStyle(new Person.Builder().setName("Vous").build());
+            // L'écran verrouillé garde la version publique (« Nouveau message ») : l'aperçu n'est
+            // montré que là où Android affiche le contenu privé.
+            List<PreviewMessage> preview = fromFriend ? previewMessages(data.get("messages")) : new ArrayList<>();
+            // FCM ne garantit pas l'ordre d'arrivée : un aperçu plus ancien que celui déjà
+            // affiché pour cette conversation ne le remplace pas.
+            var shown = getSharedPreferences(PREVIEW_SHOWN, MODE_PRIVATE);
+            long previewLatest = preview.isEmpty() ? 0 : preview.get(preview.size() - 1).sentAt;
+            if (previewLatest > 0 && previewLatest < shown.getLong(peer, 0)) return;
+            if (preview.isEmpty()) {
+                conversation.addMessage(line, System.currentTimeMillis(), sender);
+            } else {
+                for (PreviewMessage item : preview) conversation.addMessage(item.text, item.sentAt, sender);
+                line = preview.get(preview.size() - 1).text;
+            }
             notification.setPublicVersion(publicVersion)
                 .setVisibility(fromFriend ? NotificationCompat.VISIBILITY_PRIVATE : NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentTitle(sender.getName())
@@ -241,6 +300,7 @@ public class StrideFirebaseMessagingService extends FirebaseMessagingService {
             }
             try {
                 getSystemService(NotificationManager.class).notify(TAG_PREFIX + slot, 0, notification.build());
+                if (previewLatest > 0) shown.edit().putLong(peer, previewLatest).apply();
                 if ("messages".equals(category) && plugin != null) plugin.arrived(peer, true);
             } catch (SecurityException ignored) {
                 // La permission peut être révoquée pendant la réception.
