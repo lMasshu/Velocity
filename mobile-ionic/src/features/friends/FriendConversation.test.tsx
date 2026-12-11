@@ -155,6 +155,44 @@ describe("conversation individuelle", () => {
     }
   });
 
+  it("limite un groupe à 5 minutes depuis son premier message, même par petits écarts", async () => {
+    const at = (
+      text: string,
+      minute: number,
+      second: number,
+    ): PrivateMessageDto => ({
+      id: text,
+      senderId: "moi",
+      text,
+      createdAt: new Date(2026, 11, 11, 15, minute, second).toISOString(),
+    });
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [
+        at("hello", 45, 29),
+        at("ça va", 47, 43),
+        at("ll", 51, 3),
+        at("ok", 52, 0),
+      ],
+      nextCursor: null,
+    });
+    render(<FriendConversation myId="moi" peer={peer} />);
+
+    const history = await screen.findByRole("list", {
+      name: "Messages de la conversation",
+    });
+    const items = within(history)
+      .getAllByRole("listitem")
+      .filter((item) => item.hasAttribute("data-message-side"));
+    // « ll » arrive 3 min 20 après « ça va », mais 5 min 34 après « hello », qui ouvre le
+    // groupe : il en ouvre un nouveau, que « ok » prolonge.
+    expect(
+      items.map((item) => item.classList.contains("friend-chat-group-start")),
+    ).toEqual([true, false, true, false]);
+    expect(
+      items.map((item) => item.classList.contains("friend-chat-group-end")),
+    ).toEqual([false, true, false, true]);
+  });
+
   it("affiche « Vu » sous mon dernier message une fois lu, et seulement là", async () => {
     const load = vi.spyOn(apiClient, "getPrivateMessages");
     const third: PrivateMessageDto = {
