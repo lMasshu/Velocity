@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -42,9 +43,10 @@ const UNAVAILABLE = "Cette conversation n’est plus disponible.";
 type Submission = { clientMessageId: string; text: string };
 
 /**
- * Écart au-delà duquel deux messages consécutifs du même joueur forment deux groupes, séparés
- * par un espace et terminés chacun par l’avatar reçu : sans lui, une conversation reprise des
- * heures plus tard semblait écrite d’un trait.
+ * Durée d’un groupe, mesurée depuis son premier message : au-delà, le message suivant du même
+ * joueur ouvre un nouveau groupe, séparé par un espace et terminé par l’avatar reçu. Mesurée
+ * d’un message au suivant, une suite d’écarts courts (2 puis 3 minutes) formait un seul bloc
+ * sans limite de durée.
  */
 const GROUP_GAP_MS = 5 * 60 * 1000;
 /** Pause après laquelle l'heure s'affiche, centrée, au-dessus du message qui la suit. */
@@ -77,17 +79,22 @@ function separatorFor(
     : null;
 }
 
-/** `message` prolonge le groupe de `previous` : même auteur, même jour, peu d’écart. */
-function continuesGroup(
-  previous: MessageTiming,
-  message: MessageTiming,
-): boolean {
-  return (
-    previous.senderId === message.senderId &&
-    sameDay(previous, message) &&
-    Date.parse(message.createdAt) - Date.parse(previous.createdAt) <=
-      GROUP_GAP_MS
-  );
+/**
+ * Pour chaque message, s’il ouvre un groupe : un groupe réunit les messages d’un même auteur,
+ * le même jour, envoyés au plus `GROUP_GAP_MS` après le premier d’entre eux.
+ */
+function groupStarts(messages: readonly MessageTiming[]): boolean[] {
+  let first: MessageTiming | undefined;
+  return messages.map((message) => {
+    const opens =
+      !first ||
+      first.senderId !== message.senderId ||
+      !sameDay(first, message) ||
+      Date.parse(message.createdAt) - Date.parse(first.createdAt) >
+        GROUP_GAP_MS;
+    if (opens) first = message;
+    return opens;
+  });
 }
 
 /** Texte d’un refus durable du serveur, ou null quand l’erreur mérite un nouvel essai. */
@@ -338,6 +345,8 @@ export default function FriendConversation({
     }
   }
 
+  const startsGroup = useMemo(() => groupStarts(page?.messages ?? []), [page]);
+
   return (
     <main className="friend-chat">
       {!page && !readError && (
@@ -395,9 +404,8 @@ export default function FriendConversation({
               const previous = page.messages[index - 1];
               const next = page.messages[index + 1];
               const separator = separatorFor(previous, message);
-              const startOfGroup =
-                !previous || !continuesGroup(previous, message);
-              const endOfGroup = !next || !continuesGroup(message, next);
+              const startOfGroup = startsGroup[index];
+              const endOfGroup = !next || startsGroup[index + 1];
               const mine = message.senderId === myId;
               // « Vu » sous mon dernier message seulement, quand c'est le dernier de la conversation.
               const seen = mine && !next && message.seen === true;
