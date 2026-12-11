@@ -302,6 +302,86 @@ describe("conversation individuelle", () => {
     }
   });
 
+  describe("quand le clavier s’ouvre", () => {
+    /** Zone des messages aux dimensions réglables, et son ResizeObserver déclenché à la main. */
+    async function renderResizableHistory() {
+      const resizeCallbacks: ResizeObserverCallback[] = [];
+      const observed: Element[] = [];
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(callback: ResizeObserverCallback) {
+            resizeCallbacks.push(callback);
+          }
+          observe(element: Element) {
+            observed.push(element);
+          }
+          disconnect() {}
+        },
+      );
+      vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+        messages: [first, second],
+        nextCursor: null,
+      });
+      render(<FriendConversation myId="moi" peer={peer} />);
+      const list = await screen.findByRole("list", {
+        name: "Messages de la conversation",
+      });
+      const scroller = list.parentElement as HTMLElement;
+      await waitFor(() => expect(observed).toContain(scroller));
+      const size = { scrollHeight: 1000, clientHeight: 400, scrollTop: 600 };
+      Object.defineProperty(scroller, "scrollHeight", {
+        configurable: true,
+        get: () => size.scrollHeight,
+      });
+      Object.defineProperty(scroller, "clientHeight", {
+        configurable: true,
+        get: () => size.clientHeight,
+      });
+      Object.defineProperty(scroller, "scrollTop", {
+        configurable: true,
+        get: () => size.scrollTop,
+        set: (value: number) => {
+          size.scrollTop = value;
+        },
+      });
+      const resize = (clientHeight: number) => {
+        size.clientHeight = clientHeight;
+        act(() =>
+          resizeCallbacks.forEach((callback) =>
+            callback([], {} as ResizeObserver),
+          ),
+        );
+      };
+      return { scroller, size, resize };
+    }
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("garde les derniers messages visibles", async () => {
+      const { size, resize } = await renderResizableHistory();
+
+      // Le clavier rétrécit la zone de 150 px sans changer sa position de défilement.
+      resize(250);
+
+      expect(size.scrollTop).toBe(size.scrollHeight);
+      expect(
+        screen.queryByRole("button", { name: "Derniers messages" }),
+      ).toBeNull();
+    });
+
+    it("laisse en place un historique remonté par le joueur", async () => {
+      const { scroller, size, resize } = await renderResizableHistory();
+      size.scrollTop = 100;
+      fireEvent.scroll(scroller);
+      await screen.findByRole("button", { name: "Derniers messages" });
+
+      resize(250);
+
+      expect(size.scrollTop).toBe(100);
+    });
+  });
+
   it("bloque un message vide et réessaie après une panne avec le même identifiant", async () => {
     const load = vi
       .spyOn(apiClient, "getPrivateMessages")

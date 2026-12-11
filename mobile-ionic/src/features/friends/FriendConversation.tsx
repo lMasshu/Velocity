@@ -148,6 +148,8 @@ export default function FriendConversation({
   const lastRead = useRef<string | null>(null);
   const history = useRef<HTMLDivElement>(null);
   const previousScroll = useRef<{ height: number; top: number } | null>(null);
+  /** Copie de `atBottom` pour l'observateur de taille, créé une seule fois. */
+  const atBottomRef = useRef(true);
 
   const deny = useCallback((message: string) => {
     setPage(null);
@@ -250,6 +252,24 @@ export default function FriendConversation({
       scroller.scrollTop = scroller.scrollHeight;
     }
   }, [page, atBottom]);
+
+  useLayoutEffect(() => {
+    atBottomRef.current = atBottom;
+  }, [atBottom]);
+
+  // Le clavier rétrécit la zone des messages sans la faire défiler : sans ce recalage, les
+  // derniers messages passeraient sous le champ de saisie. Un historique remonté reste en place.
+  // Installé avant l'affichage, dans le même rendu que la zone : aucun redimensionnement n'échappe.
+  const hasHistory = (page?.messages.length ?? 0) > 0;
+  useLayoutEffect(() => {
+    const scroller = history.current;
+    if (!scroller || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (atBottomRef.current) scroller.scrollTop = scroller.scrollHeight;
+    });
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [hasHistory]);
 
   useEffect(() => {
     if (
