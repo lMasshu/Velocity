@@ -769,4 +769,4 @@ par Alertmanager seulement). Limite : si VM2 tombe, aucune alerte ne part.
 
 **Ouvrir Grafana** depuis le PC (VPN IUT) : `ssh -N -L 3000:127.0.0.1:3000 sae-vm2`, puis
 <http://localhost:3000> (utilisateur `admin`, mot de passe : 🟨 `sudo cat /opt/stride-monitoring/.env`),
-tableau « Stride Quest — supervision ». Même principe pour Prometheus (9090) et Alertmanager (9093).
+tableau « Velocity — supervision ». Même principe pour Prometheus (9090) et Alertmanager (9093).
