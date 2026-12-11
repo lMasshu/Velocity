@@ -551,6 +551,31 @@ le callback, donc une adresse privée de l'IUT convient. L'API appelle `www.stra
 4. Tester : **Paramètres → Applications → Strava → Connecter**, autoriser chez Strava, puis exporter une
    sortie depuis son détail. Sur Android, fermer l'onglet Strava après l'autorisation.
 
+### Mot de passe oublié : envoi des e-mails
+
+L'API envoie les liens par **SMTP** si `SMTP_HOST` est rempli, sinon par **Resend**. Sans domaine vérifié,
+Resend n'envoie qu'à l'adresse de son propre compte : pour écrire à tous les joueurs sans domaine, passer
+par un compte Gmail (port 465 ouvert en sortie depuis VM1, vérifié le 11/12).
+
+1. Sur le compte Gmail d'envoi : activer la **validation en 2 étapes**, puis créer un **mot de passe
+   d'application** (Compte Google → Sécurité → Mots de passe des applications). Ne jamais utiliser le mot
+   de passe du compte.
+2. 🟦 `sudo nano /opt/stride-quest/.env` : renseigner
+   ```
+   PASSWORD_RESET_WEB_ORIGIN=https://10.1.136.55
+   PASSWORD_RESET_MAIL_FROM=<adresse Gmail>
+   SMTP_HOST=smtp.gmail.com
+   SMTP_PORT=465
+   SMTP_USER=<adresse Gmail>
+   SMTP_PASSWORD=<mot de passe d'application>
+   ```
+   L'expéditeur doit être l'adresse Gmail elle-même : Gmail remplace toute autre adresse.
+3. Recréer l'API (un redémarrage ne relit pas le `.env`) : *Deploy recette*, ou
+   `docker compose … up -d --no-build api` depuis le dossier du runner. Une configuration SMTP incomplète
+   ou un port autre que 465/587 empêche l'API de démarrer.
+4. Tester **Mot de passe oublié** avec un compte qui a un mot de passe (rien n'est envoyé à un compte
+   uniquement Google). Gmail limite l'envoi à environ 500 messages par jour.
+
 ---
 
 ## Phase 9 — Durcissement final

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { PasswordResetMailer } from '../../core/ports/passwordResetRepository.js';
-import { checkMailSetup, mailTransport } from './mailTransport.js';
+import { checkMailSetup, mailTransport, smtpSettings } from './mailTransport.js';
 
 /** Page de l'application web qui lit le jeton dans le fragment de l'adresse. */
 export const PASSWORD_RESET_PATH = '/reinitialiser-mot-de-passe';
@@ -29,9 +29,10 @@ export function passwordResetMail(env: NodeJS.ProcessEnv): PasswordResetMailer |
     from: settings.PASSWORD_RESET_MAIL_FROM,
     localMailpit: env.PASSWORD_RESET_LOCAL_MAILPIT === 'true',
     resendApiKey: settings.RESEND_API_KEY,
+    smtp: smtpSettings(env),
   };
   checkMailSetup(env, site, transport,
-    'Configurer une origine web HTTPS et RESEND_API_KEY pour la réinitialisation du mot de passe.');
+    'Configurer une origine web HTTPS et SMTP_* ou RESEND_API_KEY pour la réinitialisation du mot de passe.');
   const send = mailTransport(transport);
   return {
     async sendResetLink(email, token) {

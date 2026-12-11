@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { PrivacyOptions } from '../http/privacyRoutes.js';
-import { checkMailSetup, mailTransport } from './mailTransport.js';
+import { checkMailSetup, mailTransport, smtpSettings } from './mailTransport.js';
 
 const config = z.object({
   PRIVACY_CONTACT_EMAIL: z.string().email(),
@@ -28,6 +28,7 @@ export function privacyPilotMail(env: NodeJS.ProcessEnv): (
     from: settings.PRIVACY_MAIL_FROM,
     localMailpit: env.PRIVACY_LOCAL_MAILPIT === 'true',
     resendApiKey: settings.RESEND_API_KEY,
+    smtp: smtpSettings(env),
   };
   checkMailSetup(env, site, transport,
     'Configurer une origine web valide et le transport de courriel de recette.');
