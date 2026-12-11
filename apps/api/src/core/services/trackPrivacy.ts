@@ -10,14 +10,15 @@
  *   font retomber la moyenne des centres sur cet endroit ;
  * - décalé par zones, il saute à leur frontière : un départ à quelques mètres d'une frontière
  *   connue donnerait deux centres selon la sortie, et le départ serait sur cette frontière ;
- * - décalé de 0 à R/2, il tombe parfois à quelques mètres du départ, et son centre retrouvé
- *   désigne alors presque la porte.
- * Le décalage, entre R/2 et R, vient donc d'un champ continu propre au joueur et au rayon
+ * - décalé sans minimum, il tombe parfois à quelques mètres du départ, et son centre
+ *   retrouvé désigne alors presque la porte.
+ * Le décalage, entre R/4 et R/2, vient donc d'un champ continu propre au joueur et au rayon
  * (`centerOffset`) : deux départs voisins ont presque le même, d'une sortie à l'autre.
- * Retrouver le cercle ne rend que son centre : le départ est sur un anneau de R/2 à R autour
- * de lui, dans une direction inconnue. Le disque mesure 2 R, rayon fixe (un rayon qui
- * suivrait le décalage en donnerait la longueur) : aucun point visible n'est à moins de R du
- * départ.
+ * Retrouver le cercle ne rend que son centre : le départ est sur un anneau de R/4 à R/2
+ * autour de lui, dans une direction inconnue. Le disque a pour rayon R, fixe (un rayon qui
+ * suivrait le décalage en donnerait la longueur) : depuis le départ, la partie cachée va de
+ * R/2 à 3R/2 selon la direction, environ R en moyenne, la distance choisie par le joueur
+ * (#210). Aucun point visible n'est à moins de R/2 du départ.
  *
  * Limites, notées dans docs/dossier-rgpd.md : la distance totale moins la partie visible
  * donne la longueur cachée, et un départ connu de tous tout près (une course officielle)
@@ -31,12 +32,25 @@ import { simplifyLine } from './trackSimplification.js';
 
 /** Points gardés au plus dans la vignette d'une sortie, avant découpage. */
 export const THUMBNAIL_MAX_POINTS = 200;
-/** Rayon du disque masqué, en multiple du rayon choisi : décalage maximal plus ce rayon. */
-export const MASK_RADIUS_RATIO = 2;
+/**
+ * Rayon du disque masqué, en multiple du rayon choisi : la partie cachée depuis le départ
+ * couvre environ la distance choisie (#210). Le double cachait trois fois ce qui était
+ * annoncé dans certaines directions.
+ */
+export const MASK_RADIUS_RATIO = 1;
 /** Décalage maximal du centre, en multiple du rayon choisi. */
-export const MASK_OFFSET_RATIO = 1;
+export const MASK_OFFSET_RATIO = 0.5;
 /** Décalage minimal du centre : le cercle retrouvé ne désigne jamais les abords du départ. */
-export const MASK_MIN_OFFSET_RATIO = 0.5;
+export const MASK_MIN_OFFSET_RATIO = 0.25;
+/**
+ * Version de ces proportions, enregistrée avec le tracé public de chaque parcours : un tracé
+ * d'une autre version est recalculé au démarrage de l'API (`refreshPublicTraces`).
+ * 1 : disque de 2 R décalé de R/2 à R (#120) ; 2 : disque de R décalé de R/4 à R/2 (#210).
+ * Elle entre aussi dans le tirage du champ de décalage (`nodeTurns`) : avec le même tirage,
+ * le décalage de la version 2 vaudrait exactement la moitié de celui de la version 1, et qui
+ * aurait retrouvé l'ancien centre C1 et le nouveau C2 lirait le départ en 2·C2 − C1.
+ */
+export const MASK_GEOMETRY_VERSION = 2;
 /** En dessous de cette longueur visible, l'abonné ne reçoit aucune carte. */
 export const MIN_VISIBLE_METERS = 200;
 /**
@@ -83,9 +97,15 @@ export function sharesTrack(privacy: TrackPrivacy | undefined): privacy is Track
 // Disques
 // ---------------------------------------------------------------------------
 
-/** Valeurs d'un nœud du champ, en tours : l'une pour l'angle, l'autre pour la distance. */
+/**
+ * Valeurs d'un nœud du champ, en tours : l'une pour l'angle, l'autre pour la distance. La
+ * version des proportions fait partie du message : chaque version a son propre champ, sans
+ * lien avec le précédent (voir `MASK_GEOMETRY_VERSION`).
+ */
 function nodeTurns(seed: string, maskMeters: number, column: number, row: number): [number, number] {
-  const digest = createHmac('sha256', seed).update(`${maskMeters}:${column}:${row}`).digest();
+  const digest = createHmac('sha256', seed)
+    .update(`v${MASK_GEOMETRY_VERSION}:${maskMeters}:${column}:${row}`)
+    .digest();
   return [
     (digest.readUInt32BE(0) / UINT32_RANGE) * FIELD_TURNS,
     (digest.readUInt32BE(4) / UINT32_RANGE) * FIELD_TURNS,
@@ -123,7 +143,7 @@ const triangle = (value: number) => 1 - Math.abs(2 * fraction(value) - 1);
 
 /**
  * Décalage du centre, en mètres vers l'est et vers le nord : réparti uniformément dans
- * l'anneau de R/2 à R pour une graine inconnue, et continu d'un point au suivant. L'angle
+ * l'anneau de R/4 à R/2 pour une graine inconnue, et continu d'un point au suivant. L'angle
  * fait des tours entiers sans saut ; la distance passe par `triangle`, qui ne saute pas
  * non plus. Un autre rayon donne un autre champ : comparer deux réglages ne révèle pas le
  * départ.
@@ -403,27 +423,35 @@ export function followerThumbnail(
 // ---------------------------------------------------------------------------
 
 /**
- * Rayon masqué minimal d'un parcours de la bibliothèque, ouverte à tous les joueurs : un
- * rayon de 0 ou 100 m, choisi pour ses abonnés, n'y suffit pas.
+ * Rayon masqué minimal d'un parcours communautaire, rendu public par l'application et non par
+ * son auteur : un rayon de 0 à 100 m, choisi pour ses abonnés, n'y suffit pas. Un parcours
+ * que l'auteur publie lui-même garde le rayon qu'il choisit en le publiant (#210).
  */
 export const LIBRARY_MIN_MASK_METERS = 200;
 
-/** Rayon appliqué aux parcours créés par un joueur : le sien, 200 m au moins. */
+/** Rayon appliqué aux parcours communautaires créés par un joueur : le sien, 200 m au moins. */
 export function libraryMaskMeters(maskMeters: number): number {
   return Math.max(LIBRARY_MIN_MASK_METERS, maskMeters);
 }
 
 /**
- * Tracé public d'un parcours créé par une sortie : ses morceaux hors des disques de son
- * départ et de son arrivée, tirés avec la graine de l'auteur et son rayon, 200 m au moins.
- * À partir de 200 m, ce sont les disques de sa carte : le parcours et la carte ne laissent
- * pas retrouver deux cercles différents autour du même départ. Vide quand il reste moins de {@link MIN_VISIBLE_METERS} visibles :
- * le parcours n'est alors ni listé ni ouvert. Le tracé reçu est déjà allégé
- * (`simplifyTrack`) : aucun raccourci tracé après le découpage ne traverse un disque.
+ * Morceaux d'un tracé de parcours hors des disques de son départ et de son arrivée, tirés
+ * avec ce rayon tel quel et cette graine (rayon de 0 : tracé entier). Vide quand il reste
+ * moins de {@link MIN_VISIBLE_METERS} visibles : le parcours n'est alors ni listé ni ouvert.
+ * Le tracé reçu est déjà allégé (`simplifyTrack`) : aucun raccourci tracé après le
+ * découpage ne traverse un disque.
  */
-export function libraryRouteTrace(track: CoordinatePair[], founder: MaskSettings): CoordinatePair[][] {
+export function maskedRouteTrace(track: CoordinatePair[], privacy: MaskSettings): CoordinatePair[][] {
   if (track.length < 2) return [];
-  const privacy = { maskMeters: libraryMaskMeters(founder.maskMeters), seed: founder.seed };
   const pieces = clipTrack([track], maskDiscs([track[0], track[track.length - 1]], privacy));
   return piecesMeters(pieces) < MIN_VISIBLE_METERS ? [] : pieces.map(roundPiece);
+}
+
+/**
+ * Tracé public d'un parcours communautaire, créé par une sortie : graine de l'auteur et son
+ * rayon, 200 m au moins. À partir de 200 m, ce sont les disques de sa carte : le parcours et
+ * la carte ne laissent pas retrouver deux cercles différents autour du même départ.
+ */
+export function libraryRouteTrace(track: CoordinatePair[], founder: MaskSettings): CoordinatePair[][] {
+  return maskedRouteTrace(track, { maskMeters: libraryMaskMeters(founder.maskMeters), seed: founder.seed });
 }

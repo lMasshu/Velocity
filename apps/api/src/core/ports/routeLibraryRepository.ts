@@ -18,12 +18,17 @@ export type RouteActivity = Pick<
 /** Rayon et graine de l'auteur d'un parcours : le joueur de la sortie qui l'a créé. */
 export type FounderMask = Pick<TrackPrivacy, 'maskMeters' | 'seed'>;
 
-/** Tracé public d'un parcours communautaire (voir `libraryRouteTrace`). */
+/** Tracé public d'un parcours créé par une sortie (voir `maskedRouteTrace`). */
 export interface PublicRouteTrace {
   /** Morceaux visibles ; vide quand le parcours n'est pas montré. */
   pieces: CoordinatePair[][];
-  /** Rayon masqué appliqué, en mètres, comparé au réglage de l'auteur pour le recalculer. */
+  /**
+   * Rayon masqué appliqué, en mètres. Comparé au réglage de l'auteur pour recalculer un
+   * parcours communautaire ; rayon de publication d'un parcours publié, qui ne le suit pas.
+   */
   maskMeters: number;
+  /** Proportions du disque (`MASK_GEOMETRY_VERSION`) : une autre version fait recalculer le tracé. */
+  maskVersion: number;
 }
 
 /** Parcours créé quand aucune sortie précédente ne suit le même tracé. */
@@ -47,7 +52,11 @@ export interface PublishRouteInput {
   measures: { distanceMeters: number; elevationGainMeters: number; durationSeconds: number };
   /** Parcours publiés au plus par joueur. */
   maxPerPlayer: number;
-  /** Parcours tiré de la sortie avec le réglage de l'auteur ; `null` si trop peu reste visible. */
+  /**
+   * Parcours tiré de la sortie avec la graine de l'auteur ; `null` si trop peu reste visible.
+   * Le rayon appliqué (`publicTrace.maskMeters`) devient le rayon de publication, enregistré :
+   * un changement ultérieur de la carte de l'auteur ne le modifie pas (#210).
+   */
   build: (founder: FounderMask) => NewLibraryRoute | null;
 }
 
@@ -62,7 +71,7 @@ export type PublishRouteResult =
 export interface ActivityPublication {
   routeId: string;
   name: string;
-  /** Faux quand il reste moins de 200 m visibles avec le rayon actuel de l'auteur. */
+  /** Faux quand il reste moins de 200 m visibles avec son rayon de publication. */
   shown: boolean;
 }
 
@@ -116,15 +125,24 @@ export interface StalePublicTrace {
   coordinates: CoordinatePair[];
   /** Réglage actuel de l'auteur, `null` s'il est inconnu (compte supprimé, parcours ancien). */
   founder: FounderMask | null;
+  /**
+   * Rayon choisi par l'auteur en publiant le parcours (#210), à garder tel quel ; `null`
+   * pour un parcours communautaire, masqué selon la carte de son auteur.
+   */
+  publishedMaskMeters: number | null;
 }
 
 /**
- * Recalcul des tracés publics périmés des parcours communautaires : manquants (créés avant
- * #120) ou d'un rayon appliqué autre que max(`minMaskMeters`, rayon actuel de l'auteur).
- * Un auteur inconnu ne rend jamais périmé un tracé déjà calculé.
+ * Recalcul des tracés publics périmés : manquants (créés avant #120), calculés avec d'autres
+ * proportions du disque (version autre que `maskVersion`, #210) ou, pour un parcours
+ * communautaire, d'un rayon appliqué autre que max(`minMaskMeters`, rayon actuel de
+ * l'auteur). Un parcours publié garde le rayon choisi en le publiant, et un auteur inconnu ne
+ * rend jamais périmé le rayon d'un tracé déjà calculé.
  */
 export interface PublicTraceRefresh {
   minMaskMeters: number;
+  /** Version actuelle des proportions du disque (`MASK_GEOMETRY_VERSION`). */
+  maskVersion: number;
   /** Seulement les parcours créés par ce joueur ; `null` pour tous. */
   founderId: string | null;
   /** Tracé public d'un parcours ; une exception le compte en échec sans arrêter les autres. */

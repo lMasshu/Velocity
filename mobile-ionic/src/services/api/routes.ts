@@ -9,6 +9,7 @@ import {
   type RouteSort,
 } from "../libraryRoutes";
 import type { SportType } from "../activityStats";
+import type { TrackMaskMeters } from "../trackPrivacy";
 import { ActivitiesApi } from "./activities";
 
 export class RoutesApi extends ActivitiesApi {
@@ -65,16 +66,19 @@ export class RoutesApi extends ActivitiesApi {
   }
 
   /**
-   * Tracé que verront les autres joueurs si je publie cette sortie (#203), masqué par le
-   * serveur avec mon réglage. Un refus (sortie non éligible, trop peu de tracé visible,
-   * déjà publiée) arrive en `ApiError` avec son code.
+   * Tracé que verront les autres joueurs si je publie cette sortie (#203) avec cette
+   * distance masquée (#210), calculé par le serveur : la graine du masquage ne quitte
+   * jamais l'API. Un refus (sortie non éligible, trop peu de tracé visible, déjà publiée)
+   * arrive en `ApiError` avec son code.
    */
   async getRoutePreview(
     activityId: string,
+    maskMeters: TrackMaskMeters,
     signal?: AbortSignal,
   ): Promise<RoutePosition[][]> {
+    const query = new URLSearchParams({ maskMeters: String(maskMeters) });
     const res = await this.authorizedFetch(
-      `/api/activities/${encodeURIComponent(activityId)}/route-preview`,
+      `/api/activities/${encodeURIComponent(activityId)}/route-preview?${query}`,
       { method: "GET", signal },
     );
     const data: unknown = await res.json();
@@ -86,12 +90,19 @@ export class RoutesApi extends ActivitiesApi {
     return trace;
   }
 
-  /** Publie ma sortie dans la bibliothèque sous ce nom ; renvoie l'identifiant du parcours. */
-  async publishRoute(activityId: string, name: string): Promise<string> {
+  /**
+   * Publie ma sortie dans la bibliothèque sous ce nom, masquée avec cette distance, que le
+   * parcours garde ensuite (#210) ; renvoie l'identifiant du parcours.
+   */
+  async publishRoute(
+    activityId: string,
+    name: string,
+    maskMeters: TrackMaskMeters,
+  ): Promise<string> {
     const res = await this.authorizedFetch("/api/routes", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ activityId, name }),
+      body: JSON.stringify({ activityId, name, maskMeters }),
     });
     const data: unknown = await res.json();
     if (

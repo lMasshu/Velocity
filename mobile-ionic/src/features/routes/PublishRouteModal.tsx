@@ -17,12 +17,21 @@ import {
   type RoutePosition,
 } from "../../services/libraryRoutes";
 import type { TracePoint } from "../../services/traceProjection";
+import {
+  DEFAULT_TRACK_MASK_METERS,
+  type TrackMaskMeters,
+  type TrackPrivacySettings,
+} from "../../services/trackPrivacy";
+import { MaskRadiusOptions } from "../settings/PrivacyRadiusControl";
 import "./PublishRouteModal.css";
 
 type Preview =
-  | { status: "loading" }
-  | { status: "ready"; trace: RoutePosition[][] }
-  /** Publication impossible (sortie non éligible, trop peu de tracé visible, déjà publiée). */
+  /** Calcul en cours ; l'aperçu du rayon précédent reste affiché, estompé. */
+  | { status: "loading"; previous: RoutePosition[][] | null }
+  | { status: "ready"; trace: RoutePosition[][]; maskMeters: TrackMaskMeters }
+  /** Trop peu de tracé visible avec ce rayon : un rayon plus petit peut suffire (#210). */
+  | { status: "too-short"; message: string }
+  /** Publication impossible (sortie non éligible, déjà publiée ou introuvable). */
   | { status: "refused"; message: string }
   | { status: "error" };
 
@@ -31,6 +40,8 @@ export interface PublishRouteModalProps {
   activityId: string;
   /** Tracé complet de ma sortie, dessiné en pointillés sous la partie publiée. */
   coordinates: TracePoint[];
+  /** Réglage de ma carte : son rayon est présélectionné, puis comparé au rayon choisi. */
+  mapPrivacy: TrackPrivacySettings;
   onClose: () => void;
   /** Parcours créé par l'API. */
   onPublished: (routeId: string) => void;
@@ -42,15 +53,68 @@ const RATE_LIMIT_ERROR =
   "Trop de publications d’affilée. Réessayez dans une minute.";
 const MISSING_ACTIVITY_ERROR =
   "Cette sortie est introuvable. Elle a peut-être été supprimée.";
+const TOO_SHORT_CODE = "ROUTE_TOO_SHORT_VISIBLE";
+/** Rien de visible : tout le tracé en pointillés. Constant, pour ne rien reprojeter. */
+const NOTHING_VISIBLE: RoutePosition[][] = [];
 
 /** Refus de la publication dont l'API rédige le message, en français. */
 const PUBLISH_REFUSAL_CODES = new Set([
   "INVALID_ROUTE_NAME",
   "ROUTE_NOT_ELIGIBLE",
-  "ROUTE_TOO_SHORT_VISIBLE",
+  TOO_SHORT_CODE,
   "ROUTE_ALREADY_PUBLISHED",
   "ROUTE_PUBLISH_LIMIT",
 ]);
+
+const MASKED_LEGEND =
+  "En trait plein, ce que verront les autres joueurs. En pointillés, la partie cachée autour de votre départ et de votre arrivée. La zone est décalée pour ne pas désigner votre domicile : elle couvre environ la distance choisie, entre la moitié et une fois et demie selon la direction.";
+const SMALL_MASK_WARNING =
+  "À 50 m, la zone cachée est petite : votre départ se devine à quelques dizaines de mètres près.";
+const OTHER_RADIUS_WARNING =
+  "Ce rayon diffère de celui de votre carte : un abonné qui reconnaît ce parcours pourrait croiser les deux zones cachées et situer plus précisément votre départ.";
+
+interface PreviewNote {
+  text: string;
+  warning: boolean;
+}
+
+/**
+ * Ce que le rayon choisi montre aux autres joueurs, et ses risques. « Pas seulement par vos
+ * abonnés » et le croisement des deux zones ne valent que si la carte leur est montrée,
+ * avec une zone cachée.
+ */
+function radiusNotes(
+  maskMeters: TrackMaskMeters,
+  map: TrackPrivacySettings,
+): PreviewNote[] {
+  const mapShown = map.visibility === "followers";
+  if (maskMeters === 0) {
+    return [
+      {
+        text: `Le tracé sera publié en entier : votre départ et votre arrivée seront visibles par tous les joueurs${
+          mapShown ? ", pas seulement par vos abonnés" : ""
+        }.`,
+        warning: true,
+      },
+    ];
+  }
+
+  const notes: PreviewNote[] = [{ text: MASKED_LEGEND, warning: false }];
+  if (maskMeters === 50)
+    notes.push({ text: SMALL_MASK_WARNING, warning: true });
+  if (mapShown && map.maskMeters > 0 && maskMeters !== map.maskMeters)
+    notes.push({ text: OTHER_RADIUS_WARNING, warning: true });
+  return notes;
+}
+
+/**
+ * Rayon présélectionné : celui de ma carte, sauf « Aucun ». Une carte sans masquage, souvent
+ * cachée de toute façon, ne doit pas publier mon départ à tous les joueurs d'un seul appui :
+ * « Aucun » reste un choix fait dans cette fenêtre, après son avertissement.
+ */
+function defaultMask(map: TrackPrivacySettings): TrackMaskMeters {
+  return map.maskMeters > 0 ? map.maskMeters : DEFAULT_TRACK_MASK_METERS;
+}
 
 /**
  * Message d'un échec de publication. Seuls les refus métier gardent le texte de l'API :
@@ -66,69 +130,114 @@ function publishErrorMessage(reason: unknown): string {
   return NETWORK_ERROR;
 }
 
+/** État de l'aperçu après un refus de l'API, ou une erreur réseau. */
+function previewFailure(reason: unknown): Preview {
+  if (!(reason instanceof ApiError) || ![404, 409, 422].includes(reason.status))
+    return { status: "error" };
+  if (reason.code === TOO_SHORT_CODE)
+    return { status: "too-short", message: reason.message };
+  return { status: "refused", message: reason.message };
+}
+
 /**
- * Publier une de mes sorties dans la bibliothèque (#203) : un nom, et l'aperçu exact de ce
- * que verront les autres joueurs, calculé par le serveur avec mon réglage de la carte.
+ * Publier une de mes sorties dans la bibliothèque (#203) : un nom, la distance masquée
+ * autour de mon départ et de mon arrivée (#210), présélectionnée sur celle de ma carte (hors
+ * « Aucun »), et
+ * l'aperçu exact de ce que verront les autres joueurs, calculé par le serveur pour ce rayon.
  */
 export default function PublishRouteModal({
   isOpen,
   activityId,
   coordinates,
+  mapPrivacy,
   onClose,
   onPublished,
 }: PublishRouteModalProps) {
   const ids = useId();
-  const [preview, setPreview] = useState<Preview>({ status: "loading" });
+  const [preview, setPreview] = useState<Preview>({
+    status: "loading",
+    previous: null,
+  });
   const [attempt, setAttempt] = useState(0);
+  // `null` : rien de choisi dans cette fenêtre, le rayon présélectionné s'applique.
+  const [chosenMask, setChosenMask] = useState<TrackMaskMeters | null>(null);
   const [name, setName] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const maskMeters = chosenMask ?? defaultMask(mapPrivacy);
 
   useEffect(() => {
     if (!isOpen) return;
     const controller = new AbortController();
-    setPreview({ status: "loading" });
-    apiClient.getRoutePreview(activityId, controller.signal).then(
-      (trace) => setPreview({ status: "ready", trace }),
+    setPreview((current) => ({
+      status: "loading",
+      previous:
+        current.status === "ready"
+          ? current.trace
+          : current.status === "loading"
+            ? current.previous
+            : null,
+    }));
+    apiClient.getRoutePreview(activityId, maskMeters, controller.signal).then(
+      (trace) => {
+        if (!controller.signal.aborted)
+          setPreview({ status: "ready", trace, maskMeters });
+      },
       (reason: unknown) => {
-        if (controller.signal.aborted) return;
-        setPreview(
-          reason instanceof ApiError && [404, 409, 422].includes(reason.status)
-            ? { status: "refused", message: reason.message }
-            : { status: "error" },
-        );
+        if (!controller.signal.aborted) setPreview(previewFailure(reason));
       },
     );
     return () => controller.abort();
-  }, [isOpen, activityId, attempt]);
+  }, [isOpen, activityId, attempt, maskMeters]);
 
   // Mémorisés : sans quoi chaque frappe dans le nom relancerait la projection de la carte.
   const fullTrace = useMemo(() => [{ points: coordinates }], [coordinates]);
+  const shownTrace =
+    preview.status === "ready"
+      ? preview.trace
+      : preview.status === "loading"
+        ? preview.previous
+        : preview.status === "too-short"
+          ? NOTHING_VISIBLE
+          : null;
   const publicTrace = useMemo(
-    () =>
-      preview.status === "ready"
-        ? preview.trace.map((points) => ({ points }))
-        : undefined,
-    [preview],
+    () => shownTrace?.map((points) => ({ points })),
+    [shownTrace],
   );
 
   const length = routeNameLength(name);
   const nameValid =
     length >= ROUTE_NAME_MIN_LENGTH && length <= ROUTE_NAME_MAX_LENGTH;
-  const canPublish = preview.status === "ready" && nameValid && !sending;
+  // L'aperçu affiché doit être celui du rayon coché : c'est lui qui sera publié.
+  const canPublish =
+    preview.status === "ready" &&
+    preview.maskMeters === maskMeters &&
+    nameValid &&
+    !sending;
+  const notes =
+    preview.status === "ready" || preview.status === "loading"
+      ? radiusNotes(maskMeters, mapPrivacy)
+      : [];
+  const notesId = `${ids}-legende`;
 
   const reset = () => {
     setName("");
+    setChosenMask(null);
+    setPreview({ status: "loading", previous: null });
     setError(null);
     setSending(false);
   };
 
   const publish = async () => {
-    if (!canPublish) return;
+    if (!canPublish || preview.status !== "ready") return;
     setSending(true);
     setError(null);
     try {
-      const routeId = await apiClient.publishRoute(activityId, name);
+      const routeId = await apiClient.publishRoute(
+        activityId,
+        name,
+        preview.maskMeters,
+      );
       reset();
       onPublished(routeId);
     } catch (reason) {
@@ -172,32 +281,58 @@ export default function PublishRouteModal({
           <section
             className="sq-publish-route-preview"
             aria-labelledby={`${ids}-apercu`}
-            aria-busy={preview.status === "loading"}
           >
             <h2 id={`${ids}-apercu`}>Ce que verront les autres joueurs</h2>
-            {preview.status === "loading" && (
-              <div className="sq-publish-route-map sq-skeleton-region">
-                <span className="sq-visually-hidden" role="status">
-                  Calcul de l’aperçu…
-                </span>
-              </div>
+
+            {preview.status !== "refused" && (
+              <MaskRadiusOptions
+                value={maskMeters}
+                onSelect={setChosenMask}
+                describedBy={notes.length > 0 ? notesId : undefined}
+              />
             )}
-            {preview.status === "ready" && (
-              <>
+
+            {preview.status === "loading" && (
+              <span className="sq-visually-hidden" role="status">
+                Calcul de l’aperçu…
+              </span>
+            )}
+            {/* Seule la carte est occupée : les boutons du rayon restent lus et utilisables. */}
+            <div aria-busy={preview.status === "loading"}>
+              {publicTrace ? (
                 <ActivityTrace
-                  className="sq-publish-route-map"
+                  className={`sq-publish-route-map${
+                    preview.status === "loading" ? " is-updating" : ""
+                  }`}
                   portions={fullTrace}
                   sharedPortions={publicTrace}
                   label="Aperçu du parcours publié : partie visible en trait plein, partie masquée en pointillés"
                 />
-                <p className="sq-publish-route-muted">
-                  En trait plein, le tracé publié. En pointillés, la partie
-                  masquée autour de votre départ et de votre arrivée, à au moins
-                  200 m, selon votre réglage de la carte.
-                </p>
-              </>
+              ) : (
+                preview.status === "loading" && (
+                  <div className="sq-publish-route-map sq-skeleton-region" />
+                )
+              )}
+            </div>
+
+            {notes.length > 0 && (
+              <div id={notesId} className="sq-publish-route-notes">
+                {notes.map((note) => (
+                  <p
+                    key={note.text}
+                    className={
+                      note.warning
+                        ? "sq-publish-route-warning"
+                        : "sq-publish-route-muted"
+                    }
+                  >
+                    {note.text}
+                  </p>
+                ))}
+              </div>
             )}
-            {preview.status === "refused" && (
+            {(preview.status === "too-short" ||
+              preview.status === "refused") && (
               <p className="sq-publish-route-refused" role="alert">
                 {preview.message}
               </p>

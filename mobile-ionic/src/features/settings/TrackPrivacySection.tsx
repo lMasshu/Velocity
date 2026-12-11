@@ -27,13 +27,14 @@ const OPTIONS: {
     id: "owner",
     label: "Moi seulement",
     description:
-      "Tes abonnés voient les statistiques et les courbes de tes sorties, sans aucune position.",
+      "Toi seul vois la carte de tes sorties. Tes abonnés voient quand même tes statistiques et tes courbes, sans aucune position.",
   },
   {
+    // Rien sur le départ ici : avec le rayon « Aucun », il est visible (#210).
     id: "followers",
     label: "Mes abonnés",
     description:
-      "Tes abonnés (tes amis seulement si ton compte est privé) voient aussi le tracé, sans ton départ ni ton arrivée.",
+      "Tes abonnés voient aussi la carte de tes sorties. Choisis ci-dessous ce que tu caches autour de ton départ et de ton arrivée. Si ton compte est privé, seuls tes amis la voient.",
   },
 ];
 

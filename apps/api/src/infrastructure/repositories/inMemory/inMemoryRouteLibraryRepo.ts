@@ -49,10 +49,16 @@ interface StoredRoute {
   isLoop: boolean;
   /** Joueur de la sortie qui a créé le parcours, `null` pour un itinéraire importé. */
   founderId: string | null;
-  /** Auteur et sortie d'un parcours publié (#203), qui n'a aucun passage. */
-  publication: { publisherId: string; activityId: string } | null;
-  /** Tracé public, entier pour un itinéraire importé ; `null` s'il reste à calculer. */
-  publicTrace: { pieces: CoordinatePair[][]; maskMeters: number | null } | null;
+  /**
+   * Auteur et sortie d'un parcours publié (#203), qui n'a aucun passage, et rayon choisi en
+   * le publiant (#210), gardé quel que soit ensuite le réglage de sa carte.
+   */
+  publication: { publisherId: string; activityId: string; maskMeters: number } | null;
+  /**
+   * Tracé public, entier pour un itinéraire importé (sans rayon ni version) ; `null` s'il
+   * reste à calculer.
+   */
+  publicTrace: { pieces: CoordinatePair[][]; maskMeters: number | null; maskVersion: number | null } | null;
   /** Valeurs d'un parcours sans passage : importé, ou publié par son auteur. */
   fixed?: { distanceMeters: number; elevationGainMeters: number; durationSeconds: number };
   completions: Completion[];
@@ -175,7 +181,7 @@ export class InMemoryRouteLibraryRepository implements RouteLibraryRepository {
       isLoop: input.isLoop,
       founderId: null,
       publication: null,
-      publicTrace: { pieces: [structuredClone(input.coordinates)], maskMeters: null },
+      publicTrace: { pieces: [structuredClone(input.coordinates)], maskMeters: null, maskVersion: null },
       fixed: {
         distanceMeters: Math.round(input.distanceMeters),
         elevationGainMeters: Math.round(input.elevationGainMeters),
@@ -208,7 +214,11 @@ export class InMemoryRouteLibraryRepository implements RouteLibraryRepository {
       coordinates: structuredClone(draft.coordinates),
       isLoop: draft.isLoop,
       founderId: activity.playerId,
-      publication: { publisherId: activity.playerId, activityId: activity.id },
+      publication: {
+        publisherId: activity.playerId,
+        activityId: activity.id,
+        maskMeters: draft.publicTrace.maskMeters,
+      },
       publicTrace: structuredClone(draft.publicTrace),
       fixed: { ...measures },
       completions: [],
@@ -255,6 +265,7 @@ export class InMemoryRouteLibraryRepository implements RouteLibraryRepository {
   /** Même règle que `refreshBatch` de `pgRouteLibraryRepo.ts`, sans lots : la mémoire n'a pas de verrou. */
   async refreshPublicTraces({
     minMaskMeters,
+    maskVersion,
     founderId,
     compute,
   }: PublicTraceRefresh): Promise<PublicTraceRefreshResult> {
@@ -266,12 +277,17 @@ export class InMemoryRouteLibraryRepository implements RouteLibraryRepository {
 
     for (const route of routes) {
       const founder = await this.founderMask(route.founderId);
+      const publishedMaskMeters = route.publication?.maskMeters ?? null;
       const outdated =
-        founder !== null && route.publicTrace?.maskMeters !== Math.max(minMaskMeters, founder.maskMeters);
-      if (route.publicTrace !== null && !outdated) continue;
+        route.publicTrace === null ||
+        route.publicTrace.maskVersion !== maskVersion ||
+        (publishedMaskMeters === null &&
+          founder !== null &&
+          route.publicTrace.maskMeters !== Math.max(minMaskMeters, founder.maskMeters));
+      if (!outdated) continue;
       try {
         route.publicTrace = structuredClone(
-          compute({ id: route.id, coordinates: structuredClone(route.coordinates), founder }),
+          compute({ id: route.id, coordinates: structuredClone(route.coordinates), founder, publishedMaskMeters }),
         );
         result.refreshed += 1;
       } catch (error) {

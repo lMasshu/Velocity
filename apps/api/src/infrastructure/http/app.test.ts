@@ -1033,7 +1033,8 @@ describe('amis', () => {
     expect(activity.trace).toBeNull();
     expect(activity).not.toHaveProperty('coordinates');
 
-    // Carte montrée avec 200 m : le tracé arrive allégé, coupé loin du départ et de l'arrivée.
+    // Carte montrée avec 200 m : le tracé arrive allégé, coupé à R/2 au moins (100 m, #210)
+    // du départ et de l'arrivée.
     const shared = await app.inject({
       method: 'PUT',
       url: '/api/players/me/track-privacy',
@@ -1050,7 +1051,7 @@ describe('amis', () => {
     const [first, last] = [coordinates[0], coordinates[coordinates.length - 1]];
     for (const [longitude, latitude] of visible) {
       for (const [lng, lat] of [first, last]) {
-        expect(distanceMeters({ longitude, latitude }, { longitude: lng, latitude: lat })).toBeGreaterThanOrEqual(199.5);
+        expect(distanceMeters({ longitude, latitude }, { longitude: lng, latitude: lat })).toBeGreaterThanOrEqual(99.5);
       }
     }
   });

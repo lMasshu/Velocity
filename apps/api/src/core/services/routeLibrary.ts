@@ -10,8 +10,9 @@
  * son arrivée, calculé à la création puis à chaque changement de rayon de l'auteur.
  *
  * Un joueur peut aussi publier une de ses sorties sous un nom, sans attendre trois personnes
- * (#203) : même masquage, mais aucune sortie ne s'y rattache, pour que des passages fabriqués
- * ne renseignent pas sur son départ (#202). L'auteur n'est jamais nommé.
+ * (#203) : masquée avec le rayon qu'il choisit en la publiant, sans minimum (#210), et aucune
+ * sortie ne s'y rattache, pour que des passages fabriqués ne renseignent pas sur son départ
+ * (#202). L'auteur n'est jamais nommé.
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -19,6 +20,7 @@ import {
   type ActivityType,
   type CoordinatePair,
 } from '../entities/activity.js';
+import type { TrackMaskMeters } from '../entities/player.js';
 import type {
   LibraryRoute,
   NearbyLibraryRoute,
@@ -38,7 +40,13 @@ import type {
   RouteLibraryRepository,
   RouteSort,
 } from '../ports/routeLibraryRepository.js';
-import { LIBRARY_MIN_MASK_METERS, libraryMaskMeters, libraryRouteTrace } from './trackPrivacy.js';
+import {
+  LIBRARY_MIN_MASK_METERS,
+  libraryMaskMeters,
+  libraryRouteTrace,
+  MASK_GEOMETRY_VERSION,
+  maskedRouteTrace,
+} from './trackPrivacy.js';
 import { pointDistance, projector, segmentDistance, simplifyLine, type Point } from './trackSimplification.js';
 
 /** Personnes différentes nécessaires pour publier un parcours. */
@@ -155,16 +163,44 @@ export function isPublishedRoute(
 }
 
 /**
- * Tracé public d'un parcours créé par une sortie, avec le réglage de son auteur. Auteur
- * inconnu (compte supprimé, parcours plus ancien que son suivi) : rayon minimal et graine
- * tirée une fois, le tracé calculé étant gardé.
+ * Tracé public d'un parcours communautaire, avec le réglage de son auteur. Auteur inconnu
+ * (compte supprimé, parcours plus ancien que son suivi) : rayon minimal et graine tirée une
+ * fois, le tracé calculé étant gardé.
  */
 export function publicRouteTrace(coordinates: CoordinatePair[], founder: FounderMask | null): PublicRouteTrace {
   const settings = founder ?? { maskMeters: LIBRARY_MIN_MASK_METERS, seed: randomUUID() };
   return {
     pieces: libraryRouteTrace(coordinates, settings),
     maskMeters: libraryMaskMeters(settings.maskMeters),
+    maskVersion: MASK_GEOMETRY_VERSION,
   };
+}
+
+/**
+ * Tracé public d'un parcours publié par son auteur (#210) : le rayon choisi en le publiant,
+ * tel quel (0 : tracé entier), avec sa graine. Le minimum de 200 m des parcours
+ * communautaires irait contre son choix, fait après avoir vu l'aperçu.
+ */
+export function publishedRouteTrace(
+  coordinates: CoordinatePair[],
+  founder: FounderMask | null,
+  maskMeters: number,
+): PublicRouteTrace {
+  const seed = founder?.seed ?? randomUUID();
+  return {
+    pieces: maskedRouteTrace(coordinates, { maskMeters, seed }),
+    maskMeters,
+    maskVersion: MASK_GEOMETRY_VERSION,
+  };
+}
+
+/**
+ * Rayon d'une publication : celui choisi dans la fenêtre de publication (#210), sinon celui
+ * d'un parcours communautaire, 200 m au moins. Seule une APK antérieure à #210 n'en choisit
+ * pas, et sa fenêtre annonce « à au moins 200 m » : un rayon plus petit la contredirait.
+ */
+export function publishMaskMeters(chosen: TrackMaskMeters | undefined, founder: FounderMask): number {
+  return chosen ?? libraryMaskMeters(founder.maskMeters);
 }
 
 // ---------------------------------------------------------------------------
@@ -261,15 +297,16 @@ export function publishedRouteMeasures(
 }
 
 /**
- * Parcours tiré d'une sortie avec le réglage de son auteur, masqué comme un parcours
- * communautaire ; `null` s'il reste moins de 200 m visibles.
+ * Parcours tiré d'une sortie avec la graine de son auteur et le rayon de publication ;
+ * `null` s'il reste moins de 200 m visibles.
  */
 export function publishedRouteDraft(
   activity: Pick<RouteActivity, 'coordinates'>,
   founder: FounderMask,
+  maskMeters: number,
 ): NewLibraryRoute | null {
   const coordinates = simplifyTrack(activity.coordinates);
-  const publicTrace = publicRouteTrace(coordinates, founder);
+  const publicTrace = publishedRouteTrace(coordinates, founder, maskMeters);
   if (publicTrace.pieces.length === 0) return null;
   return { coordinates, isLoop: isLoop(activity.coordinates), publicTrace };
 }
@@ -402,19 +439,26 @@ export class RouteLibraryService {
   }
 
   /**
-   * Tracé que verront les autres joueurs si l'auteur publie la sortie, calculé avec son
-   * réglage actuel par la même fonction que la publication.
+   * Tracé que verront les autres joueurs si l'auteur publie la sortie avec ce rayon (voir
+   * `publishMaskMeters`), calculé par la même fonction que la publication.
    */
-  async previewPublication(activity: RouteActivity, founder: FounderMask): Promise<PublicationPreview> {
+  async previewPublication(
+    activity: RouteActivity,
+    founder: FounderMask,
+    maskMeters?: TrackMaskMeters,
+  ): Promise<PublicationPreview> {
     if (!isRouteEligible(activity)) return { status: 'not-eligible' };
     const published = await this.repo.findPublication(activity.id);
     if (published) return { status: 'already-published', routeId: published.routeId };
-    const draft = publishedRouteDraft(activity, founder);
+    const draft = publishedRouteDraft(activity, founder, publishMaskMeters(maskMeters, founder));
     return draft ? { status: 'ready', trace: draft.publicTrace.pieces } : { status: 'too-short' };
   }
 
-  /** Publie la sortie de son auteur sous un nom, immédiatement (#203). */
-  async publish(activity: RouteActivity, rawName: string): Promise<PublishOutcome> {
+  /**
+   * Publie la sortie de son auteur sous un nom, immédiatement (#203), masquée avec le rayon
+   * choisi (voir `publishMaskMeters`), que le parcours garde ensuite (#210).
+   */
+  async publish(activity: RouteActivity, rawName: string, maskMeters?: TrackMaskMeters): Promise<PublishOutcome> {
     if (!isRouteEligible(activity)) return { status: 'not-eligible' };
     const name = normalizeRouteName(rawName);
     if (!name) return { status: 'invalid-name' };
@@ -423,7 +467,7 @@ export class RouteLibraryService {
       name,
       measures: publishedRouteMeasures(activity),
       maxPerPlayer: ROUTE_PUBLISH_MAX_PER_PLAYER,
-      build: (founder) => publishedRouteDraft(activity, founder),
+      build: (founder) => publishedRouteDraft(activity, founder, publishMaskMeters(maskMeters, founder)),
     });
   }
 
@@ -433,18 +477,23 @@ export class RouteLibraryService {
   }
 
   /**
-   * Calcule le tracé public des parcours qui n'en ont pas (créés avant #120) ou dont
-   * l'auteur a changé de rayon sans recalcul : ceux du joueur `founderId` après un
-   * changement de réglage, ou tous au démarrage, après avoir complété les parcours d'une
-   * API antérieure. Un parcours en échec garde son tracé public précédent.
+   * Calcule le tracé public des parcours qui n'en ont pas (créés avant #120), qui datent
+   * d'autres proportions du disque (#210) ou dont l'auteur a changé de rayon sans recalcul
+   * (parcours communautaires seulement) : ceux du joueur `founderId` après un changement de
+   * réglage, ou tous au démarrage, après avoir complété les parcours d'une API antérieure.
+   * Un parcours en échec garde son tracé public précédent.
    */
   async refreshPublicTraces(founderId: string | null = null, batchSize = 100): Promise<PublicTraceRefreshResult> {
     if (founderId === null) await this.repo.completeLegacyRoutes();
     return this.repo.refreshPublicTraces({
       minMaskMeters: LIBRARY_MIN_MASK_METERS,
+      maskVersion: MASK_GEOMETRY_VERSION,
       founderId,
       batchSize,
-      compute: (route) => publicRouteTrace(route.coordinates, route.founder),
+      compute: (route) =>
+        route.publishedMaskMeters === null
+          ? publicRouteTrace(route.coordinates, route.founder)
+          : publishedRouteTrace(route.coordinates, route.founder, route.publishedMaskMeters),
     });
   }
 

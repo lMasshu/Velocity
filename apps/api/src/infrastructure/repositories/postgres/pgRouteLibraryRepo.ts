@@ -191,10 +191,10 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
         `WITH line AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($2::text), 4326) AS track)
          INSERT INTO library_routes (
            activity_type, track, start_point, end_point, is_loop,
-           founder_id, public_track, public_start, public_mask_meters
+           founder_id, public_track, public_start, public_mask_meters, public_mask_version
          )
          SELECT $1, track, ST_StartPoint(track)::geography, ST_EndPoint(track)::geography, $3,
-                $4, ${visible.track}, ${visible.start}, $6
+                $4, ${visible.track}, ${visible.start}, $6, $7
            FROM line
          RETURNING id`,
         [
@@ -204,6 +204,7 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
           activity.playerId,
           toMultiLineGeoJson(created.publicTrace.pieces),
           created.publicTrace.maskMeters,
+          created.publicTrace.maskVersion,
         ],
       );
       routeId = rows[0].id;
@@ -294,6 +295,8 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
       const draft = build(founder);
       if (!draft) return { status: 'too-short' };
 
+      // Le rayon appliqué devient le rayon de publication (`publish_mask_meters`) : le
+      // recalcul le garde, quel que soit le réglage de la carte de l'auteur ensuite (#210).
       const visible = publicColumnsSql('$7');
       const { rows } = await client.query<{ id: string }>(
         `WITH line AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($2::text), 4326) AS track)
@@ -301,12 +304,12 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
            activity_type, name, track, start_point, end_point, is_loop,
            distance_meters, elevation_gain_meters, median_duration_seconds, player_count, completion_count,
            founder_id, publisher_id, published_activity_id, published_at,
-           public_track, public_start, public_mask_meters
+           public_track, public_start, public_mask_meters, publish_mask_meters, public_mask_version
          )
          SELECT $1, $3, track, ST_StartPoint(track)::geography, ST_EndPoint(track)::geography, $4,
                 $8, $9, $10, 0, 0,
                 $5, $5, $6, now(),
-                ${visible.track}, ${visible.start}, $11
+                ${visible.track}, ${visible.start}, $11, $11, $12
            FROM line
          RETURNING id`,
         [
@@ -321,6 +324,7 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
           measures.elevationGainMeters,
           measures.durationSeconds,
           draft.publicTrace.maskMeters,
+          draft.publicTrace.maskVersion,
         ],
       );
       return { status: 'published', routeId: rows[0].id };
@@ -392,10 +396,14 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
     }
   }
 
-  /** Un lot de parcours périmés, relus sous le verrou avec le rayon actuel de leur auteur. */
+  /**
+   * Un lot de parcours périmés, relus sous le verrou avec le rayon actuel de leur auteur. Un
+   * parcours publié garde son rayon de publication, ou à défaut celui de son tracé : une API
+   * antérieure à #210 peut encore en publier sans le noter pendant un déploiement.
+   */
   private async refreshBatch(
     client: PoolClient,
-    { minMaskMeters, founderId, compute, batchSize }: PublicTraceRefresh,
+    { minMaskMeters, maskVersion, founderId, compute, batchSize }: PublicTraceRefresh,
     afterId: string | null,
     result: PublicTraceRefreshResult,
   ): Promise<StalePublicTrace[]> {
@@ -404,19 +412,24 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
       track: string;
       track_mask_meters: FounderMask['maskMeters'] | null;
       track_mask_seed: string | null;
+      published_mask_meters: number | null;
     }>(
-      `SELECT r.id, ST_AsGeoJSON(r.track) AS track, p.track_mask_meters, p.track_mask_seed
+      `SELECT r.id, ST_AsGeoJSON(r.track) AS track, p.track_mask_meters, p.track_mask_seed,
+              CASE WHEN r.publisher_id IS NOT NULL
+                   THEN COALESCE(r.publish_mask_meters, r.public_mask_meters) END AS published_mask_meters
          FROM library_routes r
          LEFT JOIN players p ON p.id = r.founder_id
         WHERE r.import_ref IS NULL
           AND ($2::uuid IS NULL OR r.founder_id = $2)
           AND ($3::uuid IS NULL OR r.id > $3)
           AND (r.public_track IS NULL
-               OR (p.id IS NOT NULL
+               OR r.public_mask_version IS DISTINCT FROM $5
+               OR (r.publisher_id IS NULL
+                   AND p.id IS NOT NULL
                    AND r.public_mask_meters IS DISTINCT FROM GREATEST($1::int, p.track_mask_meters)))
         ORDER BY r.id
         LIMIT $4`,
-      [minMaskMeters, founderId, afterId, batchSize],
+      [minMaskMeters, founderId, afterId, batchSize, maskVersion],
     );
     const batch: StalePublicTrace[] = rows.map((row) => ({
       id: row.id,
@@ -425,6 +438,7 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
         row.track_mask_meters === null || row.track_mask_seed === null
           ? null
           : { maskMeters: row.track_mask_meters, seed: row.track_mask_seed },
+      publishedMaskMeters: row.published_mask_meters,
     }));
 
     for (const route of batch) {
@@ -438,9 +452,10 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
       const visible = publicColumnsSql('$2');
       await client.query(
         `UPDATE library_routes
-            SET public_track = ${visible.track}, public_start = ${visible.start}, public_mask_meters = $3
+            SET public_track = ${visible.track}, public_start = ${visible.start},
+                public_mask_meters = $3, public_mask_version = $4
           WHERE id = $1`,
-        [route.id, toMultiLineGeoJson(trace.pieces), trace.maskMeters],
+        [route.id, toMultiLineGeoJson(trace.pieces), trace.maskMeters, trace.maskVersion],
       );
       result.refreshed += 1;
     }

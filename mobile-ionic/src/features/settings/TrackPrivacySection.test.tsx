@@ -27,7 +27,7 @@ describe("Carte de tes sorties (Paramètres)", () => {
     ).toHaveAttribute("aria-checked", "true");
     expect(
       screen.getByRole("radio", { name: /Mes abonnés/ }),
-    ).toHaveTextContent("sans ton départ ni ton arrivée");
+    ).toHaveTextContent("ce que tu caches autour de ton départ");
     expect(radiusGroup()).not.toBeInTheDocument();
   });
 

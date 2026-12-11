@@ -687,7 +687,8 @@ describe('détail d’une sortie d’un ami', () => {
 
     expect(points.length).toBeGreaterThan(0);
     expect(points[0].slice(0, 2)).toEqual([0, 0]);
-    expect(closestToEnds(points.map((point) => [point[4] as number, point[5] as number]))).toBeGreaterThanOrEqual(99.5);
+    // Disque de R décalé de R/2 au plus (#210) : rien de visible à moins de R/2 = 50 m.
+    expect(closestToEnds(points.map((point) => [point[4] as number, point[5] as number]))).toBeGreaterThanOrEqual(49.5);
     expect(response.body).not.toMatch(/mask|seed|privacy/i);
     // Un étranger au compte ne la voit toujours pas.
     expect((await detail(stranger, owner.playerId, activityId)).statusCode).toBe(404);
@@ -706,7 +707,7 @@ describe('détail d’une sortie d’un ami', () => {
     expect((await setTrackPrivacy(owner, 'followers', 100)).statusCode).toBe(200);
     const [shared] = await feed();
     expect(shared.trace.length).toBeGreaterThan(0);
-    expect(closestToEnds(shared.trace.flat())).toBeGreaterThanOrEqual(99.5);
+    expect(closestToEnds(shared.trace.flat())).toBeGreaterThanOrEqual(49.5);
 
     // Presque tout masqué : pas de vignette du tout.
     expect((await setTrackPrivacy(owner, 'followers', 1000)).statusCode).toBe(200);
