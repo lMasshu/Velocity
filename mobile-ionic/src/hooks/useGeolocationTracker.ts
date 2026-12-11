@@ -577,9 +577,7 @@ export function useGeolocationTracker(
                 setError("Permission de localisation refusée.");
               } else if (isLocationDisabled) {
                 setStatus("waiting");
-                setError(
-                  "Veuillez activer la localisation (GPS) sur votre appareil.",
-                );
+                setError("Active la localisation (GPS) sur ton appareil.");
               } else {
                 setStatus("waiting");
                 setError("Signal GPS indisponible pour le moment.");
@@ -623,9 +621,7 @@ export function useGeolocationTracker(
             setError("Permission de localisation refusée.");
           } else if (isLocationDisabled) {
             setStatus("waiting");
-            setError(
-              "Veuillez activer la localisation (GPS) sur votre appareil.",
-            );
+            setError("Active la localisation (GPS) sur ton appareil.");
           } else {
             setStatus("waiting");
             setError("Impossible d'accéder à la position GPS.");

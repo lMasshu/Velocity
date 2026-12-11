@@ -87,15 +87,15 @@ export const ForgotPasswordForm: React.FC<{
             {sent}
           </p>
           <p className="sq-auth-intro">
-            Le lien est valable 30 minutes. Pensez à vérifier vos courriers
+            Le lien est valable 30 minutes. Pense à vérifier tes courriers
             indésirables.
           </p>
         </>
       ) : (
         <form className="sq-auth-form" onSubmit={handleSubmit} noValidate>
           <p className="sq-auth-intro">
-            Saisissez l’adresse e-mail de votre compte : vous recevrez un lien
-            pour choisir un nouveau mot de passe.
+            Saisis l’adresse e-mail de ton compte : tu recevras un lien pour
+            choisir un nouveau mot de passe.
           </p>
           <label className="sq-auth-field" htmlFor="forgot-email">
             <span id="forgot-email-label">E-mail</span>
@@ -226,7 +226,7 @@ export const NewPasswordForm: React.FC<{
       ) : (
         <form className="sq-auth-form" onSubmit={handleSubmit} noValidate>
           <p className="sq-auth-intro">
-            Les appareils connectés à votre compte seront déconnectés.
+            Les appareils connectés à ton compte seront déconnectés.
           </p>
           <div className="sq-auth-field">
             <label id="reset-password-label" htmlFor="reset-password">

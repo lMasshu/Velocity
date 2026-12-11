@@ -60,7 +60,7 @@ export class ErrorBoundary extends Component<Props, State> {
               margin: 0,
             }}
           >
-            L'affichage a rencontré un problème temporaire. Vous pouvez
+            L'affichage a rencontré un problème temporaire. Tu peux
             réinitialiser l'interface en un clic.
           </p>
           <button

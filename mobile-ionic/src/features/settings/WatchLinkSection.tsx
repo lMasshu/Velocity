@@ -31,8 +31,8 @@ function StatusMessage({ status }: { status: WatchLinkStatus | null }) {
       </p>
     ) : (
       <p>
-        Health Connect est introuvable sur ce téléphone. Installez-le depuis le
-        Play Store ou mettez Android à jour.
+        Health Connect est introuvable sur ce téléphone. Installe-le depuis le
+        Play Store ou mets Android à jour.
       </p>
     );
   }
@@ -40,8 +40,8 @@ function StatusMessage({ status }: { status: WatchLinkStatus | null }) {
   if (status.state === "not-linked") {
     return (
       <p>
-        Autorisez Velocity à lire vos séances dans {storeName(status)}. Activez
-        aussi le partage vers {storeName(status)} dans l’appli de votre montre
+        Autorise Velocity à lire tes séances dans {storeName(status)}. Active
+        aussi le partage vers {storeName(status)} dans l’appli de ta montre
         (Garmin Connect, Samsung Health…).
       </p>
     );
@@ -49,8 +49,8 @@ function StatusMessage({ status }: { status: WatchLinkStatus | null }) {
 
   return (
     <p>
-      Vos séances sont importées depuis {storeName(status)} et apparaissent dans
-      l’historique des activités de votre profil.
+      Tes séances sont importées depuis {storeName(status)} et apparaissent dans
+      l’historique des activités de ton profil.
     </p>
   );
 }
@@ -70,7 +70,7 @@ const WatchLinkSection: React.FC<WatchLinkSectionProps> = ({
       <div className="settings-section-heading">
         <h2 id="watch-heading">Montres connectées</h2>
         <p>
-          Enregistrez avec votre montre : les séances arrivent ensuite dans
+          Enregistre avec ta montre : les séances arrivent ensuite dans
           Velocity.
         </p>
       </div>

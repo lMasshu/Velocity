@@ -686,7 +686,7 @@ const Profile: React.FC = () => {
                         Historique des sorties
                       </h2>
                       <p className="sq-profile-section-sub">
-                        Vos dernières sorties
+                        Tes dernières sorties
                       </p>
                     </div>
 

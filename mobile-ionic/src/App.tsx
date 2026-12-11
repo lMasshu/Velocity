@@ -338,7 +338,7 @@ const AppTabs: React.FC = () => {
             <IonPage>
               <Suspense
                 fallback={
-                  <PageSkeleton insidePage label="Chargement de vos demandes" />
+                  <PageSkeleton insidePage label="Chargement de tes demandes" />
                 }
               >
                 <PrivacyRequests />
@@ -485,7 +485,7 @@ export const AuthGate: React.FC = () => {
   }, [status]);
 
   if (status === "loading") {
-    return <PageSkeleton label="Restauration de votre session" />;
+    return <PageSkeleton label="Restauration de ta session" />;
   }
   if (status === "anonymous" || passwordResetPage) {
     return (

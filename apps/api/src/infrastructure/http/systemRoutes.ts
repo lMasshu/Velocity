@@ -7,7 +7,7 @@ export function registerSystemRoutes(app: FastifyInstance): void {
     return {
       service: 'velocity-api',
       status: 'online',
-      message: "Bienvenue sur l'API REST de Velocity. Pour l'application mobile, ouvrez http://localhost:5173",
+      message: "Bienvenue sur l'API REST de Velocity. Pour l'application mobile, ouvre http://localhost:5173",
       frontendUrl: 'http://localhost:5173',
       healthcheck: '/health',
     };

@@ -197,7 +197,7 @@ const Parcours: React.FC = () => {
           <header className="sq-parcours-header">
             <h1 className="sq-parcours-title">Bibliothèque de parcours</h1>
             <p className="sq-parcours-subtitle">
-              Les parcours faits par au moins 3 personnes autour de vous, et les
+              Les parcours faits par au moins 3 personnes autour de toi, et les
               itinéraires balisés importés d’OpenStreetMap.
             </p>
           </header>
@@ -259,7 +259,7 @@ const Parcours: React.FC = () => {
           {gps.status === "denied" && origin === null && (
             <div className="sq-parcours-notice" role="alert">
               <p>
-                Autorisez la localisation pour voir les parcours autour de vous.
+                Autorise la localisation pour voir les parcours autour de toi.
               </p>
               <button type="button" onClick={gps.retry}>
                 Réessayer
@@ -362,7 +362,7 @@ const Parcours: React.FC = () => {
                           "Itinéraire importé"
                         ) : route.source === "published" ? (
                           route.mine ? (
-                            "Partagé par vous"
+                            "Partagé par toi"
                           ) : (
                             SHARED_ROUTE_LABEL
                           )

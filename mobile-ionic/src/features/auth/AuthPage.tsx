@@ -54,7 +54,7 @@ const AuthBrand: React.FC = () => (
       height="64"
     />
     <h1>Velocity</h1>
-    <p>Chaque sortie vous fait progresser</p>
+    <p>Chaque sortie te fait progresser</p>
   </header>
 );
 
@@ -62,7 +62,7 @@ const AuthBrand: React.FC = () => (
 type RecoveryView = "forgot" | "reset" | null;
 
 const PASSWORD_CHANGED =
-  "Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.";
+  "Mot de passe modifié. Connecte-toi avec ton nouveau mot de passe.";
 
 const AuthPage: React.FC<{
   /** Appelé quand on quitte la page ouverte par le lien de réinitialisation. */

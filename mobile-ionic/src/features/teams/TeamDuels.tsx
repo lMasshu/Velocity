@@ -282,7 +282,7 @@ export default function TeamDuels({
                 <p className="sq-team-empty">Aucun duel pour le moment.</p>
                 <p className="sq-team-hint">
                   {isCaptain
-                    ? "Défie une autre équipe avec « Proposer un duel » : la distance cumulée de vos participants désignera l’équipe gagnante."
+                    ? "Défie une autre équipe avec « Proposer un duel » : la distance cumulée des participants de chaque équipe désignera l’équipe gagnante."
                     : "Ton capitaine peut défier une autre équipe : la distance cumulée des participants désignera l’équipe gagnante."}
                 </p>
               </>

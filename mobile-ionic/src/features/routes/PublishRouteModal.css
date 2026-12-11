@@ -43,6 +43,37 @@
   overflow: hidden;
 }
 
+/* Nouveau rayon en cours de calcul : l'aperçu précédent reste en place, estompé. */
+.sq-publish-route-map.is-updating {
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sq-publish-route-map {
+    transition: opacity 150ms ease-out;
+  }
+}
+
+.sq-publish-route-notes {
+  display: grid;
+  gap: 8px;
+}
+
+.sq-publish-route-notes p {
+  margin: 0;
+}
+
+/* Même avertissement que dans les Paramètres : liseré d'attention, texte principal. */
+.sq-publish-route-warning {
+  padding: 8px 12px;
+  border-left: 3px solid var(--sq-danger-raid);
+  border-radius: var(--sq-radius-sm, 8px);
+  background: var(--sq-danger-raid-bg);
+  color: var(--sq-text-main);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
 .sq-publish-route-label {
   margin-top: 8px;
   font-weight: 700;

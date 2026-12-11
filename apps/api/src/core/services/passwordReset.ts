@@ -18,7 +18,7 @@ export const PASSWORD_RESET_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 export class InvalidPasswordResetTokenError extends Error {
   constructor() {
-    super('Ce lien de réinitialisation n’est plus valide. Demandez-en un nouveau.');
+    super('Ce lien de réinitialisation n’est plus valide. Demandes-en un nouveau.');
     this.name = 'InvalidPasswordResetTokenError';
   }
 }

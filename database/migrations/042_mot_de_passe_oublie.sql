@@ -5,7 +5,7 @@
 -- l'incrémente, ce qui ferme les sessions ouvertes (jetons sans version : 0).
 -- Appliquer avant de relancer l'API, qui lit `session_version` à chaque requête.
 -- Rejouable sans risque.
--- docker exec -i stride_quest_postgres psql -U stride -d stride_quest < database/migrations/041_mot_de_passe_oublie.sql
+-- docker exec -i stride_quest_postgres psql -U stride -d stride_quest < database/migrations/042_mot_de_passe_oublie.sql
 
 ALTER TABLE players ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0;
 

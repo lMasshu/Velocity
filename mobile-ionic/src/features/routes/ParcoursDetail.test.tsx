@@ -222,7 +222,7 @@ describe("Fiche d'un parcours", () => {
     expect(
       await screen.findByText("Rue de la Gare, Meximieux"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/à 400 m de vous/)).toBeInTheDocument();
+    expect(screen.getByText(/à 400 m de toi/)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Retour aux parcours" }),
     ).toHaveAttribute("href", "/parcours?rayon=5");
@@ -248,10 +248,13 @@ describe("Fiche d'un parcours", () => {
       screen.getByText("Vélo • Partagé par un membre"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/personne|passage/)).not.toBeInTheDocument();
-    // Tracé masqué comme celui d'un parcours communautaire.
+    // Bouts visibles nommés comme ceux d'un parcours communautaire, sans rien promettre
+    // du rayon : son auteur l'a choisi, « Aucun » compris (#210).
     expect(screen.getByText("Début du tracé")).toBeInTheDocument();
     expect(
-      screen.getByText(/membre qui a partagé ce parcours restent masqués/),
+      screen.getByText(
+        "Le membre qui a partagé ce parcours a choisi ce qui reste masqué autour de son départ et de son arrivée.",
+      ),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Retirer de la bibliothèque" }),
@@ -276,12 +279,10 @@ describe("Fiche d'un parcours", () => {
       renderDetail(`/parcours/${ID}`);
 
       expect(
-        await screen.findByText("Vélo • Partagé par vous"),
+        await screen.findByText("Vélo • Partagé par toi"),
       ).toBeInTheDocument();
       expect(
-        screen.getByText(
-          /il commence et s’arrête à au moins 200 m de votre départ/,
-        ),
+        screen.getByText(/Changer le réglage de ta carte ne le modifie pas/),
       ).toBeInTheDocument();
       fireEvent.click(
         screen.getByRole("button", { name: "Retirer de la bibliothèque" }),

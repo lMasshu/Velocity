@@ -65,7 +65,7 @@ describe("Mot de passe oublié", () => {
     fill("E-mail", "invalide");
     fireEvent.click(screen.getByRole("button", { name: "Envoyer le lien" }));
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Saisissez un e-mail valide.",
+      "Saisis un e-mail valide.",
     );
     expect(request).not.toHaveBeenCalled();
   });
@@ -107,7 +107,7 @@ describe("Mot de passe oublié", () => {
     );
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.",
+      "Mot de passe modifié. Connecte-toi avec ton nouveau mot de passe.",
     );
     expect(reset).toHaveBeenCalledExactlyOnceWith(TOKEN, "Trail-running-42!");
     expect(
@@ -143,7 +143,7 @@ describe("Mot de passe oublié", () => {
     );
     vi.spyOn(apiClient, "resetPassword").mockRejectedValue(
       new ApiError(
-        "Ce lien de réinitialisation n’est plus valide. Demandez-en un nouveau.",
+        "Ce lien de réinitialisation n’est plus valide. Demandes-en un nouveau.",
         400,
         "INVALID_RESET_TOKEN",
       ),

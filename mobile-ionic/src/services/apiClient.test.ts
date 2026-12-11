@@ -387,13 +387,15 @@ describe("ApiClient", () => {
       fetchMock.mockResolvedValueOnce(
         jsonResponse(200, { trace: route.trace }),
       );
-      expect(await client.getRoutePreview(activityId)).toEqual(route.trace);
+      expect(await client.getRoutePreview(activityId, 50)).toEqual(route.trace);
       expect(fetchMock.mock.calls[0][0]).toMatch(
-        new RegExp(`/api/activities/${activityId}/route-preview$`),
+        new RegExp(
+          `/api/activities/${activityId}/route-preview\\?maskMeters=50$`,
+        ),
       );
 
       fetchMock.mockResolvedValueOnce(jsonResponse(200, { trace: [] }));
-      await expect(client.getRoutePreview(activityId)).rejects.toThrow(
+      await expect(client.getRoutePreview(activityId, 200)).rejects.toThrow(
         "Aperçu du parcours invalide.",
       );
 
@@ -403,13 +405,15 @@ describe("ApiClient", () => {
           code: "ROUTE_TOO_SHORT_VISIBLE",
         }),
       );
-      await expect(client.getRoutePreview(activityId)).rejects.toMatchObject({
+      await expect(
+        client.getRoutePreview(activityId, 200),
+      ).rejects.toMatchObject({
         status: 422,
         message: "Il resterait moins de 200 m visibles.",
       });
 
       fetchMock.mockResolvedValueOnce(jsonResponse(201, { id: route.id }));
-      expect(await client.publishRoute(activityId, "Boucle du parc")).toBe(
+      expect(await client.publishRoute(activityId, "Boucle du parc", 0)).toBe(
         route.id,
       );
       const [url, init] = fetchMock.mock.calls[3];
@@ -418,6 +422,7 @@ describe("ApiClient", () => {
       expect(JSON.parse(init.body)).toEqual({
         activityId,
         name: "Boucle du parc",
+        maskMeters: 0,
       });
 
       fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));

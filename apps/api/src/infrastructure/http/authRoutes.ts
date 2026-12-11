@@ -199,7 +199,7 @@ export function registerAuthRoutes(
       if (err instanceof EmailAlreadyUsedError) {
         return reply.status(409).send({
           code: 'GOOGLE_LINK_REQUIRED',
-          error: 'Connectez-vous avec votre méthode habituelle, puis associez Google dans les paramètres du compte.',
+          error: 'Connecte-toi avec ta méthode habituelle, puis associe Google dans les paramètres du compte.',
         });
       }
       if (err instanceof UnverifiedGoogleEmailError) {
@@ -239,7 +239,7 @@ export function registerAuthRoutes(
         if (error instanceof EmailAlreadyUsedError) {
           return reply.status(409).send({
             code: 'GOOGLE_LINK_REQUIRED',
-            error: 'Connectez-vous avec votre méthode habituelle, puis associez Google dans les paramètres du compte.',
+            error: 'Connecte-toi avec ta méthode habituelle, puis associe Google dans les paramètres du compte.',
           });
         }
         if (error instanceof UnverifiedGoogleEmailError) {

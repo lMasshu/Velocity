@@ -23,6 +23,10 @@ import {
   type LibraryPublication,
 } from "../../services/libraryRoutes";
 import type { TracePoint } from "../../services/traceProjection";
+import {
+  trackPrivacyOf,
+  type TrackPrivacySettings,
+} from "../../services/trackPrivacy";
 import "./ActivityExportMenu.css";
 
 async function saveGpx(blob: Blob): Promise<void> {
@@ -62,7 +66,7 @@ const STATUS_MESSAGES: Partial<Record<ExportState["state"], string>> = {
   sending: "Envoi vers Strava en cours…",
   processing: "Envoi vers Strava en cours…",
   unknown: "Résultat à vérifier dans Strava.",
-  failed: "Échec de l’envoi. Vous pouvez réessayer.",
+  failed: "Échec de l’envoi. Tu peux réessayer.",
 };
 
 export interface ActivityExportMenuProps {
@@ -71,6 +75,11 @@ export interface ActivityExportMenuProps {
   coordinates?: TracePoint[];
   /** Publication dans la bibliothèque (#203) ; absente d'une API antérieure. */
   publication?: LibraryPublication;
+  /**
+   * Réglage de ma carte, dont la fenêtre de publication présélectionne le rayon (#210) ;
+   * carte cachée et 200 m tant que le profil n'est pas lu.
+   */
+  mapPrivacy?: TrackPrivacySettings;
 }
 
 /**
@@ -85,6 +94,7 @@ function ExportMenu({
   activityId,
   coordinates = [],
   publication,
+  mapPrivacy = trackPrivacyOf(null),
 }: ActivityExportMenuProps) {
   const navigate = useNavigate();
   const { showToast } = useToasts();
@@ -123,7 +133,7 @@ function ExportMenu({
       });
     } else if (exportStatus.state === "failed") {
       showToast({
-        message: "Échec de l’envoi vers Strava. Vous pouvez réessayer.",
+        message: "Échec de l’envoi vers Strava. Tu peux réessayer.",
         tone: "error",
       });
     }
@@ -254,6 +264,7 @@ function ExportMenu({
           isOpen={publishing}
           activityId={activityId}
           coordinates={coordinates}
+          mapPrivacy={mapPrivacy}
           onClose={() => setPublishing(false)}
           onPublished={(routeId) => {
             setPublishing(false);
@@ -297,12 +308,13 @@ function publicationButtons(
     disabled: actions.removing,
     handler: () => actions.remove(routeId),
   };
-  // Avec un grand rayon masqué, il ne reste parfois rien à montrer : le parcours
-  // reste publié mais n'apparaît plus dans la bibliothèque tant que le réglage dure.
+  // Un parcours garde le rayon choisi en le publiant (#210), sans suivre la carte. Seul un
+  // parcours publié avant, puis caché par un grand rayon de la carte, peut ne plus rien
+  // montrer : le retirer permet de le publier à nouveau avec un rayon plus petit.
   if (!publication.shown)
     return [
       {
-        text: "Parcours publié, masqué par votre réglage de la carte",
+        text: "Parcours publié, caché : trop peu de tracé visible",
         disabled: true,
       },
       remove,

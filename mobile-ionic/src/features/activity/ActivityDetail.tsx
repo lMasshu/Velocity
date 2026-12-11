@@ -39,7 +39,10 @@ import {
   type FriendActivityDetailDto,
 } from "../../services/apiClient";
 import { LIBRARY_ROUTES_CHANGED_EVENT } from "../../services/libraryRoutes";
-import { TRACK_PRIVACY_CHANGED_EVENT } from "../../services/trackPrivacy";
+import {
+  TRACK_PRIVACY_CHANGED_EVENT,
+  trackPrivacyOf,
+} from "../../services/trackPrivacy";
 import {
   getLocalActivity,
   WORKOUT_OUTBOX_CHANGED,
@@ -358,7 +361,14 @@ function OwnerActivityDetail({ activityId }: { activityId: string }) {
             }
           />
         }
-        actions={exportable && <ActivityExportMenu {...exportable} />}
+        actions={
+          exportable && (
+            <ActivityExportMenu
+              {...exportable}
+              mapPrivacy={trackPrivacyOf(player)}
+            />
+          )
+        }
       />
       <IonContent>
         <main className="sq-activity-detail">

@@ -121,7 +121,7 @@ const AccountSection: React.FC<AccountSectionProps> = ({
         <h2 id={onLogout ? "account-heading" : "profile-photo-heading"}>
           {onLogout ? "Compte" : "Photo de profil"}
         </h2>
-        {onLogout && <p>Le compte avec lequel vous êtes connecté.</p>}
+        {onLogout && <p>Le compte avec lequel tu es connecté.</p>}
       </div>
 
       <div className="account-card">

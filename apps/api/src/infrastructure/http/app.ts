@@ -263,7 +263,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     if (player) {
       // Mot de passe réinitialisé depuis l'ouverture de la session : elle est fermée.
       if ((req.user.sv ?? 0) !== (player.sessionVersion ?? 0)) {
-        return reply.status(401).send({ error: 'Session expirée, reconnectez-vous.' });
+        return reply.status(401).send({ error: 'Session expirée, reconnecte-toi.' });
       }
       const restriction = activeAccountRestriction(player);
       if (restriction) {

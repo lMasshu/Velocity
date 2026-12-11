@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { countBySport, favoriteSports } from "./favoriteSports";
 
-describe("Vos favoris", () => {
+describe("Tes favoris", () => {
   it("met le sport pratiqué en premier, puis les plus fréquents, 3 au maximum", () => {
     expect(
       favoriteSports("trail", { run: 12, walk: 3, bike: 5, trail: 2 }),

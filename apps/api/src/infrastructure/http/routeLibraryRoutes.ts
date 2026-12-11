@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fastify';
 import { z } from 'zod';
 import { ACTIVITY_TYPES, type Activity, type CoordinatePair } from '../../core/entities/activity.js';
+import { TRACK_MASK_METERS } from '../../core/entities/player.js';
 import type { IActivityRepository } from '../../core/ports/activityRepository.js';
 import type { IPlayerRepository } from '../../core/ports/playerRepository.js';
 import {
@@ -29,10 +30,23 @@ const listQuery = z.object({
 });
 const routeParams = z.object({ id: z.string().uuid() });
 const activityParams = z.object({ id: z.string().uuid() });
+/**
+ * Rayon choisi dans la fenêtre de publication (#210), facultatif. Lu en chiffres seulement :
+ * une conversion directe lirait `?maskMeters=` (chaîne vide) comme 0, soit aucun masquage.
+ */
+const previewQuery = z.object({
+  maskMeters: z
+    .string()
+    .regex(/^\d{1,4}$/)
+    .transform(Number)
+    .pipe(z.literal(TRACK_MASK_METERS))
+    .optional(),
+});
 /** Le nom est vérifié par le cœur (`normalizeRouteName`) ; ici, seulement borné. */
 const publishBody = z.object({
   activityId: z.string().uuid(),
   name: z.string().max(500),
+  maskMeters: z.literal(TRACK_MASK_METERS).optional(),
 });
 
 const ACTIVITY_NOT_FOUND = { error: 'Sortie introuvable.' };
@@ -41,11 +55,20 @@ const NOT_ELIGIBLE = {
   code: 'ROUTE_NOT_ELIGIBLE',
   error: 'Seule une sortie GPS d’au moins 1 km, hors natation, peut devenir un parcours.',
 };
+/** Refus d'un rayon choisi dans la fenêtre de publication, juste au-dessus de l'aperçu (#210). */
 const TOO_SHORT = {
+  code: 'ROUTE_TOO_SHORT_VISIBLE',
+  error:
+    'Avec cette distance masquée, il resterait moins de 200 m de tracé visible. Choisis une distance plus petite ci-dessus, ou « Aucun » pour publier le tracé entier.',
+};
+/** Même refus pour une APK antérieure à #210 : sa fenêtre ne propose aucune distance à changer. */
+const TOO_SHORT_WITHOUT_CHOICE = {
   code: 'ROUTE_TOO_SHORT_VISIBLE',
   error:
     'Une fois le départ et l’arrivée masqués, il resterait moins de 200 m de tracé visible : cette sortie ne peut pas être publiée.',
 };
+const tooShort = (maskMeters: number | undefined) =>
+  maskMeters === undefined ? TOO_SHORT_WITHOUT_CHOICE : TOO_SHORT;
 const alreadyPublished = (routeId: string) => ({
   code: 'ROUTE_ALREADY_PUBLISHED',
   error: 'Cette sortie est déjà publiée dans la bibliothèque.',
@@ -133,10 +156,17 @@ export function registerRouteLibraryRoutes(
     return routeResponse(route, req.user.sub);
   });
 
-  // Ce que verront les autres joueurs si l'auteur publie la sortie, calculé par le serveur :
-  // la graine du masquage ne quitte jamais l'API.
+  // Ce que verront les autres joueurs si l'auteur publie la sortie avec ce rayon, calculé
+  // par le serveur : la graine du masquage ne quitte jamais l'API.
   app.get('/api/activities/:id/route-preview', { preHandler: authenticate }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
+    const query = previewQuery.safeParse(req.query);
+    if (!query.success) {
+      return reply.status(400).send({
+        error: `Distance masquée invalide : choisir parmi ${TRACK_MASK_METERS.join(', ')} m.`,
+      });
+    }
+    const { maskMeters } = query.data;
     const parsed = activityParams.safeParse(req.params);
     const [activity, author] = parsed.success
       ? await Promise.all([ownActivity(parsed.data.id, req.user.sub), players.findById(req.user.sub)])
@@ -144,7 +174,7 @@ export function registerRouteLibraryRoutes(
     // Sans réglage lu, la publication elle-même échouerait (`author-not-found`).
     if (!activity || !author?.trackPrivacy) return reply.status(404).send(ACTIVITY_NOT_FOUND);
 
-    const preview = await routeLibrary.previewPublication(activity, author.trackPrivacy);
+    const preview = await routeLibrary.previewPublication(activity, author.trackPrivacy, maskMeters);
     switch (preview.status) {
       case 'ready':
         return { trace: preview.trace };
@@ -153,7 +183,7 @@ export function registerRouteLibraryRoutes(
       case 'already-published':
         return reply.status(409).send(alreadyPublished(preview.routeId));
       case 'too-short':
-        return reply.status(422).send(TOO_SHORT);
+        return reply.status(422).send(tooShort(maskMeters));
     }
   });
 
@@ -162,12 +192,15 @@ export function registerRouteLibraryRoutes(
     { preHandler: authenticate, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const parsed = publishBody.safeParse(req.body);
-      if (!parsed.success) return reply.status(400).send({ error: 'Sortie ou nom du parcours invalide.' });
-      const activity = await ownActivity(parsed.data.activityId, req.user.sub);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'Sortie, nom du parcours ou distance masquée invalide.' });
+      }
+      const { activityId, name, maskMeters } = parsed.data;
+      const activity = await ownActivity(activityId, req.user.sub);
       if (!activity) return reply.status(404).send(ACTIVITY_NOT_FOUND);
 
-      const outcome = await routeLibrary.publish(activity, parsed.data.name);
-      return sendPublishOutcome(reply, outcome);
+      const outcome = await routeLibrary.publish(activity, name, maskMeters);
+      return sendPublishOutcome(reply, outcome, maskMeters);
     },
   );
 
@@ -183,6 +216,7 @@ export function registerRouteLibraryRoutes(
 function sendPublishOutcome(
   reply: FastifyReply,
   outcome: Awaited<ReturnType<RouteLibraryService['publish']>>,
+  maskMeters: number | undefined,
 ) {
   switch (outcome.status) {
     case 'published':
@@ -192,7 +226,7 @@ function sendPublishOutcome(
     case 'limit-reached':
       return reply.status(409).send({
         code: 'ROUTE_PUBLISH_LIMIT',
-        error: `Vous avez publié ${ROUTE_PUBLISH_MAX_PER_PLAYER} parcours, le maximum : retirez-en un pour en publier un autre.`,
+        error: `Tu as publié ${ROUTE_PUBLISH_MAX_PER_PLAYER} parcours, le maximum : retires-en un pour en publier un autre.`,
       });
     case 'invalid-name':
       return reply.status(400).send({
@@ -202,7 +236,7 @@ function sendPublishOutcome(
     case 'not-eligible':
       return reply.status(422).send(NOT_ELIGIBLE);
     case 'too-short':
-      return reply.status(422).send(TOO_SHORT);
+      return reply.status(422).send(tooShort(maskMeters));
     case 'author-not-found':
       return reply.status(404).send(ACTIVITY_NOT_FOUND);
   }

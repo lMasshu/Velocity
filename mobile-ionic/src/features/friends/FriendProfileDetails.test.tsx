@@ -233,7 +233,7 @@ describe("profil détaillé d’un joueur", () => {
       "is-primary",
     );
     expect(
-      screen.getByText("Suivez-vous mutuellement pour pouvoir discuter."),
+      screen.getByText("Il faut vous suivre mutuellement pour discuter."),
     ).toBeVisible();
   });
 

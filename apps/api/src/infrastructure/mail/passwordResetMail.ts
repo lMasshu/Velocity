@@ -38,11 +38,11 @@ export function passwordResetMail(env: NodeJS.ProcessEnv): PasswordResetMailer |
       const link = new URL(PASSWORD_RESET_PATH, site);
       // Le fragment ne passe ni dans les journaux HTTP ni dans l’en-tête Referer.
       link.hash = `jeton=${token}`;
-      await send(email, 'Réinitialiser votre mot de passe Velocity',
-        `Pour choisir un nouveau mot de passe Velocity, ouvrez ce lien :\n${link.href}\n\n` +
-        'Ce lien expire dans 30 minutes et ne sert qu’une fois. Les appareils connectés à votre ' +
-        'compte seront déconnectés.\n\nSi vous n’avez pas demandé cette réinitialisation, ' +
-        'ignorez ce message : votre mot de passe actuel reste valable.');
+      await send(email, 'Réinitialise ton mot de passe Velocity',
+        `Pour choisir un nouveau mot de passe Velocity, ouvre ce lien :\n${link.href}\n\n` +
+        'Ce lien expire dans 30 minutes et ne sert qu’une fois. Les appareils connectés à ton ' +
+        'compte seront déconnectés.\n\nSi tu n’as pas demandé cette réinitialisation, ' +
+        'ignore ce message : ton mot de passe actuel reste valable.');
     },
   };
 }

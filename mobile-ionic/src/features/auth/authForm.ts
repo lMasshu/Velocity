@@ -108,13 +108,13 @@ export function validateAuthField(
   if (field === "email")
     return EMAIL_RE.test(values.email.trim())
       ? null
-      : "Saisissez un e-mail valide.";
+      : "Saisis un e-mail valide.";
   if (field === "confirm")
     return mode === "register" && values.password !== values.confirm
       ? "Les deux mots de passe ne correspondent pas."
       : null;
   if (mode === "login") {
-    return values.password ? null : "Saisissez votre mot de passe.";
+    return values.password ? null : "Saisis ton mot de passe.";
   }
   if (values.password.trim().length === 0) {
     return "Le mot de passe ne peut pas être vide.";

@@ -52,7 +52,7 @@ describe("GuildMasterModal", () => {
           actions: ["Garde au moins 1 jour de repos complet."],
           warnings: [],
         },
-        reportText: "Très bon travail ! Votre endurance progresse.",
+        reportText: "Très bon travail ! Ton endurance progresse.",
         createdAt: "2026-11-18T10:00:00Z",
       },
     });
@@ -67,7 +67,7 @@ describe("GuildMasterModal", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("Très bon travail ! Votre endurance progresse."),
+        screen.getByText("Très bon travail ! Ton endurance progresse."),
       ).toBeInTheDocument();
     });
 
@@ -231,7 +231,7 @@ describe("GuildMasterModal", () => {
     });
 
     expect(
-      screen.getByText(/Pour que le Coach analyse vos kilomètres/),
+      screen.getByText(/Pour que le Coach analyse tes kilomètres/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Maître|Guilde/)).not.toBeInTheDocument();
     expect(screen.getByText("Ouvrir les Paramètres")).toBeInTheDocument();
@@ -274,7 +274,7 @@ describe("GuildMasterModal", () => {
     await screen.findByText("Le Coach est désactivé");
     expect(screen.queryByText("Discussion")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("textbox", { name: "Votre question" }),
+      screen.queryByRole("textbox", { name: "Ta question" }),
     ).not.toBeInTheDocument();
   });
 });

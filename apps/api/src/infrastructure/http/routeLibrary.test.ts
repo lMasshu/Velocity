@@ -10,9 +10,12 @@ const LNG = 4.832;
 const M_LAT = 1 / 111_320;
 const M_LNG = 1 / (111_320 * Math.cos((LAT * Math.PI) / 180));
 
-/** Boucle carrée de 2 km, un point tous les 10 m, décalée de `east` mètres. */
-function loop(east = 0): CoordinatePair[] {
-  const corners = [[0, 0], [500, 0], [500, 500], [0, 500], [0, 0]];
+/**
+ * Boucle carrée de `side` mètres de côté (2 km par défaut), 50 points par côté, décalée de
+ * `east` mètres.
+ */
+function loop(east = 0, side = 500): CoordinatePair[] {
+  const corners = [[0, 0], [side, 0], [side, side], [0, side], [0, 0]];
   const points: CoordinatePair[] = [];
   for (let i = 1; i < corners.length; i++) {
     const [x0, y0] = corners[i - 1];
@@ -51,14 +54,30 @@ async function saveRun(
   return response.json().activityId;
 }
 
+/** Aller simple vers l'est, un point tous les 10 m. */
+function straightLine(lengthMeters: number): CoordinatePair[] {
+  return Array.from({ length: Math.floor(lengthMeters / 10) + 1 }, (_, i) => [LNG + i * 10 * M_LNG, LAT]);
+}
+
+/**
+ * Boucle de 1,2 km dont aucun point n'est à plus de 425 m du départ : un disque de 1 km,
+ * décalé de 500 m au plus, la couvre entièrement.
+ */
+const smallLoop = () => loop(0, 300);
+
 const listUrl = `/api/routes?lat=${LAT}&lng=${LNG}&radiusKm=5`;
 
-async function setTrackPrivacy(app: FastifyInstance, session: TestSession, maskMeters: number) {
+async function setTrackPrivacy(
+  app: FastifyInstance,
+  session: TestSession,
+  maskMeters: number,
+  visibility: 'owner' | 'followers' = 'owner',
+) {
   const response = await app.inject({
     method: 'PUT',
     url: '/api/players/me/track-privacy',
     headers: session.headers,
-    payload: { visibility: 'owner', maskMeters },
+    payload: { visibility, maskMeters },
   });
   expect(response.statusCode).toBe(200);
 }
@@ -105,10 +124,11 @@ describe('bibliothèque de parcours (HTTP)', () => {
       });
       expect(JSON.stringify(route)).not.toMatch(/runner_|playerId|username/);
 
-      // Départ de Léa, qui a créé le parcours : masqué, 200 m au moins.
+      // Départ de Léa, qui a créé le parcours : masqué avec 200 m au moins, donc aucun point
+      // visible à moins de 100 m (disque de 200 m décalé de 100 m au plus).
       const visible: CoordinatePair[] = route.trace.flat();
-      expect(Math.min(...visible.map((point) => metersBetween(point, [LNG, LAT])))).toBeGreaterThanOrEqual(199);
-      expect(route.distanceFromOriginMeters).toBeGreaterThanOrEqual(199);
+      expect(Math.min(...visible.map((point) => metersBetween(point, [LNG, LAT])))).toBeGreaterThanOrEqual(99);
+      expect(route.distanceFromOriginMeters).toBeGreaterThanOrEqual(99);
       // Un client antérieur ne lit que `coordinates` : le plus long morceau visible.
       expect(route.trace).toContainEqual(route.coordinates);
 
@@ -167,14 +187,14 @@ describe('bibliothèque de parcours (HTTP)', () => {
     const app = await buildTestApp();
     try {
       const [lea, hugo, sarah] = [await registerPlayer(app), await registerPlayer(app), await registerPlayer(app)];
-      for (const session of [lea, hugo, sarah]) await saveRun(app, session, loop());
+      for (const session of [lea, hugo, sarah]) await saveRun(app, session, smallLoop());
       const [before] = (await app.inject({ url: listUrl, headers: hugo.headers })).json().routes;
 
       // Un autre joueur cache 1 km : le parcours ne change pas.
       await setTrackPrivacy(app, hugo, 1000);
       expect((await app.inject({ url: listUrl, headers: hugo.headers })).json().routes).toEqual([before]);
 
-      // Léa cache 1 km : sa boucle de 2 km disparaît, liste et fiche comprises.
+      // Léa cache 1 km : sa boucle de 1,2 km disparaît, liste et fiche comprises.
       await setTrackPrivacy(app, lea, 1000);
       expect((await app.inject({ url: listUrl, headers: hugo.headers })).json().routes).toEqual([]);
       expect((await app.inject({ url: `/api/routes/${before.id}`, headers: hugo.headers })).statusCode).toBe(404);
@@ -345,18 +365,96 @@ describe('publication d\'un parcours par son auteur (HTTP, #203)', () => {
       expect(notEligible.statusCode).toBe(422);
       expect(notEligible.json().code).toBe('ROUTE_NOT_ELIGIBLE');
 
-      // Boucle de 2 km : avec 1 km masqué, un disque de 2 km de rayon la couvre.
       await setTrackPrivacy(app, lea, 1000);
-      const activityId = await saveRun(app, lea, loop());
-      const tooShort = await app.inject({ url: `/api/activities/${activityId}/route-preview`, headers: lea.headers });
+      const activityId = await saveRun(app, lea, smallLoop());
+      const previewUrl = `/api/activities/${activityId}/route-preview`;
+
+      // Une APK antérieure à #210 ne choisit aucun rayon : rien à changer, le refus le dit.
+      const tooShort = await app.inject({ url: previewUrl, headers: lea.headers });
       expect(tooShort.statusCode).toBe(422);
-      expect(tooShort.json().code).toBe('ROUTE_TOO_SHORT_VISIBLE');
+      expect(tooShort.json()).toMatchObject({ code: 'ROUTE_TOO_SHORT_VISIBLE', error: expect.stringContaining('ne peut pas être publiée') });
       const refused = await publish(app, lea, { activityId, name: 'Tour du quartier' });
       expect(refused.statusCode).toBe(422);
       expect(refused.json().code).toBe('ROUTE_TOO_SHORT_VISIBLE');
 
+      // Rayon choisi dans la fenêtre : le refus dit quoi faire.
+      const chosen = await app.inject({ url: `${previewUrl}?maskMeters=1000`, headers: lea.headers });
+      expect(chosen.statusCode).toBe(422);
+      expect(chosen.json()).toEqual({
+        code: 'ROUTE_TOO_SHORT_VISIBLE',
+        error:
+          'Avec cette distance masquée, il resterait moins de 200 m de tracé visible. Choisis une distance plus petite ci-dessus, ou « Aucun » pour publier le tracé entier.',
+      });
+      const refusedChosen = await publish(app, lea, { activityId, name: 'Tour du quartier', maskMeters: 1000 });
+      expect(refusedChosen.json().error).toBe(chosen.json().error);
+      expect((await app.inject({ url: `${previewUrl}?maskMeters=0`, headers: lea.headers })).statusCode).toBe(200);
+
       const unknown = '00000000-0000-4000-8000-000000000000';
       expect((await publish(app, lea, { activityId: unknown, name: 'Inconnue' })).statusCode).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+
+describe('distance masquée choisie à la publication (HTTP, #210)', () => {
+  const publish = (app: FastifyInstance, session: TestSession, payload: object) =>
+    app.inject({ method: 'POST', url: '/api/routes', headers: session.headers, payload });
+
+  it('publie avec « Aucun » une ligne droite de 1,01 km, tracé entier, et garde ce rayon', async () => {
+    const app = await buildTestApp();
+    try {
+      const [lea, hugo] = [await registerPlayer(app), await registerPlayer(app)];
+      // Le scénario de l'issue : carte montrée aux abonnés, rien de masqué.
+      await setTrackPrivacy(app, lea, 0, 'followers');
+      const line = straightLine(1010);
+      const activityId = await saveRun(app, lea, line, { distanceMeters: 1010 });
+      const previewUrl = `/api/activities/${activityId}/route-preview`;
+
+      // Sans rayon choisi (APK antérieure) : 200 m au moins, comme sa fenêtre l'annonce, donc
+      // aucun point visible à moins de 100 m du départ.
+      const legacy = (await app.inject({ url: previewUrl, headers: lea.headers })).json().trace;
+      expect(metersBetween(legacy[0][0], line[0])).toBeGreaterThanOrEqual(99);
+
+      const preview = await app.inject({ url: `${previewUrl}?maskMeters=0`, headers: lea.headers });
+      expect(preview.statusCode).toBe(200);
+      const { trace } = preview.json();
+      expect(trace).toHaveLength(1);
+      expect(metersBetween(trace[0][0], line[0])).toBeLessThan(0.5);
+      expect(metersBetween(trace[0].at(-1), line.at(-1)!)).toBeLessThan(0.5);
+
+      const published = await publish(app, lea, { activityId, name: 'Tout droit', maskMeters: 0 });
+      expect(published.statusCode).toBe(201);
+      const [route] = (await app.inject({ url: listUrl, headers: hugo.headers })).json().routes;
+      expect(route).toMatchObject({ id: published.json().id, trace });
+
+      // La carte change ensuite : le parcours publié garde son rayon.
+      await setTrackPrivacy(app, lea, 1000, 'followers');
+      expect((await app.inject({ url: listUrl, headers: hugo.headers })).json().routes).toEqual([route]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuse une distance hors de la liste, y compris une valeur vide', async () => {
+    const app = await buildTestApp();
+    try {
+      const lea = await registerPlayer(app);
+      const activityId = await saveRun(app, lea, loop());
+      const previewUrl = `/api/activities/${activityId}/route-preview`;
+
+      // Une chaîne vide convertie en nombre vaudrait 0 : aucun masquage.
+      for (const query of ['maskMeters=', 'maskMeters=300', 'maskMeters=abc', 'maskMeters=-50', 'maskMeters=1e3']) {
+        const response = await app.inject({ url: `${previewUrl}?${query}`, headers: lea.headers });
+        expect(response.statusCode, query).toBe(400);
+      }
+      expect((await app.inject({ url: `${previewUrl}?maskMeters=50`, headers: lea.headers })).statusCode).toBe(200);
+
+      for (const maskMeters of [300, '0', null, -50]) {
+        expect((await publish(app, lea, { activityId, name: 'Tour du parc', maskMeters })).statusCode).toBe(400);
+      }
+      expect((await publish(app, lea, { activityId, name: 'Tour du parc', maskMeters: 50 })).statusCode).toBe(201);
     } finally {
       await app.close();
     }

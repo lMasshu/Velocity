@@ -57,21 +57,21 @@ export interface QuestGeneratorOptions {
 const LORE_TEMPLATES: Record<RoutedQuestType, { actions: string[] }> = {
   loop: {
     actions: [
-      "Passez par chaque étape et revenez à votre point de départ.",
-      "Bouclez le circuit à votre rythme, sans faire demi-tour.",
-      "Suivez la boucle jusqu'au bout pour revenir au départ.",
+      "Passe par chaque étape et reviens à ton point de départ.",
+      "Boucle le circuit à ton rythme, sans faire demi-tour.",
+      "Suis la boucle jusqu'au bout pour revenir au départ.",
     ],
   },
   poi: {
     actions: [
-      "Rejoignez ce lieu d'intérêt en suivant le tracé proposé.",
-      "Rendez-vous à ce point de repère à votre rythme.",
+      "Rejoins ce lieu d'intérêt en suivant le tracé proposé.",
+      "Rends-toi à ce point de repère à ton rythme.",
     ],
   },
   linear: {
     actions: [
-      "Allez d'un point à l'autre en suivant le tracé proposé.",
-      "Suivez l'itinéraire jusqu'à l'arrivée à votre rythme.",
+      "Va d'un point à l'autre en suivant le tracé proposé.",
+      "Suis l'itinéraire jusqu'à l'arrivée à ton rythme.",
     ],
   },
 };
@@ -363,7 +363,7 @@ const POI_EXPLORATION_CATEGORIES = [
     fallback: "Forêt des Murmures",
     category: "🌲 Forêt",
     action:
-      "Pénétrez sous la canopée et explorez les sentiers boisés pour valider cette reconnaissance.",
+      "Pénètre sous la canopée et explore les sentiers boisés pour valider cette reconnaissance.",
   },
   {
     query: "bois",
@@ -371,14 +371,14 @@ const POI_EXPLORATION_CATEGORIES = [
     fallback: "Bois des Chênes Anciens",
     category: "🌲 Bois",
     action:
-      "Franchissez ce massif forestier pour affûter votre sens de l'orientation.",
+      "Franchis ce massif forestier pour affûter ton sens de l'orientation.",
   },
   {
     query: "clairière",
     prefix: "Halte à la",
     fallback: "Clairière du Repos",
     category: "🌿 Clairière",
-    action: "Trouvez cette clairière paisible au cœur de la végétation.",
+    action: "Trouve cette clairière paisible au cœur de la végétation.",
   },
   {
     query: "arbre",
@@ -386,14 +386,14 @@ const POI_EXPLORATION_CATEGORIES = [
     fallback: "Arbre Remarquable",
     category: "🌳 Arbre remarquable",
     action:
-      "Rejoignez ce végétal imposant qui veille sur les environs depuis des décennies.",
+      "Rejoins ce végétal imposant qui veille sur les environs depuis des décennies.",
   },
   {
     query: "parc",
     prefix: "Visite du",
     fallback: "Parc Naturel",
     category: "🍃 Espace vert",
-    action: "Parcourez les allées de ce havre de verdure.",
+    action: "Parcours les allées de ce havre de verdure.",
   },
 
   // Eau, Puits & Ouvrages ruraux
@@ -403,50 +403,49 @@ const POI_EXPLORATION_CATEGORIES = [
     fallback: "Vieux Puits",
     category: "🪣 Puits",
     action:
-      "Retrouvez ce puits historique, témoin séculaire des chemins ruraux.",
+      "Retrouve ce puits historique, témoin séculaire des chemins ruraux.",
   },
   {
     query: "source",
     prefix: "À la recherche de la",
     fallback: "Source des Roches",
     category: "💧 Source d'eau",
-    action: "Rendez-vous au point de jaillissement de cette source naturelle.",
+    action: "Rends-toi au point de jaillissement de cette source naturelle.",
   },
   {
     query: "fontaine",
     prefix: "Halte à la",
     fallback: "Fontaine des Sentiers",
     category: "⛲ Fontaine",
-    action: "Marquez une étape auprès de ce point d'eau remarquable.",
+    action: "Marque une étape auprès de ce point d'eau remarquable.",
   },
   {
     query: "lavoir",
     prefix: "Passage au",
     fallback: "Lavoir Historique",
     category: "🧺 Lavoir",
-    action: "Contemplez ce vestige du patrimoine d'antan au bord de l'eau.",
+    action: "Contemple ce vestige du patrimoine d'antan au bord de l'eau.",
   },
   {
     query: "étang",
     prefix: "Ronde de l'",
     fallback: "Étang des Brumes",
     category: "🦆 Étang",
-    action: "Longez les berges paisibles de cette étendue d'eau.",
+    action: "Longe les berges paisibles de cette étendue d'eau.",
   },
   {
     query: "lac",
     prefix: "Cap vers le",
     fallback: "Lac Tranquille",
     category: "🌊 Lac",
-    action:
-      "Faites le tour de ce point d'eau majeur pour mesurer votre endurance.",
+    action: "Fais le tour de ce point d'eau majeur pour mesurer ton endurance.",
   },
   {
     query: "cascade",
     prefix: "Ascension vers la",
     fallback: "Cascade Sauvage",
     category: "💦 Cascade",
-    action: "Approchez le fracas de cette chute d'eau vivifiante.",
+    action: "Approche le fracas de cette chute d'eau vivifiante.",
   },
 
   // Reliefs & Panoramas
@@ -456,21 +455,21 @@ const POI_EXPLORATION_CATEGORIES = [
     fallback: "Belvédère du Couchant",
     category: "🔭 Point de vue",
     action:
-      "Grimpez jusqu'à ce promontoire pour contempler le panorama alentour.",
+      "Grimpe jusqu'à ce promontoire pour contempler le panorama alentour.",
   },
   {
     query: "belvédère",
     prefix: "Ascension au",
     fallback: "Belvédère Panoramique",
     category: "🏔️ Belvédère",
-    action: "Gagnez les hauteurs et dominez le paysage environnant.",
+    action: "Gagne les hauteurs et domine le paysage environnant.",
   },
   {
     query: "colline",
     prefix: "Sommet de la",
     fallback: "Colline des Vents",
     category: "⛰️ Colline",
-    action: "Rejoignez le faîte de ce relief pour braver le dénivelé.",
+    action: "Rejoins le faîte de ce relief pour braver le dénivelé.",
   },
 
   // Patrimoine & Curiosités
@@ -479,21 +478,21 @@ const POI_EXPLORATION_CATEGORIES = [
     prefix: "Recherche du",
     fallback: "Vieux Moulin",
     category: "🌾 Moulin",
-    action: "Partez à la rencontre de cette silhouette remarquable du paysage.",
+    action: "Pars à la rencontre de cette silhouette remarquable du paysage.",
   },
   {
     query: "pont",
     prefix: "Franchissement du",
     fallback: "Pont Historique",
     category: "🌉 Pont",
-    action: "Franchissez ce passage clé qui relie les deux rives.",
+    action: "Franchis ce passage clé qui relie les deux rives.",
   },
   {
     query: "ruines",
     prefix: "Vestiges des",
     fallback: "Ruines Oubliées",
     category: "🧱 Ruines",
-    action: "Explorez les pierres ancestrales de cet édifice d'autrefois.",
+    action: "Explore les pierres ancestrales de cet édifice d'autrefois.",
   },
   {
     query: "château",
@@ -501,28 +500,28 @@ const POI_EXPLORATION_CATEGORIES = [
     fallback: "Château des Terres",
     category: "🏰 Château",
     categoryName: "Château",
-    action: "Approchez les abords de cette bâtisse historique.",
+    action: "Approche les abords de cette bâtisse historique.",
   },
   {
     query: "chapelle",
     prefix: "Pèlerinage à la",
     fallback: "Chapelle du Sentier",
     category: "⛪ Chapelle",
-    action: "Atteignez ce modeste sanctuaire perché au croisement des chemins.",
+    action: "Atteins ce modeste sanctuaire perché au croisement des chemins.",
   },
   {
     query: "calvaire",
     prefix: "Étape au",
     fallback: "Calvaire des Croisées",
     category: "✝️ Calvaire",
-    action: "Faites halte à cette croix marquant la croisée des sentiers.",
+    action: "Fais halte à cette croix marquant la croisée des sentiers.",
   },
   {
     query: "monument",
     prefix: "Hommage au",
     fallback: "Monument des Pionniers",
     category: "🏛️ Monument",
-    action: "Rejoignez ce haut lieu mémoriel pour valider votre défi.",
+    action: "Rejoins ce haut lieu mémoriel pour valider ton défi.",
   },
 ];
 
@@ -684,7 +683,7 @@ export function extractPoisFromMapbox(
           seenNames.add(lower);
 
           let category = "📍 Lieu remarquable";
-          let action = `Rendez-vous à ${name} pour valider votre étape d'exploration.`;
+          let action = `Rends-toi à ${name} pour valider ton étape d'exploration.`;
 
           if (
             lower.includes("bois") ||
@@ -692,20 +691,20 @@ export function extractPoisFromMapbox(
             lower.includes("foret")
           ) {
             category = "🌲 Bois & Forêts";
-            action = `Pénétrez sous la canopée du ${name} et progressez le long des sentiers ombragés.`;
+            action = `Pénètre sous la canopée du ${name} et progresse le long des sentiers ombragés.`;
           } else if (
             lower.includes("église") ||
             lower.includes("eglise") ||
             lower.includes("chapelle")
           ) {
             category = "⛪ Patrimoine & Histoire";
-            action = `Rejoignez l'édifice ${name}, repère séculaire du village.`;
+            action = `Rejoins l'édifice ${name}, repère séculaire du village.`;
           } else if (lower.includes("mairie")) {
             category = "🏛️ Cœur de bourg";
-            action = `Atteignez la ${name} au centre de la commune pour valider votre passage.`;
+            action = `Atteins la ${name} au centre de la commune pour valider ton passage.`;
           } else if (lower.includes("carrière") || lower.includes("carriere")) {
             category = "⛏️ Vestige du terroir";
-            action = `Explorez les abords de l'ancien site de ${name}.`;
+            action = `Explore les abords de l'ancien site de ${name}.`;
           } else if (
             lower.includes("terrier") ||
             lower.includes("cailloux") ||
@@ -713,7 +712,7 @@ export function extractPoisFromMapbox(
             lower.includes("mont")
           ) {
             category = "⛰️ Relief & Sentier";
-            action = `Rejoignez les hauteurs de ${name} pour éprouver votre dénivelé.`;
+            action = `Rejoins les hauteurs de ${name} pour éprouver ton dénivelé.`;
           } else if (
             lower.includes("puits") ||
             lower.includes("fontaine") ||
@@ -724,7 +723,7 @@ export function extractPoisFromMapbox(
             lower.includes("etang")
           ) {
             category = "💧 Point d'eau & Ruralité";
-            action = `Retrouvez ce point d'eau remarquable (${name}) au détour du chemin.`;
+            action = `Retrouve ce point d'eau remarquable (${name}) au détour du chemin.`;
           }
 
           found.push({
@@ -883,7 +882,7 @@ export async function generateRandomQuest(
     return {
       id: globalThis.crypto.randomUUID(),
       title: "Distance libre",
-      description: `Parcourez ${formatMetricNumber(targetDistanceKm)} km en choisissant votre chemin.`,
+      description: `Parcours ${formatMetricNumber(targetDistanceKm)} km en choisissant ton chemin.`,
       type: "distance",
       difficulty:
         options.dailyReward?.difficulty ??
@@ -938,7 +937,7 @@ export async function generateRandomQuest(
           const picked =
             localPois[Math.floor(Math.random() * localPois.length)];
           targetPoiName = picked.name;
-          customPoiAction = `Gagnez ${picked.name} puis complétez la boucle par les sentiers alternatifs sans faire demi-tour.`;
+          customPoiAction = `Gagne ${picked.name} puis complète la boucle par les sentiers alternatifs sans faire demi-tour.`;
           waypoints = generatePoiLoopWaypoints(
             userLocation,
             picked.coordinates,
