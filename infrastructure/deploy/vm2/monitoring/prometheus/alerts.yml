@@ -1,0 +1,62 @@
+groups:
+  - name: stride
+    rules:
+      - alert: CibleInjoignable
+        expr: up == 0
+        for: 3m
+        annotations:
+          summary: "{{ $labels.job }} ({{ $labels.vm }}) ne répond plus à la supervision"
+
+      - alert: SiteIndisponible
+        expr: probe_success == 0
+        for: 2m
+        annotations:
+          summary: "{{ $labels.instance }} ne répond pas correctement"
+
+      - alert: DisquePresquePlein
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.15
+        for: 10m
+        annotations:
+          summary: "Disque de {{ $labels.vm }} : moins de 15 % libres"
+
+      - alert: MemoireFaible
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 10m
+        annotations:
+          summary: "Mémoire de {{ $labels.vm }} : moins de 10 % disponibles"
+
+      - alert: ConteneurManquantVM1
+        expr: (count(container_last_seen{vm="vm1", name=~"stride-quest-(api|workers|nginx|rabbitmq|admin-dashboard)-1"}) or vector(0)) < 5
+        for: 3m
+        annotations:
+          summary: "Un conteneur de l'application manque sur VM1 (api, workers, nginx, rabbitmq ou admin)"
+
+      - alert: BaseDeDonneesArretee
+        expr: absent(container_last_seen{vm="vm2", name="stride-data-postgres-1"})
+        for: 3m
+        annotations:
+          summary: "Le conteneur PostgreSQL de VM2 ne tourne plus"
+
+      - alert: WorkerDeconnecte
+        expr: sum(rabbitmq_queue_consumers) == 0
+        for: 5m
+        annotations:
+          summary: "Aucun worker ne lit la file des défis collectifs"
+
+      - alert: FileDefisBloquee
+        expr: sum(rabbitmq_queue_messages_ready) > 100
+        for: 10m
+        annotations:
+          summary: "{{ $value }} lots de défis collectifs en attente dans RabbitMQ"
+
+      - alert: SauvegardeEnRetard
+        expr: time() - stride_backup_last_success_timestamp_seconds > 26 * 3600 or absent(stride_backup_last_success_timestamp_seconds)
+        for: 30m
+        annotations:
+          summary: "Aucune sauvegarde Borg réussie depuis plus de 26 h"
+
+      - alert: TestDeRestaurationEnRetard
+        expr: time() - stride_backup_restore_test_timestamp_seconds > 35 * 86400 or absent(stride_backup_restore_test_timestamp_seconds)
+        for: 1h
+        annotations:
+          summary: "Aucun test de restauration réussi depuis plus de 35 jours"

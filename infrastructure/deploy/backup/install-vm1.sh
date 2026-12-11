@@ -11,6 +11,7 @@ REPO=/var/backups/borg
 CONF_DIR=/etc/borgmatic
 PASS_FILE=$CONF_DIR/passphrase
 VM2_TGZ=/var/backups/stride/vm2-config.tgz
+METRICS=/var/lib/node_exporter/textfile
 USER_NAME="${1:-${SUDO_USER:-}}"
 
 echo "== 1. Paquets"
@@ -70,15 +71,21 @@ postgresql_databases:
     format: custom
     # Dump non compressé : Borg le compresse et le déduplique d'une nuit à l'autre.
     options: "--compress=0"
+# Heure de la dernière sauvegarde réussie, lue par la supervision (node_exporter, VM1).
+after_backup:
+  - echo "stride_backup_last_success_timestamp_seconds \$(date +%s)" > $METRICS/borg.prom.tmp && mv $METRICS/borg.prom.tmp $METRICS/borg.prom
 EOF
 )
 borgmatic config validate
 
-echo "== 5. Planification (03:15 chaque nuit)"
+echo "== 5. Planification (sauvegarde 03:15 chaque nuit, test de restauration le 1er du mois)"
+install -d -m 755 "$METRICS"
+install -m 700 "$(dirname "$0")/restore-test.sh" /usr/local/sbin/stride-restore-test
 systemctl disable --now borgmatic.timer >/dev/null 2>&1 || true
 cat > /etc/cron.d/stride-borgmatic <<'EOF'
 # Sauvegarde Borg de Stride Quest (voir docs/deploiement.md, « Sauvegardes »)
 15 3 * * * root borgmatic --verbosity -2 --syslog-verbosity 1
+30 4 1 * * root /usr/local/sbin/stride-restore-test 2>&1 | logger -t stride-restore-test
 EOF
 chmod 644 /etc/cron.d/stride-borgmatic
 
@@ -89,22 +96,5 @@ borg info "$REPO" | grep -E 'All archives|Unique chunks' || true
 du -sh "$REPO"
 
 echo "== 7. Restauration test (conteneur jetable, sans réseau)"
-LAST=$(borg list --short --last 1 "$REPO")
-TMP=$(mktemp -d); trap 'rm -rf "$TMP"; docker rm -f stride-restore-test >/dev/null 2>&1 || true' EXIT
-(cd "$TMP" && borg extract "$REPO::$LAST" "root/.borgmatic/postgresql_databases/$DBHOST/$DB")
-DUMP="$TMP/root/.borgmatic/postgresql_databases/$DBHOST/$DB"
-echo "dump extrait : $(du -h "$DUMP" | cut -f1)"
-docker run -d --rm --name stride-restore-test --network none \
-  -e POSTGRES_PASSWORD="$(openssl rand -hex 16)" postgis/postgis:16-3.4 >/dev/null
-for _ in $(seq 1 60); do
-  docker logs stride-restore-test 2>&1 | grep -q 'PostgreSQL init process complete' \
-    && docker exec stride-restore-test pg_isready -q -U postgres && break
-  sleep 2
-done
-docker cp "$DUMP" stride-restore-test:/tmp/dump
-docker exec stride-restore-test createdb -U postgres -T template0 restore_test
-docker exec stride-restore-test pg_restore -U postgres -d restore_test --no-owner --no-privileges --exit-on-error /tmp/dump
-q="SELECT (SELECT count(*) FROM players) || ' joueurs, ' || (SELECT count(*) FROM activities) || ' sorties'"
-echo "restauré : $(docker exec stride-restore-test psql -U postgres -d restore_test -Atc "$q")"
-echo "en prod  : $(PGPASSWORD="$PGPW" psql -h "$DBHOST" -U stride_admin -d "$DB" -Atc "$q")"
+/usr/local/sbin/stride-restore-test
 echo "== OK : sauvegardes installées et restauration vérifiée"

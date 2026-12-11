@@ -115,6 +115,8 @@ services:
     ports:
       # Interface d'admin : uniquement en local, accès via tunnel SSH (voir docs/deploiement.md).
       - "127.0.0.1:15672:15672"
+      # Métriques Prometheus (plugin intégré) : seulement sur le tunnel, pour la supervision de VM2.
+      - "10.10.0.1:15692:15692"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     # Plafond mémoire, swap compris : une saturation reste dans le conteneur au lieu de geler VM1.
@@ -131,6 +133,46 @@ services:
       retries: 5
       start_period: 60s
     networks: [backend]
+
+  # Collecteurs lus par Prometheus (VM2) via le tunnel : écoute sur 10.10.0.1 uniquement, jamais
+  # sur le réseau de l'IUT. Réseau hôte pour voir la machine entière ; UFW n'ouvre ces ports qu'à
+  # 10.10.0.2 sur wg0 (voir docs/deploiement.md, « Supervision »).
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    read_only: true
+    command:
+      - --path.rootfs=/host
+      - --web.listen-address=10.10.0.1:9100
+      # Heure de la dernière sauvegarde Borg et du dernier test de restauration (borgmatic).
+      - --collector.textfile.directory=/host/var/lib/node_exporter/textfile
+    volumes:
+      - /:/host:ro,rslave
+    mem_limit: 64m
+    memswap_limit: 64m
+
+  # Mesures par conteneur. Composant le plus privilégié de la supervision (lecture de /sys et du
+  # socket Docker) : version fixée, montages en lecture seule, écoute sur le tunnel seulement.
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.55.1
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - -listen_ip=10.10.0.1
+      - -port=8081
+      - -docker_only=true
+      - -housekeeping_interval=30s
+      - -store_container_labels=false
+      - -enable_metrics=cpu,memory,network,oom_event
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    mem_limit: 160m
+    memswap_limit: 160m
 
   # Service pas encore écrit par les devs : activé avec COMPOSE_PROFILES=realtime dans le .env
   # quand apps/ws existera (même contrat que l'API, voir node-app.Dockerfile).
