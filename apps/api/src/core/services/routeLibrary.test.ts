@@ -8,11 +8,13 @@ import {
   chooseRoute,
   hausdorffMeters,
   isLoop,
+  isPublishMaskAllowed,
   isRouteEligible,
   metersBetween,
   normalizeRouteName,
   publicRouteTrace,
   publishedRouteMeasures,
+  publishMaskMeters,
   ROUTE_MAX_POINTS,
   ROUTE_NAME_MAX_LENGTH,
   ROUTE_PUBLISH_MAX_PER_PLAYER,
@@ -573,6 +575,10 @@ describe('RouteLibraryService : publication par l\'auteur (#203)', () => {
   const serviceFor = (players: Pick<InMemoryPlayerRepository, 'findById'>) =>
     new RouteLibraryService(new InMemoryRouteLibraryRepository(players));
 
+  /** Réglage de la carte de l'auteur, que la route HTTP lit avant de publier. */
+  const privacyOf = async (players: Pick<InMemoryPlayerRepository, 'findById'>, id: string) =>
+    (await players.findById(id))!.trackPrivacy!;
+
   /** Plus petite distance entre un point du tracé public et `point`, en mètres. */
   const closestTo = (trace: CoordinatePair[][], point: CoordinatePair) =>
     Math.min(...trace.flat().map((visible) => metersBetween(visible, point)));
@@ -582,7 +588,7 @@ describe('RouteLibraryService : publication par l\'auteur (#203)', () => {
     const service = serviceFor(players);
     const sortie = outing(author, track(LONG_LINE));
 
-    const outcome = await service.publish(sortie, '  Le long du Rhône ');
+    const outcome = await service.publish(sortie, '  Le long du Rhône ', await privacyOf(players, author));
     expect(outcome).toEqual({ status: 'published', routeId: expect.any(String) });
     const [route] = await service.listNearby({ ...NEAR, radiusKm: 10 });
     expect(route).toMatchObject({
@@ -612,25 +618,78 @@ describe('RouteLibraryService : publication par l\'auteur (#203)', () => {
 
     const preview = await service.previewPublication(sortie, privacy);
     expect(preview.status).toBe('ready');
-    await service.publish(sortie, 'Aperçu fidèle');
+    await service.publish(sortie, 'Aperçu fidèle', privacy);
     const [route] = await service.listNearby({ ...NEAR, radiusKm: 10 });
     expect(preview).toEqual({ status: 'ready', trace: route.trace });
   });
 
-  it.each([0, 50, 1000] as const)('montre à l\'aperçu le tracé publié avec le rayon choisi (%d m)', async (maskMeters) => {
+  it.each([
+    [0, 200],
+    [100, 200],
+    [200, 200],
+    [500, 500],
+    [1000, 1000],
+  ] as const)('masque une publication comme les parcours communautaires : carte à %d m, %d m (#213)', async (map, expected) => {
     const { players, author } = await setup();
-    await players.updateTrackPrivacy(author, { visibility: 'followers', maskMeters: 200 });
+    await players.updateTrackPrivacy(author, { visibility: 'followers', maskMeters: map });
     const service = serviceFor(players);
     const sortie = outing(author, track(LONG_LINE));
-    const privacy = (await players.findById(author))!.trackPrivacy!;
+    const privacy = await privacyOf(players, author);
 
-    const preview = await service.previewPublication(sortie, privacy, maskMeters);
+    expect(publishMaskMeters(false, privacy)).toBe(expected);
+    expect(publishMaskMeters(true, privacy)).toBe(0);
+    const preview = await service.previewPublication(sortie, privacy, expected);
     expect(preview.status).toBe('ready');
-    await service.publish(sortie, 'Rayon choisi', maskMeters);
+    await service.publish(sortie, 'Même zone', privacy, expected);
     const [route] = await service.listNearby({ ...NEAR, radiusKm: 20 });
     expect(preview).toEqual({ status: 'ready', trace: route.trace });
-    expect(closestTo(route.trace, ORIGIN_POINT)).toBeGreaterThanOrEqual(nearestVisible(maskMeters) - 1);
-    expect(closestTo(route.trace, ORIGIN_POINT)).toBeLessThanOrEqual(1.5 * maskMeters + 1);
+    expect(closestTo(route.trace, ORIGIN_POINT)).toBeGreaterThanOrEqual(nearestVisible(expected) - 1);
+    expect(closestTo(route.trace, ORIGIN_POINT)).toBeLessThanOrEqual(1.5 * expected + 1);
+  });
+
+  it('refuse une distance plus grande que celle des parcours communautaires, sans rien publier (#213)', async () => {
+    const { players, author } = await setup();
+    await players.updateTrackPrivacy(author, { visibility: 'followers', maskMeters: 100 });
+    const service = serviceFor(players);
+    const sortie = outing(author, track(LONG_LINE));
+    const privacy = await privacyOf(players, author);
+
+    // Une APK de #210 propose encore toutes les distances : plus grande, elle cacherait plus
+    // que la publication, qui ne la remplace donc pas.
+    for (const maskMeters of [500, 1000] as const) {
+      expect(isPublishMaskAllowed(maskMeters, privacy)).toBe(false);
+      expect(await service.previewPublication(sortie, privacy, maskMeters)).toEqual({
+        status: 'mask-changed',
+        maskMeters: 200,
+      });
+      expect(await service.publish(sortie, 'Autre zone', privacy, maskMeters)).toEqual({
+        status: 'mask-changed',
+        maskMeters: 200,
+      });
+    }
+    expect(await service.listNearby({ ...NEAR, radiusKm: 20 })).toEqual([]);
+    expect(
+      ([0, 50, 100, 200, undefined] as const).map((maskMeters) => isPublishMaskAllowed(maskMeters, privacy)),
+    ).toEqual([true, true, true, true, true]);
+  });
+
+  it('applique la distance des parcours communautaires à une distance plus petite (#213)', async () => {
+    const { players, author } = await setup();
+    await players.updateTrackPrivacy(author, { visibility: 'followers', maskMeters: 50 });
+    const service = serviceFor(players);
+    const sortie = outing(author, track(LONG_LINE));
+    const privacy = await privacyOf(players, author);
+
+    // Une APK de #210 présélectionne la carte (50 m) : l'aperçu et la publication en cachent 200.
+    const expected = await service.previewPublication(sortie, privacy, 200);
+    expect(expected.status).toBe('ready');
+    for (const maskMeters of [50, 100] as const) {
+      expect(await service.previewPublication(sortie, privacy, maskMeters)).toEqual(expected);
+    }
+    const published = await service.publish(sortie, 'Le long du Rhône', privacy, 50);
+    expect(published.status).toBe('published');
+    const [route] = await service.listNearby({ ...NEAR, radiusKm: 20 });
+    expect(expected.status === 'ready' && route.trace).toEqual(expected.status === 'ready' && expected.trace);
   });
 
   it('publie avec « Aucun » une ligne droite de 1,01 km, tracé entier, même avec une carte à 200 m (#210)', async () => {
@@ -639,7 +698,10 @@ describe('RouteLibraryService : publication par l\'auteur (#203)', () => {
     const service = serviceFor(players);
     const sortie = outing(author, track([[0, 0], [1010, 0]]));
 
-    expect(await service.publish(sortie, 'Tout droit', 0)).toEqual({ status: 'published', routeId: expect.any(String) });
+    expect(await service.publish(sortie, 'Tout droit', await privacyOf(players, author), 0)).toEqual({
+      status: 'published',
+      routeId: expect.any(String),
+    });
     const [route] = await service.listNearby(NEAR);
     expect(route.trace).toHaveLength(1);
     expect(closestTo(route.trace, ORIGIN_POINT)).toBeLessThan(0.5);
@@ -653,18 +715,19 @@ describe('RouteLibraryService : publication par l\'auteur (#203)', () => {
     const sortie = outing(author, track(LONG_LINE));
     const tooShort = outing(author, track([[0, 0], [600, 0]]));
     const swim = outing(author, track(LONG_LINE), 'swim');
+    const privacy = await privacyOf(players, author);
 
     expect(await service.publicationOf(sortie)).toEqual({ state: 'available' });
     expect(await service.publicationOf(tooShort)).toEqual({ state: 'unavailable' });
     expect(await service.publicationOf(swim)).toEqual({ state: 'unavailable' });
-    expect(await service.publish(tooShort, 'Trop court')).toEqual({ status: 'not-eligible' });
+    expect(await service.publish(tooShort, 'Trop court', privacy)).toEqual({ status: 'not-eligible' });
 
-    const outcome = await service.publish(sortie, 'Ligne droite');
+    const outcome = await service.publish(sortie, 'Ligne droite', privacy);
     const routeId = outcome.status === 'published' ? outcome.routeId : '';
     expect(await service.publicationOf(sortie)).toEqual({ state: 'published', routeId, name: 'Ligne droite', shown: true });
     // Une seule publication par sortie.
-    expect(await service.publish(sortie, 'Deuxième fois')).toEqual({ status: 'already-published', routeId });
-    expect(await service.previewPublication(sortie, (await players.findById(author))!.trackPrivacy!)).toEqual({
+    expect(await service.publish(sortie, 'Deuxième fois', privacy)).toEqual({ status: 'already-published', routeId });
+    expect(await service.previewPublication(sortie, privacy)).toEqual({
       status: 'already-published',
       routeId,
     });
@@ -677,15 +740,15 @@ describe('RouteLibraryService : publication par l\'auteur (#203)', () => {
     const loop = outing(author, track(SMALL_SQUARE));
     const privacy = (await players.findById(author))!.trackPrivacy!;
 
-    expect(await service.publish(loop, 'a')).toEqual({ status: 'invalid-name' });
+    expect(await service.publish(loop, 'a', privacy)).toEqual({ status: 'invalid-name' });
     expect(await service.previewPublication(loop, privacy)).toEqual({ status: 'too-short' });
-    expect(await service.publish(loop, 'Tour du quartier')).toEqual({ status: 'too-short' });
-    expect(await service.publish(loop, 'Tour du quartier', 1000)).toEqual({ status: 'too-short' });
+    expect(await service.publish(loop, 'Tour du quartier', privacy)).toEqual({ status: 'too-short' });
+    expect(await service.publish(loop, 'Tour du quartier', privacy, 1000)).toEqual({ status: 'too-short' });
     expect(await service.listNearby(NEAR)).toEqual([]);
 
-    // Un rayon plus petit, choisi dans la fenêtre, laisse publier la même sortie.
+    // « Aucun », seule autre option de la fenêtre, laisse publier la même sortie.
     expect((await service.previewPublication(loop, privacy, 0)).status).toBe('ready');
-    expect((await service.publish(loop, 'Tour du quartier', 0)).status).toBe('published');
+    expect((await service.publish(loop, 'Tour du quartier', privacy, 0)).status).toBe('published');
   });
 
   it('ne rattache aucune sortie à un parcours publié', async () => {
@@ -693,7 +756,7 @@ describe('RouteLibraryService : publication par l\'auteur (#203)', () => {
     const service = serviceFor(players);
     const sortie = outing(author, track(LONG_LINE));
     await service.recordActivity(sortie);
-    await service.publish(sortie, 'Parcours partagé');
+    await service.publish(sortie, 'Parcours partagé', await privacyOf(players, author));
 
     expect(await service.recordActivity(outing(other, track(LONG_LINE)))).toBe('joined');
     const published = (await service.listNearby({ ...NEAR, radiusKm: 10 })).find((route) => route.source === 'published');
@@ -703,19 +766,27 @@ describe('RouteLibraryService : publication par l\'auteur (#203)', () => {
   it(`limite chaque joueur à ${ROUTE_PUBLISH_MAX_PER_PLAYER} parcours publiés`, async () => {
     const { players, author, other } = await setup();
     const service = serviceFor(players);
+    const privacy = await privacyOf(players, author);
     for (let i = 0; i < ROUTE_PUBLISH_MAX_PER_PLAYER; i++) {
-      expect((await service.publish(outing(author, track(LONG_LINE)), `Parcours ${i}`)).status).toBe('published');
+      expect((await service.publish(outing(author, track(LONG_LINE)), `Parcours ${i}`, privacy)).status).toBe(
+        'published',
+      );
     }
-    expect(await service.publish(outing(author, track(LONG_LINE)), 'Un de trop')).toEqual({ status: 'limit-reached' });
+    expect(await service.publish(outing(author, track(LONG_LINE)), 'Un de trop', privacy)).toEqual({
+      status: 'limit-reached',
+    });
     // Le plafond est propre à chaque auteur.
-    expect((await service.publish(outing(other, track(LONG_LINE)), 'Celui du voisin')).status).toBe('published');
+    const neighbour = await privacyOf(players, other);
+    expect((await service.publish(outing(other, track(LONG_LINE)), 'Celui du voisin', neighbour)).status).toBe(
+      'published',
+    );
   });
 
   it('retire le parcours pour son auteur seulement', async () => {
     const { players, author, other } = await setup();
     const service = serviceFor(players);
     const sortie = outing(author, track(LONG_LINE));
-    const outcome = await service.publish(sortie, 'À retirer');
+    const outcome = await service.publish(sortie, 'À retirer', await privacyOf(players, author));
     const routeId = outcome.status === 'published' ? outcome.routeId : '';
 
     expect(await service.removePublishedRoute(routeId, other)).toBe(false);
@@ -735,7 +806,11 @@ describe('RouteLibraryService : publication par l\'auteur (#203)', () => {
       },
     };
     const service = serviceFor(moderated);
-    const outcome = await service.publish(outing(author, track(LONG_LINE)), 'Parcours modéré');
+    const outcome = await service.publish(
+      outing(author, track(LONG_LINE)),
+      'Parcours modéré',
+      await privacyOf(players, author),
+    );
     const routeId = outcome.status === 'published' ? outcome.routeId : '';
 
     banned = true;
@@ -745,17 +820,21 @@ describe('RouteLibraryService : publication par l\'auteur (#203)', () => {
     expect(await service.getRoute(routeId)).not.toBeNull();
   });
 
-  it('garde le rayon choisi en publiant, même si l\'auteur change ensuite sa carte (#210)', async () => {
+  it('suit la carte de son auteur comme ses parcours communautaires, sauf publié en entier (#213)', async () => {
     const { players, author } = await setup();
     const service = serviceFor(players);
-    await service.publish(outing(author, track(LONG_LINE)), 'Rayon gardé', 50);
-    const [before] = await service.listNearby({ ...NEAR, radiusKm: 10 });
+    const privacy = await privacyOf(players, author);
+    const masked = await service.publish(outing(author, track(LONG_LINE)), 'Zone commune', privacy, 200);
+    const entire = await service.publish(outing(author, track(LONG_LINE)), 'Tracé entier', privacy, 0);
+    const routeOf = async (outcome: typeof masked) =>
+      (await service.getRoute(outcome.status === 'published' ? outcome.routeId : ''))!;
+    const entireBefore = await routeOf(entire);
 
     await players.updateTrackPrivacy(author, { visibility: 'owner', maskMeters: 1000 });
-    expect(await service.refreshPublicTraces(author)).toEqual({ refreshed: 0, failures: [] });
+    expect(await service.refreshPublicTraces(author)).toEqual({ refreshed: 1, failures: [] });
     expect(await service.refreshPublicTraces()).toEqual({ refreshed: 0, failures: [] });
-    const [after] = await service.listNearby({ ...NEAR, radiusKm: 10 });
-    expect(after.trace).toEqual(before.trace);
-    expect(closestTo(after.trace, ORIGIN_POINT)).toBeLessThanOrEqual(1.5 * 50 + 1);
+    const maskedAfter = await routeOf(masked);
+    expect(closestTo(maskedAfter.trace, ORIGIN_POINT)).toBeGreaterThanOrEqual(nearestVisible(1000) - 1);
+    expect((await routeOf(entire)).trace).toEqual(entireBefore.trace);
   });
 });

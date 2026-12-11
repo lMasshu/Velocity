@@ -31,7 +31,8 @@ const listQuery = z.object({
 const routeParams = z.object({ id: z.string().uuid() });
 const activityParams = z.object({ id: z.string().uuid() });
 /**
- * Rayon choisi dans la fenêtre de publication (#210), facultatif. Lu en chiffres seulement :
+ * Rayon de la fenêtre de publication, facultatif : « Aucun » (0) ou celui des parcours
+ * communautaires de l'auteur (#213), seuls acceptés par le cœur. Lu en chiffres seulement :
  * une conversion directe lirait `?maskMeters=` (chaîne vide) comme 0, soit aucun masquage.
  */
 const previewQuery = z.object({
@@ -55,11 +56,11 @@ const NOT_ELIGIBLE = {
   code: 'ROUTE_NOT_ELIGIBLE',
   error: 'Seule une sortie GPS d’au moins 1 km, hors natation, peut devenir un parcours.',
 };
-/** Refus d'un rayon choisi dans la fenêtre de publication, juste au-dessus de l'aperçu (#210). */
+/** Refus d'une publication masquée, affiché sous l'aperçu : seul « Aucun » reste possible (#213). */
 const TOO_SHORT = {
   code: 'ROUTE_TOO_SHORT_VISIBLE',
   error:
-    'Avec cette distance masquée, il resterait moins de 200 m de tracé visible. Choisis une distance plus petite ci-dessus, ou « Aucun » pour publier le tracé entier.',
+    'Une fois le départ et l’arrivée masqués, il resterait moins de 200 m de tracé visible. Choisis « Aucun » ci-dessus pour publier le tracé entier.',
 };
 /** Même refus pour une APK antérieure à #210 : sa fenêtre ne propose aucune distance à changer. */
 const TOO_SHORT_WITHOUT_CHOICE = {
@@ -69,6 +70,17 @@ const TOO_SHORT_WITHOUT_CHOICE = {
 };
 const tooShort = (maskMeters: number | undefined) =>
   maskMeters === undefined ? TOO_SHORT_WITHOUT_CHOICE : TOO_SHORT;
+/** « 200 m », « 500 m » ou « 1 km ». */
+const distanceLabel = (meters: number) => (meters >= 1000 ? `${meters / 1000} km` : `${meters} m`);
+/**
+ * Rayon refusé (#213), plus grand que celui de la carte : une APK de #210 qui propose encore
+ * toutes les distances, ou une carte réduite depuis un autre appareil pendant que la fenêtre
+ * était ouverte.
+ */
+const maskChanged = (maskMeters: number) => ({
+  code: 'ROUTE_MASK_CHANGED',
+  error: `Un parcours publié cache ${distanceLabel(maskMeters)} autour du départ et de l’arrivée (la distance de ta carte, 200 m au moins), ou rien avec « Aucun ». Rouvre la fenêtre de publication, ou mets à jour l’application si elle propose d’autres distances.`,
+});
 const alreadyPublished = (routeId: string) => ({
   code: 'ROUTE_ALREADY_PUBLISHED',
   error: 'Cette sortie est déjà publiée dans la bibliothèque.',
@@ -184,6 +196,8 @@ export function registerRouteLibraryRoutes(
         return reply.status(409).send(alreadyPublished(preview.routeId));
       case 'too-short':
         return reply.status(422).send(tooShort(maskMeters));
+      case 'mask-changed':
+        return reply.status(409).send(maskChanged(preview.maskMeters));
     }
   });
 
@@ -196,10 +210,14 @@ export function registerRouteLibraryRoutes(
         return reply.status(400).send({ error: 'Sortie, nom du parcours ou distance masquée invalide.' });
       }
       const { activityId, name, maskMeters } = parsed.data;
-      const activity = await ownActivity(activityId, req.user.sub);
-      if (!activity) return reply.status(404).send(ACTIVITY_NOT_FOUND);
+      const [activity, author] = await Promise.all([
+        ownActivity(activityId, req.user.sub),
+        players.findById(req.user.sub),
+      ]);
+      // Sans réglage lu, la publication échouerait de toute façon (`author-not-found`).
+      if (!activity || !author?.trackPrivacy) return reply.status(404).send(ACTIVITY_NOT_FOUND);
 
-      const outcome = await routeLibrary.publish(activity, name, maskMeters);
+      const outcome = await routeLibrary.publish(activity, name, author.trackPrivacy, maskMeters);
       return sendPublishOutcome(reply, outcome, maskMeters);
     },
   );
@@ -239,5 +257,7 @@ function sendPublishOutcome(
       return reply.status(422).send(tooShort(maskMeters));
     case 'author-not-found':
       return reply.status(404).send(ACTIVITY_NOT_FOUND);
+    case 'mask-changed':
+      return reply.status(409).send(maskChanged(outcome.maskMeters));
   }
 }

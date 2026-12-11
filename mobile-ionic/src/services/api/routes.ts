@@ -67,9 +67,10 @@ export class RoutesApi extends ActivitiesApi {
 
   /**
    * Tracé que verront les autres joueurs si je publie cette sortie (#203) avec cette
-   * distance masquée (#210), calculé par le serveur : la graine du masquage ne quitte
-   * jamais l'API. Un refus (sortie non éligible, trop peu de tracé visible, déjà publiée)
-   * arrive en `ApiError` avec son code.
+   * distance masquée, celle de ma carte (200 m au moins) ou 0 (#213), calculé par le
+   * serveur : la graine du masquage ne quitte jamais l'API. Un refus (sortie non éligible,
+   * trop peu de tracé visible, déjà publiée, autre distance que celle de la carte) arrive en
+   * `ApiError` avec son code.
    */
   async getRoutePreview(
     activityId: string,
@@ -91,8 +92,8 @@ export class RoutesApi extends ActivitiesApi {
   }
 
   /**
-   * Publie ma sortie dans la bibliothèque sous ce nom, masquée avec cette distance, que le
-   * parcours garde ensuite (#210) ; renvoie l'identifiant du parcours.
+   * Publie ma sortie dans la bibliothèque sous ce nom, masquée avec la distance de ma carte,
+   * qu'il suit ensuite, ou entière avec 0 (#213) ; renvoie l'identifiant du parcours.
    */
   async publishRoute(
     activityId: string,

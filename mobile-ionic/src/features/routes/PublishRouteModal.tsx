@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   IonButton,
   IonButtons,
@@ -18,7 +18,7 @@ import {
 } from "../../services/libraryRoutes";
 import type { TracePoint } from "../../services/traceProjection";
 import {
-  DEFAULT_TRACK_MASK_METERS,
+  publicationMaskMeters,
   type TrackMaskMeters,
   type TrackPrivacySettings,
 } from "../../services/trackPrivacy";
@@ -29,10 +29,13 @@ type Preview =
   /** Calcul en cours ; l'aperçu du rayon précédent reste affiché, estompé. */
   | { status: "loading"; previous: RoutePosition[][] | null }
   | { status: "ready"; trace: RoutePosition[][]; maskMeters: TrackMaskMeters }
-  /** Trop peu de tracé visible avec ce rayon : un rayon plus petit peut suffire (#210). */
+  /** Trop peu de tracé visible une fois le départ et l'arrivée masqués : « Aucun » reste possible. */
   | { status: "too-short"; message: string }
-  /** Publication impossible (sortie non éligible, déjà publiée ou introuvable). */
-  | { status: "refused"; message: string }
+  /**
+   * Publication impossible (sortie non éligible, déjà publiée ou introuvable), ou distance
+   * refusée parce que la carte a changé ailleurs (`maskChanged`) : le profil est alors relu.
+   */
+  | { status: "refused"; message: string; maskChanged?: boolean }
   | { status: "error" };
 
 export interface PublishRouteModalProps {
@@ -40,11 +43,16 @@ export interface PublishRouteModalProps {
   activityId: string;
   /** Tracé complet de ma sortie, dessiné en pointillés sous la partie publiée. */
   coordinates: TracePoint[];
-  /** Réglage de ma carte : son rayon est présélectionné, puis comparé au rayon choisi. */
+  /** Réglage de ma carte : il fixe la distance masquée du parcours publié (#213). */
   mapPrivacy: TrackPrivacySettings;
   onClose: () => void;
   /** Parcours créé par l'API. */
   onPublished: (routeId: string) => void;
+  /**
+   * Relit mon profil quand le serveur applique une autre distance que celle de `mapPrivacy`
+   * (carte changée depuis un autre appareil) : la fenêtre repart de la nouvelle.
+   */
+  onMapOutdated?: () => Promise<void>;
 }
 
 const NETWORK_ERROR =
@@ -54,6 +62,7 @@ const RATE_LIMIT_ERROR =
 const MISSING_ACTIVITY_ERROR =
   "Cette sortie est introuvable. Elle a peut-être été supprimée.";
 const TOO_SHORT_CODE = "ROUTE_TOO_SHORT_VISIBLE";
+const MASK_CHANGED_CODE = "ROUTE_MASK_CHANGED";
 /** Rien de visible : tout le tracé en pointillés. Constant, pour ne rien reprojeter. */
 const NOTHING_VISIBLE: RoutePosition[][] = [];
 
@@ -64,14 +73,18 @@ const PUBLISH_REFUSAL_CODES = new Set([
   TOO_SHORT_CODE,
   "ROUTE_ALREADY_PUBLISHED",
   "ROUTE_PUBLISH_LIMIT",
+  // Carte changée depuis un autre appareil pendant que la fenêtre était ouverte (#213).
+  MASK_CHANGED_CODE,
 ]);
 
 const MASKED_LEGEND =
-  "En trait plein, ce que verront les autres joueurs. En pointillés, la partie cachée autour de ton départ et de ton arrivée. La zone est décalée pour ne pas désigner ton domicile : elle couvre environ la distance choisie, entre la moitié et une fois et demie selon la direction.";
-const SMALL_MASK_WARNING =
-  "À 50 m, la zone cachée est petite : ton départ se devine à quelques dizaines de mètres près.";
-const OTHER_RADIUS_WARNING =
-  "Ce rayon diffère de celui de ta carte : un abonné qui reconnaît ce parcours pourrait croiser les deux zones cachées et situer plus précisément ton départ.";
+  "En trait plein, ce que verront les autres joueurs. En pointillés, la partie cachée autour de ton départ et de ton arrivée. La zone est décalée pour ne pas désigner ton domicile : elle couvre environ cette distance, entre la moitié et une fois et demie selon la direction.";
+const SAME_ZONE_RULE =
+  "C’est la distance de ta carte, 200 m au moins : tous les parcours tirés de tes sorties cachent la même zone, sinon on pourrait croiser deux zones et situer ton départ. Elle se règle dans Paramètres › Confidentialité, et ce parcours suivra ton réglage.";
+
+/** Carte montrée aux abonnés avec 50 ou 100 m : une seconde zone, plus petite, à croiser. */
+const otherZoneWarning = (mapMaskMeters: number) =>
+  `Tes abonnés voient tes sorties avec ${mapMaskMeters} m cachés : un abonné qui reconnaît ce parcours pourrait croiser les deux zones et situer plus précisément ton départ. Une carte à 200 m ou plus l’évite.`;
 
 interface PreviewNote {
   text: string;
@@ -79,8 +92,8 @@ interface PreviewNote {
 }
 
 /**
- * Ce que le rayon choisi montre aux autres joueurs, et ses risques. « Pas seulement par tes
- * abonnés » et le croisement des deux zones ne valent que si la carte leur est montrée,
+ * Ce que la distance cochée montre aux autres joueurs, et ses risques. « Pas seulement par
+ * tes abonnés » et le croisement des deux zones ne valent que si la carte leur est montrée,
  * avec une zone cachée.
  */
 function radiusNotes(
@@ -99,21 +112,13 @@ function radiusNotes(
     ];
   }
 
-  const notes: PreviewNote[] = [{ text: MASKED_LEGEND, warning: false }];
-  if (maskMeters === 50)
-    notes.push({ text: SMALL_MASK_WARNING, warning: true });
+  const notes: PreviewNote[] = [
+    { text: MASKED_LEGEND, warning: false },
+    { text: SAME_ZONE_RULE, warning: false },
+  ];
   if (mapShown && map.maskMeters > 0 && maskMeters !== map.maskMeters)
-    notes.push({ text: OTHER_RADIUS_WARNING, warning: true });
+    notes.push({ text: otherZoneWarning(map.maskMeters), warning: true });
   return notes;
-}
-
-/**
- * Rayon présélectionné : celui de ma carte, sauf « Aucun ». Une carte sans masquage, souvent
- * cachée de toute façon, ne doit pas publier mon départ à tous les joueurs d'un seul appui :
- * « Aucun » reste un choix fait dans cette fenêtre, après son avertissement.
- */
-function defaultMask(map: TrackPrivacySettings): TrackMaskMeters {
-  return map.maskMeters > 0 ? map.maskMeters : DEFAULT_TRACK_MASK_METERS;
 }
 
 /**
@@ -136,14 +141,16 @@ function previewFailure(reason: unknown): Preview {
     return { status: "error" };
   if (reason.code === TOO_SHORT_CODE)
     return { status: "too-short", message: reason.message };
+  if (reason.code === MASK_CHANGED_CODE)
+    return { status: "refused", message: reason.message, maskChanged: true };
   return { status: "refused", message: reason.message };
 }
 
 /**
- * Publier une de mes sorties dans la bibliothèque (#203) : un nom, la distance masquée
- * autour de mon départ et de mon arrivée (#210), présélectionnée sur celle de ma carte (hors
- * « Aucun »), et
- * l'aperçu exact de ce que verront les autres joueurs, calculé par le serveur pour ce rayon.
+ * Publier une de mes sorties dans la bibliothèque (#203) : un nom, le tracé masqué autour de
+ * mon départ et de mon arrivée avec la distance de ma carte, 200 m au moins (#213), ou entier
+ * avec « Aucun », et l'aperçu exact de ce que verront les autres joueurs, calculé par le
+ * serveur.
  */
 export default function PublishRouteModal({
   isOpen,
@@ -152,6 +159,7 @@ export default function PublishRouteModal({
   mapPrivacy,
   onClose,
   onPublished,
+  onMapOutdated,
 }: PublishRouteModalProps) {
   const ids = useId();
   const [preview, setPreview] = useState<Preview>({
@@ -159,12 +167,20 @@ export default function PublishRouteModal({
     previous: null,
   });
   const [attempt, setAttempt] = useState(0);
-  // `null` : rien de choisi dans cette fenêtre, le rayon présélectionné s'applique.
-  const [chosenMask, setChosenMask] = useState<TrackMaskMeters | null>(null);
+  // « Aucun » n'est jamais présélectionné : une carte sans masquage, souvent cachée de toute
+  // façon, ne doit pas publier mon départ à tous les joueurs d'un seul appui.
+  const [wholeTrace, setWholeTrace] = useState(false);
   const [name, setName] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const maskMeters = chosenMask ?? defaultMask(mapPrivacy);
+  // Dernier rappel reçu, lu par les effets sans les relancer quand le parent le recrée.
+  const mapOutdated = useRef(onMapOutdated);
+  useEffect(() => {
+    mapOutdated.current = onMapOutdated;
+  });
+
+  const maskedMeters = publicationMaskMeters(mapPrivacy.maskMeters);
+  const maskMeters: TrackMaskMeters = wholeTrace ? 0 : maskedMeters;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -189,6 +205,15 @@ export default function PublishRouteModal({
     );
     return () => controller.abort();
   }, [isOpen, activityId, attempt, maskMeters]);
+
+  // Distance refusée à l'aperçu : une fois le profil relu, la distance change et l'aperçu
+  // ci-dessus repart, boutons compris. Une seule relecture par refus ; si le profil ne
+  // change pas (réseau coupé), le refus et son message restent.
+  const maskChanged =
+    preview.status === "refused" && preview.maskChanged === true;
+  useEffect(() => {
+    if (maskChanged) mapOutdated.current?.().catch(() => undefined);
+  }, [maskChanged]);
 
   // Mémorisés : sans quoi chaque frappe dans le nom relancerait la projection de la carte.
   const fullTrace = useMemo(() => [{ points: coordinates }], [coordinates]);
@@ -222,7 +247,7 @@ export default function PublishRouteModal({
 
   const reset = () => {
     setName("");
-    setChosenMask(null);
+    setWholeTrace(false);
     setPreview({ status: "loading", previous: null });
     setError(null);
     setSending(false);
@@ -241,6 +266,9 @@ export default function PublishRouteModal({
       reset();
       onPublished(routeId);
     } catch (reason) {
+      // L'aperçu se relance avec la nouvelle distance ; le message dit pourquoi.
+      if (reason instanceof ApiError && reason.code === MASK_CHANGED_CODE)
+        mapOutdated.current?.().catch(() => undefined);
       setError(publishErrorMessage(reason));
       setSending(false);
     }
@@ -287,7 +315,8 @@ export default function PublishRouteModal({
             {preview.status !== "refused" && (
               <MaskRadiusOptions
                 value={maskMeters}
-                onSelect={setChosenMask}
+                options={[0, maskedMeters]}
+                onSelect={(meters) => setWholeTrace(meters === 0)}
                 describedBy={notes.length > 0 ? notesId : undefined}
               />
             )}

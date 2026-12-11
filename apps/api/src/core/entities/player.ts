@@ -45,9 +45,10 @@ export type TrackVisibility = (typeof TRACK_VISIBILITIES)[number];
 export const DEFAULT_TRACK_VISIBILITY: TrackVisibility = 'owner';
 
 /**
- * Rayons proposés pour masquer le départ et l'arrivée (0 : rien de masqué), aux abonnés et
- * à la publication d'un parcours (#210). Même liste dans `mobile-ionic/src/services/trackPrivacy.ts`
- * et dans les contraintes `CHECK` de `track_mask_meters` et `publish_mask_meters`.
+ * Rayons proposés pour masquer le départ et l'arrivée aux abonnés (0 : rien de masqué). Un
+ * parcours publié prend celui de la carte, 200 m au moins, ou 0 (#213). Même liste dans
+ * `mobile-ionic/src/services/trackPrivacy.ts` et dans les contraintes `CHECK` de
+ * `track_mask_meters` et `publish_mask_meters`.
  */
 export const TRACK_MASK_METERS = [0, 50, 100, 200, 500, 1000] as const;
 export type TrackMaskMeters = (typeof TRACK_MASK_METERS)[number];

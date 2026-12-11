@@ -50,8 +50,9 @@ interface StoredRoute {
   /** Joueur de la sortie qui a créé le parcours, `null` pour un itinéraire importé. */
   founderId: string | null;
   /**
-   * Auteur et sortie d'un parcours publié (#203), qui n'a aucun passage, et rayon choisi en
-   * le publiant (#210), gardé quel que soit ensuite le réglage de sa carte.
+   * Auteur et sortie d'un parcours publié (#203), qui n'a aucun passage, et rayon appliqué :
+   * 0 pour un tracé publié en entier, sinon celui de ses parcours communautaires, qui suit
+   * le réglage de sa carte (#213).
    */
   publication: { publisherId: string; activityId: string; maskMeters: number } | null;
   /**
@@ -277,18 +278,17 @@ export class InMemoryRouteLibraryRepository implements RouteLibraryRepository {
 
     for (const route of routes) {
       const founder = await this.founderMask(route.founderId);
-      const publishedMaskMeters = route.publication?.maskMeters ?? null;
+      const entire = route.publication?.maskMeters === 0;
+      const expected = founder === null ? null : entire ? 0 : Math.max(minMaskMeters, founder.maskMeters);
       const outdated =
         route.publicTrace === null ||
         route.publicTrace.maskVersion !== maskVersion ||
-        (publishedMaskMeters === null &&
-          founder !== null &&
-          route.publicTrace.maskMeters !== Math.max(minMaskMeters, founder.maskMeters));
+        (expected !== null && route.publicTrace.maskMeters !== expected);
       if (!outdated) continue;
       try {
-        route.publicTrace = structuredClone(
-          compute({ id: route.id, coordinates: structuredClone(route.coordinates), founder, publishedMaskMeters }),
-        );
+        const computed = compute({ id: route.id, coordinates: structuredClone(route.coordinates), founder, entire });
+        route.publicTrace = structuredClone(computed);
+        if (route.publication) route.publication.maskMeters = computed.maskMeters;
         result.refreshed += 1;
       } catch (error) {
         result.failures.push({ routeId: route.id, error });

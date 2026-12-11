@@ -295,8 +295,8 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
       const draft = build(founder);
       if (!draft) return { status: 'too-short' };
 
-      // Le rayon appliqué devient le rayon de publication (`publish_mask_meters`) : le
-      // recalcul le garde, quel que soit le réglage de la carte de l'auteur ensuite (#210).
+      // Rayon appliqué (`publish_mask_meters`) : 0 pour un tracé entier, que le recalcul
+      // garde ; sinon celui des parcours communautaires, qui suit la carte de l'auteur (#213).
       const visible = publicColumnsSql('$7');
       const { rows } = await client.query<{ id: string }>(
         `WITH line AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($2::text), 4326) AS track)
@@ -397,9 +397,10 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
   }
 
   /**
-   * Un lot de parcours périmés, relus sous le verrou avec le rayon actuel de leur auteur. Un
-   * parcours publié garde son rayon de publication, ou à défaut celui de son tracé : une API
-   * antérieure à #210 peut encore en publier sans le noter pendant un déploiement.
+   * Un lot de parcours périmés, relus sous le verrou avec le rayon actuel de leur auteur. Seul
+   * un parcours publié en entier (`publish_mask_meters` à 0) garde son tracé sans masque ; les
+   * autres prennent max(200 m, rayon de l'auteur), publications comprises (#213). Une API
+   * antérieure à #210 peut encore en publier sans noter de rayon : le parcours est masqué.
    */
   private async refreshBatch(
     client: PoolClient,
@@ -412,11 +413,10 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
       track: string;
       track_mask_meters: FounderMask['maskMeters'] | null;
       track_mask_seed: string | null;
-      published_mask_meters: number | null;
+      entire: boolean;
     }>(
       `SELECT r.id, ST_AsGeoJSON(r.track) AS track, p.track_mask_meters, p.track_mask_seed,
-              CASE WHEN r.publisher_id IS NOT NULL
-                   THEN COALESCE(r.publish_mask_meters, r.public_mask_meters) END AS published_mask_meters
+              (r.publisher_id IS NOT NULL AND r.publish_mask_meters IS NOT DISTINCT FROM 0) AS entire
          FROM library_routes r
          LEFT JOIN players p ON p.id = r.founder_id
         WHERE r.import_ref IS NULL
@@ -424,9 +424,11 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
           AND ($3::uuid IS NULL OR r.id > $3)
           AND (r.public_track IS NULL
                OR r.public_mask_version IS DISTINCT FROM $5
-               OR (r.publisher_id IS NULL
-                   AND p.id IS NOT NULL
-                   AND r.public_mask_meters IS DISTINCT FROM GREATEST($1::int, p.track_mask_meters)))
+               OR (p.id IS NOT NULL
+                   AND r.public_mask_meters IS DISTINCT FROM
+                       CASE WHEN r.publisher_id IS NOT NULL AND r.publish_mask_meters IS NOT DISTINCT FROM 0
+                            THEN 0
+                            ELSE GREATEST($1::int, p.track_mask_meters) END))
         ORDER BY r.id
         LIMIT $4`,
       [minMaskMeters, founderId, afterId, batchSize, maskVersion],
@@ -438,7 +440,7 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
         row.track_mask_meters === null || row.track_mask_seed === null
           ? null
           : { maskMeters: row.track_mask_meters, seed: row.track_mask_seed },
-      publishedMaskMeters: row.published_mask_meters,
+      entire: row.entire,
     }));
 
     for (const route of batch) {
@@ -449,11 +451,14 @@ export class PgRouteLibraryRepository implements RouteLibraryRepository {
         result.failures.push({ routeId: route.id, error });
         continue;
       }
+      // Le rayon d'un parcours publié suit son tracé public : 0 y désigne toujours un
+      // parcours publié en entier, seul cas que ce recalcul distingue.
       const visible = publicColumnsSql('$2');
       await client.query(
         `UPDATE library_routes
             SET public_track = ${visible.track}, public_start = ${visible.start},
-                public_mask_meters = $3, public_mask_version = $4
+                public_mask_meters = $3, public_mask_version = $4,
+                publish_mask_meters = CASE WHEN publisher_id IS NOT NULL THEN $3 ELSE publish_mask_meters END
           WHERE id = $1`,
         [route.id, toMultiLineGeoJson(trace.pieces), trace.maskMeters, trace.maskVersion],
       );
