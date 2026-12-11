@@ -78,9 +78,12 @@ function OutingHeading({ facts }: { facts: OutingFacts }) {
 function TraceFigure({
   trace,
   cursor,
+  pinned,
 }: {
   trace: TraceDisplay;
   cursor: TracePoint | null;
+  /** Épinglée au-dessus des graphiques : plus basse, avec son propre cadre. */
+  pinned: boolean;
 }) {
   if (trace.kind !== "map") {
     return <p className="sq-activity-detail-no-trace">{NO_TRACE_TEXT}</p>;
@@ -91,7 +94,7 @@ function TraceFigure({
     <>
       <figure className="sq-activity-detail-map">
         <ActivityTrace
-          variant="hero"
+          variant={pinned ? "pinned" : "hero"}
           className="sq-activity-detail-trace"
           portions={trace.portions}
           sharedPortions={trace.sharedPortions}
@@ -139,6 +142,7 @@ export default function ActivityDetailReport({
     () => hasChartValues(analysis.chart, activityType),
     [analysis.chart, activityType],
   );
+  const mapPinned = trace?.kind === "map" && showsCharts;
 
   return (
     <div className="sq-activity-detail-report">
@@ -149,12 +153,14 @@ export default function ActivityDetailReport({
           section : le point pointé sur les courbes s'y voit sans remonter. */}
       <div
         className={
-          trace?.kind === "map" && showsCharts
+          mapPinned
             ? "sq-activity-detail-explore sq-activity-detail-explore--pinned"
             : "sq-activity-detail-explore"
         }
       >
-        {trace && <TraceFigure trace={trace} cursor={cursor} />}
+        {trace && (
+          <TraceFigure trace={trace} cursor={cursor} pinned={mapPinned} />
+        )}
         <ActivityDetailStats facts={facts} analysis={analysis} />
 
         {showsCharts && (

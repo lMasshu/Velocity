@@ -399,6 +399,14 @@ describe("sortie du joueur connecté", () => {
     ).not.toBeNull();
   });
 
+  it("épingle au-dessus des graphiques une carte plus basse, calculée pour ses proportions", async () => {
+    renderAt("/activites/sortie-course");
+
+    await screen.findByRole("slider", { name: "Position sur la sortie" });
+    expect(traceMap()).toHaveAttribute("viewBox", "0 0 640 280");
+    expect(traceMap().parentElement).toHaveStyle({ aspectRatio: "640 / 280" });
+  });
+
   it("ouvre une sortie en attente sans réseau, sans export", async () => {
     vi.mocked(outbox.getLocalActivity).mockResolvedValue({
       ...run,

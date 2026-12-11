@@ -9,10 +9,10 @@
   --sq-trace-line-width: 3px;
   --sq-trace-casing-width: 6px;
 
+  /* Pas d'`aspect-ratio` ici : `ActivityTrace` pose celui de son cadre (`TRACE_FRAMES`). */
   position: relative;
   width: 100%;
   min-width: 0;
-  aspect-ratio: 640 / 256;
   background: var(--sq-surface-card-subtle, rgba(148, 163, 184, 0.08));
   border-radius: var(--sq-radius-md, 12px);
   overflow: hidden;
@@ -24,12 +24,10 @@
   --sq-trace-line: var(--sq-green-athletic-tint, #c3f668);
 }
 
-/* Grande carte du détail d'une sortie. */
+/* Grande carte du détail d'une sortie, épinglée ou non. */
 .sq-activity-preview--hero {
   --sq-trace-line-width: 4px;
   --sq-trace-casing-width: 8px;
-
-  aspect-ratio: 640 / 400;
 }
 
 .sq-activity-preview-map,
