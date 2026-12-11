@@ -184,6 +184,12 @@ Recette sur l’instance IUT à valider après publication de la version. Travai
 
 **Fait par : @lMasshu** · **IA / modèles : GPT-6.2 Sol, puis DeepSeek V4.1 Flash Free (OpenCode)**. Voir le [guide Android](build-android.md#notifications-push-android-fcm).
 
+- [ ] **À vérifier : recetter le contenu des messages dans les notifications.**
+  - **Implémentation locale**. Paramètres › Notifications propose « Afficher le contenu des messages », coupé par défaut et actif seulement avec le nom de l’expéditeur. Le push d’un message privé porte alors les 5 derniers messages non lus et non supprimés de cet ami, 120 caractères chacun, lus au moment de l’envoi ; la notification Android les affiche en conversation, et l’écran verrouillé garde « Nouveau message » quand Android y masque le contenu sensible. Schéma : `046_apercu_messages_push.sql` sur une base existante. Contrat : section « Notifications push Android » de [la référence d’API](api-reference.md#notifications-push-android).
+  - **Recette**. APK construite depuis `develop` avec la configuration Firebase, deux comptes amis réciproques. Suivre la ligne « Afficher le contenu des messages » du [guide Android](build-android.md#notifications-push-android-fcm) : trois messages affichés dans l’ordre, coupe d’un long message, écran verrouillé, lecture puis nouveau message, suppression avant l’envoi, nom coupé. Vérifier aussi qu’un message de groupe ne déclenche toujours aucun push.
+  - **Tests automatisés**. API : `pushDelivery.test.ts` (coupe, budget d’octets, texte seulement avec le nom), `pgPushRepo.integration.test.ts` sur PostGIS (routes des préférences, derniers non-lus, ni lus ni supprimés, rien sans le nom ni après retrait du suivi). Mobile : `PushSettingsSection.test.tsx`.
+  - **Fait par : @AlexisPonceyValdemar** · **IA / modèle : Claude Opus 5.5 (Claude Code)**.
+
 ### 6. Former une équipe et affronter une autre équipe
 
 Livré sur `feature/equipes-duels` ([#150](https://github.com/lMasshu/strave-like-rpg/issues/150)), dans **Amis → Équipes** (`/amis?onglet=equipes`) : création d’équipe, invitations, rôle de capitaine, classement hebdomadaire et duels. Règles et routes : [« Équipes et duels »](api-reference.md#équipes-et-duels). Schéma : section 11 de `database/init.sql`, et `030_equipes_duels.sql` sur une base existante.

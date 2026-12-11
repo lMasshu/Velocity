@@ -948,8 +948,8 @@ Disponible sur une API avec `FCM_PROJECT_ID` configuré. Ces routes ne modifient
 
 | Route | Contrat |
 | --- | --- |
-| `GET /api/push/preferences` | JWT ; renvoie `messages`, `quests`, `raids` et `messageSender`, booléens initialement désactivés. |
-| `PATCH /api/push/preferences` | JWT ; applique les seules préférences fournies. `messageSender` autorise l’ajout du nom de l’expéditeur au titre du push d’un message privé. |
+| `GET /api/push/preferences` | JWT ; renvoie `messages`, `quests`, `raids`, `messageSender` et `messageContent`, booléens initialement désactivés. |
+| `PATCH /api/push/preferences` | JWT ; applique les seules préférences fournies. `messageSender` autorise l’ajout du nom de l’expéditeur au titre du push d’un message privé. `messageContent` y ajoute, avec `messageSender` seulement, le champ `messages` : les 5 derniers messages non lus et non supprimés de cet ami (`[{ text, sentAt }]`, du plus ancien au plus récent, 120 caractères chacun, `sentAt` en millisecondes), lus au moment de l’envoi. |
 | `PUT /api/push/installations/:installationId` | JWT ; reçoit `secret` (64 hexadécimaux), `token`, `channels`, `bindingId` (génération attendue, `null` à la première inscription) et `nextBindingId` (génération voulue, stable durant un renouvellement). Renvoie `bindingId` ou `409` si l’association n’est plus valide. |
 | `DELETE /api/push/installations/:installationId` | JWT et preuve de l’installation ; retire uniquement la génération courante du compte. Corps : `secret`, `bindingId`, `replacementId`. |
 | `POST /api/push/installations/:installationId/revoke` | Même preuve et même corps ; autorise uniquement la révocation de la génération fournie sans JWT, pour la déconnexion hors ligne. |

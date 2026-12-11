@@ -45,8 +45,8 @@
           </dd>
           <dt>Version et date d’entrée en vigueur</dt>
           <dd>
-            Version 6, du 11 décembre 2026 (réglage du « Vu » dans les
-            conversations).
+            Version 7, du 12 décembre 2026 (contenu des messages dans les
+            notifications Android).
           </dd>
         </dl>
       </section>
@@ -108,9 +108,16 @@
           <li>
             <strong>Notifications Android :</strong> lorsque les notifications
             push sont activées, un identifiant de notification de l’appareil
-            permet de les acheminer. Le texte des messages privés n’est pas
-            envoyé dans une notification push. L’affichage de l’expéditeur
-            dépend de votre réglage.
+            permet de les acheminer. L’affichage de l’expéditeur dépend de
+            votre réglage. Le texte des messages privés n’est envoyé dans une
+            notification push que si le destinataire active aussi « Afficher le
+            contenu des messages » (désactivé par défaut) : ses cinq derniers
+            messages non lus de cet ami, coupés à 120 caractères, passent alors
+            par Firebase Cloud Messaging (Google) pour s’afficher sur son
+            téléphone, y compris sur l’écran verrouillé si ses réglages Android
+            y montrent le contenu des notifications. Un message que vous
+            supprimez après son arrivée peut rester dans une notification déjà
+            affichée.
           </li>
           <li>
             <strong>Coach IA :</strong> si vous l’activez, le Coach utilise vos

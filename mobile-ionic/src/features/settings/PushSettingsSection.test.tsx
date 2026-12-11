@@ -70,6 +70,7 @@ beforeEach(() => {
     quests: false,
     raids: false,
     messageSender: false,
+    messageContent: false,
   });
   let consent = "";
   mocks.readState.mockImplementation(async () => ({
@@ -98,6 +99,42 @@ it("enregistre le choix d’afficher l’expéditeur sans redemander la permissi
     expect(mocks.preferences).toHaveBeenCalledWith({ messageSender: true }),
   );
   expect(mocks.permission).not.toHaveBeenCalled();
+});
+
+it("n’active le contenu des messages qu’avec le nom de l’expéditeur", async () => {
+  render(<PushSettingsSection playerId="player" />);
+  await screen.findByRole("button", { name: "Activer sur cet appareil" });
+  const content = screen.getByRole("checkbox", {
+    name: "Afficher le contenu des messages",
+  });
+  expect(content).not.toBeChecked();
+  expect(content).toBeDisabled();
+  expect(screen.getByText(/Leur texte passe alors par Firebase/)).toBeVisible();
+
+  mocks.preferences.mockResolvedValueOnce({
+    messages: true,
+    quests: false,
+    raids: false,
+    messageSender: true,
+    messageContent: false,
+  });
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Afficher le nom de l’expéditeur" }),
+  );
+  await waitFor(() => expect(content).toBeEnabled());
+
+  mocks.preferences.mockResolvedValueOnce({
+    messages: true,
+    quests: false,
+    raids: false,
+    messageSender: true,
+    messageContent: true,
+  });
+  fireEvent.click(content);
+  await waitFor(() => expect(content).toBeChecked());
+  expect(mocks.preferences).toHaveBeenLastCalledWith({ messageContent: true });
+  expect(mocks.permission).not.toHaveBeenCalled();
+  expect(mocks.sync).not.toHaveBeenCalled();
 });
 
 it("attend le geste d’activation et explique le refus Android", async () => {

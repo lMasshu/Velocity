@@ -82,7 +82,12 @@ export default function PushSettingsSection({
       if (changes) setPreferences(await apiClient.pushPreferences(changes));
       if (!currentSession()) return;
       setState(await nativePush.readState());
-      if (currentSession() && changes?.messageSender === undefined)
+      // Nom et contenu ne changent que le serveur : rien à resynchroniser sur l’appareil.
+      if (
+        currentSession() &&
+        changes?.messageSender === undefined &&
+        changes?.messageContent === undefined
+      )
         await syncPush(playerId);
     } catch {
       setError(
@@ -144,6 +149,28 @@ export default function PushSettingsSection({
       >
         Afficher le nom de l’expéditeur
       </IonToggle>
+      {/* Sans le nom, le serveur n’envoie jamais le texte : un message sans auteur n’a pas de sens. */}
+      <IonToggle
+        className="settings-theme-toggle"
+        justify="space-between"
+        checked={preferences?.messageContent ?? false}
+        disabled={
+          busy ||
+          !preferences?.messages ||
+          !preferences.messageSender ||
+          !state?.available
+        }
+        onIonChange={(event) => {
+          void change({ messageContent: event.detail.checked });
+        }}
+      >
+        Afficher le contenu des messages
+      </IonToggle>
+      <p>
+        Avec le nom de l’expéditeur, tes derniers messages non lus s’affichent
+        dans la notification. Leur texte passe alors par Firebase, le service de
+        notifications de Google.
+      </p>
       <p>
         Sur l’écran verrouillé, Android applique tes réglages de
         confidentialité.

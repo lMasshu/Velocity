@@ -17,7 +17,7 @@ const registration = z.strictObject({
 const rotation = registration.pick({ secret: true, token: true }).extend({ bindingId: uuid });
 const preferences = z.strictObject({
   messages: z.boolean().optional(), quests: z.boolean().optional(), raids: z.boolean().optional(),
-  messageSender: z.boolean().optional(),
+  messageSender: z.boolean().optional(), messageContent: z.boolean().optional(),
 });
 const limits = { rateLimit: { max: 60, timeWindow: '1 minute' } };
 const invalid = { error: 'Paramètres de notification invalides.' };
