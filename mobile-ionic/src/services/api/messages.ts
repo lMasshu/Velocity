@@ -3,16 +3,50 @@ import {
   type MessageUnreadCountsDto,
 } from "../groupChatsDto";
 import type { MessagePeerDto } from "./players";
-import { isMessagePeer, isNonNegativeCount, requireValid } from "./validation";
+import {
+  isDateString,
+  isJsonObject,
+  isMessagePeer,
+  isNonNegativeCount,
+  isSameId,
+  isUnknownArray,
+  requireValid,
+  responseField,
+} from "./validation";
 import { FriendActivityApi } from "./friendActivity";
+
+/** Message cité par une réponse, réduit à ses 160 premiers caractères. */
+export interface PrivateMessageQuoteDto {
+  id: string;
+  senderId: string;
+  /** `null` si le message cité a été supprimé. */
+  text: string | null;
+  deleted: boolean;
+}
 
 export interface PrivateMessageDto {
   id: string;
   senderId: string;
+  /** Texte du message ; « Message supprimé » (texte fixe de l'API) s'il a été supprimé. */
   text: string;
   createdAt: string;
   /** « Vu » : lu par le destinataire, sur mes messages d'une conversation seulement. */
   seen?: boolean;
+  /** Dernière modification ; `null` jamais modifié, supprimé, ou face à une API antérieure. */
+  editedAt: string | null;
+  /** Supprimé pour tout le monde ; `false` face à une API antérieure. */
+  deleted: boolean;
+  /** Message cité ; `null` sans réponse, cité effacé avec son compte, ou API antérieure. */
+  replyTo: PrivateMessageQuoteDto | null;
+}
+
+/** Corps de `POST /api/friends/:id/messages`. */
+export interface NewPrivateMessageDto {
+  /** UUID tiré pour ce message, gardé avec son texte et sa cible à chaque réessai. */
+  clientMessageId: string;
+  text: string;
+  /** Message auquel celui-ci répond ; absent hors réponse. */
+  replyToId?: string;
 }
 
 export interface PrivateMessagePageDto {
@@ -31,34 +65,95 @@ export interface MessageInboxDto {
   nextCursor: string | null;
 }
 
-function isPrivateMessage(value: unknown): value is PrivateMessageDto {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "id" in value &&
-    typeof value.id === "string" &&
-    "senderId" in value &&
-    typeof value.senderId === "string" &&
-    "text" in value &&
-    typeof value.text === "string" &&
-    "createdAt" in value &&
-    typeof value.createdAt === "string" &&
-    Number.isFinite(Date.parse(value.createdAt)) &&
-    (!("seen" in value) || typeof value.seen === "boolean")
+/** Champ absent (API antérieure) ou nul. */
+function isMissing(value: unknown): value is null | undefined {
+  return value === undefined || value === null;
+}
+
+function toPrivateMessageQuote(value: unknown): PrivateMessageQuoteDto | null {
+  if (!isJsonObject(value)) return null;
+
+  const { id, senderId, text, deleted } = value;
+  if (
+    typeof id !== "string" ||
+    typeof senderId !== "string" ||
+    typeof deleted !== "boolean" ||
+    (text !== null && typeof text !== "string")
+  ) {
+    return null;
+  }
+
+  // Un message cité supprimé n'a plus de texte, quoi qu'en dise la réponse.
+  return { id, senderId, text: deleted ? null : text, deleted };
+}
+
+/**
+ * Message recopié champ par champ. Une API antérieure ne renvoie ni `editedAt`, ni `deleted`,
+ * ni `replyTo` (comptés `null`, `false`, `null`) ; présents, ils doivent avoir le bon type,
+ * sinon le message est illisible.
+ */
+export function toPrivateMessage(value: unknown): PrivateMessageDto | null {
+  if (!isJsonObject(value)) return null;
+
+  const { id, senderId, text, createdAt, seen, editedAt, deleted, replyTo } =
+    value;
+  if (
+    typeof id !== "string" ||
+    typeof senderId !== "string" ||
+    typeof text !== "string" ||
+    !isDateString(createdAt) ||
+    (seen !== undefined && typeof seen !== "boolean") ||
+    (!isMissing(editedAt) && !isDateString(editedAt)) ||
+    (deleted !== undefined && typeof deleted !== "boolean")
+  ) {
+    return null;
+  }
+
+  const quote = isMissing(replyTo) ? null : toPrivateMessageQuote(replyTo);
+  if (!isMissing(replyTo) && quote === null) return null;
+
+  const isDeleted = deleted === true;
+  return {
+    id,
+    senderId,
+    text,
+    createdAt,
+    ...(seen === undefined ? {} : { seen }),
+    editedAt: isDeleted || isMissing(editedAt) ? null : editedAt,
+    deleted: isDeleted,
+    replyTo: isDeleted ? null : quote,
+  };
+}
+
+/** Tous les messages lisibles, sinon `null` : un seul message illisible rend la page illisible. */
+function toPrivateMessages(value: unknown): PrivateMessageDto[] | null {
+  if (!isUnknownArray(value)) return null;
+
+  const messages = value.map(toPrivateMessage);
+  return messages.every((message) => message !== null) ? messages : null;
+}
+
+function toMessageThread(value: unknown): MessageThreadDto | null {
+  if (!isJsonObject(value)) return null;
+
+  const { peer, unreadCount } = value;
+  const lastMessage = toPrivateMessage(value.lastMessage);
+  return isMessagePeer(peer) && lastMessage && isNonNegativeCount(unreadCount)
+    ? { peer, lastMessage, unreadCount }
+    : null;
+}
+
+/** Message d'une réponse `{ message }` (envoi, modification). */
+function readPrivateMessage(data: unknown): PrivateMessageDto {
+  return requireValid(
+    toPrivateMessage(responseField(data, "message")),
+    "Message invalide.",
   );
 }
 
-function isMessageThread(value: unknown): value is MessageThreadDto {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "peer" in value &&
-    isMessagePeer(value.peer) &&
-    "lastMessage" in value &&
-    isPrivateMessage(value.lastMessage) &&
-    "unreadCount" in value &&
-    isNonNegativeCount(value.unreadCount)
-  );
+/** Chemin d'un message de la conversation avec ce joueur. */
+function privateMessagePath(playerId: string, messageId: string): string {
+  return `/api/friends/${encodeURIComponent(playerId)}/messages/${encodeURIComponent(messageId)}`;
 }
 
 export class MessagesApi extends FriendActivityApi {
@@ -73,18 +168,12 @@ export class MessagesApi extends FriendActivityApi {
       { method: "GET", signal },
     );
     const data: unknown = await response.json();
-    if (
-      typeof data !== "object" ||
-      data === null ||
-      !("messages" in data) ||
-      !Array.isArray(data.messages) ||
-      !data.messages.every(isPrivateMessage) ||
-      !("nextCursor" in data) ||
-      (data.nextCursor !== null && typeof data.nextCursor !== "string")
-    ) {
+    const messages = toPrivateMessages(responseField(data, "messages"));
+    const nextCursor = responseField(data, "nextCursor");
+    if (!messages || (nextCursor !== null && typeof nextCursor !== "string")) {
       throw new Error("Historique de conversation invalide.");
     }
-    return { messages: data.messages, nextCursor: data.nextCursor };
+    return { messages, nextCursor };
   }
 
   async getMessageInbox(
@@ -97,18 +186,17 @@ export class MessagesApi extends FriendActivityApi {
       signal,
     });
     const data: unknown = await response.json();
+    const list = responseField(data, "conversations");
+    const conversations = isUnknownArray(list) ? list.map(toMessageThread) : [];
+    const nextCursor = responseField(data, "nextCursor");
     if (
-      typeof data !== "object" ||
-      data === null ||
-      !("conversations" in data) ||
-      !Array.isArray(data.conversations) ||
-      !data.conversations.every(isMessageThread) ||
-      !("nextCursor" in data) ||
-      (data.nextCursor !== null && typeof data.nextCursor !== "string")
+      !isUnknownArray(list) ||
+      !conversations.every((thread) => thread !== null) ||
+      (nextCursor !== null && typeof nextCursor !== "string")
     ) {
       throw new Error("Boîte de réception invalide.");
     }
-    return { conversations: data.conversations, nextCursor: data.nextCursor };
+    return { conversations, nextCursor };
   }
 
   /**
@@ -152,9 +240,13 @@ export class MessagesApi extends FriendActivityApi {
     );
   }
 
+  /**
+   * Envoie un message, en réponse à `replyToId` s'il est donné. Le même `clientMessageId`
+   * avec le même texte et la même cible renvoie le même message : réessayer avec ce trio.
+   */
   async sendPrivateMessage(
     playerId: string,
-    message: { clientMessageId: string; text: string },
+    message: NewPrivateMessageDto,
     signal?: AbortSignal,
   ): Promise<void> {
     await this.authorizedFetch(
@@ -162,9 +254,52 @@ export class MessagesApi extends FriendActivityApi {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(message),
+        // Le corps est strict : `replyToId` n'est transmis que pour une réponse.
+        body: JSON.stringify({
+          clientMessageId: message.clientMessageId,
+          text: message.text,
+          ...(message.replyToId === undefined
+            ? {}
+            : { replyToId: message.replyToId }),
+        }),
         signal,
       },
     );
+  }
+
+  /**
+   * Modifie un de mes messages de moins de 15 minutes et renvoie le message enregistré.
+   * Refus propres au message : `MESSAGE_NOT_FOUND`, `EDIT_WINDOW_CLOSED`, `MESSAGE_DELETED`.
+   */
+  async editPrivateMessage(
+    playerId: string,
+    messageId: string,
+    text: string,
+    signal?: AbortSignal,
+  ): Promise<PrivateMessageDto> {
+    const response = await this.authorizedFetch(
+      privateMessagePath(playerId, messageId),
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+        signal,
+      },
+    );
+    const message = readPrivateMessage(await response.json());
+    if (!isSameId(message.id, messageId)) throw new Error("Message invalide.");
+    return message;
+  }
+
+  /** Supprime un de mes messages pour tout le monde ; déjà supprimé, rien ne change. */
+  async deletePrivateMessage(
+    playerId: string,
+    messageId: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await this.authorizedFetch(privateMessagePath(playerId, messageId), {
+      method: "DELETE",
+      signal,
+    });
   }
 }

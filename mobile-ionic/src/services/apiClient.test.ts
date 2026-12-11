@@ -62,10 +62,12 @@ describe("ApiClient", () => {
         nextCursor: null,
       }),
     );
+    // Une API antérieure ne renvoie ni modification, ni suppression, ni citation.
+    const legacy = { editedAt: null, deleted: false, replyTo: null };
     expect(await client.getPrivateMessages("lea")).toEqual({
       messages: [
-        { ...message, seen: true },
-        { ...message, id: "m2" },
+        { ...message, ...legacy, seen: true },
+        { ...message, ...legacy, id: "m2" },
       ],
       nextCursor: null,
     });

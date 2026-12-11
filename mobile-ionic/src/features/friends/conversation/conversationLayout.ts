@@ -56,6 +56,8 @@ export function separatorFor(
  * Pour chaque ligne, si elle ouvre un groupe de bulles : un groupe réunit les messages d’un
  * même auteur, le même jour, envoyés au plus `GROUP_GAP_MS` après le premier d’entre eux.
  * Un événement (arrivée, départ, renommage) n’appartient à aucun groupe et coupe le précédent.
+ * Une réponse ouvre toujours un groupe : sa citation s’affiche au-dessus, détachée des bulles
+ * qui la précèdent, comme sur Instagram.
  */
 export function groupStarts(entries: readonly ConversationEntry[]): boolean[] {
   let first: ConversationEntry | undefined;
@@ -65,6 +67,7 @@ export function groupStarts(entries: readonly ConversationEntry[]): boolean[] {
       return false;
     }
     const opens =
+      entry.replyTo !== null ||
       first?.kind !== "message" ||
       first.author.id !== entry.author.id ||
       !sameDay(first, entry) ||

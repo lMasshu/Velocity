@@ -21,6 +21,13 @@ import type { IPrivateMessageRepository } from '../../core/ports/privateMessageR
 import type { ISocialRepository } from '../../core/ports/socialRepository.js';
 import type { TeamService } from '../../core/services/teamService.js';
 import type { createInboxCursor } from './inboxCursor.js';
+import {
+  EDIT_WINDOW_CLOSED_REPLY,
+  MESSAGE_DELETED_REPLY,
+  MESSAGE_NOT_FOUND_REPLY,
+  REPLY_UNAVAILABLE_REPLY,
+  type MessageRefusalReply,
+} from './messageRefusals.js';
 
 const identifier = z.string().uuid().transform((value) => value.toLowerCase());
 const paramsSchema = z.object({ id: identifier });
@@ -30,14 +37,26 @@ const pageSchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(50).default(30),
 });
 const inboxPageSchema = pageSchema.extend({ before: z.string().max(80).optional() });
+const messageText = z.string().trim().min(1).max(2000).refine((text) => !text.includes('\0'));
 const messageSchema = z.strictObject({
   clientMessageId: identifier,
-  text: z.string().trim().min(1).max(2000).refine((text) => !text.includes('\0')),
+  text: messageText,
+  // Facultatif : absent ou `null` pour un message qui ne répond à rien.
+  replyToId: identifier.nullish().transform((value) => value ?? undefined),
 });
+const editSchema = z.strictObject({ text: messageText });
+const messageParamsSchema = z.object({ id: identifier, messageId: identifier });
 const readSchema = z.strictObject({ through: identifier });
 
 const forbidden = { error: 'Il faut vous suivre mutuellement pour discuter.' };
 const notFound = { error: 'Joueur introuvable.' };
+const invalidText = { error: 'Le message doit contenir entre 1 et 2 000 caractères.' };
+const invalidConversation = { error: 'Paramètres de conversation invalides.' };
+/** Envoi, modification et suppression d'un message : 60 par minute, comme l'envoi. */
+const messageWriteLimit = { rateLimit: { max: 60, timeWindow: '1 minute' } };
+
+/** Corps d'un refus propre à un message (`messageRefusals.ts`). */
+const refusalBody = ({ error, code }: MessageRefusalReply) => ({ error, code });
 /** Même réponse pour tous les refus : elle ne dit pas si le joueur ou la sortie existe. */
 const activityNotFound = { error: 'Sortie introuvable.' };
 const PROFILE_ACTIVITY_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -70,6 +89,8 @@ export function registerFriendMessagesRoutes(
   teams: Pick<TeamService, 'visibleTeamName'>,
   achievementRepo?: AchievementRepository,
   rewardRepo?: RewardRepository,
+  /** Heure des modifications et suppressions de messages ; `new Date()` par défaut. */
+  now: () => Date = () => new Date(),
 ): void {
   const profileUrl = '/api/friends/:id';
   const messagesUrl = '/api/friends/:id/messages';
@@ -267,28 +288,91 @@ export function registerFriendMessagesRoutes(
     {
       preHandler: authenticate,
       bodyLimit: 16 * 1024,
-      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      config: messageWriteLimit,
     },
     async (req, reply) => {
       reply.header('Cache-Control', 'no-store');
       const params = paramsSchema.safeParse(req.params);
       const body = messageSchema.safeParse(req.body);
       if (!params.success || !body.success) {
-        return reply.code(400).send({ error: 'Le message doit contenir entre 1 et 2 000 caractères.' });
+        return reply.code(400).send(invalidText);
       }
       // Rien n'est stocké pour un compte sanctionné : il ne recevrait le message qu'à sa réactivation.
       if (!(await findVisiblePeer(req.user.sub, params.data.id))) return reply.code(404).send(notFound);
 
+      const { clientMessageId, text, replyToId } = body.data;
       const message = await messages.send({
         senderId: req.user.sub,
         recipientId: params.data.id,
-        ...body.data,
+        clientMessageId,
+        text,
+        ...(replyToId === undefined ? {} : { replyToId }),
       });
       if (message === 'forbidden') return reply.code(403).send(forbidden);
       if (message === 'conflict') {
         return reply.code(409).send({ error: 'Cet envoi est déjà associé à un autre message.' });
       }
+      if (message === 'reply-unavailable') {
+        return reply.code(REPLY_UNAVAILABLE_REPLY.status).send(refusalBody(REPLY_UNAVAILABLE_REPLY));
+      }
       return reply.code(201).send({ message });
+    },
+  );
+
+  // Modification d'un de ses messages, moins de 15 minutes après son envoi : mêmes contrôles
+  // qu'un envoi (joueur visible, suivi réciproque), puis les refus propres au message.
+  app.patch(
+    `${messagesUrl}/:messageId`,
+    { preHandler: authenticate, bodyLimit: 16 * 1024, config: messageWriteLimit },
+    async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const params = messageParamsSchema.safeParse(req.params);
+      if (!params.success) return reply.code(400).send(invalidConversation);
+      const body = editSchema.safeParse(req.body);
+      if (!body.success) return reply.code(400).send(invalidText);
+      if (!(await findVisiblePeer(req.user.sub, params.data.id))) return reply.code(404).send(notFound);
+
+      const edited = await messages.edit({
+        playerId: req.user.sub,
+        peerId: params.data.id,
+        messageId: params.data.messageId,
+        text: body.data.text,
+        now: now(),
+      });
+      if (edited === 'forbidden') return reply.code(403).send(forbidden);
+      if (typeof edited === 'string') {
+        const refusal = {
+          'message-not-found': MESSAGE_NOT_FOUND_REPLY,
+          'message-deleted': MESSAGE_DELETED_REPLY,
+          'edit-window-closed': EDIT_WINDOW_CLOSED_REPLY,
+        }[edited];
+        return reply.code(refusal.status).send(refusalBody(refusal));
+      }
+      return { message: edited };
+    },
+  );
+
+  // Suppression pour tout le monde d'un de ses messages, sans limite de temps ; idempotente.
+  app.delete(
+    `${messagesUrl}/:messageId`,
+    { preHandler: authenticate, config: messageWriteLimit },
+    async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const params = messageParamsSchema.safeParse(req.params);
+      if (!params.success) return reply.code(400).send(invalidConversation);
+      if (!(await findVisiblePeer(req.user.sub, params.data.id))) return reply.code(404).send(notFound);
+
+      const removed = await messages.remove({
+        playerId: req.user.sub,
+        peerId: params.data.id,
+        messageId: params.data.messageId,
+        now: now(),
+      });
+      if (removed === 'forbidden') return reply.code(403).send(forbidden);
+      if (removed === 'message-not-found') {
+        return reply.code(MESSAGE_NOT_FOUND_REPLY.status).send(refusalBody(MESSAGE_NOT_FOUND_REPLY));
+      }
+      return reply.code(204).send();
     },
   );
 }

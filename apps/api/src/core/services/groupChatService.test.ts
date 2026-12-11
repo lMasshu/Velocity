@@ -7,6 +7,9 @@ import type {
   GroupChatAdditionRefusal,
   GroupChatCreationRefusal,
   GroupChatDeparture,
+  GroupChatMessageDeletion,
+  GroupChatMessageEdit,
+  GroupChatMessageEditRefusal,
   GroupChatPageRequest,
   GroupChatReader,
   GroupChatReadMark,
@@ -56,8 +59,14 @@ function textMessage(text: string): GroupChatMessage {
     target: null,
     text,
     createdAt: new Date('2026-12-06T08:00:00.000Z'),
+    editedAt: null,
+    deleted: false,
+    replyTo: null,
   };
 }
+
+/** Heure fixe de l'horloge injectée dans le service. */
+const NOW = new Date('2026-12-06T08:05:00.000Z');
 
 /** Dépôt factice : enregistre chaque appel et renvoie la réponse préparée par le test. */
 class RecordingGroupChatRepository implements IGroupChatRepository {
@@ -72,7 +81,9 @@ class RecordingGroupChatRepository implements IGroupChatRepository {
   unread = 0;
   /** Messages du plus récent au plus ancien, comme les renvoie `listMessages`. */
   newestFirst: GroupChatMessage[] | null = [];
-  sending: GroupChatMessage | 'group-not-found' | 'message-conflict' = textMessage('Salut');
+  sending: GroupChatMessage | 'group-not-found' | 'message-conflict' | 'reply-unavailable' = textMessage('Salut');
+  editing: GroupChatMessage | GroupChatMessageEditRefusal = textMessage('Salut !');
+  deletion: 'deleted' | 'group-not-found' | 'own-message-not-found' = 'deleted';
   marking: 'marked' | 'group-not-found' | 'message-not-found' = 'marked';
 
   async listMutualFriends(playerId: string, hiddenIds: readonly string[]): Promise<PublicPlayer[]> {
@@ -120,9 +131,23 @@ class RecordingGroupChatRepository implements IGroupChatRepository {
     return this.newestFirst === null ? null : this.newestFirst.slice(0, request.limit);
   }
 
-  async send(message: NewGroupChatMessage): Promise<GroupChatMessage | 'group-not-found' | 'message-conflict'> {
+  async send(
+    message: NewGroupChatMessage,
+  ): Promise<GroupChatMessage | 'group-not-found' | 'message-conflict' | 'reply-unavailable'> {
     this.calls.push(['send', message]);
     return this.sending;
+  }
+
+  async editMessage(request: GroupChatMessageEdit): Promise<GroupChatMessage | GroupChatMessageEditRefusal> {
+    this.calls.push(['editMessage', request]);
+    return this.editing;
+  }
+
+  async deleteMessage(
+    request: GroupChatMessageDeletion,
+  ): Promise<'deleted' | 'group-not-found' | 'own-message-not-found'> {
+    this.calls.push(['deleteMessage', request]);
+    return this.deletion;
   }
 
   async markRead(request: GroupChatReadMark): Promise<'marked' | 'group-not-found' | 'message-not-found'> {
@@ -150,12 +175,16 @@ describe('GroupChatService', () => {
   beforeEach(() => {
     groups = new RecordingGroupChatRepository();
     hiddenReads = [];
-    service = new GroupChatService(groups, {
-      async hiddenPlayerIds(playerId: string) {
-        hiddenReads.push(playerId);
-        return HIDDEN;
+    service = new GroupChatService(
+      groups,
+      {
+        async hiddenPlayerIds(playerId: string) {
+          hiddenReads.push(playerId);
+          return HIDDEN;
+        },
       },
-    });
+      { now: () => NOW },
+    );
   });
 
   it('transmet les joueurs masqués du lecteur aux amis réciproques et à la liste des groupes', async () => {
@@ -380,11 +409,63 @@ describe('GroupChatService', () => {
     });
 
     it('lève chaque refus du dépôt tel quel', async () => {
-      for (const refusal of ['group-not-found', 'message-conflict'] as const) {
+      for (const refusal of ['group-not-found', 'message-conflict', 'reply-unavailable'] as const) {
         groups.sending = refusal;
         const action = service.send(ME, GROUP_ID, { clientMessageId: randomUUID(), text: 'Salut' });
         expect(await refusalOf(action)).toBe(refusal);
       }
+    });
+
+    it('transmet le message cité avec les joueurs masqués de l’auteur, qui doit le voir', async () => {
+      const clientMessageId = randomUUID();
+      const replyToId = randomUUID();
+      await service.send(ME, GROUP_ID, { clientMessageId, text: ' Oui ', replyToId });
+
+      expect(hiddenReads).toEqual([ME]);
+      expect(groups.calls).toEqual([
+        ['send', { groupId: GROUP_ID, senderId: ME, clientMessageId, text: 'Oui', replyToId, hiddenIds: HIDDEN }],
+      ]);
+    });
+  });
+
+  describe('modification et suppression', () => {
+    it('transmet le texte normalisé, l’heure du service et les joueurs masqués', async () => {
+      const messageId = randomUUID();
+      const edited = await service.editMessage(ME, GROUP_ID, messageId, `  Rendez-vous à 10 h${NEWLINE}`);
+
+      expect(edited).toBe(groups.editing);
+      expect(groups.calls).toEqual([
+        [
+          'editMessage',
+          { groupId: GROUP_ID, playerId: ME, messageId, text: 'Rendez-vous à 10 h', now: NOW, hiddenIds: HIDDEN },
+        ],
+      ]);
+    });
+
+    it('refuse un texte invalide sans rien écrire', async () => {
+      for (const text of ['', '   ', 'a'.repeat(2001), `a${TAB}b`]) {
+        expect(await refusalOf(service.editMessage(ME, GROUP_ID, randomUUID(), text))).toBe('invalid-message');
+      }
+      expect(groups.calls).toEqual([]);
+    });
+
+    it('lève chaque refus de la modification tel quel', async () => {
+      for (const refusal of ['group-not-found', 'own-message-not-found', 'message-deleted', 'edit-window-closed'] as const) {
+        groups.editing = refusal;
+        expect(await refusalOf(service.editMessage(ME, GROUP_ID, randomUUID(), 'Salut'))).toBe(refusal);
+      }
+    });
+
+    it('supprime avec l’heure du service, et lève les refus du dépôt', async () => {
+      const messageId = randomUUID();
+      await expect(service.deleteMessage(ME, GROUP_ID, messageId)).resolves.toBeUndefined();
+      expect(groups.calls).toEqual([['deleteMessage', { groupId: GROUP_ID, playerId: ME, messageId, now: NOW }]]);
+
+      for (const refusal of ['group-not-found', 'own-message-not-found'] as const) {
+        groups.deletion = refusal;
+        expect(await refusalOf(service.deleteMessage(ME, GROUP_ID, messageId))).toBe(refusal);
+      }
+      expect(hiddenReads).toEqual([]);
     });
   });
 

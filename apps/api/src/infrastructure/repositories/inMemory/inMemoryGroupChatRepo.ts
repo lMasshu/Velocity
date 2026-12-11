@@ -21,6 +21,9 @@ import type {
   GroupChatAdditionRefusal,
   GroupChatCreationRefusal,
   GroupChatDeparture,
+  GroupChatMessageDeletion,
+  GroupChatMessageEdit,
+  GroupChatMessageEditRefusal,
   GroupChatPageRequest,
   GroupChatReader,
   GroupChatReadMark,
@@ -37,12 +40,16 @@ import {
   GROUP_CHAT_PREVIEW_MEMBERS,
   hasReachedGroupChatLimit,
   isGroupChatMessageVisible,
+  isGroupChatQuotedVisible,
   isInGroupChatHistory,
   isSameGroupChatCreation,
   isUnreadGroupChatMessage,
+  isValidGroupChatReplyTarget,
   toGroupChatMessage,
   toGroupChatPreview,
+  toGroupChatReply,
 } from '../../../core/services/groupChatRules.js';
+import { decideMessageDeletion, decideMessageEdit } from '../../../core/services/messageEditing.js';
 import type { InMemoryPlayerRepository } from './inMemoryPlayerRepo.js';
 import type { InMemorySocialRepository } from './inMemorySocialRepo.js';
 
@@ -54,8 +61,12 @@ interface NewMessage {
   /** Identifiant d'envoi du client, pour `text` seulement. */
   clientMessageId?: string;
   body?: string | null;
+  /** Message cité, pour une réponse seulement. */
+  replyToId?: string;
   createdAt: Date;
 }
+
+const copyDate = (date: Date | null) => (date === null ? null : new Date(date));
 
 const compareIds = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -106,6 +117,7 @@ export class InMemoryGroupChatRepository implements IGroupChatRepository {
 
       const visibleMembers = this.visibleMembers(groupId, playerId, invisible);
       const last = this.visibleHistory(groupId, membership, invisible).at(-1) ?? null;
+      const reader = { membership, invisible };
       summaries.push({
         activity: groupChatActivityPosition(last?.position ?? null, membership.joinedPosition),
         summary: {
@@ -117,7 +129,7 @@ export class InMemoryGroupChatRepository implements IGroupChatRepository {
             .map((member) => this.groupChatPlayer(players, member.playerId))
             .sort(compareGroupChatPlayers)
             .slice(0, GROUP_CHAT_PREVIEW_MEMBERS),
-          lastMessage: last ? toGroupChatPreview(this.toMessage(players, last)) : null,
+          lastMessage: last ? toGroupChatPreview(this.toMessage(players, last, reader)) : null,
           unreadCount: this.unreadCount(groupId, membership, invisible),
         },
       });
@@ -266,23 +278,37 @@ export class InMemoryGroupChatRepository implements IGroupChatRepository {
     }
 
     const players = this.playersById();
-    return this.visibleHistory(request.groupId, membership, this.invisibleIds(request.hiddenIds))
+    const invisible = this.invisibleIds(request.hiddenIds);
+    return this.visibleHistory(request.groupId, membership, invisible)
       .filter((message) => message.position < before)
       .reverse()
       .slice(0, request.limit)
-      .map((message) => this.toMessage(players, message));
+      .map((message) => this.toMessage(players, message, { membership, invisible }));
   }
 
-  send(message: NewGroupChatMessage): Promise<GroupChatMessage | 'group-not-found' | 'message-conflict'> {
+  send(
+    message: NewGroupChatMessage,
+  ): Promise<GroupChatMessage | 'group-not-found' | 'message-conflict' | 'reply-unavailable'> {
     return this.exclusive(() => {
-      if (!this.isMember(message.groupId, message.senderId)) return 'group-not-found';
+      const membership = this.members.get(message.groupId)?.get(message.senderId);
+      if (!membership) return 'group-not-found';
+      const reader = { membership, invisible: this.invisibleIds(message.hiddenIds ?? []) };
+      const replyToId = message.replyToId ?? null;
 
-      // Même identifiant d'envoi : le même message s'il vise le même groupe avec le même texte.
+      // Même identifiant d'envoi : le même message s'il vise le même groupe avec le même texte
+      // et le même message cité ; un message modifié ou supprimé depuis n'a plus le même texte.
       const submitted = this.findSubmission(message.senderId, message.clientMessageId);
       if (submitted) {
-        return submitted.groupId === message.groupId && submitted.body === message.text
-          ? this.toMessage(this.playersById(), submitted)
+        return submitted.groupId === message.groupId &&
+          submitted.body === message.text &&
+          submitted.replyToId === replyToId
+          ? this.toMessage(this.playersById(), submitted, reader)
           : 'message-conflict';
+      }
+
+      if (replyToId !== null) {
+        const quoted = this.findMessage(message.groupId, replyToId);
+        if (!quoted || !isValidGroupChatReplyTarget(quoted, membership, reader.invisible)) return 'reply-unavailable';
       }
 
       const sent = this.append(message.groupId, {
@@ -290,9 +316,48 @@ export class InMemoryGroupChatRepository implements IGroupChatRepository {
         senderId: message.senderId,
         clientMessageId: message.clientMessageId,
         body: message.text,
+        ...(replyToId === null ? {} : { replyToId }),
         createdAt: new Date(),
       });
-      return this.toMessage(this.playersById(), sent);
+      return this.toMessage(this.playersById(), sent, reader);
+    });
+  }
+
+  editMessage(request: GroupChatMessageEdit): Promise<GroupChatMessage | GroupChatMessageEditRefusal> {
+    return this.exclusive(() => {
+      const membership = this.members.get(request.groupId)?.get(request.playerId);
+      if (!membership) return 'group-not-found';
+      const message = this.findOwnable(request.groupId, request.messageId, membership);
+      if (!message) return 'own-message-not-found';
+
+      const decision = decideMessageEdit(message, request.playerId, request.text, request.now);
+      if (decision === 'not-own-message') return 'own-message-not-found';
+      if (decision === 'message-deleted' || decision === 'edit-window-closed') return decision;
+      if (decision === 'edit') {
+        message.body = request.text;
+        message.editedAt = new Date(request.now);
+      }
+      const reader = { membership, invisible: this.invisibleIds(request.hiddenIds) };
+      return this.toMessage(this.playersById(), message, reader);
+    });
+  }
+
+  deleteMessage(request: GroupChatMessageDeletion): Promise<'deleted' | 'group-not-found' | 'own-message-not-found'> {
+    return this.exclusive(() => {
+      const membership = this.members.get(request.groupId)?.get(request.playerId);
+      if (!membership) return 'group-not-found';
+      const message = this.findOwnable(request.groupId, request.messageId, membership);
+      if (!message) return 'own-message-not-found';
+
+      const decision = decideMessageDeletion(message, request.playerId);
+      if (decision === 'not-own-message') return 'own-message-not-found';
+      if (decision === 'delete') {
+        // Le texte et le message cité sont effacés ; l'heure de modification reste.
+        message.body = null;
+        message.replyToId = null;
+        message.deletedAt = new Date(request.now);
+      }
+      return 'deleted';
     });
   }
 
@@ -321,6 +386,8 @@ export class InMemoryGroupChatRepository implements IGroupChatRepository {
     return (this.messages.get(groupId) ?? []).map((message) => ({
       ...message,
       createdAt: new Date(message.createdAt),
+      editedAt: copyDate(message.editedAt),
+      deletedAt: copyDate(message.deletedAt),
     }));
   }
 
@@ -378,6 +445,9 @@ export class InMemoryGroupChatRepository implements IGroupChatRepository {
       clientMessageId: added.clientMessageId ?? null,
       body: added.body ?? null,
       createdAt: added.createdAt,
+      replyToId: added.replyToId ?? null,
+      editedAt: null,
+      deletedAt: null,
     };
     this.messages.get(groupId)?.push(message);
     return message;
@@ -396,6 +466,24 @@ export class InMemoryGroupChatRepository implements IGroupChatRepository {
       if (submitted) return submitted;
     }
     return null;
+  }
+
+  private findMessage(groupId: string, messageId: string): StoredGroupChatMessage | null {
+    return (this.messages.get(groupId) ?? []).find((message) => message.id === messageId) ?? null;
+  }
+
+  /**
+   * Message que le membre pourrait modifier ou supprimer : un message `text` du groupe, dans son
+   * historique. L'auteur est vérifié ensuite par `decideMessageEdit` ou `decideMessageDeletion`.
+   */
+  private findOwnable(
+    groupId: string,
+    messageId: string,
+    membership: GroupChatMembership,
+  ): StoredGroupChatMessage | null {
+    const message = this.findMessage(groupId, messageId);
+    if (!message || message.type !== 'text' || !isInGroupChatHistory(message.position, membership)) return null;
+    return message;
   }
 
   /** Appartenance dont l'arrivée est `arrival` : l'historique et le filigrane partent de là. */
@@ -495,7 +583,12 @@ export class InMemoryGroupChatRepository implements IGroupChatRepository {
     };
   }
 
-  private toMessage(players: ReadonlyMap<string, Player>, message: StoredGroupChatMessage): GroupChatMessage {
+  /** Message vu par le lecteur `reader` : le message cité dépend de ce qu'il voit. */
+  private toMessage(
+    players: ReadonlyMap<string, Player>,
+    message: StoredGroupChatMessage,
+    reader: { membership: GroupChatMembership; invisible: ReadonlySet<string> },
+  ): GroupChatMessage {
     return toGroupChatMessage({
       id: message.id,
       type: message.type,
@@ -503,6 +596,27 @@ export class InMemoryGroupChatRepository implements IGroupChatRepository {
       target: message.targetId === null ? null : this.groupChatPlayer(players, message.targetId),
       body: message.body,
       createdAt: new Date(message.createdAt),
+      editedAt: copyDate(message.editedAt),
+      deleted: message.deletedAt !== null,
+      replyTo: this.replyView(players, message, reader),
+    });
+  }
+
+  /** Message cité par `message`, tel que le lecteur le voit (`toGroupChatReply`). */
+  private replyView(
+    players: ReadonlyMap<string, Player>,
+    message: StoredGroupChatMessage,
+    reader: { membership: GroupChatMembership; invisible: ReadonlySet<string> },
+  ) {
+    if (message.replyToId === null) return null;
+    const quoted = this.findMessage(message.groupId, message.replyToId);
+    if (!quoted) return null;
+    return toGroupChatReply({
+      id: quoted.id,
+      sender: this.groupChatPlayer(players, quoted.senderId),
+      body: quoted.body,
+      deleted: quoted.deletedAt !== null,
+      visible: isGroupChatQuotedVisible(quoted, reader.membership, reader.invisible),
     });
   }
 }

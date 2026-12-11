@@ -3,8 +3,10 @@ import type {
   GroupChatMessage,
   GroupChatMessageType,
   GroupChatPlayer,
+  GroupChatReply,
   StoredGroupChatMessage,
 } from '../entities/groupChat.js';
+import { DELETED_MESSAGE_TEXT, replyPreview } from './messageEditing.js';
 
 /**
  * Règles pures des discussions de groupe : bornes, normalisation des textes, aperçu, forme des
@@ -116,9 +118,15 @@ export interface GroupChatMessageParts {
   sender: GroupChatPlayer;
   /** Joueur ajouté (`member_added`), sinon `null`. */
   target: GroupChatPlayer | null;
-  /** Texte ou nom (`text`, `created`, `renamed`), sinon `null`. */
+  /** Texte ou nom (`text`, `created`, `renamed`), sinon `null`, et pour un message supprimé. */
   body: string | null;
   createdAt: Date;
+  /** Dernière modification (`text` seulement), sinon `null`. */
+  editedAt: Date | null;
+  /** Suppression pour tout le monde (`text` seulement). */
+  deleted: boolean;
+  /** Message cité, déjà construit pour le lecteur par `toGroupChatReply` (`text` seulement). */
+  replyTo: GroupChatReply | null;
 }
 
 /**
@@ -128,34 +136,89 @@ export interface GroupChatMessageParts {
  */
 export function toGroupChatMessage(parts: GroupChatMessageParts): GroupChatMessage {
   const { id, sender, target, body, createdAt } = parts;
+  // Modification, suppression et réponse n'existent que pour les messages `text`.
+  const plain = { editedAt: null, deleted: false, replyTo: null };
+  const isPlainEvent = !parts.deleted && parts.editedAt === null && parts.replyTo === null;
   switch (parts.type) {
     case 'text':
-      if (body !== null && target === null) {
-        return { id, type: 'text', sender, target: null, text: body, createdAt };
+      // Supprimé : texte de remplacement fixe, sans heure de modification ni message cité.
+      if (parts.deleted && body === null && target === null && parts.replyTo === null) {
+        return {
+          id,
+          type: 'text',
+          sender,
+          target: null,
+          text: DELETED_MESSAGE_TEXT,
+          createdAt,
+          editedAt: null,
+          deleted: true,
+          replyTo: null,
+        };
+      }
+      if (!parts.deleted && body !== null && target === null) {
+        return {
+          id,
+          type: 'text',
+          sender,
+          target: null,
+          text: body,
+          createdAt,
+          editedAt: parts.editedAt,
+          deleted: false,
+          replyTo: parts.replyTo,
+        };
       }
       break;
     case 'created':
-      if (target === null) {
-        return { id, type: 'created', sender, target: null, text: body, createdAt };
+      if (isPlainEvent && target === null) {
+        return { id, type: 'created', sender, target: null, text: body, createdAt, ...plain };
       }
       break;
     case 'renamed':
-      if (body !== null && target === null) {
-        return { id, type: 'renamed', sender, target: null, text: body, createdAt };
+      if (isPlainEvent && body !== null && target === null) {
+        return { id, type: 'renamed', sender, target: null, text: body, createdAt, ...plain };
       }
       break;
     case 'member_added':
-      if (body === null && target !== null) {
-        return { id, type: 'member_added', sender, target, text: null, createdAt };
+      if (isPlainEvent && body === null && target !== null) {
+        return { id, type: 'member_added', sender, target, text: null, createdAt, ...plain };
       }
       break;
     case 'member_left':
-      if (body === null && target === null) {
-        return { id, type: 'member_left', sender, target: null, text: null, createdAt };
+      if (isPlainEvent && body === null && target === null) {
+        return { id, type: 'member_left', sender, target: null, text: null, createdAt, ...plain };
       }
       break;
   }
   throw new Error(`Message de groupe incohérent (${parts.type}) : ${id}`);
+}
+
+/**
+ * Message cité tel que le dépôt le lit : son auteur, son texte et sa visibilité pour le lecteur
+ * (`isGroupChatQuotedVisible`, recopiée en SQL par PostgreSQL). `sender` et `body` peuvent être
+ * `null` quand il est indisponible : PostgreSQL ne les lit pas.
+ */
+export interface GroupChatQuotedParts {
+  id: string;
+  sender: GroupChatPlayer | null;
+  body: string | null;
+  deleted: boolean;
+  visible: boolean;
+}
+
+/**
+ * Message cité au-dessus d'une réponse, pour le lecteur : `null` sans message cité (pas une
+ * réponse, ou message effacé avec le compte de son auteur) ; `unavailable` sans auteur ni texte
+ * s'il ne le voit pas ; `deleted` avec son auteur, sans texte ; sinon `visible` avec l'extrait.
+ */
+export function toGroupChatReply(quoted: GroupChatQuotedParts | null): GroupChatReply | null {
+  if (quoted === null) return null;
+  const { id } = quoted;
+  if (!quoted.visible) return { id, sender: null, text: null, state: 'unavailable' };
+  if (quoted.sender === null) throw new Error(`Auteur du message cité illisible : ${id}`);
+  if (quoted.deleted) return { id, sender: quoted.sender, text: null, state: 'deleted' };
+  if (quoted.body === null) throw new Error(`Texte du message cité illisible : ${id}`);
+  return { id, sender: quoted.sender, text: replyPreview(quoted.body), state: 'visible' };
 }
 
 /**
@@ -187,17 +250,51 @@ export function isInGroupChatHistory(
 }
 
 /**
- * Non-lu du membre : un message `text` d'un autre membre, visible pour lui, de position
- * supérieure à son filigrane de lecture et à son arrivée. Les événements système ne comptent
- * jamais.
+ * Message cité visible du lecteur : dans son historique (pas antérieur à son arrivée) et visible
+ * (`isGroupChatMessageVisible` : auteur ni bloqué dans un sens ou l'autre ni sanctionné). Sinon,
+ * la réponse le montre `unavailable`, sans auteur ni texte.
+ */
+export function isGroupChatQuotedVisible(
+  quoted: Pick<StoredGroupChatMessage, 'position' | 'senderId' | 'targetId'>,
+  membership: Pick<GroupChatMembership, 'playerId' | 'joinedPosition'>,
+  invisibleIds: ReadonlySet<string>,
+): boolean {
+  return (
+    isInGroupChatHistory(quoted.position, membership) &&
+    isGroupChatMessageVisible(quoted, membership.playerId, invisibleIds)
+  );
+}
+
+/**
+ * Cible valable d'une réponse : un message `text` non supprimé du même groupe, que l'auteur de
+ * la réponse voit (`isGroupChatQuotedVisible`). Sinon l'envoi est refusé (`REPLY_UNAVAILABLE`).
+ */
+export function isValidGroupChatReplyTarget(
+  quoted: Pick<StoredGroupChatMessage, 'groupId' | 'type' | 'deletedAt' | 'position' | 'senderId' | 'targetId'>,
+  membership: Pick<GroupChatMembership, 'groupId' | 'playerId' | 'joinedPosition'>,
+  invisibleIds: ReadonlySet<string>,
+): boolean {
+  return (
+    quoted.groupId === membership.groupId &&
+    quoted.type === 'text' &&
+    quoted.deletedAt === null &&
+    isGroupChatQuotedVisible(quoted, membership, invisibleIds)
+  );
+}
+
+/**
+ * Non-lu du membre : un message `text` non supprimé d'un autre membre, visible pour lui, de
+ * position supérieure à son filigrane de lecture et à son arrivée. Les événements système ne
+ * comptent jamais.
  */
 export function isUnreadGroupChatMessage(
-  message: Pick<StoredGroupChatMessage, 'position' | 'type' | 'senderId' | 'targetId'>,
+  message: Pick<StoredGroupChatMessage, 'position' | 'type' | 'senderId' | 'targetId' | 'deletedAt'>,
   membership: Pick<GroupChatMembership, 'playerId' | 'joinedPosition' | 'lastReadPosition'>,
   invisibleIds: ReadonlySet<string>,
 ): boolean {
   return (
     message.type === 'text' &&
+    message.deletedAt === null &&
     message.senderId !== membership.playerId &&
     message.position > membership.lastReadPosition &&
     message.position > membership.joinedPosition &&

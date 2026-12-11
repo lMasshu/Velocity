@@ -1460,3 +1460,265 @@ describe("Discussions de groupe", () => {
     cy.get("@detailComplet.all").should("have.length.at.least", 2);
   });
 });
+
+/*
+ * Répondre, modifier et supprimer un message (appui long, clavier, glissement), API simulée.
+ * L'historique vit dans le test ; chaque requête le modifie comme le ferait l'API, puis la
+ * relecture de la page récente le renvoie. Les messages datent de quelques minutes : la
+ * modification n'est proposée que pendant 15 minutes, d'après l'horloge de l'appareil.
+ */
+describe("Réponses, modifications et suppressions de messages", () => {
+  const ilYA = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000).toISOString();
+
+  /** Bulle de la page affichée qui contient ce texte (jamais une citation). */
+  function bulle(texte: string) {
+    return pageAffichee()
+      .contains("[data-message-side] .friend-chat-bubble", texte)
+      .should("have.length", 1);
+  }
+
+  function choisirDansLeMenu(action: string) {
+    cy.get("ion-action-sheet:visible")
+      .should("have.length", 1)
+      .contains("button", action)
+      .click();
+    cy.get("ion-action-sheet:visible").should("not.exist");
+  }
+
+  beforeEach(() => {
+    cy.viewport(390, 844);
+    cy.intercept("GET", "**/api/players/me", { fixture: "ux-player.json" });
+    cy.intercept("GET", "**/api/quests/today", { quest: null });
+    cy.intercept("GET", "**/api/notifications*", {
+      notifications: [],
+      unreadCount: 0,
+    });
+    cy.intercept("GET", "**/api/friends/activities*", { activities: [] });
+    cy.intercept("GET", "**/api/friends/leaderboard*", { leaderboard: [] });
+    cy.intercept("GET", "**/api/messages/unread-count", {
+      unreadCount: 0,
+      groupUnreadCount: 0,
+    });
+    cy.intercept("GET", `${peerApi}/achievements`, showcase);
+    cy.intercept("PUT", `${peerApi}/messages/read-state`, { statusCode: 204 });
+    cy.intercept("PUT", `${groupeApi}/read-state`, { statusCode: 204 });
+  });
+
+  it("répond depuis le menu, modifie au clavier puis supprime pour tout le monde", () => {
+    type Message = {
+      id: string;
+      senderId: string;
+      text: string;
+      createdAt: string;
+      editedAt: string | null;
+      deleted: boolean;
+      replyTo: {
+        id: string;
+        senderId: string;
+        text: string | null;
+        deleted: boolean;
+      } | null;
+    };
+    const historique: Message[] = [
+      {
+        id: "question",
+        senderId: peer.id,
+        text: "Sortie au parc ?",
+        createdAt: ilYA(4),
+        editedAt: null,
+        deleted: false,
+        replyTo: null,
+      },
+      {
+        id: "depart",
+        senderId: "ux-player",
+        text: "Départ 9 h",
+        createdAt: ilYA(3),
+        editedAt: null,
+        deleted: false,
+        replyTo: null,
+      },
+    ];
+    preparerConversation();
+    cy.intercept("GET", `${peerApi}/messages`, (req) =>
+      req.reply({ messages: historique, nextCursor: null }),
+    );
+    cy.intercept("POST", `${peerApi}/messages`, (req) => {
+      const cite = historique.find((item) => item.id === req.body.replyToId);
+      const message: Message = {
+        id: `envoi-${historique.length}`,
+        senderId: "ux-player",
+        text: req.body.text,
+        createdAt: ilYA(0),
+        editedAt: null,
+        deleted: false,
+        replyTo: cite
+          ? {
+              id: cite.id,
+              senderId: cite.senderId,
+              text: cite.text,
+              deleted: false,
+            }
+          : null,
+      };
+      historique.push(message);
+      req.reply(201, { message });
+    }).as("envoi");
+    cy.intercept("PATCH", `${peerApi}/messages/*`, (req) => {
+      const message = historique.find((item) => req.url.endsWith(item.id));
+      if (!message) return req.reply(404, { code: "MESSAGE_NOT_FOUND" });
+      message.text = req.body.text;
+      message.editedAt = ilYA(0);
+      req.reply(200, { message });
+    }).as("modification");
+    cy.intercept("DELETE", `${peerApi}/messages/*`, (req) => {
+      const message = historique.find((item) => req.url.endsWith(item.id));
+      if (message) {
+        Object.assign(message, {
+          text: "Message supprimé",
+          editedAt: null,
+          deleted: true,
+          replyTo: null,
+        });
+      }
+      req.reply(204);
+    }).as("suppression");
+
+    visit(`${peerPath}/messages`);
+
+    // Répondre : clic droit (l'appui long d'Android émet le même événement).
+    bulle("Sortie au parc ?").trigger("contextmenu");
+    choisirDansLeMenu("Répondre");
+    pageAffichee()
+      .find(".friend-chat-compose-context")
+      .should("contain.text", `Réponse à ${peer.username}`)
+      .and("contain.text", "Sortie au parc ?");
+    pageAffichee().find("textarea#friend-chat-draft").should("have.focus");
+    envoyerMessage("Oui, au kiosque");
+    cy.wait("@envoi")
+      .its("request.body")
+      .should("deep.include", {
+        text: "Oui, au kiosque",
+        replyToId: "question",
+      });
+    pageAffichee().find(".friend-chat-compose-context").should("not.exist");
+    bulle("Oui, au kiosque")
+      .closest("li")
+      .should("contain.text", `Tu as répondu à ${peer.username}`)
+      .find(".friend-chat-quote-text")
+      .should("have.text", "Sortie au parc ?");
+
+    // Modifier au clavier : Entrée sur la bulle ouvre son menu.
+    bulle("Départ 9 h").focus().type("{enter}");
+    choisirDansLeMenu("Modifier");
+    pageAffichee()
+      .find(".friend-chat-compose-context")
+      .should("contain.text", "Modification du message");
+    pageAffichee()
+      .find("textarea#friend-chat-draft")
+      .should("have.value", "Départ 9 h")
+      .type(" 30{enter}");
+    cy.wait("@modification")
+      .its("request.body")
+      .should("deep.equal", { text: "Départ 9 h 30" });
+    bulle("Départ 9 h 30")
+      .closest("li")
+      .find(".friend-chat-edited")
+      .should("have.text", "Modifié");
+    pageAffichee().find("textarea#friend-chat-draft").should("have.value", "");
+
+    // Supprimer pour tout le monde, après confirmation.
+    bulle("Départ 9 h 30").trigger("contextmenu");
+    choisirDansLeMenu("Supprimer pour tout le monde");
+    alerteOuverte()
+      .should("contain.text", "Supprimer ce message pour tout le monde ?")
+      .contains("button", "Supprimer")
+      .click();
+    cy.wait("@suppression");
+    pageAffichee()
+      .contains(".friend-chat-bubble-deleted", "Message supprimé")
+      .should("be.visible");
+    pageAffichee()
+      .contains("[data-message-side] .friend-chat-bubble", "Départ 9 h 30")
+      .should("not.exist");
+    // Un message supprimé n'a plus de menu.
+    pageAffichee()
+      .contains(".friend-chat-bubble-deleted", "Message supprimé")
+      .trigger("contextmenu");
+    cy.get("ion-action-sheet:visible").should("not.exist");
+  });
+
+  it("répond dans un groupe en glissant la bulle d’un membre vers la droite", () => {
+    const nom = "Sortie du dimanche";
+    const messages: object[] = [
+      { ...evenementCree(nom), editedAt: null, deleted: false, replyTo: null },
+      {
+        ...messageDe(
+          lea,
+          "6c8e0a2b-4d6f-4b8a-9c1e-3f5a7c9e1b4d",
+          "Rendez-vous au parc à 9 h",
+          ilYA(3),
+        ),
+        editedAt: null,
+        deleted: false,
+        replyTo: null,
+      },
+    ];
+    cy.intercept("GET", "**/api/group-chats", {
+      groups: [resumeDuGroupe(nom, [hugo, lea], null)],
+    });
+    cy.intercept("GET", groupeApi, {
+      group: detailDuGroupe(nom, [hugo, lea]),
+    });
+    cy.intercept("GET", `${groupeApi}/messages*`, (req) =>
+      req.reply({ messages, nextCursor: null }),
+    );
+    cy.intercept("POST", `${groupeApi}/messages`, (req) => {
+      const message = {
+        ...messageDe(
+          moi,
+          "9a1c3e5f-7b9d-4f1a-8c3e-5a7c9e1f3b5d",
+          req.body.text,
+          ilYA(0),
+        ),
+        editedAt: null,
+        deleted: false,
+        replyTo: {
+          id: req.body.replyToId,
+          sender: lea,
+          text: "Rendez-vous au parc à 9 h",
+          state: "visible",
+        },
+      };
+      messages.push(message);
+      req.reply(201, { message });
+    }).as("envoi");
+
+    visit(groupePath);
+    const pointeur = {
+      eventConstructor: "PointerEvent",
+      pointerType: "touch",
+      pointerId: 7,
+      isPrimary: true,
+    };
+    bulle("Rendez-vous au parc à 9 h")
+      .trigger("pointerdown", { ...pointeur, clientX: 60, clientY: 300 })
+      .trigger("pointermove", { ...pointeur, clientX: 100, clientY: 302 })
+      .trigger("pointermove", { ...pointeur, clientX: 160, clientY: 304 })
+      .trigger("pointerup", { ...pointeur, clientX: 160, clientY: 304 });
+
+    pageAffichee()
+      .find(".friend-chat-compose-context")
+      .should("contain.text", "Réponse à Lea");
+    envoyerMessage("Je prends le pain");
+    cy.wait("@envoi").its("request.body").should("deep.include", {
+      text: "Je prends le pain",
+      replyToId: "6c8e0a2b-4d6f-4b8a-9c1e-3f5a7c9e1b4d",
+    });
+    bulleEnvoyee("Je prends le pain")
+      .should("contain.text", "Tu as répondu à Lea")
+      .find(".friend-chat-quote-text")
+      .should("have.text", "Rendez-vous au parc à 9 h");
+  });
+});

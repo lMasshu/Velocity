@@ -4,6 +4,7 @@ import type {
   GroupChatDetails,
   GroupChatMessage,
   GroupChatPlayer,
+  GroupChatReply,
   GroupChatSummary,
 } from '../../core/entities/groupChat.js';
 import {
@@ -26,6 +27,12 @@ import {
   type GroupChatActionRefusal,
   type GroupChatService,
 } from '../../core/services/groupChatService.js';
+import {
+  EDIT_WINDOW_CLOSED_REPLY,
+  MESSAGE_DELETED_REPLY,
+  MESSAGE_NOT_FOUND_REPLY,
+  REPLY_UNAVAILABLE_REPLY,
+} from './messageRefusals.js';
 import { noStore, perPlayerLimit, teamPlayerResponse } from './teamRoutes.js';
 
 // Schémas du contrat (docs/api-reference.md, « Discussions de groupe », « Schémas Zod »).
@@ -34,6 +41,8 @@ const distinctIds = (min: number, max: number) =>
   z.array(identifier).min(min).max(max).refine(hasDistinctPlayerIds);
 
 const groupParams = z.object({ groupId: identifier });
+// `:groupId` d'abord (même 400 que les autres routes), puis `:messageId`.
+const messageParams = z.object({ groupId: z.string(), messageId: identifier });
 // Puis `isValidGroupChatCreationSelection` (service) : son propre identifiant donne le même 400.
 const createGroupBody = z.strictObject({
   clientGroupId: identifier,
@@ -58,7 +67,10 @@ const messagesQuery = z.strictObject({
 const sendMessageBody = z.strictObject({
   clientMessageId: identifier,
   text: z.string().trim().refine(isValidGroupChatMessageText),
+  // Facultatif : absent ou `null` pour un message qui ne répond à rien.
+  replyToId: identifier.nullish().transform((value) => value ?? undefined),
 });
+const editMessageBody = z.strictObject({ text: z.string().trim().refine(isValidGroupChatMessageText) });
 const readStateBody = z.strictObject({ through: identifier });
 
 /** Corps de 8 Kio au plus, sauf l'envoi d'un message. */
@@ -70,6 +82,8 @@ const NAME_RANGE = `de ${GROUP_CHAT_NAME_MIN_LENGTH} à ${GROUP_CHAT_NAME_MAX_LE
 
 /** Le `:groupId` est contrôlé en premier sur chaque route qui en porte un. */
 export const INVALID_GROUP_ID = 'Identifiant de discussion invalide.';
+/** Puis le `:messageId` des routes de modification et de suppression. */
+export const INVALID_MESSAGE_ID = 'Identifiant de message invalide.';
 const INVALID_CREATION =
   `Choisis un nom ${NAME_RANGE} et de ${GROUP_CHAT_MIN_INITIAL_FRIENDS} à ${GROUP_CHAT_MAX_INITIAL_FRIENDS} amis.`;
 const INVALID_NAME = `Le nom du groupe doit contenir ${NAME_RANGE}.`;
@@ -79,10 +93,15 @@ const INVALID_PAGE = 'Paramètres de discussion invalides.';
 const INVALID_MESSAGE = 'Le message doit contenir entre 1 et 2 000 caractères.';
 const INVALID_READ_MARK = 'Repère de lecture invalide.';
 
-/** Réponse d'un refus : `{ error }` sans code, au tutoiement. */
+/**
+ * Réponse d'un refus : `{ error }` au tutoiement, plus `code` pour les refus propres à un
+ * message (réponse, modification, suppression), communs avec la conversation 1 à 1
+ * (`messageRefusals.ts`).
+ */
 export interface GroupChatErrorReply {
   status: number;
   error: string;
+  code?: string;
 }
 
 /** Refus du service et leur réponse (tableau « Messages d'erreur » du contrat). */
@@ -107,18 +126,32 @@ export const GROUP_CHAT_REFUSAL_REPLIES: Readonly<Record<GroupChatActionRefusal,
   'group-full': { status: 409, error: 'Ce groupe est complet.' },
   'message-conflict': { status: 409, error: 'Cet envoi est déjà associé à un autre message.' },
   'message-not-found': { status: 404, error: 'Message introuvable dans la discussion.' },
+  'own-message-not-found': MESSAGE_NOT_FOUND_REPLY,
+  'message-deleted': MESSAGE_DELETED_REPLY,
+  'edit-window-closed': EDIT_WINDOW_CLOSED_REPLY,
+  'reply-unavailable': REPLY_UNAVAILABLE_REPLY,
 };
 
 /** Traduit un refus du service ; toute autre erreur remonte (500). */
 export function sendGroupChatRefusal(reply: FastifyReply, error: unknown) {
   if (!(error instanceof GroupChatActionError)) throw error;
-  const { status, error: message } = GROUP_CHAT_REFUSAL_REPLIES[error.refusal];
-  return reply.code(status).send({ error: message });
+  const { status, error: message, code } = GROUP_CHAT_REFUSAL_REPLIES[error.refusal];
+  return reply.code(status).send(code === undefined ? { error: message } : { error: message, code });
 }
 
 /** Joueur réduit : auteur ou cible d'un message, aperçu des membres. */
 function groupChatPlayerResponse(player: GroupChatPlayer) {
   return { id: player.id, username: player.username, avatarUrl: player.avatarUrl, equippedFrame: player.equippedFrame };
+}
+
+/** Message cité au-dessus d'une réponse : ni auteur ni texte quand il est indisponible. */
+function groupChatReplyResponse(replyTo: GroupChatReply) {
+  return {
+    id: replyTo.id,
+    sender: replyTo.sender ? groupChatPlayerResponse(replyTo.sender) : null,
+    text: replyTo.text,
+    state: replyTo.state,
+  };
 }
 
 /** Message ou événement : mêmes champs pour tous les types, recopiés un par un. */
@@ -130,6 +163,9 @@ export function groupChatMessageResponse(message: GroupChatMessage) {
     target: message.target ? groupChatPlayerResponse(message.target) : null,
     text: message.text,
     createdAt: message.createdAt.toISOString(),
+    editedAt: message.editedAt ? message.editedAt.toISOString() : null,
+    deleted: message.deleted,
+    replyTo: message.replyTo ? groupChatReplyResponse(message.replyTo) : null,
   };
 }
 
@@ -278,6 +314,45 @@ export function registerGroupChatRoutes(
       }
     },
   );
+
+  /** `:groupId` puis `:messageId` des routes d'un message, ou la réponse 400 à renvoyer. */
+  function messageTarget(reply: FastifyReply, rawParams: unknown) {
+    const group = groupParams.safeParse(rawParams);
+    if (!group.success) return { refused: reply.code(400).send({ error: INVALID_GROUP_ID }) };
+    const params = messageParams.safeParse(rawParams);
+    if (!params.success) return { refused: reply.code(400).send({ error: INVALID_MESSAGE_ID }) };
+    return { groupId: group.data.groupId, messageId: params.data.messageId };
+  }
+
+  // Modification de son propre message : même débit et même taille de corps que l'envoi.
+  app.patch(
+    '/api/group-chats/:groupId/messages/:messageId',
+    { ...limitedOptions(60, '1 minute'), bodyLimit: GROUP_CHAT_MESSAGE_BODY_LIMIT },
+    async (req, reply) => {
+      const target = messageTarget(reply, req.params);
+      if ('refused' in target) return target.refused;
+      const body = editMessageBody.safeParse(req.body);
+      if (!body.success) return reply.code(400).send({ error: INVALID_MESSAGE });
+      try {
+        const message = await groupChats.editMessage(req.user.sub, target.groupId, target.messageId, body.data.text);
+        return { message: groupChatMessageResponse(message) };
+      } catch (error) {
+        return sendGroupChatRefusal(reply, error);
+      }
+    },
+  );
+
+  // Suppression pour tout le monde de son propre message, sans corps ; même débit que l'envoi.
+  app.delete('/api/group-chats/:groupId/messages/:messageId', limitedOptions(60, '1 minute'), async (req, reply) => {
+    const target = messageTarget(reply, req.params);
+    if ('refused' in target) return target.refused;
+    try {
+      await groupChats.deleteMessage(req.user.sub, target.groupId, target.messageId);
+      return reply.code(204).send();
+    } catch (error) {
+      return sendGroupChatRefusal(reply, error);
+    }
+  });
 
   // Sans débit : l'application l'envoie quand le bas de la discussion est visible.
   app.put('/api/group-chats/:groupId/read-state', bodyOptions, async (req, reply) => {

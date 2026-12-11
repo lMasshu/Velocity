@@ -84,7 +84,45 @@ export interface NewGroupChatMessage {
   clientMessageId: string;
   /** Texte normalisé par `normalizeGroupChatMessageText`. */
   text: string;
+  /** Message du groupe auquel il répond, en minuscules ; absent pour un message ordinaire. */
+  replyToId?: string;
+  /**
+   * `hiddenPlayerIds(senderId)`, pour vérifier que l'auteur voit le message cité
+   * (`isValidGroupChatReplyTarget`) ; vide par défaut, lu seulement avec `replyToId`.
+   */
+  hiddenIds?: readonly string[];
 }
+
+/** Modification d'un de ses messages (`PATCH …/messages/:messageId`). */
+export interface GroupChatMessageEdit {
+  groupId: string;
+  /** Joueur du jeton : seul l'auteur modifie son message. */
+  playerId: string;
+  messageId: string;
+  /** Texte normalisé par `normalizeGroupChatMessageText`. */
+  text: string;
+  /** Heure de Node de la décision (`decideMessageEdit`), écrite dans `edited_at`. */
+  now: Date;
+  /** `hiddenPlayerIds(playerId)`, pour le message cité du message renvoyé. */
+  hiddenIds: readonly string[];
+}
+
+/** Suppression pour tout le monde d'un de ses messages (`DELETE …/messages/:messageId`). */
+export interface GroupChatMessageDeletion {
+  groupId: string;
+  /** Joueur du jeton : seul l'auteur supprime son message. */
+  playerId: string;
+  messageId: string;
+  /** Heure de Node, écrite dans `deleted_at`. */
+  now: Date;
+}
+
+/** Refus propres à la modification d'un message, dans l'ordre de leurs contrôles. */
+export type GroupChatMessageEditRefusal =
+  | 'group-not-found'
+  | 'own-message-not-found'
+  | 'message-deleted'
+  | 'edit-window-closed';
 
 export interface GroupChatReadMark {
   groupId: string;
@@ -98,8 +136,10 @@ export interface GroupChatReadMark {
 export type GroupChatRefusal =
   | GroupChatCreationRefusal
   | GroupChatAdditionRefusal
+  | GroupChatMessageEditRefusal
   | 'message-conflict'
-  | 'message-not-found';
+  | 'message-not-found'
+  | 'reply-unavailable';
 
 /**
  * Discussions de groupe (entités : `entities/groupChat.ts` ; règles : `services/groupChatRules.ts` ;
@@ -141,6 +181,12 @@ export type GroupChatRefusal =
  * - Unicité par `INSERT … ON CONFLICT … RETURNING`, jamais en attrapant l'erreur 23505, qui
  *   annule la transaction. Identifiants validés en amont (schémas Zod), sinon erreur 22P02.
  * - Positions : BIGINT jamais renvoyé ; node-postgres les lit en chaînes : les comparer en SQL.
+ * - Message cité par une réponse : construit pour chaque lecteur par `toGroupChatReply`, sa
+ *   visibilité (`isGroupChatQuotedVisible`) recopiée en SQL avec les mêmes filtres que la
+ *   lecture ; indisponible, ni son auteur ni son texte ne sont lus. Extrait : `LEFT(body, 160)`.
+ * - Modification et suppression d'un message : décidées par `decideMessageEdit` et
+ *   `decideMessageDeletion` (`services/messageEditing.ts`) avec l'heure de Node (`now`), sur la
+ *   ligne relue `FOR UPDATE` sous le verrou du groupe ; le message garde sa position.
  * - Joueurs complets lus par `PUBLIC_COLUMNS` et `toPublicPlayer` (`pgSocialRepo.ts`) ; auteur,
  *   cible et aperçu réduits à `id`, `username` et `avatarUrl` (`avatarPath`) ; messages
  *   construits par `toGroupChatMessage`.
@@ -152,6 +198,8 @@ export type GroupChatRefusal =
  * tient son propre compteur de positions et applique les prédicats de `groupChatRules.ts`
  * (`isGroupChatMessageVisible`, `isInGroupChatHistory`, `isUnreadGroupChatMessage`,
  * `advanceGroupChatReadPosition`, `groupChatActivityPosition`, `toGroupChatPreview`,
+ * `isGroupChatQuotedVisible`, `isValidGroupChatReplyTarget`, `toGroupChatReply`,
+ * `decideMessageEdit`, `decideMessageDeletion`,
  * `isSameGroupChatCreation`, `exceedsGroupChatCapacity`, `hasReachedGroupChatLimit`,
  * `compareGroupChatPlayers`, `toGroupChatMessage`) ; un compte est restreint selon
  * `activeAccountRestriction`.
@@ -260,16 +308,39 @@ export interface IGroupChatRepository {
   /**
    * Envoi, en une transaction : `SELECT 1 FROM group_chats WHERE id = $1 FOR NO KEY UPDATE`
    * AVANT l'INSERT qui appelle la séquence, puis appartenance relue sous ce verrou
-   * (`'group-not-found'`, y compris pour un réessai après un départ), puis
+   * (`'group-not-found'`, y compris pour un réessai après un départ). Avec `replyToId` et sans
+   * envoi déjà enregistré pour cet identifiant, la cible est vérifiée sous ce verrou
+   * (`isValidGroupChatReplyTarget`) : sinon `'reply-unavailable'`, sans écriture. Puis
    * `INSERT … ON CONFLICT (sender_id, client_message_id) DO UPDATE SET body = EXCLUDED.body
    * WHERE group_chat_messages.group_id = EXCLUDED.group_id AND group_chat_messages.body =
-   * EXCLUDED.body RETURNING …`. Un réessai identique renvoie le même message (même `id`, même
-   * `createdAt`), même concurrent ; un autre groupe ou un autre texte ne renvoie aucune ligne :
-   * `'message-conflict'`. Les identifiants d'envoi du 1 à 1 (`private_messages`) sont à part.
+   * EXCLUDED.body AND group_chat_messages.reply_to_id IS NOT DISTINCT FROM EXCLUDED.reply_to_id
+   * RETURNING …`. Un réessai identique renvoie le même message (même `id`, même `createdAt`),
+   * même concurrent ; un autre groupe, un autre texte (message modifié ou supprimé depuis
+   * compris) ou une autre cible ne renvoie aucune ligne : `'message-conflict'`. Les identifiants
+   * d'envoi du 1 à 1 (`private_messages`) sont à part.
    */
   send(
     message: NewGroupChatMessage,
-  ): Promise<GroupChatMessage | 'group-not-found' | 'message-conflict'>;
+  ): Promise<GroupChatMessage | 'group-not-found' | 'message-conflict' | 'reply-unavailable'>;
+
+  /**
+   * Modification, en une transaction sous `FOR NO KEY UPDATE` du groupe : appartenance relue
+   * sous ce verrou (`'group-not-found'`), puis le message relu `FOR UPDATE`, qui doit être un
+   * message `text` du groupe, dans l'historique du membre (sinon `'own-message-not-found'`),
+   * puis `decideMessageEdit` : message d'un autre (`'own-message-not-found'`), supprimé
+   * (`'message-deleted'`), texte identique (aucune écriture), délai passé
+   * (`'edit-window-closed'`), sinon `body` et `edited_at = now`. Renvoie le message vu par
+   * l'auteur, à sa place dans l'historique.
+   */
+  editMessage(request: GroupChatMessageEdit): Promise<GroupChatMessage | GroupChatMessageEditRefusal>;
+
+  /**
+   * Suppression pour tout le monde, en une transaction sous `FOR NO KEY UPDATE` du groupe :
+   * mêmes contrôles que la modification jusqu'à `decideMessageDeletion`, sans délai. Efface
+   * `body` et `reply_to_id`, pose `deleted_at = now` et garde `edited_at`. Déjà supprimé :
+   * `'deleted'` sans écriture (idempotent).
+   */
+  deleteMessage(request: GroupChatMessageDeletion): Promise<'deleted' | 'group-not-found' | 'own-message-not-found'>;
 
   /**
    * Repère de lecture, en une instruction et sans verrou du groupe : appartenance

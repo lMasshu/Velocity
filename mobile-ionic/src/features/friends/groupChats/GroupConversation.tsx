@@ -12,7 +12,10 @@ import {
   type GroupChatPlayerDto,
 } from "../../../services/groupChatsDto";
 import ConversationThread from "../conversation/ConversationThread";
-import type { ConversationEntry } from "../conversation/conversationEntry";
+import type {
+  ConversationAuthor,
+  ConversationEntry,
+} from "../conversation/conversationEntry";
 import GroupChatAvatars from "./GroupChatAvatars";
 import {
   groupChatErrorMessage,
@@ -30,6 +33,23 @@ const MESSAGE_ERRORS: GroupChatErrorTexts = {
   fallback: "Ce message ne peut pas être envoyé. Modifie-le puis réessaie.",
 };
 
+/** Refus d'une modification (`400`, `409` imprévu) : le champ garde le texte modifié. */
+const EDIT_ERRORS: GroupChatErrorTexts = {
+  invalid: MESSAGE_ERRORS.invalid,
+  fallback: "Cette modification ne peut pas être enregistrée.",
+};
+
+/** Texte d'un message supprimé, le même que celui de l'API. */
+const DELETED_TEXT = "Message supprimé";
+
+/** Texte normalisé comme le fait l'API, ou refus avant l'envoi. */
+function normalizedOrReject(text: string): Promise<string> {
+  const normalized = normalizeGroupChatMessageText(text);
+  return normalized === null
+    ? Promise.reject(new UnsendableGroupMessage())
+    : Promise.resolve(normalized);
+}
+
 /** Jamais affiché : la page remplace aussitôt la discussion par son écran dédié. */
 const UNAVAILABLE = "Cette discussion n’est plus disponible.";
 
@@ -44,24 +64,42 @@ function groupConversation(
   return {
     load: (before, signal) =>
       apiClient.getGroupChatMessages(groupId, before, signal),
-    send: ({ clientMessageId, text }, signal) => {
-      const normalized = normalizeGroupChatMessageText(text);
-      if (normalized === null) {
-        return Promise.reject(new UnsendableGroupMessage());
-      }
-      return apiClient.sendGroupChatMessage(
-        groupId,
-        { clientMessageId, text: normalized },
-        signal,
-      );
-    },
+    send: ({ clientMessageId, text, replyToId }, signal) =>
+      normalizedOrReject(text).then((normalized) =>
+        apiClient.sendGroupChatMessage(
+          groupId,
+          {
+            clientMessageId,
+            text: normalized,
+            ...(replyToId === undefined ? {} : { replyToId }),
+          },
+          signal,
+        ),
+      ),
     markRead: (through, signal) =>
       apiClient.markGroupChatRead(groupId, through, signal),
+    edit: (messageId, text, signal) =>
+      normalizedOrReject(text).then((normalized) =>
+        apiClient.editGroupChatMessage(groupId, messageId, normalized, signal),
+      ),
+    remove: (messageId, signal) =>
+      apiClient.deleteGroupChatMessage(groupId, messageId, signal),
+    asDeleted: (message) =>
+      message.type === "text"
+        ? {
+            ...message,
+            text: DELETED_TEXT,
+            editedAt: null,
+            deleted: true,
+            replyTo: null,
+          }
+        : message,
     // Le 404 du repère de lecture peut ne viser que le message : le relevé suivant tranchera.
+    // Un refus propre à un message (`MESSAGE_NOT_FOUND`…) ne ferme pas non plus la discussion.
     refusal: (error, operation) =>
       operation !== "read" && isGroupChatGone(error) ? UNAVAILABLE : null,
     // Réseau, panne ou 429 : rien ici, le prochain envoi reprend le même couple.
-    rejection: (error) => {
+    rejection: (error, operation) => {
       if (error instanceof UnsendableGroupMessage) {
         return "Ce message contient un caractère non autorisé. Modifie-le puis réessaie.";
       }
@@ -69,10 +107,22 @@ function groupConversation(
         error instanceof ApiError &&
         (error.status === 400 || error.status === 409)
       ) {
-        return groupChatErrorMessage(error, MESSAGE_ERRORS);
+        return groupChatErrorMessage(
+          error,
+          operation === "edit" ? EDIT_ERRORS : MESSAGE_ERRORS,
+        );
       }
       return null;
     },
+  };
+}
+
+function groupAuthor(player: GroupChatPlayerDto): ConversationAuthor {
+  return {
+    id: player.id,
+    username: player.username,
+    avatarUrl: player.avatarUrl,
+    frame: player.equippedFrame,
   };
 }
 
@@ -82,17 +132,21 @@ function describeGroupMessage(
   myId: string,
 ): ConversationEntry {
   if (message.type === "text") {
+    const quote = message.replyTo;
     return {
       kind: "message",
       id: message.id,
       createdAt: message.createdAt,
-      author: {
-        id: message.sender.id,
-        username: message.sender.username,
-        avatarUrl: message.sender.avatarUrl,
-        frame: message.sender.equippedFrame,
-      },
+      author: groupAuthor(message.sender),
       text: message.text,
+      edited: message.editedAt !== null,
+      deleted: message.deleted,
+      replyTo: quote && {
+        id: quote.id,
+        author: quote.sender && groupAuthor(quote.sender),
+        text: quote.text,
+        state: quote.state,
+      },
     };
   }
   return {

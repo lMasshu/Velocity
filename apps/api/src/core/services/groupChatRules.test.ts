@@ -24,10 +24,12 @@ import {
   hasDistinctPlayerIds,
   hasReachedGroupChatLimit,
   isGroupChatMessageVisible,
+  isGroupChatQuotedVisible,
   isInGroupChatHistory,
   isSameGroupChatCreation,
   isUnreadGroupChatMessage,
   isValidGroupChatAddition,
+  isValidGroupChatReplyTarget,
   isValidGroupChatCreationSelection,
   isValidGroupChatMessageText,
   isValidGroupChatName,
@@ -35,6 +37,7 @@ import {
   normalizeGroupChatName,
   toGroupChatMessage,
   toGroupChatPreview,
+  toGroupChatReply,
 } from './groupChatRules.js';
 
 // Caractères construits par leur code : aucune séquence d'échappement dans ce fichier.
@@ -208,7 +211,15 @@ describe('forme des messages', () => {
   const lea = player(LEA, 'Lea');
   const max = player(MAX, 'Max');
   const createdAt = new Date('2026-12-06T08:12:31.402Z');
-  const base = { id: '8e2f4a6c-1b3d-4f5e-a7c9-0d2b4f6a8c1e', sender: lea, createdAt };
+  // Ni modifié, ni supprimé, ni réponse : seul cas possible pour un événement.
+  const base = {
+    id: '8e2f4a6c-1b3d-4f5e-a7c9-0d2b4f6a8c1e',
+    sender: lea,
+    createdAt,
+    editedAt: null,
+    deleted: false,
+    replyTo: null,
+  };
 
   it('met le texte d’un message dans text, sans cible', () => {
     expect(toGroupChatMessage({ ...base, type: 'text', body: 'Salut', target: null })).toEqual({
@@ -265,6 +276,46 @@ describe('forme des messages', () => {
     expect(() => toGroupChatMessage({ ...base, type: 'member_left', body: 'Au revoir', target: null })).toThrow();
   });
 
+  it('garde l’heure de modification et le message cité d’un message texte', () => {
+    const editedAt = new Date('2026-12-06T08:20:00.000Z');
+    const replyTo = { id: '9a1c3e5f-7b9d-4f1a-8c3e-5a7c9e1f3b5d', sender: max, text: 'Je serai là.', state: 'visible' as const };
+
+    expect(toGroupChatMessage({ ...base, type: 'text', body: 'Salut', target: null, editedAt, replyTo })).toEqual({
+      ...base,
+      type: 'text',
+      text: 'Salut',
+      target: null,
+      editedAt,
+      replyTo,
+    });
+  });
+
+  it('remplace le texte d’un message supprimé, sans heure de modification ni message cité', () => {
+    const deleted = { ...base, type: 'text' as const, body: null, target: null, deleted: true };
+
+    expect(toGroupChatMessage({ ...deleted, editedAt: new Date() })).toEqual({
+      ...base,
+      type: 'text',
+      text: 'Message supprimé',
+      target: null,
+      deleted: true,
+    });
+    // Un texte resté, ou un message cité, contredirait les contraintes SQL.
+    expect(() => toGroupChatMessage({ ...deleted, body: 'Salut' })).toThrow();
+    expect(() =>
+      toGroupChatMessage({ ...deleted, replyTo: { id: LEA, sender: null, text: null, state: 'unavailable' } }),
+    ).toThrow();
+  });
+
+  it('refuse qu’un événement soit modifié, supprimé ou réponde à un message', () => {
+    const event = { ...base, type: 'member_left' as const, body: null, target: null };
+    expect(() => toGroupChatMessage({ ...event, deleted: true })).toThrow();
+    expect(() => toGroupChatMessage({ ...event, editedAt: createdAt })).toThrow();
+    expect(() =>
+      toGroupChatMessage({ ...event, replyTo: { id: LEA, sender: null, text: null, state: 'unavailable' } }),
+    ).toThrow();
+  });
+
   it('réduit le texte du dernier message à l’aperçu, sans toucher aux événements sans texte', () => {
     const long = toGroupChatMessage({ ...base, type: 'text', body: 'a'.repeat(300), target: null });
     const added: GroupChatMessage = toGroupChatMessage({ ...base, type: 'member_added', body: null, target: max });
@@ -301,7 +352,7 @@ describe('historique et non-lus', () => {
   const membership = { playerId: HUGO, joinedPosition: 10, lastReadPosition: 20 };
   const noOne = new Set<string>();
   const text = (position: number, senderId = LEA) =>
-    ({ position, type: 'text', senderId, targetId: null }) as const;
+    ({ position, type: 'text', senderId, targetId: null, deletedAt: null }) as const;
 
   it('commence l’historique à l’arrivée du membre, son événement compris', () => {
     expect(isInGroupChatHistory(9, membership)).toBe(false);
@@ -329,14 +380,17 @@ describe('historique et non-lus', () => {
   it('ne compte ni ses propres messages ni les événements système', () => {
     expect(isUnreadGroupChatMessage(text(21, HUGO), membership, noOne)).toBe(false);
     for (const type of ['created', 'member_added', 'member_left', 'renamed'] as const) {
-      expect(isUnreadGroupChatMessage({ position: 21, type, senderId: LEA, targetId: null }, membership, noOne)).toBe(
-        false,
-      );
+      const event = { position: 21, type, senderId: LEA, targetId: null, deletedAt: null };
+      expect(isUnreadGroupChatMessage(event, membership, noOne)).toBe(false);
     }
   });
 
   it('ne compte pas le message d’un joueur masqué', () => {
     expect(isUnreadGroupChatMessage(text(21, ZOE), membership, new Set([ZOE]))).toBe(false);
+  });
+
+  it('ne compte plus un message supprimé avant d’être lu', () => {
+    expect(isUnreadGroupChatMessage({ ...text(21), deletedAt: new Date() }, membership, noOne)).toBe(false);
   });
 
   it('fait avancer le filigrane sans jamais le faire reculer', () => {
@@ -348,6 +402,68 @@ describe('historique et non-lus', () => {
   it('classe un groupe par son dernier message visible, sinon par l’arrivée du lecteur', () => {
     expect(groupChatActivityPosition(42, 10)).toBe(42);
     expect(groupChatActivityPosition(null, 10)).toBe(10);
+  });
+});
+
+describe('réponses', () => {
+  const membership = { groupId: 'groupe', playerId: HUGO, joinedPosition: 10 };
+  const quoted = { groupId: 'groupe', type: 'text', deletedAt: null, position: 12, senderId: LEA, targetId: null } as const;
+  const noOne = new Set<string>();
+  const lea = player(LEA, 'Lea');
+
+  it('accepte un message texte non supprimé du groupe, de son historique et d’un joueur visible', () => {
+    expect(isValidGroupChatReplyTarget(quoted, membership, noOne)).toBe(true);
+    // Le lecteur voit toujours ses propres messages, même s'il figure parmi les joueurs masqués.
+    expect(isValidGroupChatReplyTarget({ ...quoted, senderId: HUGO }, membership, new Set([HUGO]))).toBe(true);
+  });
+
+  it('refuse un autre groupe, un événement, un message supprimé ou antérieur à l’arrivée', () => {
+    expect(isValidGroupChatReplyTarget({ ...quoted, groupId: 'autre' }, membership, noOne)).toBe(false);
+    expect(isValidGroupChatReplyTarget({ ...quoted, type: 'renamed' }, membership, noOne)).toBe(false);
+    expect(isValidGroupChatReplyTarget({ ...quoted, deletedAt: new Date() }, membership, noOne)).toBe(false);
+    expect(isValidGroupChatReplyTarget({ ...quoted, position: 9 }, membership, noOne)).toBe(false);
+  });
+
+  it('refuse le message d’un joueur bloqué ou sanctionné', () => {
+    expect(isValidGroupChatReplyTarget(quoted, membership, new Set([LEA]))).toBe(false);
+  });
+
+  it('juge le message cité avec les filtres de la lecture', () => {
+    expect(isGroupChatQuotedVisible(quoted, membership, noOne)).toBe(true);
+    expect(isGroupChatQuotedVisible({ ...quoted, position: 9 }, membership, noOne)).toBe(false);
+    expect(isGroupChatQuotedVisible(quoted, membership, new Set([LEA]))).toBe(false);
+  });
+
+  it('montre un message cité visible avec son auteur et ses 160 premiers caractères', () => {
+    const body = EMOJI.repeat(200);
+    expect(toGroupChatReply({ id: LEA, sender: lea, body, deleted: false, visible: true })).toEqual({
+      id: LEA,
+      sender: lea,
+      text: EMOJI.repeat(160),
+      state: 'visible',
+    });
+  });
+
+  it('garde l’auteur d’un message cité supprimé, sans texte', () => {
+    expect(toGroupChatReply({ id: LEA, sender: lea, body: null, deleted: true, visible: true })).toEqual({
+      id: LEA,
+      sender: lea,
+      text: null,
+      state: 'deleted',
+    });
+  });
+
+  it('ne renvoie ni auteur ni texte d’un message cité indisponible, même lu par erreur', () => {
+    expect(toGroupChatReply({ id: LEA, sender: lea, body: 'Secret', deleted: false, visible: false })).toEqual({
+      id: LEA,
+      sender: null,
+      text: null,
+      state: 'unavailable',
+    });
+  });
+
+  it('ne cite rien sans message cité', () => {
+    expect(toGroupChatReply(null)).toBeNull();
   });
 });
 

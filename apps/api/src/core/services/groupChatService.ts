@@ -24,7 +24,7 @@ export type GroupChatActionRefusal =
   | 'invalid-addition'
   /** Page de messages : taille hors de 1 à 50. */
   | 'invalid-page'
-  /** Envoi : texte invalide (vide, plus de 2 000 caractères, caractère de contrôle). */
+  /** Envoi ou modification : texte invalide (vide, plus de 2 000 caractères, caractère de contrôle). */
   | 'invalid-message'
   | GroupChatRefusal;
 
@@ -59,11 +59,18 @@ export interface GroupChatMessagePage {
   nextCursor: string | null;
 }
 
-/** Envoi d'un message, déjà validé par le schéma de la route (identifiant en minuscules). */
+/** Envoi d'un message, déjà validé par le schéma de la route (identifiants en minuscules). */
 export interface GroupChatSubmission {
   /** Identifiant d'envoi tiré par le client, gardé avec son texte à chaque réessai. */
   clientMessageId: string;
   text: string;
+  /** Message du groupe auquel il répond ; absent pour un message ordinaire. */
+  replyToId?: string;
+}
+
+/** Options du service : horloge des modifications et suppressions, `new Date()` par défaut. */
+export interface GroupChatServiceOptions {
+  now?: () => Date;
 }
 
 /**
@@ -78,10 +85,15 @@ export interface GroupChatSubmission {
  * erreur rencontrée est renvoyée.
  */
 export class GroupChatService {
+  private readonly now: () => Date;
+
   constructor(
     private readonly groups: IGroupChatRepository,
     private readonly moderation: Pick<IModerationRepository, 'hiddenPlayerIds'>,
-  ) {}
+    options: GroupChatServiceOptions = {},
+  ) {
+    this.now = options.now ?? (() => new Date());
+  }
 
   /** Amis réciproques visibles, pour choisir les membres d'une création ou d'un ajout. */
   async mutualFriends(playerId: string): Promise<PublicPlayer[]> {
@@ -175,21 +187,46 @@ export class GroupChatService {
   }
 
   /**
-   * Envoie un message ; un réessai identique (même identifiant d'envoi, même groupe, même texte
-   * normalisé) renvoie le message déjà enregistré.
+   * Envoie un message, éventuellement en réponse à un message du groupe que le joueur voit ; un
+   * réessai identique (même identifiant d'envoi, même groupe, même texte normalisé, même message
+   * cité) renvoie le message déjà enregistré.
    */
   async send(playerId: string, groupId: string, submission: GroupChatSubmission): Promise<GroupChatMessage> {
     const text = normalizeGroupChatMessageText(submission.text);
     if (text === null) throw new GroupChatActionError('invalid-message');
 
+    const { replyToId } = submission;
+    // Les joueurs masqués ne servent qu'à vérifier que l'auteur voit le message cité.
+    const hiddenIds = replyToId === undefined ? [] : await this.moderation.hiddenPlayerIds(playerId);
     const sent = await this.groups.send({
       groupId,
       senderId: playerId,
       clientMessageId: submission.clientMessageId,
       text,
+      ...(replyToId === undefined ? {} : { replyToId, hiddenIds }),
     });
     if (typeof sent === 'string') throw new GroupChatActionError(sent);
     return sent;
+  }
+
+  /**
+   * Modifie un de ses messages, moins de 15 minutes après son envoi ; le même texte renvoie le
+   * message sans le marquer modifié. Le message garde sa place dans l'historique.
+   */
+  async editMessage(playerId: string, groupId: string, messageId: string, rawText: string): Promise<GroupChatMessage> {
+    const text = normalizeGroupChatMessageText(rawText);
+    if (text === null) throw new GroupChatActionError('invalid-message');
+
+    const hiddenIds = await this.moderation.hiddenPlayerIds(playerId);
+    const edited = await this.groups.editMessage({ groupId, playerId, messageId, text, now: this.now(), hiddenIds });
+    if (typeof edited === 'string') throw new GroupChatActionError(edited);
+    return edited;
+  }
+
+  /** Supprime un de ses messages pour tout le monde, sans limite de temps ; idempotent. */
+  async deleteMessage(playerId: string, groupId: string, messageId: string): Promise<void> {
+    const deleted = await this.groups.deleteMessage({ groupId, playerId, messageId, now: this.now() });
+    if (deleted !== 'deleted') throw new GroupChatActionError(deleted);
   }
 
   /**

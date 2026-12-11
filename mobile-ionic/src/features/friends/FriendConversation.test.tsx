@@ -15,6 +15,13 @@ import {
 } from "../../services/apiClient";
 import FriendConversation from "./FriendConversation";
 
+// Feuille d'actions et alerte Ionic rendues simplement (src/test/ionicOverlays.tsx).
+vi.mock("@ionic/react", async (importOriginal) =>
+  (await import("../../test/ionicOverlays")).withSimpleOverlays(
+    await importOriginal<typeof import("@ionic/react")>(),
+  ),
+);
+
 const peer: PublicPlayerDto = {
   id: "lea",
   username: "Léa",
@@ -27,12 +34,18 @@ const first: PrivateMessageDto = {
   senderId: "moi",
   text: "Sortie samedi ?",
   createdAt: "2026-11-30T10:00:00.000Z",
+  editedAt: null,
+  deleted: false,
+  replyTo: null,
 };
 const second: PrivateMessageDto = {
   id: "second",
   senderId: peer.id,
   text: "Oui, au parc !",
   createdAt: "2026-11-30T10:01:00.000Z",
+  editedAt: null,
+  deleted: false,
+  replyTo: null,
 };
 
 beforeEach(() => {
@@ -93,6 +106,9 @@ describe("conversation individuelle", () => {
       senderId,
       text,
       createdAt: date.toISOString(),
+      editedAt: null,
+      deleted: false,
+      replyTo: null,
     });
     const on30 = (hour: number, minute: number) =>
       new Date(2026, 10, 30, hour, minute);
@@ -165,6 +181,9 @@ describe("conversation individuelle", () => {
       senderId: "moi",
       text,
       createdAt: new Date(2026, 11, 11, 15, minute, second).toISOString(),
+      editedAt: null,
+      deleted: false,
+      replyTo: null,
     });
     vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
       messages: [
@@ -204,6 +223,9 @@ describe("conversation individuelle", () => {
       senderId: "moi",
       text,
       createdAt: new Date(2026, 11, 11, hour, minute, second).toISOString(),
+      editedAt: null,
+      deleted: false,
+      replyTo: null,
     });
     const messages = [
       at("hello", 15, 45, 29),
@@ -249,6 +271,9 @@ describe("conversation individuelle", () => {
       senderId: "moi",
       text: "Départ à 9 h ?",
       createdAt: "2026-11-30T10:00:30.000Z",
+      editedAt: null,
+      deleted: false,
+      replyTo: null,
     };
     // Rangs des messages sous lesquels « Vu » s’affiche.
     const show = async (messages: PrivateMessageDto[]) => {
@@ -605,5 +630,150 @@ describe("conversation individuelle", () => {
 
     expect(screen.getByText(second.text)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("réponses, modification et suppression 1 à 1", () => {
+  const recent = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000).toISOString();
+  const mine: PrivateMessageDto = {
+    ...first,
+    text: "Départ à 9 h",
+    createdAt: recent(2),
+  };
+  const reply: PrivateMessageDto = {
+    ...second,
+    text: "Parfait",
+    createdAt: recent(1),
+    editedAt: recent(1),
+    replyTo: { id: mine.id, senderId: "moi", text: mine.text, deleted: false },
+  };
+
+  function openMenu(text: string) {
+    fireEvent.contextMenu(screen.getByRole("button", { name: text }));
+    return screen.getByRole("dialog", { name: "Options du message" });
+  }
+
+  it("cite le message, signale la modification et la suppression", async () => {
+    const deleted: PrivateMessageDto = {
+      ...second,
+      id: "supprime",
+      text: "Message supprimé",
+      createdAt: recent(0),
+      deleted: true,
+    };
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [mine, reply, deleted],
+      nextCursor: null,
+    });
+    render(<FriendConversation myId="moi" peer={peer} />);
+
+    const line = (
+      await screen.findByRole("button", { name: "Parfait" })
+    ).closest("li");
+    expect(line).toHaveTextContent(`${peer.username} t’a répondu`);
+    expect(line).toHaveTextContent("Départ à 9 h");
+    expect(line).toHaveTextContent("Modifié");
+    expect(screen.getByText("Message supprimé")).toHaveClass(
+      "friend-chat-bubble-deleted",
+    );
+  });
+
+  it("envoie une réponse avec la cible choisie", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [mine, reply],
+      nextCursor: null,
+    });
+    const send = vi
+      .spyOn(apiClient, "sendPrivateMessage")
+      .mockResolvedValue(undefined);
+    render(<FriendConversation myId="moi" peer={peer} />);
+    await screen.findByRole("button", { name: "Parfait" });
+
+    fireEvent.click(
+      within(openMenu("Parfait")).getByRole("button", { name: "Répondre" }),
+    );
+    expect(screen.getByText(`Réponse à ${peer.username}`)).toBeInTheDocument();
+    const input = screen.getByRole("textbox", { name: "Ton message" });
+    fireEvent.change(input, { target: { value: "À samedi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith(
+        peer.id,
+        expect.objectContaining({ text: "À samedi", replyToId: reply.id }),
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
+  it("garde la conversation ouverte quand le message à supprimer a disparu", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [mine],
+      nextCursor: null,
+    });
+    const remove = vi
+      .spyOn(apiClient, "deletePrivateMessage")
+      .mockRejectedValue(
+        new ApiError("Message introuvable.", 404, "MESSAGE_NOT_FOUND"),
+      );
+    render(<FriendConversation myId="moi" peer={peer} />);
+    await screen.findByRole("button", { name: mine.text });
+
+    fireEvent.click(
+      within(openMenu(mine.text)).getByRole("button", {
+        name: "Supprimer pour tout le monde",
+      }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Supprimer",
+      }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Ce message n’existe plus.",
+    );
+    expect(remove).toHaveBeenCalledWith(
+      peer.id,
+      mine.id,
+      expect.any(AbortSignal),
+    );
+    expect(
+      screen.getByRole("textbox", { name: "Ton message" }),
+    ).toBeInTheDocument();
+  });
+
+  it("ferme la conversation si le suivi a été retiré pendant une modification", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [mine],
+      nextCursor: null,
+    });
+    const edit = vi
+      .spyOn(apiClient, "editPrivateMessage")
+      .mockRejectedValue(new ApiError("Accès refusé", 403));
+    render(<FriendConversation myId="moi" peer={peer} />);
+    await screen.findByRole("button", { name: mine.text });
+
+    fireEvent.click(
+      within(openMenu(mine.text)).getByRole("button", { name: "Modifier" }),
+    );
+    const input = screen.getByRole("textbox", { name: "Ton message" });
+    fireEvent.change(input, { target: { value: "Départ à 10 h" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enregistrer la modification" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "suivre mutuellement",
+      ),
+    );
+    expect(edit).toHaveBeenCalledWith(
+      peer.id,
+      mine.id,
+      "Départ à 10 h",
+      expect.any(AbortSignal),
+    );
   });
 });

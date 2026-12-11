@@ -91,6 +91,9 @@ const MAX_TEXT = {
   target: null,
   text: "Je serai là.",
   createdAt: "2026-12-06T08:14:02.716Z",
+  editedAt: null,
+  deleted: false,
+  replyTo: null,
 };
 const HUGO_TEXT = {
   id: "0b2d4f6a-8c0e-4a2c-9e4a-6c8e0a2c4e6a",
@@ -99,6 +102,9 @@ const HUGO_TEXT = {
   target: null,
   text: "J’arrive avec Zoe.",
   createdAt: "2026-12-06T08:20:45.118Z",
+  editedAt: null,
+  deleted: false,
+  replyTo: null,
 };
 
 const SUMMARY = {
@@ -599,6 +605,87 @@ describe("ApiClient : discussions de groupe", () => {
       expect(await client.getUnreadMessageCounts()).toEqual({
         unreadCount: 5,
         groupUnreadCount: 0,
+      });
+    });
+  });
+
+  describe("réponses, modification et suppression", () => {
+    const EDITED = {
+      ...HUGO_TEXT,
+      text: "J’arrive avec Zoe et Max.",
+      editedAt: "2026-12-06T08:22:00.000Z",
+    };
+
+    it("envoie la cible d’une réponse", async () => {
+      fetchMock.mockResolvedValue(jsonResponse(201, { message: HUGO_TEXT }));
+
+      await client.sendGroupChatMessage(GROUP_ID, {
+        clientMessageId: "f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b",
+        text: "J’arrive avec Zoe.",
+        replyToId: MAX_TEXT.id,
+      });
+      expect(JSON.parse(request().init.body)).toEqual({
+        clientMessageId: "f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b",
+        text: "J’arrive avec Zoe.",
+        replyToId: MAX_TEXT.id,
+      });
+    });
+
+    it("modifie un message par PATCH et renvoie le message enregistré", async () => {
+      const controller = new AbortController();
+      fetchMock.mockResolvedValue(jsonResponse(200, { message: EDITED }));
+
+      expect(
+        await client.editGroupChatMessage(
+          GROUP_ID,
+          HUGO_TEXT.id,
+          EDITED.text,
+          controller.signal,
+        ),
+      ).toEqual(EDITED);
+      const { url, init } = request();
+      expect(url).toBe(`${API}${GROUP_PATH}/messages/${HUGO_TEXT.id}`);
+      expect(init).toMatchObject({
+        method: "PATCH",
+        headers: JSON_HEADERS,
+        signal: controller.signal,
+      });
+      expect(JSON.parse(init.body)).toEqual({ text: EDITED.text });
+    });
+
+    it.each<[string, unknown]>([
+      ["un autre message", { message: { ...EDITED, id: MAX_TEXT.id } }],
+      ["un événement", { message: MEMBER_ADDED }],
+    ])("refuse une modification qui renvoie %s", async (_, body) => {
+      fetchMock.mockResolvedValue(jsonResponse(200, body));
+
+      await expect(
+        client.editGroupChatMessage(GROUP_ID, HUGO_TEXT.id, "x"),
+      ).rejects.toThrow("Message de groupe invalide.");
+    });
+
+    it("transmet le code d’un refus propre au message", async () => {
+      fetchMock.mockResolvedValue(
+        jsonResponse(404, {
+          error: "Message introuvable.",
+          code: "MESSAGE_NOT_FOUND",
+        }),
+      );
+
+      await expect(
+        client.deleteGroupChatMessage(GROUP_ID, HUGO_TEXT.id),
+      ).rejects.toEqual(
+        new ApiError("Message introuvable.", 404, "MESSAGE_NOT_FOUND"),
+      );
+    });
+
+    it("supprime un message par DELETE, sans corps", async () => {
+      fetchMock.mockResolvedValue(emptyResponse());
+
+      await client.deleteGroupChatMessage(GROUP_ID, HUGO_TEXT.id);
+      expect(request()).toEqual({
+        url: `${API}${GROUP_PATH}/messages/${HUGO_TEXT.id}`,
+        init: { method: "DELETE", headers: AUTH_ONLY },
       });
     });
   });

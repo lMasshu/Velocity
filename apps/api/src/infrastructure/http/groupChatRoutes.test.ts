@@ -13,6 +13,7 @@ import { InMemorySocialRepository } from '../repositories/inMemory/inMemorySocia
 import {
   GROUP_CHAT_REFUSAL_REPLIES,
   INVALID_GROUP_ID as INVALID_GROUP_ID_MESSAGE,
+  INVALID_MESSAGE_ID,
 } from './groupChatRoutes.js';
 
 // Caractères construits par leur code : aucune séquence d'échappement dans ce fichier.
@@ -56,7 +57,7 @@ const INVALID_READ_MARK = { error: 'Repère de lecture invalide.' };
 const MESSAGE_CONFLICT = { error: 'Cet envoi est déjà associé à un autre message.' };
 const MESSAGE_NOT_FOUND = { error: 'Message introuvable dans la discussion.' };
 
-type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 interface Member extends TestSession {
   username: string;
@@ -70,6 +71,13 @@ interface ShortPlayerBody {
   equippedFrame: string | null;
 }
 
+interface ReplyBody {
+  id: string;
+  sender: ShortPlayerBody | null;
+  text: string | null;
+  state: 'visible' | 'deleted' | 'unavailable';
+}
+
 interface MessageBody {
   id: string;
   type: string;
@@ -77,7 +85,13 @@ interface MessageBody {
   target: ShortPlayerBody | null;
   text: string | null;
   createdAt: string;
+  editedAt: string | null;
+  deleted: boolean;
+  replyTo: ReplyBody | null;
 }
+
+/** Champs d'un message ni modifié, ni supprimé, ni réponse (tout événement), dans l'ordre du contrat. */
+const PLAIN = { editedAt: null, deleted: false, replyTo: null };
 
 interface SummaryBody {
   id: string;
@@ -148,8 +162,11 @@ describe('discussions de groupe : amis réciproques, groupes et membres (HTTP, d
   let moderation: InMemoryModerationRepository;
   let groupChats: InMemoryGroupChatRepository;
   let counter = 0;
+  /** Avance de l'horloge des modifications sur l'heure réelle, en millisecondes. */
+  let clockOffset = 0;
 
   beforeEach(async () => {
+    clockOffset = 0;
     players = new InMemoryPlayerRepository();
     const activities = new InMemoryActivityRepository();
     social = new InMemorySocialRepository(players, activities);
@@ -161,6 +178,7 @@ describe('discussions de groupe : amis réciproques, groupes et membres (HTTP, d
       socialRepo: social,
       moderationRepo: moderation,
       groupChatRepo: groupChats,
+      messageClock: () => new Date(Date.now() + clockOffset),
     });
   });
 
@@ -414,6 +432,7 @@ describe('discussions de groupe : amis réciproques, groupes et membres (HTTP, d
             target: null,
             text: 'Sortie du dimanche',
             createdAt: group.createdAt,
+            ...PLAIN,
           },
           unreadCount: 0,
         }),
@@ -1004,6 +1023,7 @@ describe('discussions de groupe : amis réciproques, groupes et membres (HTTP, d
           target: null,
           text: 'Salut à tous',
           createdAt: hello.createdAt,
+          ...PLAIN,
         },
       });
       expectReply(await rename(zoe, group.id, 'Sortie du dimanche matin'), 204);
@@ -1019,6 +1039,7 @@ describe('discussions de groupe : amis réciproques, groupes et membres (HTTP, d
           target: null,
           text: 'Sortie du dimanche',
           createdAt: group.createdAt,
+          ...PLAIN,
         },
         hello,
         {
@@ -1028,6 +1049,7 @@ describe('discussions de groupe : amis réciproques, groupes et membres (HTTP, d
           target: null,
           text: 'Sortie du dimanche matin',
           createdAt: renamed.createdAt.toISOString(),
+          ...PLAIN,
         },
         meeting,
       ];
@@ -1504,6 +1526,314 @@ describe('discussions de groupe : amis réciproques, groupes et membres (HTTP, d
     });
   });
 
+  describe('répondre, modifier et supprimer un message', () => {
+    const MINUTE = 60 * 1000;
+    const OWN_MESSAGE_NOT_FOUND = { error: 'Message introuvable.', code: 'MESSAGE_NOT_FOUND' };
+    const EDIT_WINDOW_CLOSED = {
+      error: 'Le délai de 15 minutes pour modifier ce message est passé.',
+      code: 'EDIT_WINDOW_CLOSED',
+    };
+    const MESSAGE_DELETED = { error: 'Ce message a été supprimé.', code: 'MESSAGE_DELETED' };
+    const REPLY_UNAVAILABLE = {
+      error: 'Le message auquel tu réponds n’est plus disponible.',
+      code: 'REPLY_UNAVAILABLE',
+    };
+
+    const reply = (session: Member, groupId: string, text: string, replyToId: string) =>
+      send(session, 'POST', messagesUrl(groupId), { clientMessageId: randomUUID(), text, replyToId });
+    const editMessage = (session: Member, groupId: string, messageId: string, text: unknown) =>
+      send(session, 'PATCH', `${messagesUrl(groupId)}/${messageId}`, { text });
+    const deleteMessage = (session: Member, groupId: string, messageId: string) =>
+      send(session, 'DELETE', `${messagesUrl(groupId)}/${messageId}`);
+
+    async function replyTo(session: Member, groupId: string, text: string, replyToId: string): Promise<MessageBody> {
+      const response = await reply(session, groupId, text, replyToId);
+      expectReply(response, 201);
+      return response.json<{ message: MessageBody }>().message;
+    }
+
+    /** Message de la page la plus récente du lecteur, par identifiant. */
+    async function seenBy(session: Member, groupId: string, messageId: string): Promise<MessageBody | undefined> {
+      return (await readPage(session, groupId)).messages.find(({ id }) => id === messageId);
+    }
+
+    it('répond à un message du groupe, avec l’auteur et un extrait de 160 caractères du message cité', async () => {
+      const [lea, hugo, zoe] = [await newPlayer('Lea'), await newPlayer('Hugo'), await newPlayer('Zoe')];
+      await befriend(lea, hugo, zoe);
+      const group = await createGroup(lea, [hugo, zoe]);
+      const long = `${'On part à 9 h. '.repeat(15)}Fin.`;
+      const question = await write(lea, group.id, long);
+
+      const sent = await reply(hugo, group.id, '  Je serai là  ', question.id.toUpperCase());
+      const answer = sent.json<{ message: MessageBody }>().message;
+      expectReply(sent, 201, {
+        message: {
+          id: answer.id,
+          type: 'text',
+          sender: shortPlayer(hugo),
+          target: null,
+          text: 'Je serai là',
+          createdAt: answer.createdAt,
+          editedAt: null,
+          deleted: false,
+          replyTo: {
+            id: question.id,
+            sender: shortPlayer(lea),
+            text: Array.from(long).slice(0, 160).join(''),
+            state: 'visible',
+          },
+        },
+      });
+      expect(question).toMatchObject(PLAIN);
+      for (const member of [lea, hugo, zoe]) expect(await seenBy(member, group.id, answer.id)).toEqual(answer);
+      // L'aperçu de la liste porte les mêmes champs.
+      expect((await summaryOf(zoe, group.id)).lastMessage).toEqual(answer);
+
+      // `replyToId` absent ou null : un message ordinaire ; tout autre format : 400.
+      const plain = await send(lea, 'POST', messagesUrl(group.id), {
+        clientMessageId: randomUUID(),
+        text: 'Sans réponse',
+        replyToId: null,
+      });
+      expectReply(plain, 201);
+      expect(plain.json<{ message: MessageBody }>().message.replyTo).toBeNull();
+      expectReply(await reply(lea, group.id, 'x', 'pas-un-uuid'), 400, INVALID_MESSAGE);
+    });
+
+    it('refuse une réponse à un message indisponible (409 REPLY_UNAVAILABLE), sans rien écrire', async () => {
+      const [lea, hugo, zoe, max] = [
+        await newPlayer('Lea'),
+        await newPlayer('Hugo'),
+        await newPlayer('Zoe'),
+        await newPlayer('Max'),
+      ];
+      await befriend(lea, hugo, zoe, max);
+      const group = await createGroup(lea, [hugo, zoe]);
+      const other = await createGroup(lea, [hugo, zoe], 'Autre groupe');
+      const elsewhere = await write(hugo, other.id, 'Autre groupe');
+      const removed = await write(hugo, group.id, 'Bientôt supprimé');
+      expectReply(await deleteMessage(hugo, group.id, removed.id), 204);
+      const beforeMax = await write(zoe, group.id, 'Avant l’arrivée de Max');
+      expectReply(await addMembers(lea, group.id, [max]), 204);
+      const fromZoe = await write(zoe, group.id, 'Après l’arrivée de Max');
+      const [created] = groupChats.storedMessages(group.id);
+      await moderation.block(zoe.playerId, max.playerId);
+
+      const refused: [Member, string][] = [
+        [lea, randomUUID()],
+        [lea, elsewhere.id],
+        [lea, removed.id],
+        [lea, created.id],
+        [max, beforeMax.id],
+        [max, fromZoe.id],
+      ];
+      const before = groupChats.storedMessages(group.id).length;
+      for (const [author, replyToId] of refused) {
+        expectReply(await reply(author, group.id, 'Réponse', replyToId), 409, REPLY_UNAVAILABLE);
+      }
+      expect(groupChats.storedMessages(group.id)).toHaveLength(before);
+      // Un compte sanctionné est indisponible comme un joueur bloqué.
+      sanction(hugo, 'banni');
+      const fromHugo = groupChats.storedMessages(group.id).find(({ senderId }) => senderId === hugo.playerId);
+      expect(fromHugo).toBeDefined();
+      expectReply(await reply(lea, group.id, 'Réponse', fromHugo?.id ?? ''), 409, REPLY_UNAVAILABLE);
+    });
+
+    it('montre à chaque lecteur le message cité selon ce qu’il voit : visible, supprimé ou indisponible', async () => {
+      const [lea, hugo, zoe, max] = [
+        await newPlayer('Lea'),
+        await newPlayer('Hugo'),
+        await newPlayer('Zoe'),
+        await newPlayer('Max'),
+      ];
+      await befriend(lea, hugo, zoe, max);
+      const group = await createGroup(lea, [hugo, zoe]);
+      const question = await write(zoe, group.id, 'Qui vient ?');
+      expectReply(await addMembers(lea, group.id, [max]), 204);
+      const answer = await replyTo(lea, group.id, 'Moi', question.id);
+      const unavailable = { id: question.id, sender: null, text: null, state: 'unavailable' };
+
+      // Max est arrivé après la question : il lit la réponse, sans l'auteur ni le texte cités.
+      expect((await seenBy(max, group.id, answer.id))?.replyTo).toEqual(unavailable);
+      // Hugo bloque Zoe : la question disparaît pour lui, la réponse de Lea reste.
+      await moderation.block(hugo.playerId, zoe.playerId);
+      expect(await seenBy(hugo, group.id, question.id)).toBeUndefined();
+      expect((await seenBy(hugo, group.id, answer.id))?.replyTo).toEqual(unavailable);
+      expect((await summaryOf(hugo, group.id)).lastMessage?.replyTo).toEqual(unavailable);
+      // Zoe voit son propre message cité.
+      expect((await seenBy(zoe, group.id, answer.id))?.replyTo).toMatchObject({ state: 'visible', text: 'Qui vient ?' });
+
+      // Supprimé : son auteur reste, sans texte ; toujours indisponible pour Max et Hugo.
+      expectReply(await deleteMessage(zoe, group.id, question.id), 204);
+      expect((await seenBy(lea, group.id, answer.id))?.replyTo).toEqual({
+        id: question.id,
+        sender: shortPlayer(zoe),
+        text: null,
+        state: 'deleted',
+      });
+      expect((await seenBy(max, group.id, answer.id))?.replyTo).toEqual(unavailable);
+      expect((await seenBy(hugo, group.id, answer.id))?.replyTo).toEqual(unavailable);
+    });
+
+    it('modifie son message pendant 15 minutes, à sa place, puis refuse (409 EDIT_WINDOW_CLOSED)', async () => {
+      const [lea, hugo, zoe] = [await newPlayer('Lea'), await newPlayer('Hugo'), await newPlayer('Zoe')];
+      await befriend(lea, hugo, zoe);
+      const group = await createGroup(lea, [hugo, zoe]);
+      const first = await write(hugo, group.id, 'Rendez-vous à 9 h');
+      const second = await write(zoe, group.id, 'D’accord');
+
+      clockOffset = 14 * MINUTE;
+      const response = await editMessage(hugo, group.id, first.id, `  Rendez-vous${NEWLINE}à 10 h  `);
+      const edited = response.json<{ message: MessageBody }>().message;
+      expectReply(response, 200, {
+        message: { ...first, text: `Rendez-vous${NEWLINE}à 10 h`, editedAt: edited.editedAt },
+      });
+      expect(Date.parse(edited.editedAt ?? '')).toBeGreaterThanOrEqual(Date.parse(first.createdAt) + 14 * MINUTE);
+      // Il garde sa place, et les autres lisent le nouveau texte.
+      expect(lines((await readPage(zoe, group.id)).messages).slice(1)).toEqual([
+        ['text', 'Hugo', null, `Rendez-vous${NEWLINE}à 10 h`],
+        ['text', 'Zoe', null, second.text],
+      ]);
+
+      // Même texte : 200 sans nouvelle heure de modification, même après le délai (réessai).
+      clockOffset = 30 * MINUTE;
+      expectReply(await editMessage(hugo, group.id, first.id, `Rendez-vous${NEWLINE}à 10 h`), 200, {
+        message: edited,
+      });
+      expectReply(await editMessage(hugo, group.id, first.id, 'Rendez-vous à 11 h'), 409, EDIT_WINDOW_CLOSED);
+      clockOffset = 15 * MINUTE;
+      expectReply(await editMessage(hugo, group.id, first.id, 'Rendez-vous à 11 h'), 409, EDIT_WINDOW_CLOSED);
+    });
+
+    it('ne modifie ni ne supprime que ses propres messages texte du groupe (404 MESSAGE_NOT_FOUND)', async () => {
+      const [lea, hugo, zoe] = [await newPlayer('Lea'), await newPlayer('Hugo'), await newPlayer('Zoe')];
+      await befriend(lea, hugo, zoe);
+      const group = await createGroup(lea, [hugo, zoe]);
+      const other = await createGroup(lea, [hugo, zoe], 'Autre groupe');
+      const fromZoe = await write(zoe, group.id, 'Message de Zoe');
+      const mineElsewhere = await write(hugo, other.id, 'Dans l’autre groupe');
+      const [created] = groupChats.storedMessages(group.id);
+
+      for (const messageId of [fromZoe.id, mineElsewhere.id, created.id, randomUUID()]) {
+        expectReply(await editMessage(hugo, group.id, messageId, 'Piraté'), 404, OWN_MESSAGE_NOT_FOUND);
+        expectReply(await deleteMessage(hugo, group.id, messageId), 404, OWN_MESSAGE_NOT_FOUND);
+      }
+      expect(await seenBy(lea, group.id, fromZoe.id)).toEqual(fromZoe);
+
+      // Les contrôles du groupe passent avant : identifiants, appartenance, texte.
+      const outsider = await newPlayer('Max');
+      const mine = await write(hugo, group.id, 'À moi');
+      expectReply(await editMessage(outsider, group.id, mine.id, 'x'), 404, GROUP_NOT_FOUND);
+      expectReply(await deleteMessage(outsider, group.id, mine.id), 404, GROUP_NOT_FOUND);
+      expectReply(await editMessage(hugo, 'pas-un-uuid', mine.id, 'x'), 400, INVALID_GROUP_ID);
+      expectReply(await deleteMessage(hugo, 'pas-un-uuid', 'pas-un-uuid'), 400, INVALID_GROUP_ID);
+      const invalidMessageId = { error: INVALID_MESSAGE_ID };
+      expectReply(await editMessage(hugo, group.id, 'pas-un-uuid', 'x'), 400, invalidMessageId);
+      expectReply(await deleteMessage(hugo, group.id, 'pas-un-uuid'), 400, invalidMessageId);
+      for (const text of ['   ', 'x'.repeat(2001), `a${TAB}b`, 42]) {
+        expectReply(await editMessage(hugo, group.id, mine.id, text), 400, INVALID_MESSAGE);
+      }
+      const extra = await send(hugo, 'PATCH', `${messagesUrl(group.id)}/${mine.id}`, { text: 'x', replyToId: null });
+      expectReply(extra, 400, INVALID_MESSAGE);
+      // Parti, il ne touche plus à ses messages, qui restent aux autres.
+      expectReply(await leave(hugo, group.id), 204);
+      expectReply(await deleteMessage(hugo, group.id, mine.id), 404, GROUP_NOT_FOUND);
+      expect(await seenBy(lea, group.id, mine.id)).toEqual(mine);
+    });
+
+    it('supprime pour tout le monde, sans limite de temps et de façon idempotente', async () => {
+      const [lea, hugo, zoe] = [await newPlayer('Lea'), await newPlayer('Hugo'), await newPlayer('Zoe')];
+      await befriend(lea, hugo, zoe);
+      const group = await createGroup(lea, [hugo, zoe]);
+      const question = await write(lea, group.id, 'Qui vient ?');
+      const answer = await replyTo(hugo, group.id, 'Moi', question.id);
+      clockOffset = 5 * MINUTE;
+      expectReply(await editMessage(hugo, group.id, answer.id, 'Moi, à 9 h'), 200);
+
+      clockOffset = 48 * 60 * MINUTE;
+      expectReply(await deleteMessage(hugo, group.id, answer.id), 204);
+      expectReply(await deleteMessage(hugo, group.id, answer.id), 204);
+
+      const deleted = {
+        id: answer.id,
+        type: 'text',
+        sender: shortPlayer(hugo),
+        target: null,
+        text: 'Message supprimé',
+        createdAt: answer.createdAt,
+        editedAt: null,
+        deleted: true,
+        replyTo: null,
+      };
+      for (const member of [lea, hugo, zoe]) expect(await seenBy(member, group.id, answer.id)).toEqual(deleted);
+      expect(JSON.stringify((await summaryOf(zoe, group.id)).lastMessage)).toBe(JSON.stringify(deleted));
+      // Texte et message cité effacés du stockage ; l'heure de modification reste.
+      const stored = groupChats.storedMessages(group.id).find(({ id }) => id === answer.id);
+      expect(stored).toMatchObject({ body: null, replyToId: null, editedAt: expect.any(Date), deletedAt: expect.any(Date) });
+
+      expectReply(await editMessage(hugo, group.id, answer.id, 'Finalement non'), 409, MESSAGE_DELETED);
+      // Le réessai de l'envoi supprimé n'est plus le même message.
+      const submitted = stored?.clientMessageId ?? '';
+      const retry = await send(hugo, 'POST', messagesUrl(group.id), {
+        clientMessageId: submitted,
+        text: 'Moi',
+        replyToId: question.id,
+      });
+      expectReply(retry, 409, MESSAGE_CONFLICT);
+    });
+
+    it('dédoublonne un réessai avec le même message cité, 409 pour une autre cible', async () => {
+      const [lea, hugo, zoe] = [await newPlayer('Lea'), await newPlayer('Hugo'), await newPlayer('Zoe')];
+      await befriend(lea, hugo, zoe);
+      const group = await createGroup(lea, [hugo, zoe]);
+      const question = await write(lea, group.id, 'Qui vient ?');
+      const other = await write(zoe, group.id, 'Et à quelle heure ?');
+      const submission = { clientMessageId: randomUUID(), text: 'Moi', replyToId: question.id };
+
+      const sent = await Promise.all([
+        send(hugo, 'POST', messagesUrl(group.id), submission),
+        send(hugo, 'POST', messagesUrl(group.id), submission),
+      ]);
+      expectReply(sent[0], 201);
+      expect(sent[1].body).toBe(sent[0].body);
+      expectReply(await send(hugo, 'POST', messagesUrl(group.id), { ...submission, replyToId: other.id }), 409, MESSAGE_CONFLICT);
+      const { replyToId: _ignored, ...withoutReply } = submission;
+      expectReply(await send(hugo, 'POST', messagesUrl(group.id), withoutReply), 409, MESSAGE_CONFLICT);
+
+      // Message cité supprimé depuis : le réessai renvoie quand même le message déjà enregistré.
+      expectReply(await deleteMessage(lea, group.id, question.id), 204);
+      const retried = await send(hugo, 'POST', messagesUrl(group.id), submission);
+      expectReply(retried, 201);
+      expect(retried.json<{ message: MessageBody }>().message.replyTo).toMatchObject({ state: 'deleted', text: null });
+    });
+
+    it('ne compte plus un message supprimé avant d’être lu', async () => {
+      const [lea, hugo, zoe] = [await newPlayer('Lea'), await newPlayer('Hugo'), await newPlayer('Zoe')];
+      await befriend(lea, hugo, zoe);
+      const group = await createGroup(lea, [hugo, zoe]);
+      const first = await write(lea, group.id, 'Premier');
+      await write(lea, group.id, 'Second');
+      expect(await unreadCounts(hugo)).toEqual({ unreadCount: 0, groupUnreadCount: 2 });
+
+      expectReply(await deleteMessage(lea, group.id, first.id), 204);
+      expect(await unreadCounts(hugo)).toEqual({ unreadCount: 0, groupUnreadCount: 1 });
+      expect((await summaryOf(hugo, group.id)).unreadCount).toBe(1);
+    });
+
+    it('limite modifications et suppressions à 60 par minute et par joueur, chacune avec son compteur', async () => {
+      const [lea, hugo, zoe] = [await newPlayer('Lea'), await newPlayer('Hugo'), await newPlayer('Zoe')];
+      await befriend(lea, hugo, zoe);
+      const group = await createGroup(lea, [hugo, zoe]);
+      const mine = await write(lea, group.id, 'Salut');
+      for (let attempt = 0; attempt < 60; attempt += 1) {
+        expectReply(await editMessage(lea, group.id, mine.id, 'Salut'), 200);
+      }
+      expectReply(await editMessage(lea, group.id, mine.id, 'Salut'), 429);
+      expectReply(await deleteMessage(lea, group.id, mine.id), 204);
+      expectReply(await editMessage(hugo, group.id, mine.id, 'Salut'), 404, OWN_MESSAGE_NOT_FOUND);
+    });
+  });
+
   describe('réponses communes', () => {
     it('exige une session et pose no-store sur toutes les réponses, erreurs comprises', async () => {
       const groupId = randomUUID();
@@ -1518,6 +1848,8 @@ describe('discussions de groupe : amis réciproques, groupes et membres (HTTP, d
         ['GET', messagesUrl(groupId)],
         ['POST', messagesUrl(groupId), { clientMessageId: randomUUID(), text: 'Salut' }],
         ['PUT', readStateUrl(groupId), { through: randomUUID() }],
+        ['PATCH', `${messagesUrl(groupId)}/${randomUUID()}`, { text: 'Salut' }],
+        ['DELETE', `${messagesUrl(groupId)}/${randomUUID()}`],
       ];
       for (const [method, url, payload] of routes) {
         expectReply(await send(null, method, url, payload), 401, UNAUTHENTICATED);
@@ -1619,6 +1951,7 @@ describe('discussions de groupe : messages d’erreur du contrat', () => {
     // Le mobile reconnaît les causes par le message exact (groupChatsDto.test.ts vérifie son côté).
     const apiRows = [
       `400 ${INVALID_GROUP_ID_MESSAGE}`,
+      `400 ${INVALID_MESSAGE_ID}`,
       `400 ${INVALID_READ_MARK.error}`,
       ...Object.values(GROUP_CHAT_REFUSAL_REPLIES).map(({ status, error }) => `${status} ${error}`),
     ];

@@ -123,6 +123,9 @@ const LEA_TEXT = {
   target: null,
   text: "Rendez-vous devant la mairie.",
   createdAt: "2026-12-06T08:12:31.402Z",
+  editedAt: null,
+  deleted: false,
+  replyTo: null,
 };
 const MAX_TEXT = {
   id: "9a1c3e5f-7b9d-4f1a-8c3e-5a7c9e1f3b5d",
@@ -131,6 +134,9 @@ const MAX_TEXT = {
   target: null,
   text: "Je serai là.",
   createdAt: "2026-12-06T08:14:02.716Z",
+  editedAt: null,
+  deleted: false,
+  replyTo: null,
 };
 
 /** Le groupe vu par Hugo dans sa liste. */
@@ -608,5 +614,98 @@ describe("messages d'erreur de l'API", () => {
     for (const message of Object.values(GROUP_CHAT_API_ERRORS)) {
       expect(contract).toContain(`| ${message} |`);
     }
+  });
+});
+
+describe("réponses, modification et suppression d’un message de groupe", () => {
+  const QUOTE = {
+    id: MAX_TEXT.id,
+    sender: MAX_REF,
+    text: "Je serai là.",
+    state: "visible",
+  };
+  const REPLY = {
+    ...LEA_TEXT,
+    editedAt: "2026-12-06T08:15:00.000Z",
+    replyTo: QUOTE,
+  };
+  /** Citation d'un message écrit lu, `undefined` s'il est illisible ou un événement. */
+  const quoteOf = (value: unknown) => {
+    const parsed = toGroupChatMessage(value);
+    return parsed?.type === "text" ? parsed.replyTo : undefined;
+  };
+
+  it("lit un message d’une API antérieure sans les nouveaux champs", () => {
+    const legacy: Record<string, unknown> = { ...LEA_TEXT };
+    delete legacy.editedAt;
+    delete legacy.deleted;
+    delete legacy.replyTo;
+
+    expect(toGroupChatMessage(legacy)).toEqual(LEA_TEXT);
+  });
+
+  it("lit une réponse modifiée et un message supprimé", () => {
+    expect(toGroupChatMessage(REPLY)).toEqual(REPLY);
+    expect(
+      toGroupChatMessage({
+        ...LEA_TEXT,
+        text: "Message supprimé",
+        deleted: true,
+      }),
+    ).toEqual({ ...LEA_TEXT, text: "Message supprimé", deleted: true });
+  });
+
+  it("ne garde ni auteur ni texte d’une citation indisponible, ni texte d’une supprimée", () => {
+    expect(
+      quoteOf({
+        ...REPLY,
+        replyTo: { ...QUOTE, state: "unavailable" },
+      }),
+    ).toEqual({
+      id: MAX_TEXT.id,
+      sender: null,
+      text: null,
+      state: "unavailable",
+    });
+    expect(
+      quoteOf({
+        ...REPLY,
+        replyTo: { ...QUOTE, state: "deleted" },
+      }),
+    ).toEqual({
+      id: MAX_TEXT.id,
+      sender: MAX_REF,
+      text: null,
+      state: "deleted",
+    });
+  });
+
+  it("ignore ces champs sur un événement", () => {
+    expect(
+      toGroupChatMessage({
+        ...RENAMED,
+        editedAt: null,
+        deleted: false,
+        replyTo: null,
+      }),
+    ).toEqual(RENAMED);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ["une date de modification illisible", { editedAt: "hier" }],
+    ["une suppression qui n’est pas booléenne", { deleted: "oui" }],
+    ["une citation qui n’est pas un objet", { replyTo: MAX_TEXT.id }],
+    ["une citation d’état inconnu", { replyTo: { ...QUOTE, state: "hidden" } }],
+    ["une citation visible sans texte", { replyTo: { ...QUOTE, text: null } }],
+    [
+      "une citation visible sans auteur",
+      { replyTo: { ...QUOTE, sender: null } },
+    ],
+    [
+      "une citation à l’auteur illisible",
+      { replyTo: { ...QUOTE, sender: { id: 3 } } },
+    ],
+  ])("écarte un message avec %s", (_, change) => {
+    expect(toGroupChatMessage({ ...REPLY, ...change })).toBeNull();
   });
 });

@@ -65,6 +65,9 @@ type AdditionOrCreation =
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const memberIds = (details: GroupChatDetails | null) => details?.members.map(({ player }) => player.id) ?? [];
+/** Champs d'un message ni modifié, ni supprimé, ni réponse (et de tout événement). */
+const PLAIN = { editedAt: null, deleted: false, replyTo: null };
+const MINUTE = 60 * 1000;
 const shortPlayer = (player: Player): GroupChatPlayer => ({ id: player.id, username: player.username, avatarUrl: null, equippedFrame: player.equippedFrame ?? null });
 
 describe.skipIf(!url)('discussions de groupe en PostgreSQL', () => {
@@ -824,6 +827,7 @@ describe.skipIf(!url)('discussions de groupe en PostgreSQL', () => {
           target: null,
           text: 'a'.repeat(159),
           createdAt: expect.any(Date),
+          ...PLAIN,
         },
         unreadCount: 2,
       });
@@ -896,6 +900,7 @@ describe.skipIf(!url)('discussions de groupe en PostgreSQL', () => {
         target: null,
         text: 'Salut',
         createdAt: expect.any(Date),
+        ...PLAIN,
       });
       // Même identifiant, même groupe et même texte : le même message, à la même date.
       expect(await groups.send(submission)).toEqual(sent);
@@ -955,6 +960,7 @@ describe.skipIf(!url)('discussions de groupe en PostgreSQL', () => {
         target: shortPlayer(dan),
         text: null,
         createdAt: expect.any(Date),
+        ...PLAIN,
       });
       const created = history?.at(-1);
       if (!created) throw new Error('Événement created absent');
@@ -1293,6 +1299,249 @@ describe.skipIf(!url)('discussions de groupe en PostgreSQL', () => {
       expect(older).toEqual(['marked', 'marked', 'marked']);
       expect(await readsThrough(group.id, cleo, four.id)).toBe(true);
       expect(await unreadFor(cleo)).toBe(1);
+    }, 30_000);
+  });
+
+  describe('réponses, modifications et suppressions', () => {
+    /** Réponse envoyée par le dépôt, avec les blocages enregistrés de son auteur. */
+    async function replyWith(groupId: string, sender: Player, text: string, replyToId: string) {
+      const hiddenIds = await moderation.hiddenPlayerIds(sender.id);
+      return groups.send({ groupId, senderId: sender.id, clientMessageId: randomUUID(), text, replyToId, hiddenIds });
+    }
+
+    async function edit(groupId: string, player: Player, messageId: string, text: string, at = new Date()) {
+      const hiddenIds = await moderation.hiddenPlayerIds(player.id);
+      return groups.editMessage({ groupId, playerId: player.id, messageId, text, now: at, hiddenIds });
+    }
+
+    const remove = (groupId: string, player: Player, messageId: string) =>
+      groups.deleteMessage({ groupId, playerId: player.id, messageId, now: new Date() });
+
+    async function seenBy(reader: Player, groupId: string, messageId: string) {
+      return (await pageFor(reader, groupId))?.find(({ id }) => id === messageId);
+    }
+
+    async function storedRow(messageId: string) {
+      const { rows } = await pool.query<{
+        body: string | null;
+        reply_to_id: string | null;
+        edited: boolean;
+        deleted: boolean;
+      }>(
+        `SELECT body, reply_to_id, edited_at IS NOT NULL AS edited, deleted_at IS NOT NULL AS deleted
+           FROM group_chat_messages WHERE id = $1`,
+        [messageId],
+      );
+      return rows[0];
+    }
+
+    it('répond à un message visible de l’auteur et refuse toute autre cible, filtres écrits en SQL', async () => {
+      const [ana, ben, cleo, dan] = [
+        await newPlayer('ana'),
+        await newPlayer('ben'),
+        await newPlayer('cleo'),
+        await newPlayer('dan'),
+      ];
+      await befriend(ana, ben, cleo, dan);
+      const group = await createGroup(ana, [ben.id, cleo.id], 'Sortie');
+      const other = await createGroup(ana, [ben.id, cleo.id], 'Autre');
+      const question = await sendText(group.id, cleo, `${EMOJI.repeat(170)}`);
+      const elsewhere = await sendText(other.id, cleo, 'Ailleurs');
+      const beforeDan = await sendText(group.id, ben, 'Avant Dan');
+      expect(await add(ana, group.id, [dan.id])).toBe('added');
+      const afterDan = await sendText(group.id, cleo, 'Après Dan');
+      const removed = await sendText(group.id, ben, 'Supprimé');
+      expect(await remove(group.id, ben, removed.id)).toBe('deleted');
+      const created = (await pageFor(ana, group.id))?.at(-1);
+      if (!created) throw new Error('Événement created absent');
+
+      const answer = await replyWith(group.id, ana, 'Réponse', question.id);
+      expect(answer).toEqual({
+        id: expect.any(String),
+        type: 'text',
+        sender: shortPlayer(ana),
+        target: null,
+        text: 'Réponse',
+        createdAt: expect.any(Date),
+        editedAt: null,
+        deleted: false,
+        replyTo: { id: question.id, sender: shortPlayer(cleo), text: EMOJI.repeat(160), state: 'visible' },
+      });
+
+      for (const replyToId of [randomUUID(), 'pas-un-uuid', elsewhere.id, removed.id, created.id]) {
+        expect(await replyWith(group.id, ana, 'Non', replyToId)).toBe('reply-unavailable');
+      }
+      // Antérieur à l'arrivée de Dan.
+      expect(await replyWith(group.id, dan, 'Non', beforeDan.id)).toBe('reply-unavailable');
+      // Auteur bloqué dans un sens puis dans l'autre, puis sanctionné.
+      await moderation.block(cleo.id, dan.id);
+      expect(await replyWith(group.id, dan, 'Non', afterDan.id)).toBe('reply-unavailable');
+      await moderation.unblock(cleo.id, dan.id);
+      await moderation.block(dan.id, cleo.id);
+      expect(await replyWith(group.id, dan, 'Non', afterDan.id)).toBe('reply-unavailable');
+      await moderation.unblock(dan.id, cleo.id);
+      await sanction(cleo, 'banni');
+      expect(await replyWith(group.id, dan, 'Non', afterDan.id)).toBe('reply-unavailable');
+      await lift(cleo);
+      expect(await replyWith(group.id, dan, 'Oui', afterDan.id)).toMatchObject({ replyTo: { state: 'visible' } });
+      // Hors du groupe : le groupe d'abord.
+      const outsider = await newPlayer('eve');
+      expect(await replyWith(group.id, outsider, 'Non', question.id)).toBe('group-not-found');
+    }, 30_000);
+
+    it('montre le message cité selon le lecteur : visible, supprimé ou indisponible, aperçu de la liste compris', async () => {
+      const [ana, ben, cleo, dan] = [
+        await newPlayer('ana'),
+        await newPlayer('ben'),
+        await newPlayer('cleo'),
+        await newPlayer('dan'),
+      ];
+      await befriend(ana, ben, cleo, dan);
+      const group = await createGroup(ana, [ben.id, cleo.id], 'Sortie');
+      const question = await sendText(group.id, cleo, 'Qui vient ?');
+      expect(await add(ana, group.id, [dan.id])).toBe('added');
+      const answer = await replyWith(group.id, ana, 'Moi', question.id);
+      if (typeof answer === 'string') throw new Error(answer);
+      const unavailable = { id: question.id, sender: null, text: null, state: 'unavailable' };
+
+      expect((await seenBy(dan, group.id, answer.id))?.replyTo).toEqual(unavailable);
+      expect((await summaryOf(dan, group.id)).lastMessage?.replyTo).toEqual(unavailable);
+      await moderation.block(ben.id, cleo.id);
+      expect((await seenBy(ben, group.id, answer.id))?.replyTo).toEqual(unavailable);
+      await sanction(cleo, 'banni');
+      expect((await seenBy(ana, group.id, answer.id))?.replyTo).toEqual(unavailable);
+      await lift(cleo);
+      expect((await summaryOf(ana, group.id)).lastMessage?.replyTo).toEqual({
+        id: question.id,
+        sender: shortPlayer(cleo),
+        text: 'Qui vient ?',
+        state: 'visible',
+      });
+
+      expect(await remove(group.id, cleo, question.id)).toBe('deleted');
+      const deleted = { id: question.id, sender: shortPlayer(cleo), text: null, state: 'deleted' };
+      expect((await seenBy(ana, group.id, answer.id))?.replyTo).toEqual(deleted);
+      expect((await summaryOf(ana, group.id)).lastMessage?.replyTo).toEqual(deleted);
+      expect((await seenBy(dan, group.id, answer.id))?.replyTo).toEqual(unavailable);
+      expect((await seenBy(ben, group.id, answer.id))?.replyTo).toEqual(unavailable);
+    }, 30_000);
+
+    it('modifie sous le verrou du groupe avec l’heure de Node, pendant 15 minutes, ses seuls messages texte', async () => {
+      const [ana, ben, cleo] = [await newPlayer('ana'), await newPlayer('ben'), await newPlayer('cleo')];
+      await befriend(ana, ben, cleo);
+      const group = await createGroup(ana, [ben.id, cleo.id], 'Sortie');
+      const mine = await sendText(group.id, ben, 'Rendez-vous à 9 h');
+      const theirs = await sendText(group.id, cleo, 'D’accord');
+      const created = (await pageFor(ana, group.id))?.at(-1);
+      if (!created) throw new Error('Événement created absent');
+      const at = new Date(mine.createdAt.getTime() + 14 * MINUTE);
+
+      // Une autre transaction tient le groupe : la modification attend son verrou.
+      const holder = await pool.connect();
+      let edited: Awaited<ReturnType<typeof edit>>;
+      try {
+        await holder.query('BEGIN');
+        await holder.query(LOCK_GROUP_ROW, [group.id]);
+        const pending = edit(group.id, ben, mine.id, 'Rendez-vous à 10 h', at);
+        await wait(150);
+        expect((await storedRow(mine.id))?.body).toBe('Rendez-vous à 9 h');
+        await holder.query('COMMIT');
+        edited = await pending;
+      } finally {
+        holder.release();
+      }
+      expect(edited).toEqual({ ...mine, text: 'Rendez-vous à 10 h', editedAt: at });
+      expect(await seenBy(cleo, group.id, mine.id)).toEqual(edited);
+      expect(ids(await pageFor(cleo, group.id))?.slice(0, 2)).toEqual([theirs.id, mine.id]);
+
+      // Même texte : inchangé, même après le délai.
+      const later = new Date(mine.createdAt.getTime() + 60 * MINUTE);
+      expect(await edit(group.id, ben, mine.id, 'Rendez-vous à 10 h', later)).toEqual(edited);
+      expect(await edit(group.id, ben, mine.id, 'Rendez-vous à 11 h', later)).toBe('edit-window-closed');
+      const limit = new Date(mine.createdAt.getTime() + 15 * MINUTE);
+      expect(await edit(group.id, ben, mine.id, 'Rendez-vous à 11 h', limit)).toBe('edit-window-closed');
+
+      for (const messageId of [theirs.id, created.id, randomUUID(), 'pas-un-uuid']) {
+        expect(await edit(group.id, ben, messageId, 'Piraté')).toBe('own-message-not-found');
+        expect(await remove(group.id, ben, messageId)).toBe('own-message-not-found');
+      }
+      const outsider = await newPlayer('dan');
+      expect(await edit(group.id, outsider, mine.id, 'Piraté')).toBe('group-not-found');
+      expect(await remove(group.id, outsider, mine.id)).toBe('group-not-found');
+      expect(await edit(randomUUID(), ben, mine.id, 'Piraté')).toBe('group-not-found');
+
+      // Parti puis réajouté : ses messages d'avant ne sont plus dans son historique.
+      expect(await leave(ben, group.id)).toBe('left');
+      expect(await add(ana, group.id, [ben.id])).toBe('added');
+      expect(await edit(group.id, ben, mine.id, 'Retour', at)).toBe('own-message-not-found');
+      expect(await remove(group.id, ben, mine.id)).toBe('own-message-not-found');
+    }, 30_000);
+
+    it('supprime pour tout le monde, de façon idempotente : texte et cible effacés, non-lus recalculés', async () => {
+      const [ana, ben, cleo] = [await newPlayer('ana'), await newPlayer('ben'), await newPlayer('cleo')];
+      await befriend(ana, ben, cleo);
+      const group = await createGroup(ana, [ben.id, cleo.id], 'Sortie');
+      const question = await sendText(group.id, ana, 'Qui vient ?');
+      const submission = {
+        groupId: group.id,
+        senderId: ben.id,
+        clientMessageId: randomUUID(),
+        text: 'Moi',
+        replyToId: question.id,
+        hiddenIds: [],
+      };
+      const answer = await groups.send(submission);
+      if (typeof answer === 'string') throw new Error(answer);
+      // Dédoublonnage : la cible fait partie de la comparaison.
+      expect(await groups.send(submission)).toEqual(answer);
+      expect(await groups.send({ ...submission, replyToId: undefined })).toBe('message-conflict');
+      const elsewhere = await sendText(group.id, cleo, 'Autre cible');
+      expect(await groups.send({ ...submission, replyToId: elsewhere.id })).toBe('message-conflict');
+      expect(await edit(group.id, ben, answer.id, 'Moi, à 9 h')).toMatchObject({ editedAt: expect.any(Date) });
+      expect(await unreadFor(ana)).toBe(2);
+      expect(await listedUnread(ana)).toBe(2);
+
+      expect(await remove(group.id, ben, answer.id)).toBe('deleted');
+      expect(await remove(group.id, ben, answer.id)).toBe('deleted');
+      expect(await storedRow(answer.id)).toEqual({ body: null, reply_to_id: null, edited: true, deleted: true });
+      const deleted = { ...answer, text: 'Message supprimé', editedAt: null, deleted: true, replyTo: null };
+      for (const reader of [ana, ben, cleo]) expect(await seenBy(reader, group.id, answer.id)).toEqual(deleted);
+      expect(await unreadFor(ana)).toBe(1);
+      expect(await listedUnread(ana)).toBe(1);
+      expect(await edit(group.id, ben, answer.id, 'Finalement non')).toBe('message-deleted');
+      expect(await groups.send(submission)).toBe('message-conflict');
+
+      // Le dernier message supprimé reste l'aperçu de la liste, avec le texte de remplacement.
+      expect(await remove(group.id, cleo, elsewhere.id)).toBe('deleted');
+      expect((await summaryOf(ana, group.id)).lastMessage).toMatchObject({
+        id: elsewhere.id,
+        text: 'Message supprimé',
+        deleted: true,
+      });
+      // Supprimer le message cité garde la réponse ; les contraintes refusent un état incohérent.
+      await expect(
+        pool.query(`UPDATE group_chat_messages SET deleted_at = now() WHERE id = $1`, [question.id]),
+      ).rejects.toMatchObject({ code: '23514' });
+      await expect(
+        pool.query(`UPDATE group_chat_messages SET reply_to_id = id WHERE id = $1`, [question.id]),
+      ).rejects.toMatchObject({ code: '23514' });
+      const created = (await pageFor(ana, group.id))?.at(-1);
+      await expect(
+        pool.query(`UPDATE group_chat_messages SET edited_at = now() WHERE id = $1`, [created?.id]),
+      ).rejects.toMatchObject({ code: '23514' });
+    }, 30_000);
+
+    it('une réponse garde sa ligne, sans cible, quand le message cité disparaît avec le compte de son auteur', async () => {
+      const [ana, ben, cleo] = [await newPlayer('ana'), await newPlayer('ben'), await newPlayer('cleo')];
+      await befriend(ana, ben, cleo);
+      const group = await createGroup(ana, [ben.id, cleo.id], 'Sortie');
+      const question = await sendText(group.id, cleo, 'Qui vient ?');
+      const answer = await replyWith(group.id, ben, 'Moi', question.id);
+      if (typeof answer === 'string') throw new Error(answer);
+
+      await pool.query('DELETE FROM players WHERE id = $1', [cleo.id]);
+      expect(await storedRow(answer.id)).toMatchObject({ body: 'Moi', reply_to_id: null });
+      expect(await seenBy(ana, group.id, answer.id)).toEqual({ ...answer, replyTo: null });
     }, 30_000);
   });
 });

@@ -135,6 +135,9 @@ describe("textes des discussions de groupe", () => {
       text: "Départ à 9 h",
       target: null,
       createdAt: CREATED_AT,
+      editedAt: null,
+      deleted: false,
+      replyTo: null,
     });
 
     expect(groupChatPreview(message(LEA), ME.id)).toBe(

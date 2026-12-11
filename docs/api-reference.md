@@ -336,12 +336,18 @@ En mode worker, `POST /api/raids/batches/async` accepte le lot GPS authentifié 
 - `GET /api/friends/suggestions` (session requise) ne propose un compte privé que s’il suit déjà le lecteur : jamais par proximité, ni par « Suivi par ».
 - Un compte banni ou suspendu n’apparaît plus pour les autres joueurs : ni dans ces listes, ni dans la recherche, les abonnés, abonnements et compteurs, les notifications de suivi (celles de jeu, sans auteur, restent visibles : voir Notifications) ou la boîte de réception (`GET /api/messages/inbox`). Le filtre passe avant la limite et rien n’est supprimé : tout revient à la levée de la sanction. `GET /api/friends/:id`, le détail d’une de ses sorties (`GET /api/friends/:id/activities/:activityId`, avec son propre corps `{ "error": "Sortie introuvable." }`) et les routes de conversation (`/api/friends/:id/messages` et son `read-state`) répondent `404`, comme pour un joueur inconnu ou bloqué.
 - `GET /api/friends/:id/messages?before=&limit=` (session requise, suivi réciproque) renvoie `{ messages, nextCursor }`, du plus ancien au plus récent. Les messages du lecteur portent `seen` (« Vu ») : `true` quand le destinataire les a marqués lus par `read-state`. L’heure de lecture n’est jamais renvoyée, et les messages reçus n’ont pas ce champ. Le réglage `readReceipts` (#222, `PUT /api/players/me/read-receipts`, actif par défaut, lu dans le seul profil du joueur connecté) est réciproque : si l’un des deux l’a coupé, aucun message de la conversation ne porte `seen`. `read-state` fige sur chaque message qu’il marque lu les réglages des deux joueurs (`private_messages.read_receipt`) : un message lu pendant que l’un des deux avait coupé le « Vu » garde `seen: false`, même une fois le réglage rallumé. La lecture compte toujours pour les messages non lus.
+- **Réponses, modifications et suppressions** (migration `045_reponses_messages.sql`, règles dans `core/services/messageEditing.ts`). Un message 1 à 1 (`GET /api/friends/:id/messages`, `POST`, `PATCH`, et `lastMessage` de `GET /api/messages/inbox`) a la forme `{ id, senderId, text, createdAt, seen?, editedAt, deleted, replyTo }`. `editedAt` est l’heure de la dernière modification (`null` si le message n’a jamais été modifié, ou s’il est supprimé). Un message supprimé garde `text: "Message supprimé"`, texte de remplacement fixe, avec `deleted: true`, `editedAt: null` et `replyTo: null` : les APK installées rejettent toute la page si un `text` n’est pas une chaîne. `replyTo` vaut `null` hors réponse, ou si le message cité a disparu avec le compte de son auteur (effacement RGPD : la réponse reste, sans cible) ; sinon `{ id, senderId, text, deleted }`, où `text` garde les 160 premiers caractères (points de code) du message cité, et vaut `null` s’il est supprimé. `lastMessage.text` de la boîte garde aussi 160 caractères au plus. Un message supprimé non lu ne compte plus, ni dans `unreadCount` de `GET /api/messages/unread-count`, ni dans celui de la boîte.
+  - `POST /api/friends/:id/messages` : corps `{ clientMessageId, text, replyToId? }` (strict ; `replyToId` absent ou `null` : message ordinaire). La cible doit être un message non supprimé de la même conversation, sinon `409` `{ "error": "Le message auquel tu réponds n’est plus disponible.", "code": "REPLY_UNAVAILABLE" }`. Un `replyToId` qui n’est pas un UUID donne le `400` du texte. Un réessai avec le même `clientMessageId` n’est le même message que si le texte et la cible (ou son absence) sont les mêmes, sinon `409` « Cet envoi est déjà associé à un autre message. » ; un réessai renvoie le message déjà enregistré même si sa cible a été supprimée depuis, et `409` si c’est lui qui a été modifié ou supprimé.
+  - `PATCH /api/friends/:id/messages/:messageId` : corps `{ text }` (strict), mêmes règles de texte que l’envoi. `200` `{ message }`, sans `seen`. Seul l’auteur modifie son message, non supprimé, moins de 15 minutes après `createdAt` (heure du serveur). Le message garde sa place ; `editedAt` prend l’heure de la modification. Le même texte (après `trim`) renvoie `200` sans changer `editedAt`, même après le délai : un réessai réussit.
+  - `DELETE /api/friends/:id/messages/:messageId` : `204` sans corps. Seul l’auteur supprime son message, sans limite de temps, pour les deux joueurs. Le texte et la cible sont effacés de la base ; `edited_at` est gardé en base mais n’est plus renvoyé. Idempotent : un message déjà supprimé donne aussi `204`. Envoyer la requête sans corps ni `Content-Type`.
+  - Erreurs de `PATCH`, dans l’ordre : `400` « Paramètres de conversation invalides. » (`:id` ou `:messageId` qui n’est pas un UUID) ; `400` « Le message doit contenir entre 1 et 2 000 caractères. » ; `404` « Joueur introuvable. » (joueur inconnu, bloqué ou sanctionné) ; `403` « Il faut vous suivre mutuellement pour discuter. » ; `404` `{ "error": "Message introuvable.", "code": "MESSAGE_NOT_FOUND" }` (identifiant inconnu, hors de cette conversation, ou message de l’autre joueur) ; `409` `{ "error": "Ce message a été supprimé.", "code": "MESSAGE_DELETED" }` ; `409` `{ "error": "Le délai de 15 minutes pour modifier ce message est passé.", "code": "EDIT_WINDOW_CLOSED" }`. `DELETE` a les mêmes, sans le `400` du texte ni les deux `409`. Le client distingue le `404` d’un message, qui porte `code`, de celui du joueur, qui ferme la conversation.
+  - Débit : 60 par minute pour chacune des deux routes, comme l’envoi. Corps : 16 Kio au plus pour `PATCH`. `Cache-Control: no-store`. Ni push ni notification : l’autre joueur voit le changement au relevé suivant de la page la plus récente.
 - La boîte de réception renvoie `nextCursor` lorsqu’il reste une page. Passer ce jeton opaque dans `before` avec le même compte ; il reste valable pendant 24 h et ne dépend pas de la conversation qui terminait la page précédente. Un jeton invalide, expiré ou issu de l’ancien format UUID donne `400` : reprendre sans `before`. Les curseurs à l’intérieur d’une conversation restent des identifiants de messages.
 - `GET /api/messages/unread-count` (session requise) renvoie `{ unreadCount, groupUnreadCount }`, avec `Cache-Control: no-store`. `unreadCount` ne compte toujours que les messages 1 à 1 reçus non lus : c’est le seul nombre que lisent les APK installées. `groupUnreadCount`, ajouté avec les discussions de groupe, additionne les non-lus de tous les groupes du lecteur ; l’application à jour affiche la somme des deux dans la pastille Messages. Voir « Discussions de groupe ».
 
 # Discussions de groupe
 
-Des amis réciproques discutent à plusieurs, sur le modèle de Strava : 25 membres au plus, créateur compris. La messagerie 1 à 1 ne change pas : ni ses routes (`/api/messages/inbox`, `/api/friends/:id/messages…`), ni ses formats, ni son curseur ; seul `GET /api/messages/unread-count` gagne `groupUnreadCount`. Règles métier : `apps/api/src/core/entities/groupChat.ts` et `core/services/groupChatRules.ts` ; service `core/services/groupChatService.ts` et routes `infrastructure/http/groupChatRoutes.ts`. Garanties de stockage (transactions, verrous, filtres par lecteur) : port `core/ports/groupChatRepository.ts`. Schéma : section qui suit `private_messages` dans `database/init.sql`, et `database/migrations/044_discussions_groupe.sql` pour une base existante. Les groupes n’envoient ni push Android ni notification dans la cloche (`GET /api/notifications`) : seule la pastille Messages compte leurs non-lus.
+Des amis réciproques discutent à plusieurs, sur le modèle de Strava : 25 membres au plus, créateur compris. La messagerie 1 à 1 ne change pas : ni ses routes (`/api/messages/inbox`, `/api/friends/:id/messages…`), ni ses formats, ni son curseur ; seul `GET /api/messages/unread-count` gagne `groupUnreadCount`. Règles métier : `apps/api/src/core/entities/groupChat.ts` et `core/services/groupChatRules.ts` ; service `core/services/groupChatService.ts` et routes `infrastructure/http/groupChatRoutes.ts`. Garanties de stockage (transactions, verrous, filtres par lecteur) : port `core/ports/groupChatRepository.ts`. Schéma : section qui suit `private_messages` dans `database/init.sql`, et `database/migrations/044_discussions_groupe.sql` pour une base existante ; réponses, modifications et suppressions : `045_reponses_messages.sql` et `core/services/messageEditing.ts`. Les groupes n’envoient ni push Android ni notification dans la cloche (`GET /api/notifications`) : seule la pastille Messages compte leurs non-lus.
 
 ## Règles communes
 
@@ -351,15 +357,15 @@ Des amis réciproques discutent à plusieurs, sur le modèle de Strava : 25 memb
 - **Cache** : toutes les réponses des routes `/api/group-chats…` et `/api/friends/mutual`, erreurs comprises (`400`, `401`, `403`, `404`, `409`, `413`, `429`), portent `Cache-Control: no-store`, posé par un crochet `onRequest` (`noStore` de `teamRoutes.ts`) qui précède la lecture du corps, `authenticate` et le limiteur.
 - **Validation** (schémas en fin de section) : corps et requête en `z.strictObject` (un champ ou un paramètre inconnu donne `400`), paramètres d’URL en `z.object`. Les identifiants sont des UUID, convertis en minuscules ; les identifiants renvoyés sont en minuscules. Le `400` d’un `:groupId` invalide, « Identifiant de discussion invalide. », l’emporte sur celui du corps ou de la requête ; chaque route a ensuite son propre message `400`, donné avec elle.
 - **Textes** : l’API retire les espaces et sauts de ligne de début et de fin (`trim()`), puis compte les caractères en points de code, comme `char_length` de PostgreSQL : une émoticône compte pour un. Nom du groupe : 1 à 60 caractères, sans caractère de contrôle, saut de ligne compris. Message : 1 à 2 000 caractères ; le saut de ligne (`\n`) est le seul caractère de contrôle permis (ni tabulation, ni retour chariot, ni caractère nul). Une demi-paire de substitution isolée est refusée. Le texte enregistré et renvoyé est le texte débarrassé de ses blancs de bord.
-- **Route sans corps** (`DELETE /api/group-chats/:groupId/members/me`) : envoyer la requête sans corps ni en-tête `Content-Type`. Fastify refuse en `400` un corps vide annoncé comme JSON ; un corps envoyé quand même est ignoré.
-- **Erreurs** : `{ "error": "<message>" }`, sans `code`. Les messages sont en français, au tutoiement, avec l’apostrophe typographique (’). Chaque route liste ses erreurs dans l’ordre de ses contrôles : seule la première rencontrée est renvoyée.
+- **Routes sans corps** (`DELETE /api/group-chats/:groupId/members/me` et `DELETE …/messages/:messageId`) : envoyer la requête sans corps ni en-tête `Content-Type`. Fastify refuse en `400` un corps vide annoncé comme JSON ; un corps envoyé quand même est ignoré.
+- **Erreurs** : `{ "error": "<message>" }`, sans `code`, sauf les refus propres à un message (modification, suppression, réponse), qui ajoutent `code` (`{ "error": "Message introuvable.", "code": "MESSAGE_NOT_FOUND" }`) pour que le client ne les confonde pas avec la disparition de la discussion. Les messages sont en français, au tutoiement, avec l’apostrophe typographique (’). Chaque route liste ses erreurs dans l’ordre de ses contrôles : seule la première rencontrée est renvoyée.
 - **Ordre général** : un corps trop grand (`413`) ou un JSON mal formé (`400` de Fastify, `FST_ERR_CTP_INVALID_JSON_BODY`) est refusé avant l’authentification ; viennent ensuite le `401` ou le `403` d’`authenticate`, puis le `429` du limiteur, puis les contrôles de la route.
-- **Débit** : limites par joueur (`perPlayerLimit` de `teamRoutes.ts` : `keyGenerator: (req) => req.user.sub`, `hook: 'preHandler'`, donc après `authenticate`), avec un compteur par route : `POST /api/group-chats` 10 par heure, `PUT …/name` 20 par heure, `POST …/members` 30 par heure, `POST …/messages` 60 par minute. Les lectures, le départ et le repère de lecture ne sont pas limités. Le compteur passe avant la validation : une requête authentifiée compte même si la route la refuse ensuite, et un réessai compte comme une requête. Au-delà : `429` avec le corps du limiteur, en anglais (`{ "statusCode": 429, "error": "Too Many Requests", "message": "Rate limit exceeded, retry in 1 minute" }`, durée variable) et l’en-tête `retry-after` en secondes.
-- **Taille des corps** (`bodyLimit`) : 16 Kio pour l’envoi d’un message (2 000 caractères de 4 octets tiennent en 8 000 octets), 8 Kio pour les autres corps. Au-delà : `413` avec le corps d’erreur de Fastify, en anglais (`{ "statusCode": 413, "code": "FST_ERR_CTP_BODY_TOO_LARGE", "error": "Payload Too Large", "message": "Request body is too large" }`).
+- **Débit** : limites par joueur (`perPlayerLimit` de `teamRoutes.ts` : `keyGenerator: (req) => req.user.sub`, `hook: 'preHandler'`, donc après `authenticate`), avec un compteur par route : `POST /api/group-chats` 10 par heure, `PUT …/name` 20 par heure, `POST …/members` 30 par heure, `POST …/messages`, `PATCH …/messages/:messageId` et `DELETE …/messages/:messageId` 60 par minute chacune. Les lectures, le départ et le repère de lecture ne sont pas limités. Le compteur passe avant la validation : une requête authentifiée compte même si la route la refuse ensuite, et un réessai compte comme une requête. Au-delà : `429` avec le corps du limiteur, en anglais (`{ "statusCode": 429, "error": "Too Many Requests", "message": "Rate limit exceeded, retry in 1 minute" }`, durée variable) et l’en-tête `retry-after` en secondes.
+- **Taille des corps** (`bodyLimit`) : 16 Kio pour l’envoi et la modification d’un message (2 000 caractères de 4 octets tiennent en 8 000 octets), 8 Kio pour les autres corps. Au-delà : `413` avec le corps d’erreur de Fastify, en anglais (`{ "statusCode": 413, "code": "FST_ERR_CTP_BODY_TOO_LARGE", "error": "Payload Too Large", "message": "Request body is too large" }`).
 - **Dates** : ISO 8601 en UTC, avec millisecondes (`2026-12-06T08:12:31.402Z`).
 - **Ordre des messages** : à l’enregistrement, chaque message ou événement reçoit une position interne, jamais renvoyée, qui fixe l’ordre de l’historique, des pages et des non-lus. `createdAt` peut ne pas croître d’un message au suivant (deux envois simultanés) : l’application garde l’ordre de l’API et ne trie jamais par date. Un message ne devient visible qu’après tous ceux qui le précèdent dans le groupe : un relevé ne saute jamais un message enregistré plus tard.
 - **Historique** : un membre lit à partir de son arrivée, l’événement d’arrivée compris : `created` pour les membres de la création, son propre `member_added` pour un joueur ajouté. Ce qui précède lui reste invisible, aperçu de la liste compris. Réajouté après un départ, il repart de son nouvel ajout. Les messages et événements d’un membre parti restent dans l’historique des autres.
-- **Non-lus** : messages `text` d’un autre membre, visibles du lecteur, postérieurs à son arrivée et à son repère de lecture. Les événements ne comptent jamais, et un nouveau membre arrive sans non-lu. Le repère de lecture ne fait qu’avancer (`PUT …/read-state`) ; l’envoi d’un message ne le déplace pas.
+- **Non-lus** : messages `text` non supprimés d’un autre membre, visibles du lecteur, postérieurs à son arrivée et à son repère de lecture. Les événements ne comptent jamais, et un nouveau membre arrive sans non-lu. Le repère de lecture ne fait qu’avancer (`PUT …/read-state`) ; l’envoi d’un message ne le déplace pas.
 - **Joueurs masqués** : un membre bloqué par le lecteur ou qui l’a bloqué, ou dont le compte est banni ou suspendu (sanction en cours), disparaît pour lui : ses messages, les événements dont il est l’auteur ou la cible, sa place dans `members` et dans `memberCount`. Ces filtres passent avant toute limite. Rien n’est supprimé : tout revient, à sa place dans l’historique, à la levée du blocage ou de la sanction. Un blocage ne change pas l’appartenance : les deux joueurs restent membres, et ce que le lecteur a écrit lui reste visible.
 - **Capacité et plafond** : 25 membres au plus par groupe, 100 groupes au plus par joueur. Les deux comptent tout le monde, joueurs masqués et comptes sanctionnés compris : un groupe peut être complet avec moins de 25 membres visibles.
 - **Amitié** : l’amitié réciproque (chacun suit l’autre) n’est exigée qu’à la création et à l’ajout, entre leur auteur et chaque joueur ajouté, jamais entre les autres membres. Un suivi retiré ensuite ne change ni l’appartenance ni l’historique. Un blocage entre le joueur ajouté et un autre membre n’empêche pas l’ajout : le refuser révélerait ce blocage.
@@ -377,15 +383,20 @@ Des amis réciproques discutent à plusieurs, sur le modèle de Strava : 25 memb
 | 400 | Paramètres de discussion invalides. | page de messages |
 | 400 | Le message doit contenir entre 1 et 2 000 caractères. | envoi |
 | 400 | Repère de lecture invalide. | repère de lecture |
+| 400 | Identifiant de message invalide. | modification, suppression : `:messageId` qui n’est pas un UUID, contrôlé après `:groupId` |
 | 403 | Il faut vous suivre mutuellement pour ajouter ce joueur. | création, ajout |
 | 404 | Discussion introuvable. | toute route avec `:groupId` : groupe inconnu, ou joueur qui n’en est pas (ou plus) membre |
 | 404 | Joueur introuvable. | création, ajout |
 | 404 | Message introuvable dans la discussion. | repère de lecture |
+| 404 | Message introuvable. | modification, suppression (`code` `MESSAGE_NOT_FOUND`) : identifiant inconnu, d’un autre groupe, antérieur à l’arrivée du lecteur, message d’un autre membre ou événement |
 | 409 | Cette création est déjà associée à un autre groupe. | création |
 | 409 | Tu fais déjà partie de 100 groupes. | création |
 | 409 | Un des joueurs choisis fait déjà partie de 100 groupes. | création, ajout |
 | 409 | Ce groupe est complet. | ajout |
 | 409 | Cet envoi est déjà associé à un autre message. | envoi |
+| 409 | Le message auquel tu réponds n’est plus disponible. | envoi avec `replyToId` (`code` `REPLY_UNAVAILABLE`) |
+| 409 | Ce message a été supprimé. | modification (`code` `MESSAGE_DELETED`) |
+| 409 | Le délai de 15 minutes pour modifier ce message est passé. | modification (`code` `EDIT_WINDOW_CLOSED`) |
 
 S’y ajoutent les réponses communes : `401` et `403` d’`authenticate`, `413` et `400` de Fastify, `429` du limiteur. Quand un même statut a plusieurs causes sur une route (les deux `404` de l’ajout et du repère de lecture, les `409` de la création et de l’ajout), le message exact les distingue.
 
@@ -421,8 +432,19 @@ interface GroupChatMessage {
   type: GroupChatMessageType;
   sender: GroupChatPlayer; // auteur du message ou de l’action
   target: GroupChatPlayer | null; // joueur ajouté (member_added), sinon null
-  text: string | null; // message (text), nom initial (created, null pour un groupe créé sans nom) ou nouveau nom (renamed), sinon null
+  text: string | null; // message (text, « Message supprimé » s’il est supprimé), nom initial (created, null pour un groupe créé sans nom) ou nouveau nom (renamed), sinon null
   createdAt: string;
+  editedAt: string | null; // dernière modification d’un message text ; null s’il n’a jamais été modifié, s’il est supprimé, et pour un événement
+  deleted: boolean; // message text supprimé pour tout le monde ; false pour un événement
+  replyTo: GroupChatReply | null; // message cité par une réponse ; null hors réponse, pour un message supprimé, pour un événement, ou si le message cité a disparu avec le compte de son auteur
+}
+
+/** Message cité, tel que le lecteur le voit. */
+interface GroupChatReply {
+  id: string;
+  sender: GroupChatPlayer | null; // null si unavailable
+  text: string | null; // 160 premiers caractères (points de code) ; null si deleted ou unavailable
+  state: 'visible' | 'deleted' | 'unavailable';
 }
 
 /** Groupe dans la liste (GET /api/group-chats) : tout dépend du lecteur, sauf id et name. */
@@ -452,6 +474,8 @@ interface GroupChatDetails {
 | `member_left` | membre parti | `null` | `null` |
 | `renamed` | membre qui renomme | `null` | nouveau nom |
 
+- `replyTo.state` dépend du lecteur : `visible` (auteur et extrait) ; `deleted` (message cité supprimé : son auteur, sans texte) ; `unavailable` quand le message cité existe mais que le lecteur ne le voit pas, parce qu’il précède son arrivée ou que son auteur lui est masqué (blocage dans un sens ou dans l’autre, sanction en cours) : ni auteur ni texte. Un message cité supprimé et invisible du lecteur reste `unavailable`. La réponse elle-même suit les règles de visibilité de son propre auteur.
+- Un message supprimé reste à sa place, avec son auteur : `{ "text": "Message supprimé", "editedAt": null, "deleted": true, "replyTo": null }`, aussi dans `lastMessage` de la liste. Le texte d’origine est effacé de la base.
 - `members` n’a pas la même forme dans la liste (joueurs réduits, sans le lecteur) et dans le détail (`{ player, joinedAt, isMe }`, lecteur compris).
 - `lastMessage.text` ne garde que les 160 premiers caractères (points de code), sans espace ni saut de ligne final et sans signe de troncature ; le texte complet se lit dans la discussion. `lastMessage` vaut `null` quand aucun message de l’historique du lecteur ne lui est visible, par exemple si l’auteur de son arrivée lui est masqué.
 - Un message `text` est une bulle, avec son auteur sur les bulles reçues ; un événement est une ligne centrée, sans bulle, par exemple *Lea a créé le groupe « Sortie du dimanche »*, *Lea a ajouté Max*, *Sam a quitté le groupe* ou *Zoe a renommé le groupe « Sortie du dimanche matin »* (*Tu as ajouté Max* quand le lecteur en est l’auteur).
@@ -514,7 +538,10 @@ Groupe : `3f6d2a1b-8c4e-4b7a-9d2f-6e1c0b5a4d39`, créé avec `clientGroupId` `c2
           "sender": { "id": "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d", "username": "Max", "avatarUrl": null, "equippedFrame": null },
           "target": null,
           "text": "Je serai là.",
-          "createdAt": "2026-12-06T08:14:02.716Z"
+          "createdAt": "2026-12-06T08:14:02.716Z",
+          "editedAt": null,
+          "deleted": false,
+          "replyTo": null
         },
         "unreadCount": 2
       }
@@ -623,7 +650,10 @@ Groupe : `3f6d2a1b-8c4e-4b7a-9d2f-6e1c0b5a4d39`, créé avec `clientGroupId` `c2
         "sender": { "id": "1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71", "username": "Lea", "avatarUrl": "/api/players/1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71/avatar?v=1764320400000", "equippedFrame": null },
         "target": { "id": "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d", "username": "Max", "avatarUrl": null, "equippedFrame": null },
         "text": null,
-        "createdAt": "2026-12-05T07:45:12.880Z"
+        "createdAt": "2026-12-05T07:45:12.880Z",
+        "editedAt": null,
+        "deleted": false,
+        "replyTo": null
       },
       {
         "id": "7d9f1b3c-5e7a-4c9b-a1d3-5f7b9d1f3a5e",
@@ -631,7 +661,10 @@ Groupe : `3f6d2a1b-8c4e-4b7a-9d2f-6e1c0b5a4d39`, créé avec `clientGroupId` `c2
         "sender": { "id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a", "username": "Zoe", "avatarUrl": null, "equippedFrame": null },
         "target": null,
         "text": "Sortie du dimanche matin",
-        "createdAt": "2026-12-05T20:01:44.093Z"
+        "createdAt": "2026-12-05T20:01:44.093Z",
+        "editedAt": null,
+        "deleted": false,
+        "replyTo": null
       },
       {
         "id": "8e2f4a6c-1b3d-4f5e-a7c9-0d2b4f6a8c1e",
@@ -639,7 +672,10 @@ Groupe : `3f6d2a1b-8c4e-4b7a-9d2f-6e1c0b5a4d39`, créé avec `clientGroupId` `c2
         "sender": { "id": "1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71", "username": "Lea", "avatarUrl": "/api/players/1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71/avatar?v=1764320400000", "equippedFrame": null },
         "target": null,
         "text": "Rendez-vous devant la mairie.",
-        "createdAt": "2026-12-06T08:12:31.402Z"
+        "createdAt": "2026-12-06T08:12:31.402Z",
+        "editedAt": null,
+        "deleted": false,
+        "replyTo": null
       },
       {
         "id": "9a1c3e5f-7b9d-4f1a-8c3e-5a7c9e1f3b5d",
@@ -647,7 +683,10 @@ Groupe : `3f6d2a1b-8c4e-4b7a-9d2f-6e1c0b5a4d39`, créé avec `clientGroupId` `c2
         "sender": { "id": "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d", "username": "Max", "avatarUrl": null, "equippedFrame": null },
         "target": null,
         "text": "Je serai là.",
-        "createdAt": "2026-12-06T08:14:02.716Z"
+        "createdAt": "2026-12-06T08:14:02.716Z",
+        "editedAt": null,
+        "deleted": false,
+        "replyTo": null
       }
     ],
     "nextCursor": "4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7a9b2d"
@@ -665,7 +704,10 @@ Groupe : `3f6d2a1b-8c4e-4b7a-9d2f-6e1c0b5a4d39`, créé avec `clientGroupId` `c2
         "sender": { "id": "1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71", "username": "Lea", "avatarUrl": "/api/players/1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71/avatar?v=1764320400000", "equippedFrame": null },
         "target": null,
         "text": "Sortie du dimanche",
-        "createdAt": "2026-12-04T18:02:11.204Z"
+        "createdAt": "2026-12-04T18:02:11.204Z",
+        "editedAt": null,
+        "deleted": false,
+        "replyTo": null
       },
       {
         "id": "6c8e0a2b-4d6f-4b8a-9c1e-3f5a7c9e1b4d",
@@ -673,7 +715,10 @@ Groupe : `3f6d2a1b-8c4e-4b7a-9d2f-6e1c0b5a4d39`, créé avec `clientGroupId` `c2
         "sender": { "id": "e4f5a6b7-c8d9-4e0f-a1b2-c3d4e5f6a7b8", "username": "Sam", "avatarUrl": null, "equippedFrame": null },
         "target": null,
         "text": null,
-        "createdAt": "2026-12-04T19:30:00.517Z"
+        "createdAt": "2026-12-04T19:30:00.517Z",
+        "editedAt": null,
+        "deleted": false,
+        "replyTo": null
       }
     ],
     "nextCursor": null
@@ -685,6 +730,7 @@ Groupe : `3f6d2a1b-8c4e-4b7a-9d2f-6e1c0b5a4d39`, créé avec `clientGroupId` `c2
 ### `POST /api/group-chats/:groupId/messages`
 
 - Membre. Corps : `{ "clientMessageId": "f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b", "text": "J’arrive avec Zoe." }`. `clientMessageId` : UUID tiré par l’application pour ce message et gardé avec son texte à chaque réessai.
+- Réponse : ajouter `"replyToId": "<identifiant du message cité>"` (absent ou `null` : message ordinaire). La cible doit être un message `text` non supprimé du même groupe, que l’auteur de la réponse voit : postérieur à son arrivée, d’un auteur qui ne lui est pas masqué. Sinon `409` `REPLY_UNAVAILABLE`, sans rien enregistrer. Le message renvoyé porte `replyTo` avec `state: "visible"`.
 - `201` `{ "message": GroupChatMessage }`, de type `text`. Exemple, envoyé par Hugo :
 
   ```json
@@ -695,14 +741,30 @@ Groupe : `3f6d2a1b-8c4e-4b7a-9d2f-6e1c0b5a4d39`, créé avec `clientGroupId` `c2
       "sender": { "id": "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d", "username": "Hugo", "avatarUrl": null, "equippedFrame": null },
       "target": null,
       "text": "J’arrive avec Zoe.",
-      "createdAt": "2026-12-06T08:20:45.118Z"
+      "createdAt": "2026-12-06T08:20:45.118Z",
+      "editedAt": null,
+      "deleted": false,
+      "replyTo": null
     }
   }
   ```
 
-- **Réessai** : le même `clientMessageId` avec le même groupe et le même texte (après `trim`) renvoie `201` et le même message (même `id`, même `createdAt`), y compris pour deux envois simultanés. Le même `clientMessageId` avec un autre groupe ou un autre texte donne `409`. Les identifiants d’envoi de la messagerie 1 à 1 sont indépendants : en réutiliser un ici n’est pas un conflit.
-- Erreurs, dans l’ordre : `400` « Identifiant de discussion invalide. » ; `400` « Le message doit contenir entre 1 et 2 000 caractères. » ; `404` « Discussion introuvable. » (réessai après un départ compris) ; `409` « Cet envoi est déjà associé à un autre message. ».
+- **Réessai** : le même `clientMessageId` avec le même groupe, le même texte (après `trim`) et la même cible de réponse (ou aucune) renvoie `201` et le même message (même `id`, même `createdAt`), y compris pour deux envois simultanés, et même si le message cité a été supprimé depuis. Le même `clientMessageId` avec un autre groupe, un autre texte ou une autre cible donne `409`, comme le réessai d’un message modifié ou supprimé depuis. Les identifiants d’envoi de la messagerie 1 à 1 sont indépendants : en réutiliser un ici n’est pas un conflit.
+- Erreurs, dans l’ordre : `400` « Identifiant de discussion invalide. » ; `400` « Le message doit contenir entre 1 et 2 000 caractères. » (`replyToId` qui n’est pas un UUID compris) ; `404` « Discussion introuvable. » (réessai après un départ compris) ; `409` « Cet envoi est déjà associé à un autre message. » ; `409` `{ "error": "Le message auquel tu réponds n’est plus disponible.", "code": "REPLY_UNAVAILABLE" }`.
 - Débit : 60 par minute. Corps : 16 Kio au plus. Ni push ni notification : les autres membres voient le message au relevé suivant, et dans leurs non-lus.
+
+### `PATCH /api/group-chats/:groupId/messages/:messageId`
+
+- Membre, auteur du message. Corps : `{ "text": "J’arrive avec Zoe et Max." }`, mêmes règles de texte que l’envoi. `200` `{ "message": GroupChatMessage }`, avec le nouveau texte et `editedAt` à l’heure de la modification ; le message garde sa place dans l’historique.
+- Seul un message `text` du lecteur, postérieur à sa dernière arrivée, non supprimé, et créé il y a moins de 15 minutes (heure du serveur) se modifie. Le même texte (après `trim`) renvoie `200` et le message inchangé, sans toucher `editedAt`, même après le délai : un réessai réussit. Pas d’historique des modifications.
+- Erreurs, dans l’ordre : `400` « Identifiant de discussion invalide. » ; `400` « Identifiant de message invalide. » ; `400` « Le message doit contenir entre 1 et 2 000 caractères. » ; `404` « Discussion introuvable. » ; `404` `{ "error": "Message introuvable.", "code": "MESSAGE_NOT_FOUND" }` (identifiant inconnu, d’un autre groupe, antérieur à l’arrivée du lecteur, message d’un autre membre ou événement) ; `409` `{ "error": "Ce message a été supprimé.", "code": "MESSAGE_DELETED" }` ; `409` `{ "error": "Le délai de 15 minutes pour modifier ce message est passé.", "code": "EDIT_WINDOW_CLOSED" }`.
+- Débit : 60 par minute. Corps : 16 Kio au plus. Les autres membres voient le nouveau texte au relevé suivant de la page la plus récente.
+
+### `DELETE /api/group-chats/:groupId/messages/:messageId`
+
+- Membre, auteur du message. `204` sans corps. Supprime le message pour tout le monde, sans limite de temps : il reste à sa place, `"text": "Message supprimé"` et `"deleted": true`, et son texte et sa cible sont effacés de la base. Idempotent : un message déjà supprimé donne aussi `204`. S’il n’était pas lu, il sort des non-lus des autres membres.
+- Mêmes conditions que la modification, sans le délai. Erreurs, dans l’ordre : `400` « Identifiant de discussion invalide. » ; `400` « Identifiant de message invalide. » ; `404` « Discussion introuvable. » ; `404` `MESSAGE_NOT_FOUND`.
+- Débit : 60 par minute. Envoyer la requête sans corps ni `Content-Type`.
 
 ### `PUT /api/group-chats/:groupId/read-state`
 
@@ -724,7 +786,7 @@ Groupe : `3f6d2a1b-8c4e-4b7a-9d2f-6e1c0b5a4d39`, créé avec `clientGroupId` `c2
 - **Création** : choisir de 2 à 24 joueurs dans `GET /api/friends/mutual` et un nom de 1 à 60 caractères. Tirer un `clientGroupId` (UUID v4, comme `clientMessageId`) pour un contenu donné : le garder pour réessayer après une erreur réseau, un `5xx` ou un `429`, et en tirer un nouveau dès que le nom ou la sélection change, ainsi qu’après un `201`.
 - **Discussion** : relire la page la plus récente (sans `before`) toutes les 5 s quand l’écran est visible, et la fusionner par identifiant en gardant l’ordre de l’API, comme `mergeLatest` dans la conversation 1 à 1 ; charger l’historique plus ancien avec `before=nextCursor`.
 - **Repère de lecture** : envoyer comme `through` le dernier message de la page la plus récente quand le bas de la discussion est visible, puis relire la pastille. Ignorer tout `404` de cette route : le relevé suivant dira si la discussion a disparu.
-- **Envoi** : garder `clientMessageId` et le texte ensemble jusqu’à la réponse, et réessayer avec la même paire après une erreur réseau, un `5xx` ou un `429`. `400`, `404` et `409` sont des refus durables, sans réessai automatique. Avant l’envoi d’un nom ou d’un message, remplacer chaque tabulation par une espace : l’API refuse tout autre caractère de contrôle que le saut de ligne.
+- **Envoi** : garder `clientMessageId`, le texte et `replyToId` ensemble jusqu’à la réponse, et réessayer avec les mêmes valeurs après une erreur réseau, un `5xx` ou un `429`. `400`, `404` et `409` sont des refus durables, sans réessai automatique. Avant l’envoi d’un nom ou d’un message, remplacer chaque tabulation par une espace : l’API refuse tout autre caractère de contrôle que le saut de ligne.
 - **Discussion disparue** : un `404` « Discussion introuvable. » (départ depuis un autre appareil, groupe supprimé) ferme la discussion ou ses informations, abandonne les envois en attente de ce groupe et recharge la liste des groupes.
 - **Départ** : demander confirmation ; `204`, ou `404` pour un départ déjà fait, abandonne les envois en attente de ce groupe et ramène à l’onglet Groupes.
 - **Textes** : l’application affiche ses propres messages d’erreur, au tutoiement, choisis d’après le statut et, si besoin, le message exact de l’API. Libellés : « Groupes », « Groupe », « Membres », « Créer un groupe », « Ajouter des amis », « Quitter le groupe » ; jamais « Équipe », réservé aux équipes (#150).
@@ -757,8 +819,13 @@ const messagesQuery = z.strictObject({
 const sendMessageBody = z.strictObject({
   clientMessageId: identifier,
   text: z.string().trim().refine(isValidGroupChatMessageText),
+  replyToId: identifier.nullish().transform((value) => value ?? undefined), // facultatif
 });
 const readStateBody = z.strictObject({ through: identifier });
+
+// Modification et suppression : `groupId` d’abord (« Identifiant de discussion invalide. »), puis `messageId`.
+const messageParams = z.object({ groupId: z.string(), messageId: identifier });
+const editMessageBody = z.strictObject({ text: z.string().trim().refine(isValidGroupChatMessageText) });
 ```
 
 # Accomplissements du joueur

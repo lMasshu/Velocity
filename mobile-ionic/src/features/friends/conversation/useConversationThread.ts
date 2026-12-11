@@ -11,12 +11,21 @@ import {
   pushMessageEvent,
   type PushMessage,
 } from "../../../services/androidPush";
+import { messageRefusalOf, messageRefusalText } from "./messageActions";
 
 /** Relevé de la page la plus récente tant que l’écran est visible. */
 const REFRESH_MS = 5000;
 /** Distance au bas de l’historique (px) sous laquelle le lecteur est considéré en bas. */
 const BOTTOM_THRESHOLD_PX = 48;
 const UNCONFIRMED = "Message non confirmé. Réessaie l’envoi.";
+const EDIT_FAILED = "Modification non enregistrée. Réessaie.";
+const DELETE_FAILED = "Impossible de supprimer le message. Réessaie.";
+/**
+ * Un envoi en échec garde son couple et sa citation jusqu’au réessai : en changer ferait partir
+ * le même texte sous un nouveau couple, en double si le premier envoi avait abouti.
+ */
+const RETRY_PENDING =
+  "Réessaie d’abord l’envoi en échec, ou modifie son texte.";
 
 /** Page d’une conversation : messages du plus ancien au plus récent, dans l’ordre de l’API. */
 export interface ConversationPage<M> {
@@ -25,14 +34,45 @@ export interface ConversationPage<M> {
   nextCursor: string | null;
 }
 
-/** Message à envoyer : le même couple repart à chaque réessai, pour que le serveur le dédoublonne. */
+/**
+ * Message à envoyer : le même couple (avec sa cible de réponse) repart à chaque réessai, pour
+ * que le serveur le dédoublonne.
+ */
 export interface ConversationSubmission {
   clientMessageId: string;
   text: string;
+  /** Message auquel celui-ci répond ; absent hors réponse. */
+  replyToId?: string;
 }
 
-/** Requête qui a reçu l’erreur : lecture d’une page, envoi ou repère de lecture. */
-export type ConversationOperation = "load" | "send" | "read";
+/**
+ * Requête qui a reçu l’erreur : lecture d’une page, envoi, repère de lecture, modification
+ * ou suppression d’un message.
+ */
+export type ConversationOperation =
+  "load" | "send" | "read" | "edit" | "delete";
+
+/** Message auquel le prochain envoi répond, présenté au-dessus du champ. */
+export interface ConversationReplyTarget {
+  id: string;
+  /** « Toi » ou le pseudo de l’auteur du message cité. */
+  authorName: string;
+  /** Texte du message cité. */
+  text: string;
+}
+
+/** Message en cours de modification : son texte d’origine préremplit le champ. */
+export interface ConversationEditTarget {
+  id: string;
+  text: string;
+}
+
+/** Saisie mise de côté pendant une modification, rendue à sa fin. */
+interface SavedCompose {
+  draft: string;
+  reply: ConversationReplyTarget | null;
+  failed: ConversationSubmission | null;
+}
 
 /**
  * Accès d’une conversation à l’API : privée ou de groupe.
@@ -52,17 +92,29 @@ export interface ConversationSource<M extends { id: string }> {
   ): Promise<unknown>;
   /** Avance le repère de lecture jusqu’à ce message. */
   markRead(through: string, signal: AbortSignal): Promise<unknown>;
+  /** Modifie un de mes messages et renvoie le message enregistré. */
+  edit(messageId: string, text: string, signal: AbortSignal): Promise<M>;
+  /** Supprime un de mes messages pour tout le monde. */
+  remove(messageId: string, signal: AbortSignal): Promise<unknown>;
+  /**
+   * Le message tel que l’API le renverra une fois supprimé : il remplace aussitôt l’original,
+   * y compris dans une page plus ancienne que le relevé ne relit pas.
+   */
+  asDeleted(message: M): M;
   /**
    * Refus durable qui ferme la conversation (historique et saisie masqués) : texte à
    * afficher, ou null pour une erreur passagère, à réessayer, ou à ignorer pour le repère.
+   * Les refus propres à un message (`MESSAGE_NOT_FOUND`, `EDIT_WINDOW_CLOSED`,
+   * `MESSAGE_DELETED`, `REPLY_UNAVAILABLE`) sont traités avant, sans passer par elle.
    */
   refusal(error: unknown, operation: ConversationOperation): string | null;
   /**
-   * Refus durable d’un seul message, conversation ouverte : texte à afficher, ou null.
-   * Le couple est abandonné et le prochain envoi en tire un nouveau. Sans cette fonction,
-   * tout échec d’envoi qui ne ferme pas la conversation se réessaie avec le même couple.
+   * Refus durable d’un seul message envoyé ou modifié, conversation ouverte : texte à
+   * afficher, ou null. À l’envoi, le couple est abandonné et le prochain envoi en tire un
+   * nouveau. Sans cette fonction, tout échec d’envoi qui ne ferme pas la conversation se
+   * réessaie avec le même couple.
    */
-  rejection?(error: unknown): string | null;
+  rejection?(error: unknown, operation: "send" | "edit"): string | null;
   /**
    * Conversation privée : une notification push de ce joueur relance la lecture.
    * Absent pour un groupe, qui n’écoute pas les notifications push.
@@ -92,12 +144,30 @@ export interface ConversationThreadState<M> {
   draft: string;
   /** Change le brouillon et oublie l’échec précédent. */
   changeDraft: (value: string) => void;
+  /** Envoi ou modification en cours. */
   sending: boolean;
   /** Le dernier envoi a échoué : le prochain repart avec le même couple. */
   failed: boolean;
+  /** Échec du dernier envoi, de la dernière modification ou suppression. */
   sendError: string | null;
-  /** Envoie le brouillon ; sans effet s’il est vide ou pendant un autre envoi. */
+  /**
+   * Envoie le brouillon, en réponse à `reply` s’il y en a une, ou enregistre la modification
+   * en cours ; sans effet s’il est vide ou pendant un autre envoi.
+   */
   send: () => Promise<void>;
+  /** Message auquel le prochain envoi répond. */
+  reply: ConversationReplyTarget | null;
+  /** Répond à ce message (quitte une modification en cours). */
+  startReply: (target: ConversationReplyTarget) => void;
+  cancelReply: () => void;
+  /** Message en cours de modification. */
+  editing: ConversationEditTarget | null;
+  /** Préremplit le champ avec ce message ; le brouillon en cours est rendu à la fin. */
+  startEdit: (target: ConversationEditTarget) => void;
+  /** Quitte la modification et rend le brouillon d’avant. */
+  cancelEdit: () => void;
+  /** Supprime ce message pour tout le monde. */
+  remove: (messageId: string) => Promise<void>;
 }
 
 /** Ajoute la page la plus récente à l’historique chargé, sans perdre les pages précédentes. */
@@ -134,6 +204,12 @@ export function useConversationThread<M extends { id: string }>(
   const [sending, setSending] = useState(false);
   const [paging, setPaging] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
+  const [reply, setReply] = useState<ConversationReplyTarget | null>(null);
+  const [editing, setEditing] = useState<ConversationEditTarget | null>(null);
+  /** Copie d’`editing`, lue après une requête : le rendu qui l’a lancée peut être dépassé. */
+  const editingRef = useRef<ConversationEditTarget | null>(null);
+  const savedCompose = useRef<SavedCompose | null>(null);
+  const removeRequest = useRef<AbortController | null>(null);
   const readRequest = useRef<AbortController | null>(null);
   const pushRefreshPending = useRef(false);
   const sendRequest = useRef<AbortController | null>(null);
@@ -226,6 +302,8 @@ export function useConversationThread<M extends { id: string }>(
       sendRequest.current = null;
       readMarker.current?.abort();
       readMarker.current = null;
+      removeRequest.current?.abort();
+      removeRequest.current = null;
     };
   }, [load, source]);
 
@@ -308,13 +386,156 @@ export function useConversationThread<M extends { id: string }>(
     setSendError(null);
   }, []);
 
+  /** Abandonne la lecture en cours et relit la page la plus récente. */
+  const reloadLatest = useCallback((): void => {
+    readRequest.current?.abort();
+    readRequest.current = null;
+    setPaging(false);
+    void load();
+  }, [load]);
+
+  /** Remplace un message chargé, où qu’il soit dans l’historique. */
+  const replaceMessage = useCallback(
+    (id: string, update: (message: M) => M) => {
+      setPage((current) =>
+        current
+          ? {
+              ...current,
+              messages: current.messages.map((message) =>
+                message.id === id ? update(message) : message,
+              ),
+            }
+          : current,
+      );
+    },
+    [],
+  );
+
+  const updateEditing = useCallback((target: ConversationEditTarget | null) => {
+    editingRef.current = target;
+    setEditing(target);
+  }, []);
+
+  /** Quitte la modification et rend la saisie mise de côté (brouillon, réponse, échec). */
+  const finishEdit = useCallback((): void => {
+    const saved = savedCompose.current;
+    savedCompose.current = null;
+    updateEditing(null);
+    setDraft(saved?.draft ?? "");
+    setReply(saved?.reply ?? null);
+    setFailed(saved?.failed ?? null);
+  }, [updateEditing]);
+
+  const cancelEdit = useCallback((): void => {
+    if (!editingRef.current || sendRequest.current) return;
+    finishEdit();
+    setSendError(null);
+  }, [finishEdit]);
+
+  const startEdit = useCallback(
+    (target: ConversationEditTarget): void => {
+      if (sendRequest.current) return;
+      // Une modification qui en remplace une autre garde la saisie mise de côté par la première.
+      if (!editingRef.current) {
+        savedCompose.current = { draft, reply, failed };
+      }
+      updateEditing(target);
+      setDraft(target.text);
+      setReply(null);
+      setFailed(null);
+      setSendError(null);
+    },
+    [draft, failed, reply, updateEditing],
+  );
+
+  const startReply = useCallback(
+    (target: ConversationReplyTarget): void => {
+      if (sendRequest.current) return;
+      // Une modification en cours a mis de côté l’éventuel envoi en échec : il revient avec elle.
+      const pending = editingRef.current
+        ? (savedCompose.current?.failed ?? null)
+        : failed;
+      if (editingRef.current) finishEdit();
+      if (pending) {
+        setSendError(RETRY_PENDING);
+        return;
+      }
+      setReply(target);
+      setSendError(null);
+    },
+    [failed, finishEdit],
+  );
+
+  const cancelReply = useCallback((): void => {
+    if (sendRequest.current) return;
+    if (failed) {
+      setSendError(RETRY_PENDING);
+      return;
+    }
+    setReply(null);
+    setSendError(null);
+  }, [failed]);
+
+  async function saveEdit(
+    target: ConversationEditTarget,
+    text: string,
+  ): Promise<void> {
+    // Texte inchangé : rien à enregistrer, la mention « Modifié » n’apparaît pas.
+    if (text === target.text.trim()) {
+      finishEdit();
+      setSendError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    sendRequest.current = controller;
+    setSending(true);
+    setSendError(null);
+    try {
+      const saved = await source.edit(target.id, text, controller.signal);
+      if (controller.signal.aborted) return;
+      replaceMessage(target.id, () => saved);
+      finishEdit();
+      reloadLatest();
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const refused = messageRefusalOf(error);
+      if (refused) {
+        // Délai passé, message supprimé ou disparu : la modification ne peut plus aboutir.
+        finishEdit();
+        setSendError(messageRefusalText(refused));
+        reloadLatest();
+        return;
+      }
+      const refusal = source.refusal(error, "edit");
+      if (refusal) {
+        deny(refusal);
+        return;
+      }
+      setSendError(source.rejection?.(error, "edit") ?? EDIT_FAILED);
+    } finally {
+      if (sendRequest.current === controller) {
+        sendRequest.current = null;
+        setSending(false);
+      }
+    }
+  }
+
   async function send(): Promise<void> {
     const text = draft.trim();
     // `sending` couvre l'instant entre la réponse et l'affichage du champ vidé : ce rendu voit
     // encore l'ancien texte alors que `sendRequest` est déjà libéré.
     if (!text || denied || sending || sendRequest.current) return;
+    if (editing) {
+      await saveEdit(editing, text);
+      return;
+    }
 
-    const submission = failed ?? { clientMessageId: crypto.randomUUID(), text };
+    const submission = failed ?? {
+      clientMessageId: crypto.randomUUID(),
+      text,
+      ...(reply ? { replyToId: reply.id } : {}),
+    };
     const controller = new AbortController();
     sendRequest.current = controller;
     setSending(true);
@@ -324,13 +545,21 @@ export function useConversationThread<M extends { id: string }>(
       if (controller.signal.aborted) return;
       setDraft("");
       setFailed(null);
+      setReply(null);
       setAtBottom(true);
-      readRequest.current?.abort();
-      readRequest.current = null;
-      setPaging(false);
-      void load();
+      reloadLatest();
     } catch (error) {
       if (controller.signal.aborted) return;
+      const refused = messageRefusalOf(error);
+      if (refused) {
+        // La cible de la réponse a disparu : la citation s'en va, le brouillon reste, et le
+        // prochain envoi part sans réponse, avec un nouveau couple.
+        if (refused === "REPLY_UNAVAILABLE") setReply(null);
+        setFailed(null);
+        setSendError(messageRefusalText(refused));
+        reloadLatest();
+        return;
+      }
       const refusal = source.refusal(error, "send");
       if (refusal) {
         setFailed(submission);
@@ -340,7 +569,7 @@ export function useConversationThread<M extends { id: string }>(
         deny(refusal);
         return;
       }
-      const rejection = source.rejection?.(error) ?? null;
+      const rejection = source.rejection?.(error, "send") ?? null;
       // Message refusé pour lui-même : le brouillon reste, le prochain envoi tire un nouveau couple.
       setFailed(rejection ? null : submission);
       setSendError(rejection ?? UNCONFIRMED);
@@ -349,6 +578,37 @@ export function useConversationThread<M extends { id: string }>(
         sendRequest.current = null;
         setSending(false);
       }
+    }
+  }
+
+  async function remove(messageId: string): Promise<void> {
+    if (denied || removeRequest.current) return;
+
+    const controller = new AbortController();
+    removeRequest.current = controller;
+    setSendError(null);
+    try {
+      await source.remove(messageId, controller.signal);
+      if (controller.signal.aborted) return;
+      replaceMessage(messageId, (message) => source.asDeleted(message));
+      setReply((current) => (current?.id === messageId ? null : current));
+      if (editingRef.current?.id === messageId && !sendRequest.current) {
+        finishEdit();
+      }
+      reloadLatest();
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const refused = messageRefusalOf(error);
+      if (refused) {
+        setSendError(messageRefusalText(refused));
+        reloadLatest();
+        return;
+      }
+      const refusal = source.refusal(error, "delete");
+      if (refusal) deny(refusal);
+      else setSendError(DELETE_FAILED);
+    } finally {
+      if (removeRequest.current === controller) removeRequest.current = null;
     }
   }
 
@@ -368,5 +628,12 @@ export function useConversationThread<M extends { id: string }>(
     failed: failed !== null,
     sendError,
     send,
+    reply,
+    startReply,
+    cancelReply,
+    editing,
+    startEdit,
+    cancelEdit,
+    remove,
   };
 }

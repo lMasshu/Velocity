@@ -165,6 +165,9 @@ describe("liste des groupes de l'écran Messages", () => {
           text: "J’arrive",
           target: null,
           createdAt: "2026-12-06T08:00:00.000Z",
+          editedAt: null,
+          deleted: false,
+          replyTo: null,
         },
       }),
     ]);

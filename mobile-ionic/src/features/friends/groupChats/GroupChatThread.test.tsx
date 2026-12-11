@@ -92,6 +92,9 @@ const FROM_LEA: GroupChatTextMessageDto = {
   text: "Départ du parc à 9 h",
   target: null,
   createdAt: "2026-12-06T08:02:00.000Z",
+  editedAt: null,
+  deleted: false,
+  replyTo: null,
 };
 const LEFT: GroupChatMessageDto = {
   id: "m-left",
@@ -116,6 +119,9 @@ const FROM_ME: GroupChatTextMessageDto = {
   text: "J’arrive !",
   target: null,
   createdAt: "2026-12-06T08:05:00.000Z",
+  editedAt: null,
+  deleted: false,
+  replyTo: null,
 };
 
 const PATH = `/messages/groupes/${GROUP_ID}`;
