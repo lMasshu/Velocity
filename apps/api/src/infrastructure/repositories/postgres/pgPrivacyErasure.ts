@@ -84,6 +84,14 @@ export class PgPrivacyErasure {
         'DELETE FROM privacy_requests WHERE player_id = $1 AND id IS DISTINCT FROM $2::uuid',
         [playerId, requestId ?? null],
       );
+      // Discussions dont il est le dernier membre : supprimées comme à son départ (leave), sinon
+      // elles resteraient sans membre, avec les messages des anciens membres que plus personne ne lit.
+      await client.query(
+        `DELETE FROM group_chats g
+          WHERE EXISTS (SELECT 1 FROM group_chat_members m WHERE m.group_id = g.id AND m.player_id = $1)
+            AND NOT EXISTS (SELECT 1 FROM group_chat_members m WHERE m.group_id = g.id AND m.player_id <> $1)`,
+        [playerId],
+      );
       const deleted = await client.query(
         'DELETE FROM players WHERE id = $1 AND privacy_erasure_pending', [playerId],
       );

@@ -179,6 +179,54 @@ describe("App (connexion obligatoire)", () => {
     );
   });
 
+  it("ouvre le nouveau message, onglets masqués", async () => {
+    localStorage.setItem(TOKEN_KEY, "jeton-valide");
+    window.history.replaceState({}, "", "/messages/groupes/nouveau");
+    vi.spyOn(apiClient, "getCurrentPlayer").mockResolvedValue(TEST_PLAYER);
+    const getMutualFriends = vi
+      .spyOn(apiClient, "getMutualFriends")
+      .mockResolvedValue([]);
+
+    const { container } = render(<App />);
+
+    expect(
+      await screen.findByRole(
+        "heading",
+        { name: "Aucun ami réciproque" },
+        APP_BOOT,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Nouveau message")).toBeInTheDocument();
+    expect(getMutualFriends).toHaveBeenCalled();
+    expect(container.querySelector("ion-tab-bar")).toHaveClass(
+      "tab-bar-hidden",
+    );
+  });
+
+  it("ouvre la discussion d'un groupe plutôt que le nouveau message, onglets masqués", async () => {
+    const groupId = "44444444-4444-4444-8444-444444444444";
+    localStorage.setItem(TOKEN_KEY, "jeton-valide");
+    window.history.replaceState({}, "", `/messages/groupes/${groupId}`);
+    vi.spyOn(apiClient, "getCurrentPlayer").mockResolvedValue(TEST_PLAYER);
+    const getMutualFriends = vi.spyOn(apiClient, "getMutualFriends");
+
+    const { container } = render(<App />);
+
+    expect(
+      await screen.findByRole(
+        "button",
+        { name: "Retour aux groupes" },
+        APP_BOOT,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Groupe")).toBeInTheDocument();
+    expect(screen.queryByText("Nouveau message")).toBeNull();
+    expect(getMutualFriends).not.toHaveBeenCalled();
+    expect(container.querySelector("ion-tab-bar")).toHaveClass(
+      "tab-bar-hidden",
+    );
+  });
+
   it("ouvre l'Accueil après la connexion, même depuis une autre page", async () => {
     vi.spyOn(apiClient, "login").mockResolvedValue({
       token: "jeton-neuf",

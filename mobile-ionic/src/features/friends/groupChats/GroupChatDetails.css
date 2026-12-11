@@ -1,0 +1,339 @@
+/* --------------------------------------------------------------------------
+   Discussion d'un groupe et ses infos : en-tête, écran d'une discussion
+   disparue, nom, membres, ajout d'amis et départ. Les champs et les messages
+   reprennent GroupChats.css. Cibles tactiles de 44 px au moins.
+   -------------------------------------------------------------------------- */
+
+/* --------------------------------------------------------------------------
+   En-tête de la discussion : le nom et le nombre de membres ouvrent les infos.
+   -------------------------------------------------------------------------- */
+
+.group-chat-header {
+  display: inline-grid;
+  align-content: center;
+  max-width: 100%;
+  min-height: 44px;
+  line-height: 1.2;
+  color: var(--sq-text-main);
+  text-decoration: none;
+  border-radius: var(--sq-radius-md);
+}
+
+.group-chat-header-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-chat-header-count {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--sq-text-secondary);
+}
+
+.group-chat-header-action {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 1.45rem;
+  color: var(--sq-text-main);
+  border-radius: 50%;
+}
+
+.group-chat-header:focus-visible,
+.group-chat-header-action:focus-visible {
+  outline: 2px solid var(--sq-color-primary);
+  outline-offset: 2px;
+}
+
+/* Chargement de la discussion ou des infos. */
+.group-chat-loading {
+  display: grid;
+  gap: 12px;
+  width: min(calc(100% - 32px), 34rem);
+  margin: 20px auto;
+}
+
+.group-chat-loading p {
+  margin: 0;
+  color: var(--sq-text-secondary);
+}
+
+/* Discussion disparue : l'écran remplace la discussion ou les infos. */
+.group-chat-unavailable {
+  padding-block: 40px;
+}
+
+/* --------------------------------------------------------------------------
+   Infos du groupe
+   -------------------------------------------------------------------------- */
+
+.group-chat-info {
+  display: grid;
+  gap: 26px;
+  width: min(calc(100% - 24px), 44rem);
+  margin-inline: auto;
+  padding-block: 18px max(28px, env(safe-area-inset-bottom));
+}
+
+.group-chat-identity {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.group-chat-identity-name {
+  max-width: 100%;
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--sq-text-main);
+  overflow-wrap: anywhere;
+}
+
+.group-chat-identity-facts {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--sq-text-secondary);
+}
+
+.group-chat-info-section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.group-chat-rename {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Confirmation (fond d'accent), à côté des erreurs de GroupChats.css. */
+.group-chat-status {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  color: var(--sq-text-main);
+  background: var(--sq-green-athletic-bg);
+  border: 1px solid var(--sq-border-highlight);
+  border-radius: var(--sq-radius-md);
+}
+
+.group-chat-submit {
+  min-height: 48px;
+}
+
+.group-chat-submit[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.group-chat-submit:focus-visible,
+.group-chat-add-toggle:focus-visible,
+.group-chat-secondary:focus-visible,
+.group-chat-danger-button:focus-visible {
+  outline: 3px solid var(--sq-border-highlight);
+  outline-offset: 2px;
+}
+
+/* --------------------------------------------------------------------------
+   Membres : une ligne par membre visible, lien vers son profil sauf pour moi.
+   -------------------------------------------------------------------------- */
+
+.group-chat-members {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-xl);
+}
+
+.group-chat-members li + li {
+  border-top: 1px solid var(--sq-border);
+}
+
+.group-chat-member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 14px;
+  color: var(--sq-text-main);
+  text-decoration: none;
+  border-radius: var(--sq-radius-lg);
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: hover) {
+  a.group-chat-member:hover {
+    background: var(--sq-surface-card-hover);
+  }
+}
+
+a.group-chat-member:focus-visible {
+  outline: 2px solid var(--sq-color-primary);
+  outline-offset: -2px;
+}
+
+.group-chat-member-avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  font-weight: 700;
+  background: var(--sq-surface-card-subtle);
+  border-radius: 50%;
+}
+
+.group-chat-member-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.group-chat-member-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.group-chat-member-username {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-chat-member-me {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--sq-text-secondary);
+}
+
+.group-chat-member-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.8rem;
+  color: var(--sq-text-secondary);
+}
+
+.group-chat-member-chevron {
+  flex-shrink: 0;
+  font-size: 1.1rem;
+  color: var(--sq-text-secondary);
+}
+
+/* --------------------------------------------------------------------------
+   Ajout d'amis : un bouton qui ouvre le choix, sous le titre des membres.
+   -------------------------------------------------------------------------- */
+
+.group-chat-add {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.group-chat-add-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 16px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--sq-accent-text);
+  text-align: start;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-xl);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.group-chat-add-toggle ion-icon {
+  flex-shrink: 0;
+  font-size: 1.3rem;
+}
+
+.group-chat-add-toggle[aria-disabled="true"] {
+  color: var(--sq-text-secondary);
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  .group-chat-add-toggle:not([aria-disabled="true"]):hover {
+    background: var(--sq-surface-card-hover);
+  }
+}
+
+.group-chat-add-panel {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-xl);
+}
+
+.group-chat-add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.group-chat-add-actions .group-chat-submit {
+  flex: 1 1 12rem;
+}
+
+.group-chat-secondary {
+  min-height: 48px;
+}
+
+/* --------------------------------------------------------------------------
+   Départ
+   -------------------------------------------------------------------------- */
+
+.group-chat-leave {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.group-chat-danger-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 18px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--sq-text-main);
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-danger-raid);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.group-chat-danger-button ion-icon {
+  font-size: 1.15rem;
+}
+
+.group-chat-danger-button[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

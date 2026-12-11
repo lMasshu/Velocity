@@ -327,8 +327,8 @@ describe('conversations privées entre joueurs', () => {
 
     expect((await app.inject({ url: '/api/messages/inbox' })).statusCode).toBe(401);
     expect((await app.inject({ url: '/api/messages/unread-count' })).statusCode).toBe(401);
-    expect((await unread(alice)).json()).toEqual({ unreadCount: 0 });
-    expect((await unread(bob)).json()).toEqual({ unreadCount: 3 });
+    expect((await unread(alice)).json()).toEqual({ unreadCount: 0, groupUnreadCount: 0 });
+    expect((await unread(bob)).json()).toEqual({ unreadCount: 3, groupUnreadCount: 0 });
     const firstPage = (await inbox(bob, '?limit=1')).json();
     expect(firstPage).toMatchObject({
       conversations: [{ peer: { id: camille.playerId }, lastMessage: another, unreadCount: 1 }],
@@ -365,10 +365,10 @@ describe('conversations privées entre joueurs', () => {
     expect((await read(bob, alice, another.id)).statusCode).toBe(404);
     expect((await read(bob, alice, first.id)).statusCode).toBe(204);
     expect((await read(bob, alice, first.id)).statusCode).toBe(204);
-    expect((await unread(bob)).json()).toEqual({ unreadCount: 1 });
+    expect((await unread(bob)).json()).toEqual({ unreadCount: 1, groupUnreadCount: 0 });
 
     await app.inject({ method: 'DELETE', url: profileUrl(bob), headers: alice.headers });
-    expect((await unread(bob)).json()).toEqual({ unreadCount: 0 });
+    expect((await unread(bob)).json()).toEqual({ unreadCount: 0, groupUnreadCount: 0 });
     expect((await inbox(bob)).json().conversations).toHaveLength(0);
   });
 
@@ -550,7 +550,7 @@ describe('comptes sanctionnés : profil, trophées et conversations', () => {
     expect(inbox.conversations).toEqual([
       expect.objectContaining({ peer: expect.objectContaining({ id: pairs.echue.playerId }), unreadCount: 1 }),
     ]);
-    expect((await get('/api/messages/unread-count', alice)).json()).toEqual({ unreadCount: 1 });
+    expect((await get('/api/messages/unread-count', alice)).json()).toEqual({ unreadCount: 1, groupUnreadCount: 0 });
     const nextPage = (await get(`/api/messages/inbox?before=${firstPage.nextCursor}&limit=1`, alice)).json();
     expect(nextPage).toEqual({
       conversations: [
@@ -580,7 +580,7 @@ describe('comptes sanctionnés : profil, trophées et conversations', () => {
 
     expect((await get('/api/friends', alice)).json().friends).toEqual([]);
     expect((await get('/api/messages/inbox', alice)).json().conversations).toEqual([]);
-    expect((await get('/api/messages/unread-count', alice)).json()).toEqual({ unreadCount: 0 });
+    expect((await get('/api/messages/unread-count', alice)).json()).toEqual({ unreadCount: 0, groupUnreadCount: 0 });
     expect((await get('/api/notifications', alice)).json()).toEqual({ unreadCount: 0, notifications: [] });
     const refused = await app.inject({
       method: 'POST',
@@ -597,7 +597,7 @@ describe('comptes sanctionnés : profil, trophées et conversations', () => {
     expect((await get('/api/messages/inbox', alice)).json().conversations).toEqual([
       expect.objectContaining({ peer: expect.objectContaining({ id: bob.playerId }), lastMessage: message, unreadCount: 1 }),
     ]);
-    expect((await get('/api/messages/unread-count', alice)).json()).toEqual({ unreadCount: 1 });
+    expect((await get('/api/messages/unread-count', alice)).json()).toEqual({ unreadCount: 1, groupUnreadCount: 0 });
     expect((await get('/api/notifications', alice)).json()).toMatchObject({
       unreadCount: 1,
       notifications: [{ actor: { id: bob.playerId } }],
