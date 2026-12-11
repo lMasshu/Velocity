@@ -68,9 +68,10 @@ describe("conversation individuelle", () => {
     expect(items[1]).toHaveTextContent(second.text);
     expect(items[0]).toHaveAttribute("data-message-side", "own");
     expect(items[1]).toHaveAttribute("data-message-side", "received");
-    expect(within(items[0]).getByText("Toi")).toHaveClass("friend-chat-author");
+    // Comme sur Instagram, les noms ne se lisent qu’avec un lecteur d’écran.
+    expect(within(items[0]).getByText("Toi")).toHaveClass("sq-visually-hidden");
     expect(within(items[1]).getByText(peer.username)).toHaveClass(
-      "friend-chat-author",
+      "sq-visually-hidden",
     );
     await waitFor(() =>
       expect(apiClient.markPrivateMessagesRead).toHaveBeenCalledWith(
@@ -79,6 +80,139 @@ describe("conversation individuelle", () => {
         expect.any(AbortSignal),
       ),
     );
+  });
+
+  it("regroupe les messages façon Instagram et date les longues pauses", async () => {
+    // Dates en heure locale : le jour d’un message se lit dans le fuseau de l’appareil.
+    const at = (
+      text: string,
+      senderId: string,
+      date: Date,
+    ): PrivateMessageDto => ({
+      id: text,
+      senderId,
+      text,
+      createdAt: date.toISOString(),
+    });
+    const on30 = (hour: number, minute: number) =>
+      new Date(2026, 10, 30, hour, minute);
+    const messages = [
+      at("Prêt ?", peer.id, on30(11, 0)),
+      at("On part du parc", peer.id, on30(11, 4)),
+      at("Tu es rentré ?", peer.id, on30(12, 30)),
+      at("Oui, à l’instant", "moi", on30(12, 31)),
+      at("Belle sortie", "moi", on30(12, 37)),
+      at("Bonne nuit", "moi", on30(23, 58)),
+      // Trois minutes plus tard, mais le lendemain : un nouveau groupe, daté.
+      at("Déjà minuit", "moi", new Date(2026, 11, 1, 0, 1)),
+    ];
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages,
+      nextCursor: null,
+    });
+    render(<FriendConversation myId="moi" peer={peer} />);
+
+    const history = await screen.findByRole("list", {
+      name: "Messages de la conversation",
+    });
+    const items = within(history)
+      .getAllByRole("listitem")
+      .filter((item) => item.hasAttribute("data-message-side"));
+    // Plus de 5 minutes d’écart, ou un autre auteur : un nouveau groupe.
+    expect(
+      items.map((item) => item.classList.contains("friend-chat-group-start")),
+    ).toEqual([true, false, true, true, true, true, true]);
+    expect(
+      items.map((item) => item.classList.contains("friend-chat-group-end")),
+    ).toEqual([false, true, true, true, true, true, true]);
+    // Repères centrés : la date et l’heure au premier message d’un jour, l’heure seule
+    // après une pause d’au moins une heure, masquée aux lecteurs d’écran qui lisent déjà
+    // celle de chaque message. Ni nom ni heure sous les bulles, sauf pour ces lecteurs.
+    const dayTime = new Intl.DateTimeFormat("fr-FR", {
+      dateStyle: "long",
+      timeStyle: "short",
+    });
+    const time = new Intl.DateTimeFormat("fr-FR", { timeStyle: "short" });
+    const dateOf = (index: number) => new Date(messages[index].createdAt);
+    const separators = Array.from(
+      history.querySelectorAll(".friend-chat-date"),
+      (separator) => ({
+        text: separator.textContent,
+        hidden: separator.getAttribute("aria-hidden") === "true",
+      }),
+    );
+    expect(separators).toEqual([
+      { text: dayTime.format(dateOf(0)), hidden: false },
+      { text: time.format(dateOf(2)), hidden: true },
+      { text: time.format(dateOf(5)), hidden: true },
+      { text: dayTime.format(dateOf(6)), hidden: false },
+    ]);
+    for (const item of items) {
+      expect(within(item).getByText(/^(Toi|Léa)$/)).toHaveClass(
+        "sq-visually-hidden",
+      );
+      expect(item.querySelector("time")).toHaveClass("sq-visually-hidden");
+    }
+  });
+
+  it("affiche « Vu » sous mon dernier message une fois lu, et seulement là", async () => {
+    const load = vi.spyOn(apiClient, "getPrivateMessages");
+    const third: PrivateMessageDto = {
+      id: "troisieme",
+      senderId: "moi",
+      text: "Départ à 9 h ?",
+      createdAt: "2026-11-30T10:00:30.000Z",
+    };
+    // Rangs des messages sous lesquels « Vu » s’affiche.
+    const show = async (messages: PrivateMessageDto[]) => {
+      load.mockResolvedValue({ messages, nextCursor: null });
+      const view = render(<FriendConversation myId="moi" peer={peer} />);
+      await screen.findByText(messages[0].text);
+      const seenUnder = screen
+        .getAllByRole("listitem")
+        .filter((item) => item.hasAttribute("data-message-side"))
+        .flatMap((item, index) =>
+          within(item).queryByText("Vu") ? [index] : [],
+        );
+      view.unmount();
+      return seenUnder;
+    };
+
+    expect(await show([{ ...first, seen: false }])).toEqual([]);
+    expect(await show([{ ...first, seen: true }])).toEqual([0]);
+    // Deux de mes messages lus : un seul « Vu », sous le dernier.
+    expect(
+      await show([
+        { ...first, seen: true },
+        { ...third, seen: true },
+      ]),
+    ).toEqual([1]);
+    // Une réponse arrivée après : le « Vu » n’a plus lieu d’être.
+    expect(await show([{ ...first, seen: true }, second])).toEqual([]);
+  });
+
+  it("fait apparaître « Vu » au rafraîchissement suivant, sans rouvrir la conversation", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.spyOn(apiClient, "getPrivateMessages")
+        .mockResolvedValueOnce({
+          messages: [{ ...first, seen: false }],
+          nextCursor: null,
+        })
+        .mockResolvedValue({
+          messages: [{ ...first, seen: true }],
+          nextCursor: null,
+        });
+      render(<FriendConversation myId="moi" peer={peer} />);
+      await screen.findByText(first.text);
+      expect(screen.queryByText("Vu")).toBeNull();
+
+      // REFRESH_MS : la conversation ouverte se relit toutes les 5 secondes.
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(await screen.findByText("Vu")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("bloque un message vide et réessaie après une panne avec le même identifiant", async () => {

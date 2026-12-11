@@ -85,8 +85,10 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       });
       expect(typeof response).toBe('object');
       if (typeof response === 'string') throw new Error('Réponse à la conversation non enregistrée.');
-      expect(await reopened.list(bob.id, alice.id, undefined, 10)).toEqual([response, message]);
-      expect(await reopened.list(alice.id, bob.id, response.id, 10)).toEqual([message]);
+      if (typeof message === 'string') throw new Error('Premier message non enregistré.');
+      // « Vu » sur les seuls messages du lecteur, encore non lus.
+      expect(await reopened.list(bob.id, alice.id, undefined, 10)).toEqual([{ ...response, seen: false }, message]);
+      expect(await reopened.list(alice.id, bob.id, response.id, 10)).toEqual([{ ...message, seen: false }]);
       expect(await reopened.list(camille.id, bob.id, undefined, 10)).toBeNull();
       expect(await reopened.countUnread(bob.id)).toBe(1);
       const inbox = await reopened.inbox(bob.id, undefined, 10);
@@ -98,6 +100,8 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
       expect(await reopened.markRead(bob.id, alice.id, response.id)).toBe('marked');
       expect(await writer.countUnread(bob.id)).toBe(0);
       expect(await writer.countUnread(alice.id)).toBe(1);
+      expect((await writer.list(alice.id, bob.id, undefined, 10))?.map((item) => item.seen)).toEqual([undefined, true]);
+      expect((await writer.list(bob.id, alice.id, undefined, 10))?.map((item) => item.seen)).toEqual([false, undefined]);
 
       await social.follow(camille.id, bob.id);
       await social.follow(bob.id, camille.id);

@@ -13,6 +13,8 @@ interface MessageRow {
   sender_id: string;
   body: string;
   created_at: Date;
+  /** Lu par le destinataire, sur les messages du lecteur de la conversation seulement. */
+  seen?: boolean | null;
 }
 
 const FOLLOW_PAIR = `
@@ -27,7 +29,8 @@ const CONVERSATION_PAIR = `
 `;
 
 function toMessage(row: MessageRow): PrivateMessage {
-  return { id: row.id, senderId: row.sender_id, text: row.body, createdAt: row.created_at };
+  const message = { id: row.id, senderId: row.sender_id, text: row.body, createdAt: row.created_at };
+  return typeof row.seen === 'boolean' ? { ...message, seen: row.seen } : message;
 }
 
 export class PgPrivateMessageRepository implements IPrivateMessageRepository {
@@ -123,11 +126,12 @@ export class PgPrivateMessageRepository implements IPrivateMessageRepository {
       `WITH allowed AS (
          SELECT 1 FROM follows WHERE ${FOLLOW_PAIR} HAVING COUNT(*) = 2
        ), conversation AS NOT MATERIALIZED (
-         SELECT id, sender_id, body, created_at, position
+         SELECT id, sender_id, body, created_at, position, read_at
            FROM private_messages
           WHERE ${CONVERSATION_PAIR}
        )
-       SELECT page.id, page.sender_id, page.body, page.created_at
+       SELECT page.id, page.sender_id, page.body, page.created_at,
+              CASE WHEN page.sender_id = $1 THEN page.read_at IS NOT NULL END AS seen
          FROM allowed
          LEFT JOIN LATERAL (
            SELECT * FROM conversation

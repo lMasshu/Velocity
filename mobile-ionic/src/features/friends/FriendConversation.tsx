@@ -29,10 +29,10 @@ const MAX_TEXT_LENGTH = 2000;
 const timeFormat = new Intl.DateTimeFormat("fr-FR", {
   timeStyle: "short",
 });
-const dayFormat = new Intl.DateTimeFormat("fr-FR", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
+// « 9 décembre 2026 à 18:19 »
+const dayTimeFormat = new Intl.DateTimeFormat("fr-FR", {
+  dateStyle: "long",
+  timeStyle: "short",
 });
 
 const NOT_MUTUAL = "Il faut vous suivre mutuellement pour discuter.";
@@ -40,6 +40,55 @@ const NOT_MUTUAL = "Il faut vous suivre mutuellement pour discuter.";
 const UNAVAILABLE = "Cette conversation n’est plus disponible.";
 
 type Submission = { clientMessageId: string; text: string };
+
+/**
+ * Écart au-delà duquel deux messages consécutifs du même joueur forment deux groupes, séparés
+ * par un espace et terminés chacun par l’avatar reçu : sans lui, une conversation reprise des
+ * heures plus tard semblait écrite d’un trait.
+ */
+const GROUP_GAP_MS = 5 * 60 * 1000;
+/** Pause après laquelle l'heure s'affiche, centrée, au-dessus du message qui la suit. */
+const LONG_PAUSE_MS = 60 * 60 * 1000;
+
+type MessageTiming = { senderId: string; createdAt: string };
+type Separator = { text: string; newDay: boolean };
+
+function sameDay(a: MessageTiming, b: MessageTiming): boolean {
+  return (
+    new Date(a.createdAt).toDateString() ===
+    new Date(b.createdAt).toDateString()
+  );
+}
+
+/**
+ * Repère centré au-dessus de `message`, comme sur Instagram : la date et l’heure au premier
+ * message d’un jour, l’heure seule après une longue pause, rien sinon.
+ */
+function separatorFor(
+  previous: MessageTiming | undefined,
+  message: MessageTiming,
+): Separator | null {
+  const date = new Date(message.createdAt);
+  if (!previous || !sameDay(previous, message))
+    return { text: dayTimeFormat.format(date), newDay: true };
+  const pause = Date.parse(message.createdAt) - Date.parse(previous.createdAt);
+  return pause >= LONG_PAUSE_MS
+    ? { text: timeFormat.format(date), newDay: false }
+    : null;
+}
+
+/** `message` prolonge le groupe de `previous` : même auteur, même jour, peu d’écart. */
+function continuesGroup(
+  previous: MessageTiming,
+  message: MessageTiming,
+): boolean {
+  return (
+    previous.senderId === message.senderId &&
+    sameDay(previous, message) &&
+    Date.parse(message.createdAt) - Date.parse(previous.createdAt) <=
+      GROUP_GAP_MS
+  );
+}
 
 /** Texte d’un refus durable du serveur, ou null quand l’erreur mérite un nouvel essai. */
 function refusalMessage(error: unknown): string | null {
@@ -343,33 +392,35 @@ export default function FriendConversation({
               </li>
             )}
             {page.messages.map((message, index) => {
-              const date = new Date(message.createdAt);
-              const day = date.toDateString();
               const previous = page.messages[index - 1];
               const next = page.messages[index + 1];
-              const showDay =
-                !previous ||
-                new Date(previous.createdAt).toDateString() !== day;
+              const separator = separatorFor(previous, message);
               const startOfGroup =
-                showDay || previous.senderId !== message.senderId;
-              const endOfGroup =
-                !next ||
-                next.senderId !== message.senderId ||
-                new Date(next.createdAt).toDateString() !== day;
+                !previous || !continuesGroup(previous, message);
+              const endOfGroup = !next || !continuesGroup(message, next);
               const mine = message.senderId === myId;
+              // « Vu » sous mon dernier message seulement, quand c'est le dernier de la conversation.
+              const seen = mine && !next && message.seen === true;
+              const groupClasses = `${startOfGroup ? " friend-chat-group-start" : ""}${
+                endOfGroup ? " friend-chat-group-end" : ""
+              }`;
 
               return (
                 <Fragment key={message.id}>
-                  {showDay && (
-                    <li className="friend-chat-date" role="presentation">
-                      <time dateTime={message.createdAt}>
-                        {dayFormat.format(date)}
-                      </time>
+                  {separator && (
+                    <li
+                      className="friend-chat-date"
+                      role="presentation"
+                      // L’heure seule redirait celle que chaque message lit déjà aux
+                      // lecteurs d’écran ; le repère d’un nouveau jour, lui, reste lu.
+                      aria-hidden={separator.newDay ? undefined : true}
+                    >
+                      <time dateTime={message.createdAt}>{separator.text}</time>
                     </li>
                   )}
                   <li
                     data-message-side={mine ? "own" : "received"}
-                    className={`friend-chat-message${endOfGroup ? " friend-chat-group-end" : ""}`}
+                    className={`friend-chat-message${groupClasses}`}
                   >
                     {!mine && endOfGroup && (
                       <PlayerAvatar
@@ -380,21 +431,19 @@ export default function FriendConversation({
                       />
                     )}
                     <div className="friend-chat-message-copy">
-                      <span
-                        className={
-                          startOfGroup
-                            ? "friend-chat-author"
-                            : "sq-visually-hidden"
-                        }
-                      >
+                      {/* Comme sur Instagram, ni nom ni heure sous les bulles : les lecteurs
+                          d'écran les lisent pour chaque message. */}
+                      <span className="sq-visually-hidden">
                         {mine ? "Toi" : peer.username}
                       </span>
                       <p className="friend-chat-bubble">{message.text}</p>
-                      {endOfGroup && (
-                        <time dateTime={message.createdAt}>
-                          {timeFormat.format(date)}
-                        </time>
-                      )}
+                      <time
+                        className="sq-visually-hidden"
+                        dateTime={message.createdAt}
+                      >
+                        {timeFormat.format(new Date(message.createdAt))}
+                      </time>
+                      {seen && <span className="friend-chat-seen">Vu</span>}
                     </div>
                   </li>
                 </Fragment>

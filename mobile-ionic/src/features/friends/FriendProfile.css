@@ -163,20 +163,26 @@
   text-align: center;
 }
 
+/* Façon Instagram : bulles d'un groupe presque collées, groupes nettement séparés. */
 .friend-chat-message {
   display: flex;
   align-items: flex-end;
   justify-content: flex-start;
   gap: 8px;
-  margin: 4px 0;
+  margin: 2px 0 0;
+}
+
+.friend-chat-group-start {
+  margin-top: 14px;
+}
+
+/* Le repère centré espace déjà le premier groupe qui le suit. */
+.friend-chat-date + .friend-chat-message {
+  margin-top: 0;
 }
 
 .friend-chat-message[data-message-side="own"] {
   justify-content: flex-end;
-}
-
-.friend-chat-group-end {
-  margin-bottom: 8px;
 }
 
 .friend-chat-avatar {
@@ -186,8 +192,9 @@
   font-size: 0.75rem;
 }
 
+/* Largeur de l'avatar plus l'écart du flex : les bulles sans avatar s'alignent sur celle qui le porte. */
 .friend-chat-message[data-message-side="received"]:not(.friend-chat-group-end) {
-  padding-inline-start: 40px;
+  padding-inline-start: calc(28px + 8px);
 }
 
 .friend-chat-message-copy {
@@ -221,26 +228,32 @@
   color: var(--sq-primary-fg);
 }
 
-.friend-chat-group-end[data-message-side="received"] .friend-chat-bubble {
-  border-end-start-radius: 6px;
+/* Bulles d'un même groupe raccordées du côté de leur auteur, comme une seule colonne. */
+.friend-chat-message[data-message-side="received"]:not(.friend-chat-group-start)
+  .friend-chat-bubble {
+  border-start-start-radius: 4px;
 }
 
-.friend-chat-group-end[data-message-side="own"] .friend-chat-bubble {
-  border-end-end-radius: 6px;
+.friend-chat-message[data-message-side="received"]:not(.friend-chat-group-end)
+  .friend-chat-bubble {
+  border-end-start-radius: 4px;
 }
 
-.friend-chat-message-copy time {
+.friend-chat-message[data-message-side="own"]:not(.friend-chat-group-start)
+  .friend-chat-bubble {
+  border-start-end-radius: 4px;
+}
+
+.friend-chat-message[data-message-side="own"]:not(.friend-chat-group-end)
+  .friend-chat-bubble {
+  border-end-end-radius: 4px;
+}
+
+.friend-chat-seen {
   padding-inline: 4px;
   color: var(--sq-text-secondary);
   font-size: 0.72rem;
-}
-
-.friend-chat-author {
-  padding-inline: 4px;
-  color: var(--sq-text-secondary);
-  font-size: 0.76rem;
-  font-weight: 650;
-  overflow-wrap: anywhere;
+  font-weight: 600;
 }
 
 .friend-chat-compose {

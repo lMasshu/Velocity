@@ -161,10 +161,17 @@ describe('conversations privées entre joueurs', () => {
     expect(second.statusCode).toBe(201);
     expect(first.json().message).toMatchObject({ senderId: alice.playerId, text: 'Rendez-vous au parc' });
 
-    for (const [from, to] of [[alice, bob], [bob, alice]]) {
-      const response = await app.inject({ url: messagesUrl(to), headers: from.headers });
-      expect(response.json().messages).toEqual([first.json().message, second.json().message]);
-    }
+    // Chacun lit l'état « Vu » de ses seuls messages, encore non lus.
+    const fromAlice = { ...first.json().message, seen: false };
+    const fromBob = { ...second.json().message, seen: false };
+    expect((await app.inject({ url: messagesUrl(bob), headers: alice.headers })).json().messages).toEqual([
+      fromAlice,
+      second.json().message,
+    ]);
+    expect((await app.inject({ url: messagesUrl(alice), headers: bob.headers })).json().messages).toEqual([
+      first.json().message,
+      fromBob,
+    ]);
 
     const newest = await app.inject({ url: `${messagesUrl(bob)}?limit=1`, headers: alice.headers });
     expect(newest.json()).toEqual({
@@ -173,7 +180,7 @@ describe('conversations privées entre joueurs', () => {
     const previous = await app.inject({
       url: `${messagesUrl(bob)}?before=${newest.json().nextCursor}`, headers: alice.headers,
     });
-    expect(previous.json()).toEqual({ messages: [first.json().message], nextCursor: null });
+    expect(previous.json()).toEqual({ messages: [fromAlice], nextCursor: null });
 
     expect((await app.inject({ url: messagesUrl(bob), headers: camille.headers })).statusCode).toBe(403);
     expect((await send(camille, bob, 'Accès refusé')).statusCode).toBe(403);
@@ -186,7 +193,26 @@ describe('conversations privées entre joueurs', () => {
     expect(unrelated.json()).toEqual({ messages: [], nextCursor: null });
     expect((await send(camille, bob, 'Une autre conversation')).statusCode).toBe(201);
     const original = await app.inject({ url: messagesUrl(bob), headers: alice.headers });
-    expect(original.json().messages).toEqual([first.json().message, second.json().message]);
+    expect(original.json().messages).toEqual([fromAlice, second.json().message]);
+  });
+
+  it('dit à l’expéditeur seul que son message est lu (« Vu »), sans l’heure de lecture', async () => {
+    await follow(alice, bob);
+    await follow(bob, alice);
+    const sent = (await send(alice, bob, 'Tu viens samedi ?')).json().message;
+    const list = async (viewer: TestSession, peer: TestSession) =>
+      (await app.inject({ url: messagesUrl(peer), headers: viewer.headers })).json().messages;
+
+    expect(await list(alice, bob)).toEqual([{ ...sent, seen: false }]);
+    expect((await list(bob, alice))[0]).not.toHaveProperty('seen');
+
+    const read = await app.inject({
+      method: 'PUT', url: `${messagesUrl(alice)}/read-state`, headers: bob.headers, payload: { through: sent.id },
+    });
+    expect(read.statusCode).toBe(204);
+    expect(await list(alice, bob)).toEqual([{ ...sent, seen: true }]);
+    expect((await list(bob, alice))[0]).not.toHaveProperty('seen');
+    expect(Object.keys((await list(alice, bob))[0]).sort()).toEqual(['createdAt', 'id', 'seen', 'senderId', 'text']);
   });
 
   it('refuse les messages vides et dédoublonne un envoi réessayé', async () => {
@@ -209,8 +235,12 @@ describe('conversations privées entre joueurs', () => {
     expect((await send(bob, alice, 'Au revoir')).statusCode).toBe(403);
 
     await follow(alice, bob);
+    // Vue de Bob : le même message, sans l'état « Vu » réservé à son expéditrice.
     const reopened = await app.inject({ url: messagesUrl(alice), headers: bob.headers });
-    expect(reopened.json().messages).toEqual(history.json().messages);
+    expect(reopened.json().messages).toEqual(
+      history.json().messages.map((message: object) => ({ ...message, seen: undefined })),
+    );
+    expect(reopened.json().messages[0]).not.toHaveProperty('seen');
   });
 
   it('compte les messages reçus et marque la lecture jusqu’au message affiché', async () => {

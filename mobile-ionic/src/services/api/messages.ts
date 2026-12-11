@@ -7,6 +7,8 @@ export interface PrivateMessageDto {
   senderId: string;
   text: string;
   createdAt: string;
+  /** « Vu » : lu par le destinataire, sur mes messages d'une conversation seulement. */
+  seen?: boolean;
 }
 
 export interface PrivateMessagePageDto {
@@ -37,7 +39,8 @@ function isPrivateMessage(value: unknown): value is PrivateMessageDto {
     typeof value.text === "string" &&
     "createdAt" in value &&
     typeof value.createdAt === "string" &&
-    Number.isFinite(Date.parse(value.createdAt))
+    Number.isFinite(Date.parse(value.createdAt)) &&
+    (!("seen" in value) || typeof value.seen === "boolean")
   );
 }
 
