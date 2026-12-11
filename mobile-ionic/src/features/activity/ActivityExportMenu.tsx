@@ -76,10 +76,12 @@ export interface ActivityExportMenuProps {
   /** Publication dans la bibliothèque (#203) ; absente d'une API antérieure. */
   publication?: LibraryPublication;
   /**
-   * Réglage de ma carte, dont la fenêtre de publication présélectionne le rayon (#210) ;
+   * Réglage de ma carte, dont la fenêtre de publication tire la distance masquée (#213) ;
    * carte cachée et 200 m tant que le profil n'est pas lu.
    */
   mapPrivacy?: TrackPrivacySettings;
+  /** Relit mon profil, et donc `mapPrivacy`, quand la carte a changé ailleurs (#213). */
+  onMapOutdated?: () => Promise<void>;
 }
 
 /**
@@ -95,6 +97,7 @@ function ExportMenu({
   coordinates = [],
   publication,
   mapPrivacy = trackPrivacyOf(null),
+  onMapOutdated,
 }: ActivityExportMenuProps) {
   const navigate = useNavigate();
   const { showToast } = useToasts();
@@ -265,6 +268,7 @@ function ExportMenu({
           activityId={activityId}
           coordinates={coordinates}
           mapPrivacy={mapPrivacy}
+          onMapOutdated={onMapOutdated}
           onClose={() => setPublishing(false)}
           onPublished={(routeId) => {
             setPublishing(false);
@@ -308,9 +312,9 @@ function publicationButtons(
     disabled: actions.removing,
     handler: () => actions.remove(routeId),
   };
-  // Un parcours garde le rayon choisi en le publiant (#210), sans suivre la carte. Seul un
-  // parcours publié avant, puis caché par un grand rayon de la carte, peut ne plus rien
-  // montrer : le retirer permet de le publier à nouveau avec un rayon plus petit.
+  // Un parcours publié masqué suit la distance de la carte (#213) : un grand rayon peut le
+  // cacher. Une carte réglée plus bas le remontre ; le retirer permet aussi de le publier à
+  // nouveau en entier.
   if (!publication.shown)
     return [
       {

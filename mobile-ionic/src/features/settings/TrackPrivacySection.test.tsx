@@ -16,7 +16,7 @@ const radiusGroup = () =>
 describe("Carte de tes sorties (Paramètres)", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("garde la carte pour le joueur seul par défaut, sans réglage de distance", () => {
+  it("garde la carte pour le joueur seul par défaut, avec la distance de la bibliothèque (#213)", () => {
     render(<TrackPrivacySection player={TEST_PLAYER} />);
 
     expect(
@@ -28,7 +28,30 @@ describe("Carte de tes sorties (Paramètres)", () => {
     expect(
       screen.getByRole("radio", { name: /Mes abonnés/ }),
     ).toHaveTextContent("ce que tu caches autour de ton départ");
-    expect(radiusGroup()).not.toBeInTheDocument();
+    // Carte cachée : la distance vaut encore pour les parcours de la bibliothèque, sans
+    // aide ni avertissement sur les abonnés.
+    expect(radiusGroup()).toHaveAccessibleDescription(
+      "Les parcours que tes sorties ajoutent à la bibliothèque, et ceux que tu y publies, cachent cette distance autour de ton départ et de ton arrivée, 200 m au moins.",
+    );
+    expect(screen.getByRole("radio", { name: "200 m" })).toBeChecked();
+  });
+
+  it("règle la distance de la bibliothèque sans montrer la carte (#213)", async () => {
+    const update = vi
+      .spyOn(apiClient, "updateTrackPrivacy")
+      .mockImplementation(async (settings) => settings);
+    render(
+      <TrackPrivacySection player={{ ...TEST_PLAYER, trackMaskMeters: 0 }} />,
+    );
+
+    // « Aucun » ne montre rien à personne quand la carte est cachée : pas d'avertissement.
+    expect(screen.queryByText(/Sans masquage/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "500 m" }));
+    expect(update).toHaveBeenLastCalledWith({
+      visibility: "owner",
+      maskMeters: 500,
+    });
+    expect(await screen.findByText("Réglage enregistré.")).toBeInTheDocument();
   });
 
   it("montre la carte aux abonnés, puis règle la distance et relit le compte", async () => {
@@ -73,7 +96,8 @@ describe("Carte de tes sorties (Paramètres)", () => {
       visibility: "owner",
       maskMeters: 1000,
     });
-    expect(radiusGroup()).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "1 km" })).toBeChecked();
+    expect(radiusGroup()).not.toHaveAccessibleDescription(/Tes abonnés/);
     expect(await screen.findByText("Réglage enregistré.")).toBeInTheDocument();
   });
 

@@ -48,8 +48,9 @@ const STATUS_TEXT: Record<TrackPrivacySaveStatus, string> = {
 
 /**
  * Paramètres › Confidentialité : qui voit la carte des sorties du joueur (#120), et la
- * distance masquée autour du départ et de l'arrivée. Le réglage vaut pour toutes ses
- * sorties, anciennes comprises ; l'API applique le masquage.
+ * distance masquée autour du départ et de l'arrivée, pour ses abonnés et ses parcours de la
+ * bibliothèque (#213). Le réglage vaut pour toutes ses sorties, anciennes comprises ; l'API
+ * applique le masquage.
  */
 const TrackPrivacySection: React.FC<TrackPrivacySectionProps> = ({
   player,
@@ -100,14 +101,15 @@ const TrackPrivacySection: React.FC<TrackPrivacySectionProps> = ({
         })}
       </div>
 
-      {value.visibility === "followers" && (
-        <div className="track-privacy-radius">
-          <PrivacyRadiusControl
-            value={value.maskMeters}
-            onSelect={(maskMeters) => select({ ...value, maskMeters })}
-          />
-        </div>
-      )}
+      {/* Carte cachée, la distance vaut encore pour la bibliothèque de parcours (#213). */}
+      <div className="track-privacy-radius">
+        <PrivacyRadiusControl
+          value={value.maskMeters}
+          mapShown={value.visibility === "followers"}
+          disabled={!player}
+          onSelect={(maskMeters) => select({ ...value, maskMeters })}
+        />
+      </div>
 
       {/* Hauteur d'une ligne réservée : le statut apparaît sans rien décaler. */}
       <div className="track-privacy-feedback">

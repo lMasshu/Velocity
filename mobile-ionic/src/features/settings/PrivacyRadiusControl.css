@@ -115,6 +115,15 @@
   }
 }
 
+/* Réglage du compte pas encore lu : même rendu que les autres choix indisponibles. */
+.sq-privacy-radius:disabled .sq-privacy-radius-options {
+  opacity: 0.7;
+}
+
+.sq-privacy-radius:disabled .sq-privacy-radius-option {
+  cursor: not-allowed;
+}
+
 .sq-privacy-radius .sq-privacy-radius-help {
   max-width: 60ch;
   margin: 0;

@@ -39,14 +39,14 @@ type DetailState =
 
 /**
  * Note sous les lieux d'un parcours masqué (#120, #203). Un parcours communautaire cache
- * 200 m au moins, donc aucun point visible à moins de 100 m ; un parcours partagé garde le
- * rayon choisi par son auteur, « Aucun » compris (#210) : rien n'y est promis.
+ * 200 m au moins, donc aucun point visible à moins de 100 m ; un parcours partagé aussi,
+ * sauf publié en entier avec « Aucun » (#213) : rien n'y est promis aux autres joueurs.
  */
 function maskNotice(route: LibraryRouteDto): string {
   if (route.source === "community")
     return "Le départ et l’arrivée de la personne qui a créé ce parcours restent masqués pour protéger son domicile : le tracé commence et s’arrête à au moins 100 m de ces points.";
   if (route.mine)
-    return "Les autres joueurs voient ce tracé avec la distance masquée choisie en le publiant, ou en entier si tu as choisi « Aucun ». Changer le réglage de ta carte ne le modifie pas.";
+    return "Les autres joueurs voient ce tracé masqué avec la distance de ta carte, 200 m au moins, et il suit ce réglage si tu le changes. Publié avec « Aucun », il reste entier.";
   return "Le membre qui a partagé ce parcours a choisi ce qui reste masqué autour de son départ et de son arrivée.";
 }
 
