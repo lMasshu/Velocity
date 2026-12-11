@@ -40,9 +40,15 @@ jobs:
   deploy:
     needs: verify-manual-deploy
     # Le contrôle manuel est ignoré lors d'un déploiement automatique.
+    # Auto : seulement la CI d'un push sur develop de ce dépôt. Le filtre `branches` ne lit que le
+    # nom de la branche : sans ces conditions, la CI verte d'une PR ouverte depuis un fork avec sa
+    # propre branche « develop » ferait déployer son code sur VM1 (dépôt public).
     if: >-
       ${{ !cancelled() &&
-          ((github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+          ((github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+            github.event.workflow_run.event == 'push' &&
+            github.event.workflow_run.head_branch == 'develop' &&
+            github.event.workflow_run.head_repository.full_name == github.repository) ||
            (github.event_name == 'workflow_dispatch' && needs.verify-manual-deploy.result == 'success')) }}
     concurrency:
       group: deploy-recette
