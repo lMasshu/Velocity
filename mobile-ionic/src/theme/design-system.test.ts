@@ -138,32 +138,89 @@ describe("Design System CSS tokens", () => {
 
   it("définit un accent et un or lisibles en texte pour chaque palette et chaque mode", () => {
     const cssContent = fs.readFileSync(cssPath, "utf-8");
-    const block = (selector: string) => {
-      const start = cssContent.indexOf(`${selector} {`);
-      expect(start, selector).toBeGreaterThanOrEqual(0);
+    const blockFrom = (marker: string) => {
+      const start = cssContent.indexOf(marker);
+      expect(start, marker).toBeGreaterThanOrEqual(0);
       return cssContent.slice(start, cssContent.indexOf("}", start));
     };
+    const block = (selector: string) => blockFrom(`${selector} {`);
+    const token = (css: string, name: string) =>
+      css.match(new RegExp(`${name}: (#[0-9a-f]{6});`))?.[1];
+    const requiredToken = (css: string, name: string, fallback?: string) => {
+      const value = token(css, name) ?? fallback;
+      if (!value) throw new Error(`${name} absent du bloc`);
+      return value;
+    };
 
-    for (const selector of [
-      '[data-theme="light"]',
-      '[data-theme="dark"][data-palette="lime-frost"]',
-      '[data-palette="violet-bloom"]',
-      '[data-theme="dark"][data-palette="violet-bloom"]',
-      '[data-palette="scarlet-snow"]',
-      '[data-theme="dark"][data-palette="scarlet-snow"]',
-    ]) {
-      expect(block(selector), selector).toMatch(
-        /--sq-accent-text: #[0-9a-f]{6};/,
-      );
+    // Rapport de contraste WCAG 2.x entre deux couleurs #rrggbb.
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((start) => {
+        const value = Number.parseInt(hex.slice(start, start + 2), 16) / 255;
+        return value <= 0.03928
+          ? value / 12.92
+          : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a: string, b: string) => {
+      const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (light + 0.05) / (dark + 0.05);
+    };
+
+    // L'or ne dépend pas de la palette : Lime Frost le définit pour chaque mode.
+    const gold = {
+      light: token(block('[data-theme="light"]'), "--sq-gold-rpg-text"),
+      dark: token(
+        block('[data-theme="dark"][data-palette="lime-frost"]'),
+        "--sq-gold-rpg-text",
+      ),
+    };
+    const palettes: [string, string, "light" | "dark"][] = [
+      ["Lime Frost clair", '[data-theme="light"] {', "light"],
+      [
+        "Lime Frost sombre",
+        '[data-theme="dark"][data-palette="lime-frost"] {',
+        "dark",
+      ],
+      // Mode « système » sombre : mêmes teintes que Lime Frost sombre, recopiées.
+      ["Lime Frost système", "@media (prefers-color-scheme: dark)", "dark"],
+      ["Violet Bloom clair", '[data-palette="violet-bloom"] {', "light"],
+      [
+        "Violet Bloom sombre",
+        '[data-theme="dark"][data-palette="violet-bloom"] {',
+        "dark",
+      ],
+      ["Scarlet Snow clair", '[data-palette="scarlet-snow"] {', "light"],
+      [
+        "Scarlet Snow sombre",
+        '[data-theme="dark"][data-palette="scarlet-snow"] {',
+        "dark",
+      ],
+    ];
+
+    for (const [name, marker, mode] of palettes) {
+      const css = blockFrom(marker);
+      const textColors = {
+        accent: requiredToken(css, "--sq-accent-text"),
+        or: requiredToken(css, "--sq-gold-rpg-text", gold[mode]),
+      };
+      const surfaces = [
+        "--sq-bg-base",
+        "--sq-surface-card",
+        "--sq-surface-card-hover",
+        "--sq-surface-card-subtle",
+      ].flatMap((surface) => token(css, surface) ?? []);
+
+      expect(surfaces.length, name).toBeGreaterThanOrEqual(3);
+      for (const [role, color] of Object.entries(textColors)) {
+        for (const surface of surfaces) {
+          expect(
+            contrast(color, surface),
+            `${name} : ${role} ${color} sur ${surface}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
     }
-
-    // L'or ne dépend pas de la palette : teinte foncée en clair, vive en sombre.
-    expect(block('[data-theme="light"]')).toContain(
-      "--sq-gold-rpg-text: #b45309;",
-    );
-    expect(block('[data-theme="dark"][data-palette="lime-frost"]')).toContain(
-      "--sq-gold-rpg-text: #fbbf24;",
-    );
   });
 
   it("should have common utility classes, micro-interactions and tabular numbers", () => {
