@@ -1,7 +1,7 @@
 import { IonContent, IonPage } from "@ionic/react";
 import { useEffect, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
-import FriendsBackButton from "../../components/FriendsBackButton";
+import PageBackButton from "../../components/PageBackButton";
 import TopBar from "../../components/TopBar";
 import TeamAvatar from "./TeamAvatar";
 import { apiClient, ApiError } from "../../services/apiClient";
@@ -82,11 +82,7 @@ export default function TeamProfile() {
       <TopBar title="Équipe" />
       <IonContent fullscreen>
         <main className="sq-team-profile-page">
-          <FriendsBackButton
-            to={backTo}
-            label="Équipes"
-            accessibleLabel="Retour aux équipes"
-          />
+          <PageBackButton to={backTo} accessibleLabel="Retour aux équipes" />
           {state.status === "loading" && (
             <p className="sq-team-profile-status" role="status">
               Chargement du profil de l’équipe…

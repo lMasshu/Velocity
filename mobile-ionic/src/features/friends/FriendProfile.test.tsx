@@ -81,7 +81,8 @@ describe("retour depuis le profil d'un joueur", () => {
       await blockButton();
 
       const back = screen.getByRole("button", { name: "Retour aux équipes" });
-      expect(back).toHaveTextContent("Équipes");
+      // Flèche seule : la destination n'est plus écrite, elle reste dans le nom accessible.
+      expect(back.textContent).toBe("");
       await user.click(back);
 
       expect(push).toHaveBeenCalledExactlyOnceWith(

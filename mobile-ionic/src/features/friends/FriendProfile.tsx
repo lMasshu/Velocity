@@ -12,7 +12,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useLocation, useMatch, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/authContext";
 import ErrorBoundary from "../../components/ErrorBoundary";
-import FriendsBackButton from "../../components/FriendsBackButton";
+import PageBackButton from "../../components/PageBackButton";
 import PlayerAvatar from "../../components/PlayerAvatar";
 import PlayerSafetyMenu from "./PlayerSafetyMenu";
 import {
@@ -89,31 +89,26 @@ function FriendProfilePage({
 
   let retour = {
     to: "/amis",
-    label: "Amis",
     accessibleLabel: "Retour aux amis",
   };
   if (conversation) {
     retour = discussionDepuisProfil
       ? {
           to: profilePath,
-          label: "Profil",
           accessibleLabel: "Retour au profil",
         }
       : {
           to: `/messages${contexteBoite}`,
-          label: "Messages",
           accessibleLabel: "Retour aux messages",
         };
   } else if (profilDepuisDiscussion) {
     retour = {
       to: cheminPourDiscuter,
-      label: "Discussion",
       accessibleLabel: "Retour à la conversation",
     };
   } else if (profilDepuisEquipe) {
     retour = {
       to: retourEquipe,
-      label: "Équipes",
       accessibleLabel: "Retour aux équipes",
     };
   }
@@ -186,7 +181,7 @@ function FriendProfilePage({
         {/* Nom du joueur centré entre le retour et le menu, comme dans `TopBar`. */}
         <IonToolbar className="top-bar-navigation">
           <IonButtons slot="start">
-            <FriendsBackButton {...retour} />
+            <PageBackButton {...retour} />
           </IonButtons>
           <IonTitle>
             {conversation && profile ? (

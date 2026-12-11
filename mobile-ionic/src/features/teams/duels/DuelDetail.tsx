@@ -1,6 +1,5 @@
 import { IonAlert, IonIcon } from "@ionic/react";
 import {
-  arrowBackOutline,
   calendarOutline,
   checkmarkCircle,
   peopleOutline,
@@ -14,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import PageBackButton from "../../../components/PageBackButton";
 import { apiClient, ApiError } from "../../../services/apiClient";
 import { sportIcon } from "../../../services/friendActivityFormat";
 import { teamErrorCode, teamErrorMessage } from "../teamErrors";
@@ -508,14 +508,10 @@ export default function DuelDetail({
     >
       {!embedded && (
         <div className="sq-duel-detail-bar">
-          <button
-            type="button"
-            className="sq-button-secondary sq-team-button"
-            onClick={onBack}
-          >
-            <IonIcon icon={arrowBackOutline} aria-hidden="true" />
-            Retour aux duels
-          </button>
+          <PageBackButton
+            onBack={() => onBack?.()}
+            accessibleLabel="Retour aux duels"
+          />
           {scoresShown && !gone && (
             <button
               type="button"

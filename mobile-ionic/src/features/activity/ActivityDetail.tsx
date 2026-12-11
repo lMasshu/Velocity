@@ -20,7 +20,7 @@ import ActivityDetailSkeleton from "./ActivityDetailSkeleton";
 import ActivityExportMenu, {
   type ActivityExportMenuProps,
 } from "./ActivityExportMenu";
-import FriendsBackButton from "../../components/FriendsBackButton";
+import PageBackButton from "../../components/PageBackButton";
 import type { ActivityDetailData } from "../../services/activityDetail";
 import {
   friendOutingFacts,
@@ -353,9 +353,8 @@ function OwnerActivityDetail({ activityId }: { activityId: string }) {
     <>
       <DetailHeader
         back={
-          <FriendsBackButton
+          <PageBackButton
             to={fromHome ? "/accueil" : "/profil?onglet=activites"}
-            label=""
             accessibleLabel={
               fromHome ? "Retour à l’accueil" : "Retour aux activités du profil"
             }
@@ -480,9 +479,8 @@ function FriendActivityDetail({
     <>
       <DetailHeader
         back={
-          <FriendsBackButton
+          <PageBackButton
             to="/amis?onglet=activites"
-            label=""
             accessibleLabel="Retour aux activités des amis"
           />
         }

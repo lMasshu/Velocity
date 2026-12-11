@@ -281,7 +281,8 @@ describe("Découverte et conversation entre amis", () => {
       expect(height).to.equal(width);
     });
     cy.get('[aria-label="Messages"]').click();
-    boutonRetour("Retour à l’accueil").should("contain.text", "Accueil");
+    // Flèche seule, comme dans les Paramètres : la destination est dans le nom accessible.
+    boutonRetour("Retour à l’accueil").should("have.text", "");
     cy.get('[aria-label="Conversations"] a').click();
     ouvrirProfilDepuisDiscussion();
     cy.reload();
@@ -311,7 +312,7 @@ describe("Découverte et conversation entre amis", () => {
     cy.contains("Sortie au parc ?").should("be.visible");
 
     boutonRetour("Retour aux messages")
-      .should("contain.text", "Messages")
+      .should("have.text", "")
       .should(($bouton) => {
         const { width, height } = $bouton[0].getBoundingClientRect();
         expect(width).to.be.at.least(44);
@@ -876,9 +877,7 @@ describe("Découverte et conversation entre amis", () => {
       cy.get("circle.sq-activity-trace-cursor").should("not.exist");
 
       // Ni export ni réglage : la sortie n'appartient pas au joueur connecté.
-      cy.get('[aria-label="Options de la sortie"]').should(
-        "not.exist",
-      );
+      cy.get('[aria-label="Options de la sortie"]').should("not.exist");
       cy.contains("a", "Régler la carte de tes sorties").should("not.exist");
 
       boutonRetour("Retour aux activités des amis").click();
