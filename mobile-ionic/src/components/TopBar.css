@@ -30,6 +30,18 @@
   background: var(--sq-surface-card-subtle, rgba(255, 255, 255, 0.04));
 }
 
+/* Même retrait que `.top-bar ion-toolbar`, et dans la grille de `top-bar-navigation` (sans
+   marge autour des boutons) la marge qu'Ionic donne aux boutons d'une barre ordinaire : la
+   flèche de Messages et du profil d'un joueur tombe au même endroit que celle des Paramètres. */
+.top-bar-navigation,
+.messages-header ion-toolbar {
+  padding: 0 4px;
+}
+
+.top-bar-navigation .page-back-button {
+  margin-inline-start: 4px;
+}
+
 .top-bar-navigation::part(container) {
   display: grid;
   grid-template-columns: 1fr minmax(0, max-content) 1fr;
@@ -87,28 +99,54 @@
   font-weight: 750;
 }
 
-.friends-back-button {
+/* Flèche de retour (PageBackButton) : reprend `ion-back-button` sans texte en mode md,
+   celui des Paramètres. Cercle de 48 px, icône de 24 px, couleur du texte environnant,
+   voile au survol (4 %) et au focus clavier (12 %), onde au toucher (`ion-activatable`). */
+.page-back-button {
+  position: relative;
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-width: 44px;
-  min-height: 44px;
-  padding-inline: 8px;
+  width: 48px;
+  height: 48px;
+  padding: 0;
   border: 0;
-  border-radius: var(--sq-radius-md, 8px);
+  border-radius: 50%;
   background: transparent;
-  color: var(--sq-text-main);
-  font: inherit;
+  color: inherit;
   font-size: 0.875rem;
-  font-weight: 650;
-  white-space: nowrap;
   cursor: pointer;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.friends-back-button:focus-visible {
-  outline: 2px solid var(--sq-color-primary);
-  outline-offset: -2px;
+.page-back-button ion-icon {
+  font-size: 1.5rem;
+  pointer-events: none;
+}
+
+.page-back-button::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  content: "";
+  opacity: 0;
+}
+
+@media (any-hover: hover) {
+  .page-back-button:hover::after {
+    opacity: 0.04;
+  }
+}
+
+.page-back-button:focus {
+  outline: none;
+}
+
+.page-back-button:focus-visible::after {
+  opacity: 0.12;
 }
 
 .top-bar-badge {

@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useMatch, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../auth/authContext";
 import ErrorBoundary from "../../components/ErrorBoundary";
-import FriendsBackButton from "../../components/FriendsBackButton";
+import PageBackButton from "../../components/PageBackButton";
 import PlayerAvatar from "../../components/PlayerAvatar";
 import { useMessageUnread } from "../../data/messageUnread";
 import { apiClient, type MessageInboxDto } from "../../services/apiClient";
@@ -93,9 +93,8 @@ export default function Messages() {
       <IonHeader className="messages-header">
         <IonToolbar>
           <IonButtons slot="start">
-            <FriendsBackButton
+            <PageBackButton
               to={retourAccueil ? "/accueil" : "/amis"}
-              label={retourAccueil ? "Accueil" : "Amis"}
               accessibleLabel={
                 retourAccueil ? "Retour à l’accueil" : "Retour aux amis"
               }

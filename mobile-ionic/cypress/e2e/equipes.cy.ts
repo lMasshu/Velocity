@@ -817,9 +817,7 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
     cy.location("pathname").should("eq", `/amis/${ZOE.id}`);
     cy.location("search").should("eq", "?retour=equipe");
     cy.contains("h1", ZOE.username).should("be.visible");
-    boutonRetour("Retour aux équipes")
-      .should("contain.text", "Équipes")
-      .click();
+    boutonRetour("Retour aux équipes").should("have.text", "").click();
     cy.location("pathname").should("eq", "/amis");
     cy.location("search").should("eq", "?onglet=equipes");
     cy.get("#friends-tab-teams").should("have.attr", "aria-selected", "true");
@@ -1431,7 +1429,7 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
       expect($totaux.eq(0).text()).to.equal("12,0 km");
       expect($totaux.eq(1).text()).to.equal("12,0 km");
     });
-    cy.contains(".sq-duel-detail button", "Retour aux duels").click();
+    cy.get('.sq-duel-detail button[aria-label="Retour aux duels"]').click();
     cy.focused().should(
       "have.attr",
       "aria-label",
@@ -1449,7 +1447,7 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
       .invoke("text")
       .should("match", /^dans .+$/);
     cy.contains("h4", "Score provisoire").should("be.visible");
-    cy.contains(".sq-duel-detail button", "Retour aux duels").click();
+    cy.get('.sq-duel-detail button[aria-label="Retour aux duels"]').click();
 
     // Un contre un, dernier participant attendu : le duel commencerait à la confirmation.
     // Le bouton de la carte ouvre directement l'écran de confirmation.
@@ -1469,7 +1467,7 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
       });
     actionDuDuel("Confirmer ma participation").should("have.focus");
     cy.then(() => expect(confirmations, "confirmations envoyées").to.equal(0));
-    cy.contains(".sq-duel-detail button", "Retour aux duels").click();
+    cy.get('.sq-duel-detail button[aria-label="Retour aux duels"]').click();
 
     cy.get('button[aria-label="Voir le duel contre Les Lents"]').click();
     cy.contains(
