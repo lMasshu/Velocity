@@ -99,6 +99,10 @@ export class InMemoryPlayerRepository implements IPlayerRepository {
     }));
   }
 
+  async updateReadReceipts(id: string, enabled: boolean): Promise<Player> {
+    return this.update(id, (p) => ({ ...p, readReceipts: enabled }));
+  }
+
   async updateCoachSettings(
     id: string,
     settings: { coachEnabled?: boolean; coachGoal?: CoachGoal },

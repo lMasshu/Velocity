@@ -7,7 +7,9 @@ export interface PrivateMessage {
   createdAt: Date;
   /**
    * « Vu » : lu par le destinataire. Renseigné par `list` seulement, sur les messages du
-   * joueur qui lit la conversation ; jamais l'heure de lecture.
+   * joueur qui lit la conversation ; jamais l'heure de lecture. Absent si l'un des deux a
+   * coupé le « Vu » (`readReceipts`, #222), et toujours faux pour un message lu pendant
+   * que l'un des deux l'avait coupé, même après réactivation.
    */
   seen?: boolean;
 }
@@ -41,6 +43,10 @@ export interface IPrivateMessageRepository {
   inbox(playerId: string, before: string | undefined, limit: number): Promise<InboxEntry[]>;
   /** Messages reçus non lus des conversations que montre `inbox` (pair restreint exclu). */
   countUnread(playerId: string): Promise<number>;
+  /**
+   * Marque lus les messages reçus de `peerId` jusqu'à `through` et fige pour chacun les
+   * réglages « Vu » des deux joueurs à cet instant (vrai seulement si les deux l'ont actif).
+   */
   markRead(playerId: string, peerId: string, through: string): Promise<'marked' | 'forbidden' | 'not-found'>;
 
   /** Plus récents en premier, `seen` sur les messages de `playerId`. null si le suivi réciproque est absent. */

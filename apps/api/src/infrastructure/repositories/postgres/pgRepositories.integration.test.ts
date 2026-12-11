@@ -115,6 +115,50 @@ describe.skipIf(!url)('dépôts PostgreSQL', () => {
     }
   });
 
+  it('fige le réglage « Vu » du lecteur à la lecture et ne le montre que si les deux l’ont actif (#222)', async () => {
+    const alice = await players.create({
+      email: email('receipt_alice'), username: `receipt_alice_${tag}`, passwordHash: 'x', auth0Sub: null,
+    });
+    const bob = await players.create({
+      email: email('receipt_bob'), username: `receipt_bob_${tag}`, passwordHash: 'x', auth0Sub: null,
+    });
+    expect(alice.readReceipts).toBe(true);
+    await social.follow(alice.id, bob.id);
+    await social.follow(bob.id, alice.id);
+    const messages = new PgPrivateMessageRepository(pool);
+    const send = async (text: string) => {
+      const sent = await messages.send({
+        senderId: alice.id, recipientId: bob.id, clientMessageId: randomUUID(), text,
+      });
+      if (typeof sent === 'string') throw new Error(`Message « ${text} » non enregistré.`);
+      return sent;
+    };
+    const seenByAlice = async () =>
+      (await messages.list(alice.id, bob.id, undefined, 10))?.map((message) => message.seen);
+
+    // Lu par Bob « Vu » coupé : compté comme lu, sans « Vu », même une fois rallumé.
+    expect((await players.updateReadReceipts(bob.id, false)).readReceipts).toBe(false);
+    const first = await send('Tu viens ?');
+    expect(await messages.markRead(bob.id, alice.id, first.id)).toBe('marked');
+    expect(await messages.countUnread(bob.id)).toBe(0);
+    expect(await seenByAlice()).toEqual([undefined]);
+
+    await players.updateReadReceipts(bob.id, true);
+    const second = await send('À 9 h ?');
+    expect(await messages.markRead(bob.id, alice.id, second.id)).toBe('marked');
+    expect(await seenByAlice()).toEqual([true, false]);
+
+    // Réciproque : Alice coupe, et ne voit plus aucun « Vu ».
+    await players.updateReadReceipts(alice.id, false);
+    expect(await seenByAlice()).toEqual([undefined, undefined]);
+
+    // Bob lit pendant que l'expéditrice a coupé : rallumer ne lui révèle pas cette lecture.
+    const third = await send('Finalement 10 h');
+    expect(await messages.markRead(bob.id, alice.id, third.id)).toBe('marked');
+    await players.updateReadReceipts(alice.id, true);
+    expect(await seenByAlice()).toEqual([false, true, false]);
+  });
+
   afterAll(async () => {
     // Les activités partent en cascade avec les joueurs.
     await pool.query(`DELETE FROM players WHERE email LIKE $1`, [`%.${tag}@integration.test`]);

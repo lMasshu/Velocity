@@ -215,6 +215,69 @@ describe('conversations privées entre joueurs', () => {
     expect(Object.keys((await list(alice, bob))[0]).sort()).toEqual(['createdAt', 'id', 'seen', 'senderId', 'text']);
   });
 
+  it('règle le « Vu » : réciproque, sans rattrapage des lectures faites pendant qu’il était coupé', async () => {
+    await follow(alice, bob);
+    await follow(bob, alice);
+    const list = async (viewer: TestSession, peer: TestSession) =>
+      (await app.inject({ url: messagesUrl(peer), headers: viewer.headers })).json().messages;
+    const readThrough = async (reader: TestSession, peer: TestSession, messageId: string) => {
+      const response = await app.inject({
+        method: 'PUT', url: `${messagesUrl(peer)}/read-state`, headers: reader.headers, payload: { through: messageId },
+      });
+      expect(response.statusCode).toBe(204);
+    };
+    const setReadReceipts = (session: TestSession, readReceipts: unknown) =>
+      app.inject({ method: 'PUT', url: '/api/players/me/read-receipts', headers: session.headers, payload: { readReceipts } });
+    const unreadCount = async (session: TestSession) =>
+      (await app.inject({ url: '/api/messages/unread-count', headers: session.headers })).json().unreadCount;
+
+    // Actif par défaut, et lisible dans le seul profil du joueur connecté.
+    const me = await app.inject({ url: '/api/players/me', headers: bob.headers });
+    expect(me.json().readReceipts).toBe(true);
+    expect((await app.inject({ url: profileUrl(bob), headers: alice.headers })).json().player)
+      .not.toHaveProperty('readReceipts');
+    expect((await setReadReceipts(bob, 'non')).statusCode).toBe(400);
+    expect((await app.inject({
+      method: 'PUT', url: '/api/players/me/read-receipts', payload: { readReceipts: false },
+    })).statusCode).toBe(401);
+
+    // Bob coupe le « Vu » puis lit : la lecture compte pour lui, sans « Vu » pour Alice.
+    const turnedOff = await setReadReceipts(bob, false);
+    expect(turnedOff.statusCode).toBe(200);
+    expect(turnedOff.json().readReceipts).toBe(false);
+    const first = (await send(alice, bob, 'Tu viens samedi ?')).json().message;
+    expect(await unreadCount(bob)).toBe(1);
+    await readThrough(bob, alice, first.id);
+    expect(await unreadCount(bob)).toBe(0);
+    expect((await list(alice, bob))[0]).not.toHaveProperty('seen');
+
+    // Réciproque : Bob ne voit pas non plus le « Vu » d'Alice.
+    const reply = (await send(bob, alice, 'Oui')).json().message;
+    await readThrough(alice, bob, reply.id);
+    expect((await list(bob, alice)).find((message: { id: string }) => message.id === reply.id))
+      .not.toHaveProperty('seen');
+
+    // Rallumé, le « Vu » revient pour les lectures suivantes, jamais pour celle faite coupé.
+    expect((await setReadReceipts(bob, true)).json().readReceipts).toBe(true);
+    const second = (await send(alice, bob, 'À 9 h ?')).json().message;
+    const seenOf = async (messageId: string) =>
+      (await list(alice, bob)).find((message: { id: string }) => message.id === messageId).seen;
+    expect(await seenOf(first.id)).toBe(false);
+    expect(await seenOf(second.id)).toBe(false);
+    await readThrough(bob, alice, second.id);
+    expect(await seenOf(first.id)).toBe(false);
+    expect(await seenOf(second.id)).toBe(true);
+    // Côté expéditeur non plus : Alice a lu la réponse pendant que Bob avait coupé. Sinon,
+    // un va-et-vient du réglage cacherait ses lectures tout en révélant celles des autres.
+    expect((await list(bob, alice)).find((message: { id: string }) => message.id === reply.id).seen).toBe(false);
+
+    // Alice coupe à son tour : plus aucun « Vu », dans un sens comme dans l'autre.
+    expect((await setReadReceipts(alice, false)).statusCode).toBe(200);
+    for (const message of [...await list(alice, bob), ...await list(bob, alice)]) {
+      expect(message).not.toHaveProperty('seen');
+    }
+  });
+
   it('refuse les messages vides et dédoublonne un envoi réessayé', async () => {
     await follow(alice, bob);
     await follow(bob, alice);
