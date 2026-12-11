@@ -81,7 +81,7 @@ Pour garantir la sécurité des données sportives, isoler la base de données e
    - Il consomme cette file, confirme chaque lot dans PostgreSQL (`PgLiveRaids`), puis PostgreSQL émet `NOTIFY raid_changed`.
 5. **Diffusion en direct (SSE, sans service dédié)** :
    - L'API écoute `raid_changed` (`LISTEN`) quand `RAID_WORKER_ENABLED=true` et prévient les clients connectés à `GET /api/raids/events` (Server-Sent Events) ; les clients relisent ensuite le défi par HTTP.
-   - `apps/ws` (service WebSocket) n'existe pas. Un service `ws` et un service `workers` sont prévus dans `infrastructure/deploy/vm1/compose.yml` sous le profil `realtime`, dormant tant que `COMPOSE_PROFILES=realtime` n'est pas activé.
+   - `apps/ws` (service WebSocket) n'existe pas : le service `ws` de `infrastructure/deploy/vm1/compose.yml` reste sous le profil `realtime`, dormant tant que `COMPOSE_PROFILES=realtime` n'est pas activé. Le service `workers` (ce worker) démarre à chaque déploiement et reste inactif tant que l'API a `RAID_WORKER_ENABLED=false`.
 
 ### B. VM 2 — Données (Privée)
 1. **PostgreSQL 16 & PostGIS 3.4** :

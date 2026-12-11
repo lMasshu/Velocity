@@ -642,12 +642,12 @@ systemctl list-timers network-watchdog.timer
 
 ---
 
-## Contrat pour les devs (apps/ws, apps/workers)
+## Contrat pour les devs (apps/ws)
 
 - Chaque app contient `package.json` + `package-lock.json`, un script `build` qui produit `dist/index.js`, et écoute sur `0.0.0.0`.
-- Variables fournies : `AMQP_URL` (api, workers), `REDIS_URL` (ws, workers), `DATABASE_URL` (api, workers), `JWT_SECRET` (api, ws), `PORT` (`3001` pour ws).
+- Variables fournies : `AMQP_URL` (api, workers), `REDIS_URL` (ws), `DATABASE_URL` (api, workers), `JWT_SECRET` (api, ws), `PORT` (`3001` pour ws).
 - Le service WebSocket est exposé sur `wss://10.1.136.55/ws/…` : Nginx transmet le chemin complet, `/ws/` compris.
-- Pour les activer : `COMPOSE_PROFILES=realtime` dans `/opt/stride-quest/.env`.
+- Pour activer `ws` : `COMPOSE_PROFILES=realtime` dans `/opt/stride-quest/.env`. Le worker des défis collectifs, déjà écrit dans `apps/api`, démarre sans profil (voir plus bas).
 - Nginx ne limite que les poignées de main WebSocket (10/min/IP). La limite de 1 position / 3 s **à l'intérieur** du WebSocket doit être appliquée par `apps/ws`.
 - L'API lit `CORS_ORIGINS` et `TRUST_PROXY` (voir `apps/api/.env.example`).
 
@@ -659,6 +659,34 @@ systemctl list-timers network-watchdog.timer
 | L'API n'atteint pas la base | 🟦 `sudo wg show` (handshake récent ?), `nc -zv 10.10.0.2 5432` ; 🟩 `sudo ufw status` |
 | 502 sur `/ws/` | Normal tant que `apps/ws` n'existe pas |
 | Erreur de certificat sur le téléphone | `ca.crt` installé en **certificat CA** (pas « VPN et applis ») ; pour l'APK, uniquement en build debug |
-# Activer le worker des défis collectifs
+## Worker des défis collectifs
 
-Appliquer `011_raid_queue.sql`, démarrer explicitement `workers` dans le Compose VM1, puis activer `RAID_WORKER_ENABLED=true` côté API. Le worker utilise la même image de compilation que l’API avec l’entrée `dist/raidWorker.mjs`. Retour arrière : arrêter l’acceptation des nouveaux lots à la frontière HTTP, laisser le worker terminer les lots reçus, puis redémarrer l’API en mode synchrone. Les lots en attente restent en PostgreSQL ; consulter `raid_jobs.last_error` et remettre à zéro `failed_attempts` et `publish_after` après correction pour reprendre un lot épuisé.
+Le service `workers` (`dist/raidWorker.mjs`, même image de compilation que l'API) démarre à chaque
+déploiement. Il relaie les lots de `raid_jobs` (PostgreSQL) vers la file RabbitMQ `raid.batches.v1`,
+puis les applique. Tant que l'API a `RAID_WORKER_ENABLED=false`, elle applique chaque contribution
+elle-même pendant la requête : le worker et RabbitMQ restent alors inactifs.
+
+**Activer la file** (après `011_raid_queue.sql`, jouée par `migrate`) :
+1. 🟦 Vérifier que le worker est connecté :
+   `sudo docker logs --tail 5 stride-quest-workers-1` doit afficher « Worker raid : file RabbitMQ connectée ».
+2. 🟦 `sudoedit /opt/stride-quest/.env` : `RAID_WORKER_ENABLED=true`, puis recréer l'API
+   (*Deploy recette*, ou `up -d --no-build api` depuis le dossier du runner).
+3. Tester : une sortie qui contribue à un défi collectif doit faire avancer sa progression.
+
+Ne jamais passer l'API à `true` sans worker démarré : les lots attendraient dans `raid_jobs` (rien
+n'est perdu, ils repartent au retour du worker).
+
+**Plusieurs workers** : `docker compose … up -d --no-build --scale workers=2`. La réservation des lots
+(`FOR UPDATE SKIP LOCKED`) empêche de traiter un lot deux fois. La confirmation verrouille la table
+des défis : deux workers apportent surtout la tolérance aux pannes, peu de débit en plus. Le
+déploiement suivant revient à une seule copie.
+
+**Supervision** :
+- charge de chaque conteneur : 🟦 `sudo docker stats --no-stream` (lignes `api` et `workers` séparées) ;
+- file RabbitMQ (messages en attente, débit, consommateurs) : interface `127.0.0.1:15672` par tunnel SSH ;
+- lots en retard ou en échec (VM2) :
+  `SELECT status, count(*), max(failed_attempts) FROM raid_jobs GROUP BY status;` puis `last_error`.
+
+**Retour arrière** : remettre `RAID_WORKER_ENABLED=false` et recréer l'API. Le worker, toujours
+démarré, termine les lots déjà reçus. Pour reprendre un lot épuisé après correction, remettre à zéro
+`failed_attempts` et `publish_after` dans `raid_jobs`.
