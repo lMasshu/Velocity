@@ -1,0 +1,6 @@
+<resources>
+    <!-- En mode sombre, Android éclaircit une couleur d'accent trop sombre pour le fond du
+         volet : le bleu nuit du logo devenait un bleu vif. Ce gris ardoise, de la même teinte
+         que le fond du logo, est déjà assez clair pour être affiché tel quel. -->
+    <color name="velocity_notification_accent">#8290A4</color>
+</resources>
