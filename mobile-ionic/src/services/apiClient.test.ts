@@ -45,6 +45,40 @@ describe("ApiClient", () => {
     vi.restoreAllMocks();
   });
 
+  it("lit l'état « Vu » de mes messages et refuse une valeur qui n'est pas booléenne", async () => {
+    client.setAuthToken("jwt");
+    const message = {
+      id: "m1",
+      senderId: PLAYER.id,
+      text: "Tu viens ?",
+      createdAt: "2026-12-09T18:19:00.000Z",
+    };
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, {
+        messages: [
+          { ...message, seen: true },
+          { ...message, id: "m2" },
+        ],
+        nextCursor: null,
+      }),
+    );
+    expect(await client.getPrivateMessages("lea")).toEqual({
+      messages: [
+        { ...message, seen: true },
+        { ...message, id: "m2" },
+      ],
+      nextCursor: null,
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, {
+        messages: [{ ...message, seen: "oui" }],
+        nextCursor: null,
+      }),
+    );
+    await expect(client.getPrivateMessages("lea")).rejects.toThrow();
+  });
+
   it("checks server health", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(200, { status: "ok", service: "velocity-api" }),

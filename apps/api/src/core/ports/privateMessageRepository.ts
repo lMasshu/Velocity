@@ -5,6 +5,11 @@ export interface PrivateMessage {
   senderId: string;
   text: string;
   createdAt: Date;
+  /**
+   * « Vu » : lu par le destinataire. Renseigné par `list` seulement, sur les messages du
+   * joueur qui lit la conversation ; jamais l'heure de lecture.
+   */
+  seen?: boolean;
 }
 
 export interface PrivateConversation {
@@ -38,7 +43,7 @@ export interface IPrivateMessageRepository {
   countUnread(playerId: string): Promise<number>;
   markRead(playerId: string, peerId: string, through: string): Promise<'marked' | 'forbidden' | 'not-found'>;
 
-  /** Plus récents en premier. null si le suivi réciproque est absent. */
+  /** Plus récents en premier, `seen` sur les messages de `playerId`. null si le suivi réciproque est absent. */
   list(
     playerId: string,
     peerId: string,

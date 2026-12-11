@@ -566,12 +566,14 @@ describe("Découverte et conversation entre amis", () => {
       .should("have.class", "message-thread-unread")
       .click();
     cy.wait("@messageLu");
+    // Comme sur Instagram, le nom n’est plus affiché sous les bulles :
+    // seul un texte masqué le lit aux lecteurs d’écran.
     cy.contains(
-      '[data-message-side="received"] .friend-chat-author',
+      '[data-message-side="received"] .sq-visually-hidden',
       peer.username,
-    ).should("be.visible");
-    cy.contains('[data-message-side="own"] .friend-chat-author', "Toi").should(
-      "be.visible",
+    ).should("exist");
+    cy.contains('[data-message-side="own"] .sq-visually-hidden', "Toi").should(
+      "exist",
     );
     cy.get('[aria-label="Messages de la conversation"]').should(($history) => {
       const receivedBubble = $history

@@ -68,7 +68,12 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
     const messages = this.conversations.get(conversationKey(playerId, peerId)) ?? [];
     const end = before ? messages.findIndex((message) => message.id === before) : messages.length;
     if (end < 0) return [];
-    return messages.slice(Math.max(0, end - limit), end).reverse().map(toMessage);
+    return messages
+      .slice(Math.max(0, end - limit), end)
+      .reverse()
+      .map((message) =>
+        message.senderId === playerId ? { ...toMessage(message), seen: !message.unread } : toMessage(message),
+      );
   }
 
   async send(input: NewPrivateMessage): Promise<PrivateMessage | 'forbidden' | 'conflict'> {
