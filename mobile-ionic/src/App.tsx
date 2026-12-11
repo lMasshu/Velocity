@@ -57,6 +57,7 @@ import { PRIVACY_PATH, PRIVACY_RETURN_KEY } from "./services/privacyRequests";
 import { REWARDS_PATH } from "./services/rewardPaths";
 import SportSelection from "./features/recording/SportSelection";
 import AuthPage from "./features/auth/AuthPage";
+import { isPasswordResetPage } from "./features/auth/passwordResetLink";
 import AuthProvider from "./auth/AuthProvider";
 import { useAuth } from "./auth/authContext";
 
@@ -462,6 +463,12 @@ export const AuthGate: React.FC = () => {
   useThemeMode();
   const { status, player } = useAuth();
   useDeviceRewardsCheck(player?.id);
+  // Le lien « Mot de passe oublié » s'ouvre aussi dans un navigateur déjà connecté.
+  const [passwordResetPage, setPasswordResetPage] =
+    useState(isPasswordResetPage);
+  useEffect(() => {
+    if (status === "anonymous") setPasswordResetPage(false);
+  }, [status]);
 
   useEffect(() => {
     if (status !== "anonymous" || window.location.pathname !== PRIVACY_PATH)
@@ -480,7 +487,11 @@ export const AuthGate: React.FC = () => {
   if (status === "loading") {
     return <PageSkeleton label="Restauration de ta session" />;
   }
-  if (status === "anonymous") return <AuthPage />;
+  if (status === "anonymous" || passwordResetPage) {
+    return (
+      <AuthPage onLeavePasswordReset={() => setPasswordResetPage(false)} />
+    );
+  }
 
   return (
     <ToastHost>

@@ -39,10 +39,11 @@ interface PlayerRow {
   track_visibility: TrackVisibility;
   track_mask_meters: TrackMaskMeters;
   track_mask_seed: string;
+  session_version: number;
 }
 
 const COLUMNS =
-  `id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal_text, to_char(coach_race_date, 'YYYY-MM-DD') AS coach_race_date, created_at, avatar_updated_at, practiced_sport, account_visibility, account_status, suspended_until, moderation_note, equipped_frame, track_visibility, track_mask_meters, track_mask_seed`;
+  `id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal_text, to_char(coach_race_date, 'YYYY-MM-DD') AS coach_race_date, created_at, avatar_updated_at, practiced_sport, account_visibility, account_status, suspended_until, moderation_note, equipped_frame, track_visibility, track_mask_meters, track_mask_seed, session_version`;
 
 function toPlayer(row: PlayerRow): Player {
   return {
@@ -68,6 +69,7 @@ function toPlayer(row: PlayerRow): Player {
       maskMeters: row.track_mask_meters,
       seed: row.track_mask_seed,
     },
+    sessionVersion: row.session_version,
   };
 }
 

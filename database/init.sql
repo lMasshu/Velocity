@@ -15,6 +15,9 @@ CREATE TABLE IF NOT EXISTS players (
     email CITEXT NOT NULL UNIQUE CHECK (length(email) <= 254),
     -- Hash scrypt « scrypt$N$r$p$sel$hash » ; NULL pour un compte créé uniquement via Google
     password_hash TEXT,
+    -- Signée dans chaque jeton de session : la réinitialisation du mot de passe l'incrémente
+    -- et ferme ainsi les sessions ouvertes
+    session_version INTEGER NOT NULL DEFAULT 0,
     -- Identifiant Auth0 (ex. « google-oauth2|123 ») quand le compte est lié à Google
     auth0_sub VARCHAR(255) UNIQUE,
     level INTEGER NOT NULL DEFAULT 1 CHECK (level > 0),
@@ -97,6 +100,18 @@ CREATE TABLE IF NOT EXISTS auth_challenges (
 );
 
 CREATE INDEX IF NOT EXISTS auth_challenges_expiry_idx ON auth_challenges(expires_at);
+
+-- Liens « Mot de passe oublié » : seule l'empreinte SHA-256 du jeton est conservée.
+-- Un nouveau lien expire les précédents du compte (seul le dernier fonctionne).
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    token_hash TEXT PRIMARY KEY CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+    user_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS password_reset_tokens_user_idx ON password_reset_tokens(user_id, created_at);
 
 CREATE TABLE IF NOT EXISTS player_passkeys (
     credential_id TEXT PRIMARY KEY,
