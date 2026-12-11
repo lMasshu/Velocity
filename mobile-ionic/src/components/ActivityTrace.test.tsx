@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import ActivityTrace from "./ActivityTrace";
-import type { TracePoint } from "../services/traceProjection";
+import type { TracePoint, TraceVariant } from "../services/traceProjection";
 
 describe("ActivityTrace", () => {
   it("affiche un fond sans envoyer la géométrie à Mapbox", () => {
@@ -125,6 +125,42 @@ describe("ActivityTrace en portions (détail d'une sortie)", () => {
         "viewBox",
         "0 0 640 400",
       );
+      expect(container.firstChild).toHaveStyle({ aspectRatio: "640 / 400" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("donne à la carte les proportions de son image et de son tracé", () => {
+    vi.stubEnv("VITE_MAPBOX_TOKEN", "pk.test");
+    try {
+      const frames: [TraceVariant, number, number][] = [
+        ["card", 640, 256],
+        ["hero", 640, 400],
+        ["pinned", 640, 280],
+      ];
+
+      for (const [variant, width, height] of frames) {
+        const { container, unmount } = render(
+          <ActivityTrace
+            portions={[{ points: visible }]}
+            variant={variant}
+            label="Tracé de la sortie"
+          />,
+        );
+
+        expect(container.firstChild).toHaveStyle({
+          aspectRatio: `${width} / ${height}`,
+        });
+        expect(container.querySelector("img")?.getAttribute("src")).toContain(
+          `/${width}x${height}@2x`,
+        );
+        expect(container.querySelector("svg")).toHaveAttribute(
+          "viewBox",
+          `0 0 ${width} ${height}`,
+        );
+        unmount();
+      }
     } finally {
       vi.unstubAllEnvs();
     }

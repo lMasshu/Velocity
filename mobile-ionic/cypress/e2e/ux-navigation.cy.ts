@@ -163,6 +163,16 @@ describe("Navigation et contrôle utilisateur", () => {
       .find("circle.sq-activity-trace-start, circle.sq-activity-trace-end")
       .should("have.length", 2);
     cy.get("polyline.sq-activity-trace-line.is-muted").should("not.exist");
+
+    // Épinglée au-dessus des graphiques, la carte garde les proportions de son tracé :
+    // le fond Mapbox, demandé aux mêmes dimensions, s'étirait sinon sous le tracé.
+    cy.get('svg[aria-label="Tracé de la sortie"]').should(($svg) => {
+      const [, , largeur, hauteur] = String($svg.attr("viewBox"))
+        .split(" ")
+        .map(Number);
+      const boite = $svg[0].getBoundingClientRect();
+      expect(boite.width / boite.height).to.be.closeTo(largeur / hauteur, 0.02);
+    });
     cy.contains(".sq-activity-detail-map-caption", "Toi seul vois cette carte.")
       .should("be.visible")
       .contains("a", "Régler la carte de tes sorties")
