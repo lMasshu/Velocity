@@ -28,6 +28,7 @@ import {
 import { useUnreadByTab } from "./groupChats/useUnreadByTab";
 import { useValueWhileActive } from "./groupChats/useValueWhileActive";
 import { panelId, tabId } from "../../components/profileTabIds";
+import { useMessageFeed } from "../../data/messageEvents";
 import { useMessageUnread } from "../../data/messageUnread";
 import { apiClient, type MessageInboxDto } from "../../services/apiClient";
 import { formatRelativeTime } from "../../services/relativeTime";
@@ -51,6 +52,8 @@ export default function Messages() {
   const [error, setError] = useState(false);
   const [paging, setPaging] = useState(false);
   const request = useRef<AbortController | null>(null);
+  /** Un signal arrivé pendant une lecture la fait suivre d'une autre. */
+  const refreshPending = useRef(false);
 
   /** Change d'onglet dans l'adresse, sans nouvelle entrée d'historique. */
   const selectTab = (next: MessagesTab) => {
@@ -92,9 +95,21 @@ export default function Messages() {
       if (request.current === controller) {
         request.current = null;
         setPaging(false);
+        if (refreshPending.current) {
+          refreshPending.current = false;
+          void load();
+        }
       }
     }
   }, []);
+
+  // Une conversation a changé, ou le flux vient de (re)connecter : la boîte est relue.
+  useMessageFeed((event) => {
+    if (event.type !== "conversation" && event.type !== "connected") return;
+    if (document.hidden) return;
+    if (request.current) refreshPending.current = true;
+    else void load();
+  }, conversationsActive);
 
   // Les conversations ne sont lues que sur leur onglet : l'onglet Groupes lit ses groupes.
   useEffect(() => {
@@ -112,6 +127,7 @@ export default function Messages() {
       window.removeEventListener("online", refresh);
       request.current?.abort();
       request.current = null;
+      refreshPending.current = false;
     };
   }, [conversationsActive, load, unreadCount]);
 

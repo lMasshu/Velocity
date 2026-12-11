@@ -1,0 +1,89 @@
+/* « En train d’écrire » : comme une bulle reçue en fin de groupe, avatar à gauche. */
+.friend-chat-typing {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 14px 0 0;
+}
+
+/* Sans avatar (membre introuvable) : la bulle s’aligne sur les bulles reçues. */
+.friend-chat-typing.is-anonymous {
+  padding-inline-start: calc(28px + 8px);
+}
+
+/* Conversation sans message : seule la bulle, en bas de la zone. */
+.friend-chat-typing-alone {
+  flex: none;
+  min-height: 0;
+}
+
+.friend-chat-typing-avatars {
+  display: flex;
+  flex: none;
+}
+
+/* Plusieurs membres : avatars superposés, le premier devant. */
+.friend-chat-typing-avatars > * + * {
+  margin-inline-start: -12px;
+}
+
+.friend-chat-typing-avatars > :nth-child(1) {
+  z-index: 3;
+}
+
+.friend-chat-typing-avatars > :nth-child(2) {
+  z-index: 2;
+}
+
+.friend-chat-typing-avatars .friend-chat-avatar {
+  position: relative;
+  box-shadow: 0 0 0 2px var(--sq-bg-base);
+}
+
+.friend-chat-typing-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: calc(1.45em + 16px);
+  padding: 0 14px;
+  border: 1px solid var(--sq-border);
+  border-radius: 18px;
+  background: var(--sq-surface-card);
+}
+
+.friend-chat-typing-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sq-text-secondary);
+  animation: friend-chat-typing-pulse 1.2s ease-in-out infinite;
+}
+
+.friend-chat-typing-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.friend-chat-typing-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes friend-chat-typing-pulse {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .friend-chat-typing-dot {
+    animation: none;
+    opacity: 0.6;
+  }
+}

@@ -106,7 +106,7 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
       count + messages.filter((message) => isUnreadFrom(message, peer.id)).length, 0);
   }
 
-  async markRead(playerId: string, peerId: string, through: string): Promise<'marked' | 'forbidden' | 'not-found'> {
+  async markRead(playerId: string, peerId: string, through: string): Promise<'marked' | 'unchanged' | 'forbidden' | 'not-found'> {
     if (!this.allowed(playerId, peerId)) return 'forbidden';
     const messages = this.conversations.get(conversationKey(playerId, peerId)) ?? [];
     const last = messages.find((message) => message.id === through);
@@ -114,13 +114,15 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
     // Les deux réglages « Vu » sont figés à la lecture : lu pendant que l'un des deux l'avait
     // coupé, jamais « Vu », même une fois rallumé.
     const readReceipt = await this.bothShowReceipts(playerId, peerId);
+    let changed = false;
     for (const message of messages) {
       if (message.senderId === peerId && message.unread && message.position <= last.position) {
         message.unread = false;
         message.readReceipt = readReceipt;
+        changed = true;
       }
     }
-    return 'marked';
+    return changed ? 'marked' : 'unchanged';
   }
 
   async list(

@@ -11,6 +11,7 @@ import {
   visibleProfileDetails,
 } from '../../core/services/profileVisibility.js';
 import type { GroupChatService } from '../../core/services/groupChatService.js';
+import type { MessageSignals } from '../../core/services/messageSignals.js';
 import type { AchievementRepository } from '../../core/ports/achievementRepository.js';
 import type { RewardRepository } from '../../core/ports/rewardRepository.js';
 import { equippedBannerView } from '../../core/services/rewards.js';
@@ -21,6 +22,8 @@ import type { IPrivateMessageRepository } from '../../core/ports/privateMessageR
 import type { ISocialRepository } from '../../core/ports/socialRepository.js';
 import type { TeamService } from '../../core/services/teamService.js';
 import type { createInboxCursor } from './inboxCursor.js';
+import { TYPING_RATE_LIMIT } from './messageEventsRoutes.js';
+import { perPlayerLimit } from './teamRoutes.js';
 import {
   EDIT_WINDOW_CLOSED_REPLY,
   MESSAGE_DELETED_REPLY,
@@ -87,6 +90,8 @@ export function registerFriendMessagesRoutes(
   activities: Pick<IActivityRepository, 'findById'>,
   inboxCursor: ReturnType<typeof createInboxCursor>,
   teams: Pick<TeamService, 'visibleTeamName'>,
+  /** Signaux en temps réel, publiés après chaque écriture réussie, sans l'attendre. */
+  signals: MessageSignals,
   achievementRepo?: AchievementRepository,
   rewardRepo?: RewardRepository,
   /** Heure des modifications et suppressions de messages ; `new Date()` par défaut. */
@@ -280,8 +285,29 @@ export function registerFriendMessagesRoutes(
     const result = await messages.markRead(req.user.sub, params.data.id, body.data.through);
     if (result === 'forbidden') return reply.code(403).send(forbidden);
     if (result === 'not-found') return reply.code(404).send({ error: 'Message introuvable dans la conversation.' });
+    // Rien de marqué (conversation déjà lue, repère sur son propre message) : aucun signal,
+    // qui dirait seulement au pair que le lecteur vient d'ouvrir la conversation.
+    if (result === 'marked') void signals.conversationRead(req.user.sub, params.data.id);
     return reply.code(204).send();
   });
+
+  // « En train d'écrire » : mêmes contrôles qu'un envoi, rien n'est stocké. Débit par joueur.
+  app.post(
+    '/api/friends/:id/typing',
+    { preHandler: authenticate, bodyLimit: 1024, config: perPlayerLimit(TYPING_RATE_LIMIT, '1 minute') },
+    async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const peer = await lookUpPeer(req.user.sub, req.params);
+      if ('error' in peer) return reply.code(peer.status).send({ error: peer.error });
+
+      const { following, followsMe } = await social.followRelationship(req.user.sub, peer.player.id);
+      if (!following || !followsMe) return reply.code(403).send(forbidden);
+
+      // 204 que le signal parte ou non : la réponse ne dit rien du « Vu » de l'autre.
+      void signals.conversationTyping(req.user.sub, peer.player.id);
+      return reply.code(204).send();
+    },
+  );
 
   app.post(
     messagesUrl,
@@ -315,6 +341,7 @@ export function registerFriendMessagesRoutes(
       if (message === 'reply-unavailable') {
         return reply.code(REPLY_UNAVAILABLE_REPLY.status).send(refusalBody(REPLY_UNAVAILABLE_REPLY));
       }
+      void signals.conversationChanged(req.user.sub, params.data.id);
       return reply.code(201).send({ message });
     },
   );
@@ -348,6 +375,7 @@ export function registerFriendMessagesRoutes(
         }[edited];
         return reply.code(refusal.status).send(refusalBody(refusal));
       }
+      void signals.conversationChanged(req.user.sub, params.data.id);
       return { message: edited };
     },
   );
@@ -372,6 +400,7 @@ export function registerFriendMessagesRoutes(
       if (removed === 'message-not-found') {
         return reply.code(MESSAGE_NOT_FOUND_REPLY.status).send(refusalBody(MESSAGE_NOT_FOUND_REPLY));
       }
+      void signals.conversationChanged(req.user.sub, params.data.id);
       return reply.code(204).send();
     },
   );

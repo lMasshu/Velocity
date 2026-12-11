@@ -27,6 +27,8 @@ import {
   type GroupChatActionRefusal,
   type GroupChatService,
 } from '../../core/services/groupChatService.js';
+import type { MessageSignals } from '../../core/services/messageSignals.js';
+import { TYPING_RATE_LIMIT } from './messageEventsRoutes.js';
 import {
   EDIT_WINDOW_CLOSED_REPLY,
   MESSAGE_DELETED_REPLY,
@@ -199,12 +201,14 @@ function groupChatDetailsResponse(details: GroupChatDetails) {
  * Chaque route : `Cache-Control: no-store` dès `onRequest` (erreurs comprises), `authenticate`,
  * puis le limiteur par joueur des écritures, puis le contrôle du `:groupId` avant le corps ou
  * la requête. Le compte global des non-lus (`groupUnreadCount`) est servi par
- * `GET /api/messages/unread-count`, dans friendMessagesRoutes.ts.
+ * `GET /api/messages/unread-count`, dans friendMessagesRoutes.ts. Chaque écriture réussie publie
+ * son signal en temps réel (`signals`) sans l'attendre.
  */
 export function registerGroupChatRoutes(
   app: FastifyInstance,
   authenticate: preHandlerHookHandler,
   groupChats: GroupChatService,
+  signals: MessageSignals,
 ): void {
   const readOptions = { onRequest: noStore, preHandler: authenticate };
   const bodyOptions = { ...readOptions, bodyLimit: GROUP_CHAT_BODY_LIMIT };
@@ -229,6 +233,7 @@ export function registerGroupChatRoutes(
     if (!body.success) return reply.code(400).send({ error: INVALID_CREATION });
     try {
       const group = await groupChats.create(req.user.sub, body.data);
+      void signals.groupCreated(group.id, req.user.sub);
       return reply.code(201).send({ group: groupChatDetailsResponse(group) });
     } catch (error) {
       return sendGroupChatRefusal(reply, error);
@@ -253,6 +258,7 @@ export function registerGroupChatRoutes(
     if (!body.success) return reply.code(400).send({ error: INVALID_NAME });
     try {
       await groupChats.rename(req.user.sub, params.data.groupId, body.data.name);
+      void signals.groupChanged(params.data.groupId, req.user.sub);
       return reply.code(204).send();
     } catch (error) {
       return sendGroupChatRefusal(reply, error);
@@ -266,6 +272,7 @@ export function registerGroupChatRoutes(
     if (!body.success) return reply.code(400).send({ error: INVALID_ADDITION });
     try {
       await groupChats.addMembers(req.user.sub, params.data.groupId, body.data.playerIds);
+      void signals.membersAdded(params.data.groupId, req.user.sub, body.data.playerIds);
       return reply.code(204).send();
     } catch (error) {
       return sendGroupChatRefusal(reply, error);
@@ -278,6 +285,7 @@ export function registerGroupChatRoutes(
     if (!params.success) return reply.code(400).send({ error: INVALID_GROUP_ID });
     try {
       await groupChats.leave(req.user.sub, params.data.groupId);
+      void signals.memberLeft(params.data.groupId, req.user.sub);
       return reply.code(204).send();
     } catch (error) {
       return sendGroupChatRefusal(reply, error);
@@ -308,6 +316,7 @@ export function registerGroupChatRoutes(
       if (!body.success) return reply.code(400).send({ error: INVALID_MESSAGE });
       try {
         const message = await groupChats.send(req.user.sub, params.data.groupId, body.data);
+        void signals.groupChanged(params.data.groupId, req.user.sub);
         return reply.code(201).send({ message: groupChatMessageResponse(message) });
       } catch (error) {
         return sendGroupChatRefusal(reply, error);
@@ -335,6 +344,7 @@ export function registerGroupChatRoutes(
       if (!body.success) return reply.code(400).send({ error: INVALID_MESSAGE });
       try {
         const message = await groupChats.editMessage(req.user.sub, target.groupId, target.messageId, body.data.text);
+        void signals.groupChanged(target.groupId, req.user.sub);
         return { message: groupChatMessageResponse(message) };
       } catch (error) {
         return sendGroupChatRefusal(reply, error);
@@ -348,6 +358,7 @@ export function registerGroupChatRoutes(
     if ('refused' in target) return target.refused;
     try {
       await groupChats.deleteMessage(req.user.sub, target.groupId, target.messageId);
+      void signals.groupChanged(target.groupId, req.user.sub);
       return reply.code(204).send();
     } catch (error) {
       return sendGroupChatRefusal(reply, error);
@@ -362,9 +373,21 @@ export function registerGroupChatRoutes(
     if (!body.success) return reply.code(400).send({ error: INVALID_READ_MARK });
     try {
       await groupChats.markRead(req.user.sub, params.data.groupId, body.data.through);
+      signals.groupRead(req.user.sub, params.data.groupId);
       return reply.code(204).send();
     } catch (error) {
       return sendGroupChatRefusal(reply, error);
     }
+  });
+
+  // « En train d'écrire » : mêmes contrôles d'appartenance que l'envoi, rien n'est stocké.
+  // Sans corps ; débit par joueur, compteur propre à la route.
+  app.post('/api/group-chats/:groupId/typing', limitedOptions(TYPING_RATE_LIMIT, '1 minute'), async (req, reply) => {
+    const params = groupParams.safeParse(req.params);
+    if (!params.success) return reply.code(400).send({ error: INVALID_GROUP_ID });
+    if (!(await signals.groupTyping(params.data.groupId, req.user.sub))) {
+      return sendGroupChatRefusal(reply, new GroupChatActionError('group-not-found'));
+    }
+    return reply.code(204).send();
   });
 }

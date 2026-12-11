@@ -26,7 +26,9 @@ import { useToasts } from "../../../hooks/useToasts";
 import ConversationMessage, {
   type BubbleNavigationKey,
 } from "./ConversationMessage";
+import PlayerAvatar from "../../../components/PlayerAvatar";
 import type {
+  ConversationAuthor,
   ConversationEntry,
   ConversationMessageEntry,
 } from "./conversationEntry";
@@ -38,7 +40,53 @@ import {
   messageActions,
   type MessageAction,
 } from "./messageActions";
+import { typingText } from "./typingText";
 import type { ConversationThreadState } from "./useConversationThread";
+import "./ConversationTyping.css";
+
+/** Avatars superposés au plus devant la bulle « en train d’écrire ». */
+const MAX_TYPING_AVATARS = 3;
+
+/**
+ * Bulle à trois points sous le dernier message, façon Instagram, précédée des avatars de ceux
+ * qui écrivent (trois au plus, superposés ; aucun pour un membre introuvable). Décorative :
+ * le texte est annoncé à part.
+ */
+function TypingBubble({
+  authors,
+}: {
+  authors: readonly (ConversationAuthor | null)[];
+}) {
+  const shown = authors
+    .filter((author): author is ConversationAuthor => author !== null)
+    .slice(0, MAX_TYPING_AVATARS);
+
+  return (
+    <li
+      className={`friend-chat-typing${shown.length === 0 ? " is-anonymous" : ""}`}
+      aria-hidden="true"
+    >
+      {shown.length > 0 && (
+        <span className="friend-chat-typing-avatars" data-count={shown.length}>
+          {shown.map((author) => (
+            <PlayerAvatar
+              key={author.id}
+              username={author.username}
+              avatarUrl={author.avatarUrl}
+              frame={author.frame}
+              className="friend-chat-avatar"
+            />
+          ))}
+        </span>
+      )}
+      <span className="friend-chat-typing-bubble">
+        <span className="friend-chat-typing-dot" />
+        <span className="friend-chat-typing-dot" />
+        <span className="friend-chat-typing-dot" />
+      </span>
+    </li>
+  );
+}
 
 /** Durée de la surbrillance d’un message cité retrouvé. */
 const HIGHLIGHT_MS = 1600;
@@ -62,6 +110,11 @@ export interface ConversationThreadProps<M extends { id: string }> {
   /** Groupe : le pseudo de l’auteur s’affiche au-dessus de ses bulles reçues. */
   showAuthorNames?: boolean;
   maxLength: number;
+  /**
+   * Joueur qui écrit, s’il est connu de l’écran (pair, membres du groupe) ; à défaut,
+   * l’auteur de ses messages chargés, sinon « Un membre », sans avatar.
+   */
+  typingAuthor?: (playerId: string) => ConversationAuthor | null;
 }
 
 /**
@@ -78,6 +131,7 @@ export default function ConversationThread<M extends { id: string }>({
   empty,
   showAuthorNames = false,
   maxLength,
+  typingAuthor,
 }: ConversationThreadProps<M>) {
   const { page, readError, denied, sending, failed, sendError, draft } = thread;
   const { reply, editing } = thread;
@@ -93,6 +147,21 @@ export default function ConversationThread<M extends { id: string }>({
   const loadedIds = useMemo(
     () => new Set(entries.map((entry) => entry.id)),
     [entries],
+  );
+  const typists = useMemo(() => {
+    const authorOf = (playerId: string): ConversationAuthor | null => {
+      const known = typingAuthor?.(playerId);
+      if (known) return known;
+      for (const entry of entries) {
+        if (entry.kind === "message" && entry.author.id === playerId)
+          return entry.author;
+      }
+      return null;
+    };
+    return thread.typing.filter((playerId) => playerId !== myId).map(authorOf);
+  }, [entries, myId, thread.typing, typingAuthor]);
+  const typingLabel = typingText(
+    typists.map((author) => author?.username ?? null),
   );
 
   const menuHintId = useId();
@@ -296,6 +365,16 @@ export default function ConversationThread<M extends { id: string }>({
         </div>
       )}
       {page && !hasMessages && <div className="friend-chat-empty">{empty}</div>}
+      {page && entries.length === 0 && typingLabel && (
+        <ol className="friend-chat-history friend-chat-typing-alone">
+          <TypingBubble authors={typists} />
+        </ol>
+      )}
+      {/* Toujours montée : seule l’apparition (ou un changement de joueurs) est annoncée,
+          jamais chaque signal reçu. */}
+      <p className="sq-visually-hidden" role="status">
+        {typingLabel ?? ""}
+      </p>
       {page && entries.length > 0 && (
         <div
           ref={thread.scrollRef}
@@ -374,6 +453,7 @@ export default function ConversationThread<M extends { id: string }>({
                 </Fragment>
               );
             })}
+            {typingLabel && <TypingBubble authors={typists} />}
           </ol>
           <p id={menuHintId} className="sq-visually-hidden">
             Entrée ou appui long pour les options du message.

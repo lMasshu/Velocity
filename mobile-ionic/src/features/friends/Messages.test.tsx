@@ -28,6 +28,7 @@ import type {
   MessageUnreadCountsDto,
 } from "../../services/groupChatsDto";
 import { withAuth } from "../../test/authTestUtils";
+import { fakeMessageEvents } from "../../test/fakeMessageEvents";
 import Messages from "./Messages";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
@@ -116,6 +117,50 @@ describe("écran Messages : onglets Conversations et Groupes", () => {
   afterEach(() => {
     push.mockClear();
     vi.restoreAllMocks();
+  });
+
+  it("relit la boîte sur un signal de conversation ou une reconnexion du flux, pas sur un autre", async () => {
+    const feed = fakeMessageEvents();
+    render(
+      withAuth(
+        <feed.Provider connected>
+          <MemoryRouter
+            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+            initialEntries={["/messages"]}
+          >
+            <Messages />
+          </MemoryRouter>
+        </feed.Provider>,
+      ),
+    );
+    await screen.findByRole("list", { name: "Conversations" });
+    expect(getInbox).toHaveBeenCalledTimes(1);
+
+    feed.emit({ type: "typing", peerId: LEA.id });
+    feed.emit({ type: "group", groupId: GROUP_ID });
+    expect(getInbox).toHaveBeenCalledTimes(1);
+
+    getInbox.mockResolvedValue({
+      ...INBOX,
+      conversations: [
+        {
+          ...INBOX.conversations[0],
+          lastMessage: {
+            ...INBOX.conversations[0].lastMessage,
+            id: "m-2",
+            text: "Je pars dans 10 minutes",
+          },
+        },
+      ],
+    });
+    feed.emit({ type: "conversation", peerId: LEA.id });
+    expect(
+      await screen.findByText("Je pars dans 10 minutes"),
+    ).toBeInTheDocument();
+    expect(getInbox).toHaveBeenCalledTimes(2);
+
+    feed.emit({ type: "connected" });
+    await waitFor(() => expect(getInbox).toHaveBeenCalledTimes(3));
   });
 
   it("ouvre les conversations par défaut, sans lire les groupes", async () => {

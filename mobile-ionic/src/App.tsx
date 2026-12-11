@@ -107,6 +107,7 @@ import { installElasticScroll } from "./services/elasticScroll";
 import type { RaidReceipt } from "./data/liveRaid";
 import { RAID_RECEIPT } from "./services/workoutOutbox";
 import { useNotificationPolling } from "./data/notificationReadState";
+import MessageEventsProvider from "./data/MessageEventsProvider";
 import MessageUnreadProvider from "./data/MessageUnreadProvider";
 import MessageArrivalNotice from "./components/MessageArrivalNotice";
 import AmisTabButton from "./components/AmisTabButton";
@@ -575,13 +576,16 @@ export const AuthGate: React.FC = () => {
       <IonReactRouter
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       >
-        <MessageUnreadProvider key={player?.id}>
-          {player && <AndroidPushBridge playerId={player.id} />}
-          <MessageArrivalNotice />
-          <PasskeyOffer key={player?.id} />
-          <LocationNotice />
-          <AppTabs />
-        </MessageUnreadProvider>
+        {/* Le flux temps réel de la messagerie alimente la pastille, la boîte et les conversations. */}
+        <MessageEventsProvider key={player?.id} enabled={Boolean(player)}>
+          <MessageUnreadProvider key={player?.id}>
+            {player && <AndroidPushBridge playerId={player.id} />}
+            <MessageArrivalNotice />
+            <PasskeyOffer key={player?.id} />
+            <LocationNotice />
+            <AppTabs />
+          </MessageUnreadProvider>
+        </MessageEventsProvider>
       </IonReactRouter>
     </ToastHost>
   );

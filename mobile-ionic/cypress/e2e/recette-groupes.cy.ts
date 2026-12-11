@@ -32,6 +32,9 @@ const MESSAGE_DE_HUGO = "Je prends les cafés.";
 const A_CORRIGER = "Départ à 9 h 15.";
 const CORRIGE = "Départ à 9 h 30.";
 const REPONSE_DE_ZOE = "Parfait, j’y serai.";
+const EN_DIRECT = "J’arrive dans cinq minutes.";
+// Flux connecté : la conversation ne se relit d'elle-même que toutes les 30 s.
+const EN_TEMPS_REEL = { timeout: 4_000 };
 // La pastille Messages se relit toutes les 5 s.
 const RELEVE = { timeout: 12_000 };
 
@@ -171,6 +174,21 @@ function choisirDansLeMenu(action: string) {
     .contains("button", action)
     .click();
   cy.get("ion-action-sheet:visible").should("not.exist");
+}
+
+/**
+ * Signale que le compte écrit jusqu'à ce que la discussion affichée le montre : le flux
+ * s'ouvre peu après la page, et un signal envoyé avant sa connexion est perdu.
+ */
+function ecrireJusquAAffichage(compte: Compte, essai = 0) {
+  appeler(compte, "POST", `/group-chats/${groupeId}/typing`)
+    .its("status")
+    .should("eq", 204);
+  cy.wait(1_000);
+  pageAffichee().then((page) => {
+    if (page.find(".friend-chat-typing").length > 0 || essai >= 8) return;
+    ecrireJusquAAffichage(compte, essai + 1);
+  });
 }
 
 /** Quitte le groupe par les infos, après la confirmation. */
@@ -353,6 +371,31 @@ describe("Recette des discussions de groupe : trois amis, puis un quatrième", (
       const reponse = messages.find(({ text }) => text === REPONSE_DE_ZOE);
       expect(reponse?.replyTo?.state).to.eq("visible");
     });
+  });
+
+  it("Lea voit Zoe écrire, puis son message arriver par le flux temps réel", () => {
+    ouvrirLaDiscussion(lea);
+
+    // « En train d'écrire » n'arrive que par le flux : aucun relevé ne le rapporte.
+    ecrireJusquAAffichage(zoe);
+    pageAffichee()
+      .find(".friend-chat-typing")
+      .should("be.visible")
+      .find(".friend-chat-typing-dot")
+      .should("have.length", 3);
+    pageAffichee()
+      .find('.sq-visually-hidden[role="status"]')
+      .should("contain.text", `${zoe.username} écrit…`);
+
+    // Le message arrive avant le relevé de secours et retire l'indicateur.
+    ecrire(zoe, EN_DIRECT);
+    // Elle suit la réponse de Zoe de moins de 5 minutes : même bloc, sans pseudo en tête.
+    historiqueDuGroupe()
+      .contains("[data-message-side] .friend-chat-bubble", EN_DIRECT, EN_TEMPS_REEL)
+      .should("be.visible")
+      .closest("[data-message-side]")
+      .should("have.attr", "data-message-side", "received");
+    pageAffichee().find(".friend-chat-typing").should("not.exist");
   });
 
   it("Lea ajoute Max, qui ne lit la discussion qu’à partir de son arrivée", () => {

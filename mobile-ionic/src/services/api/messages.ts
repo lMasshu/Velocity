@@ -2,6 +2,7 @@ import {
   toMessageUnreadCounts,
   type MessageUnreadCountsDto,
 } from "../groupChatsDto";
+import { MessageSignalReader, type MessageSignal } from "../messageSignals";
 import type { MessagePeerDto } from "./players";
 import {
   isDateString,
@@ -156,6 +157,26 @@ function privateMessagePath(playerId: string, messageId: string): string {
   return `/api/friends/${encodeURIComponent(playerId)}/messages/${encodeURIComponent(messageId)}`;
 }
 
+/**
+ * Silence au-delà duquel le flux est tenu pour coupé : le serveur écrit « : ping » toutes les
+ * 20 s, donc deux pings manqués et une marge.
+ */
+export const MESSAGE_STREAM_SILENCE_MS = 45_000;
+
+/** Prochain morceau du flux, ou rejet si rien n'arrive dans `ms`. */
+function readBefore<T>(
+  reader: ReadableStreamDefaultReader<T>,
+  ms: number,
+): Promise<ReadableStreamReadResult<T>> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const silence = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Flux de messagerie muet.")), ms);
+  });
+  return Promise.race([reader.read(), silence]).finally(() =>
+    clearTimeout(timer),
+  );
+}
+
 export class MessagesApi extends FriendActivityApi {
   async getPrivateMessages(
     playerId: string,
@@ -289,6 +310,63 @@ export class MessagesApi extends FriendActivityApi {
     const message = readPrivateMessage(await response.json());
     if (!isSameId(message.id, messageId)) throw new Error("Message invalide.");
     return message;
+  }
+
+  /** « En train d'écrire » : signal au joueur, rien n'est stocké (`204`). */
+  async sendPrivateTyping(
+    playerId: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await this.authorizedFetch(
+      `/api/friends/${encodeURIComponent(playerId)}/typing`,
+      { method: "POST", signal },
+    );
+  }
+
+  /**
+   * Flux temps réel de la messagerie, lu par `fetch` pour envoyer l'en-tête `Authorization`.
+   * `onOpen` est appelé une fois le flux accepté, `onSignal` pour chaque signal valide. La
+   * promesse se résout quand le serveur ferme le flux : `renewal` s'il l'a annoncé par
+   * « : renouvellement » (session revérifiée toutes les 5 minutes), sinon `closed`. Elle se
+   * rejette sur un refus (`ApiError`), une coupure, l'abandon par `signal`, ou un flux muet
+   * depuis `MESSAGE_STREAM_SILENCE_MS` : une connexion à moitié ouverte (serveur ou VPN coupé
+   * sans fermeture) ferait sinon attendre la lecture indéfiniment, flux tenu pour connecté.
+   */
+  async watchMessageEvents(
+    signal: AbortSignal,
+    handlers: { onOpen: () => void; onSignal: (event: MessageSignal) => void },
+  ): Promise<"renewal" | "closed"> {
+    const response = await this.authorizedFetch("/api/messages/events", {
+      headers: { Accept: "text/event-stream" },
+      signal,
+    });
+    const body = response.body;
+    if (!body) throw new Error("Flux de messagerie indisponible.");
+
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    const signals = new MessageSignalReader();
+    handlers.onOpen();
+    try {
+      for (;;) {
+        const { done, value } = await readBefore(
+          reader,
+          MESSAGE_STREAM_SILENCE_MS,
+        );
+        if (done) return signals.renewalAnnounced ? "renewal" : "closed";
+        for (const event of signals.push(
+          decoder.decode(value, { stream: true }),
+        )) {
+          handlers.onSignal(event);
+        }
+      }
+    } catch (error) {
+      // Ferme la connexion sous-jacente : relâcher le lecteur seul la laisserait ouverte.
+      reader.cancel().catch(() => undefined);
+      throw error;
+    } finally {
+      reader.releaseLock();
+    }
   }
 
   /** Supprime un de mes messages pour tout le monde ; déjà supprimé, rien ne change. */

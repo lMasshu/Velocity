@@ -155,8 +155,8 @@ export class PgPrivateMessageRepository implements IPrivateMessageRepository {
     return rows[0].count;
   }
 
-  async markRead(playerId: string, peerId: string, through: string): Promise<'marked' | 'forbidden' | 'not-found'> {
-    const { rows } = await this.pool.query<{ allowed: boolean; found: boolean }>(
+  async markRead(playerId: string, peerId: string, through: string): Promise<'marked' | 'unchanged' | 'forbidden' | 'not-found'> {
+    const { rows } = await this.pool.query<{ allowed: boolean; found: boolean; changed: boolean }>(
       `WITH allowed AS (
          SELECT 1 FROM follows WHERE ${FOLLOW_PAIR} HAVING COUNT(*) = 2
        ), anchor AS (
@@ -170,12 +170,15 @@ export class PgPrivateMessageRepository implements IPrivateMessageRepository {
            FROM allowed, anchor, receipts
           WHERE message.recipient_id = $1 AND message.sender_id = $2
             AND message.read_at IS NULL AND message.position <= anchor.position
+         RETURNING 1
        )
-       SELECT EXISTS (SELECT 1 FROM allowed) AS allowed, EXISTS (SELECT 1 FROM anchor) AS found`,
+       SELECT EXISTS (SELECT 1 FROM allowed) AS allowed, EXISTS (SELECT 1 FROM anchor) AS found,
+              EXISTS (SELECT 1 FROM updated) AS changed`,
       [playerId, peerId, through],
     );
     if (!rows[0].allowed) return 'forbidden';
-    return rows[0].found ? 'marked' : 'not-found';
+    if (!rows[0].found) return 'not-found';
+    return rows[0].changed ? 'marked' : 'unchanged';
   }
 
   async list(

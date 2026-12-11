@@ -2,6 +2,7 @@ import { IonIcon } from "@ionic/react";
 import { addOutline, peopleOutline } from "ionicons/icons";
 import { useCallback, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
+import { useMessageFeed } from "../../../data/messageEvents";
 import {
   unreadMessagesLabel,
   useMessageUnread,
@@ -122,16 +123,16 @@ function GroupChatRow({
   );
 }
 
-/** Relecture de la liste pendant que l'onglet est affiché, en attendant le temps réel. */
+/** Relecture de secours de la liste pendant que l'onglet est affiché. */
 const LIST_REFRESH_MS = 30_000;
 
 /**
  * Onglet Groupes de l'écran Messages : mes groupes, du plus récemment actif au plus ancien
  * (l'ordre de l'API, sans pagination), et la création d'un groupe. La liste est relue à
- * l'activation de l'onglet, quand les non-lus changent, au retour sur l'application et au
- * retour du réseau, puis toutes les 30 secondes tant que l'onglet est affiché : être ajouté à
- * un groupe ou un renommage ne compte pas comme un non-lu. Une liste reçue reste affichée
- * pendant une relecture, même en échec.
+ * l'activation de l'onglet, quand les non-lus changent, à chaque signal de groupe du flux
+ * temps réel et à sa (re)connexion, au retour sur l'application et au retour du réseau, puis
+ * toutes les 30 secondes tant que l'onglet est affiché, en secours. Une liste reçue reste
+ * affichée pendant une relecture, même en échec.
  */
 export default function GroupChatList({
   active,
@@ -144,6 +145,17 @@ export default function GroupChatList({
     [],
   );
   const { resource, reload } = useTeamResource(load, active, unreadCount);
+
+  // Un groupe a changé, ma liste aussi (ajout, départ), ou le flux vient de (re)connecter.
+  useMessageFeed((event) => {
+    if (
+      !document.hidden &&
+      (event.type === "group" ||
+        event.type === "groups" ||
+        event.type === "connected")
+    )
+      reload();
+  }, active);
   // Cible du focus après « Réessayer », dont le bouton disparaît pendant la relecture.
   const container = useRef<HTMLDivElement>(null);
 

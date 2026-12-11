@@ -32,6 +32,7 @@ import type {
   NewGroupChat,
   NewGroupChatMessage,
 } from '../../../core/ports/groupChatRepository.js';
+import type { IModerationRepository } from '../../../core/ports/moderationRepository.js';
 import {
   advanceGroupChatReadPosition,
   compareGroupChatPlayers,
@@ -94,6 +95,8 @@ export class InMemoryGroupChatRepository implements IGroupChatRepository {
   constructor(
     private readonly players: InMemoryPlayerRepository,
     private readonly social: InMemorySocialRepository,
+    /** Blocages, lus seulement pour les destinataires des signaux en temps réel. */
+    private readonly moderation: Pick<IModerationRepository, 'hiddenPlayerIds'>,
   ) {}
 
   async listMutualFriends(playerId: string, hiddenIds: readonly string[]): Promise<PublicPlayer[]> {
@@ -373,6 +376,22 @@ export class InMemoryGroupChatRepository implements IGroupChatRepository {
       membership.lastReadPosition = advanceGroupChatReadPosition(membership.lastReadPosition, through.position);
       return 'marked';
     });
+  }
+
+  async signalRecipients(groupId: string, authorId: string): Promise<string[]> {
+    // Blocages symétriques : les membres que l'auteur voit sont ceux qui le voient.
+    const invisible = this.invisibleIds(await this.moderation.hiddenPlayerIds(authorId));
+    if (invisible.has(authorId)) return [];
+    return this.visibleMembers(groupId, authorId, invisible).map((member) => member.playerId);
+  }
+
+  async typingRecipients(groupId: string, authorId: string): Promise<string[] | null> {
+    const recipients = await this.signalRecipients(groupId, authorId);
+    if (!recipients.includes(authorId)) return null;
+    const players = this.playersById();
+    const shown = (id: string) => players.get(id)?.readReceipts ?? true;
+    if (!shown(authorId)) return [];
+    return recipients.filter((id) => id !== authorId && shown(id));
   }
 
   /** Appartenance actuelle (copie), ou `null` : pour les tests. */

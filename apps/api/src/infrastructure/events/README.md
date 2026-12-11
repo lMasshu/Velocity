@@ -30,3 +30,13 @@ Les lots GPS des défis collectifs passent par une file durable écrite dans Pos
 Le worker applique les dégâts dans une transaction PostgreSQL, puis `NOTIFY raid_changed`
 déclenche la diffusion en direct par SSE (`GET /api/raids/events`).
 Voir `docs/architecture.md`.
+
+## Messagerie en temps réel : bus en mémoire
+
+Après chaque écriture validée de la messagerie (1 à 1 et groupes), `MessageSignals`
+(`core/services/messageSignals.ts`) publie des signaux sans texte (`conversation`, `group`,
+`groups`, `typing`) sur `InMemoryMessageEventBus` (`inMemoryMessageEventBus.ts`), qui les
+remet aux flux SSE ouverts (`GET /api/messages/events`, `messageEventsRoutes.ts`). Seule
+l'API écrit les messages : le bus vit en mémoire du processus. Avec plusieurs instances, il
+faudrait passer par `LISTEN/NOTIFY`, comme `raid_changed`. Contrat dans
+`docs/api-reference.md`, « Messagerie en temps réel ».
