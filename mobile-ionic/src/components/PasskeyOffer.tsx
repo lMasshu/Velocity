@@ -13,7 +13,7 @@ export default function PasskeyOffer() {
       <IonAlert
         isOpen={Boolean(passkeyOffer)}
         header="Créer une clé d’accès ?"
-        message="Vous pourrez vous reconnecter avec le déverrouillage de votre appareil."
+        message="Tu pourras te reconnecter avec le déverrouillage de ton appareil."
         onDidDismiss={dismissPasskeyOffer}
         buttons={[
           { text: "Plus tard", role: "cancel" },

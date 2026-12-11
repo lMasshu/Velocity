@@ -74,7 +74,7 @@ export function registerPrivacyRoutes(
           await options.sendConfirmation(player.email, token);
         } catch {
           return reply.code(503).send({
-            error: 'Confirmation non envoyée. Vous pouvez réessayer après 30 minutes ou écrire au contact indiqué.',
+            error: 'Confirmation non envoyée. Tu peux réessayer après 30 minutes ou écrire au contact indiqué.',
           });
         }
       }

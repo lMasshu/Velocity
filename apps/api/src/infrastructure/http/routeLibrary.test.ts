@@ -383,7 +383,7 @@ describe('publication d\'un parcours par son auteur (HTTP, #203)', () => {
       expect(chosen.json()).toEqual({
         code: 'ROUTE_TOO_SHORT_VISIBLE',
         error:
-          'Avec cette distance masquée, il resterait moins de 200 m de tracé visible. Choisissez une distance plus petite ci-dessus, ou « Aucun » pour publier le tracé entier.',
+          'Avec cette distance masquée, il resterait moins de 200 m de tracé visible. Choisis une distance plus petite ci-dessus, ou « Aucun » pour publier le tracé entier.',
       });
       const refusedChosen = await publish(app, lea, { activityId, name: 'Tour du quartier', maskMeters: 1000 });
       expect(refusedChosen.json().error).toBe(chosen.json().error);

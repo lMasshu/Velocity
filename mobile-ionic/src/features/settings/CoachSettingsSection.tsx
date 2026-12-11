@@ -82,13 +82,13 @@ const CoachSettingsSection: React.FC = () => {
           <span className="coach-badge-tag">Optionnel</span>
         </div>
         <p>
-          Un mentor bienveillant qui analyse vos sorties réelles chaque semaine
-          et vous conseille selon votre objectif.
+          Un mentor bienveillant qui analyse tes sorties réelles chaque semaine
+          et te conseille selon ton objectif.
         </p>
       </div>
 
       <span className="sq-visually-hidden" role="status">
-        {isLoading ? "Chargement de vos préférences…" : ""}
+        {isLoading ? "Chargement de tes préférences…" : ""}
       </span>
       <div
         className={`coach-settings-card ${isLoading ? "sq-skeleton-region" : "sq-content-in"}`}
@@ -103,7 +103,7 @@ const CoachSettingsSection: React.FC = () => {
             <div>
               <strong className="coach-toggle-title">Activer le Coach</strong>
               <p className="coach-toggle-sub">
-                Bilan de progression hebdomadaire selon votre objectif.
+                Bilan de progression hebdomadaire selon ton objectif.
               </p>
             </div>
           </div>
@@ -129,10 +129,10 @@ const CoachSettingsSection: React.FC = () => {
         </button>
         {settings.coachEnabled && goalsOpen && (
           <div id="coach-goals" className="coach-goals-container">
-            <h3 className="coach-goals-title">Votre objectif</h3>
+            <h3 className="coach-goals-title">Ton objectif</h3>
             <p className="coach-goals-sub">
-              Le bilan de la semaine vous donne des conseils concrets pour
-              l'atteindre, à partir de vos sorties.
+              Le bilan de la semaine te donne des conseils concrets pour
+              l'atteindre, à partir de tes sorties.
             </p>
             <CoachGoalForm
               goalText={settings.coachGoalText}
@@ -153,8 +153,8 @@ const CoachSettingsSection: React.FC = () => {
             aria-hidden="true"
           />
           <p>
-            <strong>Sobriété & respect de votre vie privée :</strong> les bilans
-            sont calculés à la demande à partir de vos sorties enregistrées, un
+            <strong>Sobriété & respect de ta vie privée :</strong> les bilans
+            sont calculés à la demande à partir de tes sorties enregistrées, un
             seul par semaine. Le traitement est effectué en local par le modèle
             Ollama.
           </p>

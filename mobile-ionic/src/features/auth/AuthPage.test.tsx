@@ -20,7 +20,7 @@ describe("AuthPage", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Inscription" }));
 
     expect(
-      screen.getByText(/En continuant, vous acceptez nos/),
+      screen.getByText(/En continuant, tu acceptes nos/),
     ).toBeInTheDocument();
 
     expect(
@@ -35,7 +35,7 @@ describe("AuthPage", () => {
     renderPage();
     fireEvent.click(screen.getByRole("tab", { name: "Inscription" }));
     expect(
-      screen.queryByText("Saisissez un e-mail valide."),
+      screen.queryByText("Saisis un e-mail valide."),
     ).not.toBeInTheDocument();
     fill("E-mail", "invalide");
     expect(screen.getByLabelText("E-mail")).toHaveAttribute(
@@ -114,7 +114,7 @@ describe("AuthPage", () => {
     renderPage();
 
     expect(
-      screen.getByText("Chaque sortie vous fait progresser"),
+      screen.getByText("Chaque sortie te fait progresser"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/quête|épique/i)).toBeNull();
   });

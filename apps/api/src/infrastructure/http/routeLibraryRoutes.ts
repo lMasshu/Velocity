@@ -59,7 +59,7 @@ const NOT_ELIGIBLE = {
 const TOO_SHORT = {
   code: 'ROUTE_TOO_SHORT_VISIBLE',
   error:
-    'Avec cette distance masquée, il resterait moins de 200 m de tracé visible. Choisissez une distance plus petite ci-dessus, ou « Aucun » pour publier le tracé entier.',
+    'Avec cette distance masquée, il resterait moins de 200 m de tracé visible. Choisis une distance plus petite ci-dessus, ou « Aucun » pour publier le tracé entier.',
 };
 /** Même refus pour une APK antérieure à #210 : sa fenêtre ne propose aucune distance à changer. */
 const TOO_SHORT_WITHOUT_CHOICE = {
@@ -226,7 +226,7 @@ function sendPublishOutcome(
     case 'limit-reached':
       return reply.status(409).send({
         code: 'ROUTE_PUBLISH_LIMIT',
-        error: `Vous avez publié ${ROUTE_PUBLISH_MAX_PER_PLAYER} parcours, le maximum : retirez-en un pour en publier un autre.`,
+        error: `Tu as publié ${ROUTE_PUBLISH_MAX_PER_PLAYER} parcours, le maximum : retires-en un pour en publier un autre.`,
       });
     case 'invalid-name':
       return reply.status(400).send({

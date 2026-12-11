@@ -585,7 +585,7 @@ describe("useGeolocationTracker hook", () => {
     await waitFor(() => {
       expect(result.current.status).toBe("waiting");
       expect(result.current.error).toBe(
-        "Veuillez activer la localisation (GPS) sur votre appareil.",
+        "Active la localisation (GPS) sur ton appareil.",
       );
     });
   });

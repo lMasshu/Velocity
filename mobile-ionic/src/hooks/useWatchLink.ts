@@ -18,7 +18,7 @@ export interface UseWatchLinkResult {
 }
 
 const ERROR_MESSAGE =
-  "Impossible de lire Health Connect. Réessayez ou vérifiez les autorisations.";
+  "Impossible de lire Health Connect. Réessaie ou vérifie les autorisations.";
 
 /**
  * État de liaison montre ↔ appli, rafraîchi au montage et au retour au premier plan.

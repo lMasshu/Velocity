@@ -134,8 +134,8 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
               </div>
               <h3>Le Coach est désactivé</h3>
               <p>
-                Pour que le Coach analyse vos kilomètres, prépare vos bilans et
-                suive vos objectifs, activez-le dans vos paramètres.
+                Pour que le Coach analyse tes kilomètres, prépare tes bilans et
+                suive tes objectifs, active-le dans tes paramètres.
               </p>
               <IonButton
                 expand="block"
@@ -149,7 +149,7 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
           ) : isReportLoading ? (
             <div className="coach-loading-pane">
               <IonSpinner name="crescent" />
-              <p>Le Coach analyse vos sorties…</p>
+              <p>Le Coach analyse tes sorties…</p>
             </div>
           ) : reportError ? (
             <div className="coach-error-card">
@@ -212,7 +212,7 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
                   className="coach-goal-editor"
                   aria-labelledby="coach-goal-editor-title"
                 >
-                  <h3 id="coach-goal-editor-title">Votre objectif</h3>
+                  <h3 id="coach-goal-editor-title">Ton objectif</h3>
                   <CoachGoalForm
                     goalText={report.goal.text}
                     raceDate={report.goal.raceDate}
@@ -245,7 +245,7 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
                 <div className="coach-goal-reminder is-empty">
                   <IonIcon icon={flagOutline} aria-hidden="true" />
                   <span>
-                    Ajoutez un objectif pour recevoir des conseils adaptés.
+                    Ajoute un objectif pour recevoir des conseils adaptés.
                   </span>
                   <button type="button" onClick={() => setEditingGoal(true)}>
                     Choisir un objectif

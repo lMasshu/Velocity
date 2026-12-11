@@ -79,7 +79,7 @@ function sportsOf(group: string): (string | null)[] {
     .map((radio) => radio.textContent);
 }
 
-describe("Vos favoris", () => {
+describe("Tes favoris", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("affiche le sport pratiqué puis les deux sports les plus fréquents", async () => {
@@ -93,7 +93,7 @@ describe("Vos favoris", () => {
     ]);
     expect(await screen.findAllByRole("radiogroup")).toHaveLength(2);
     await vi.waitFor(() =>
-      expect(sportsOf("Vos favoris")).toEqual(["Trail", "Course", "Vélo"]),
+      expect(sportsOf("Tes favoris")).toEqual(["Trail", "Course", "Vélo"]),
     );
     // Les favoris ne sont pas répétés dans « Autres sports ».
     expect(sportsOf("Autres sports")).toEqual([
@@ -109,13 +109,13 @@ describe("Vos favoris", () => {
   it("triathlon : vélo et course, puis le 3e sport le plus pratiqué", async () => {
     renderAs("triathlon", ["walk", "walk", "hike"]);
     await vi.waitFor(() =>
-      expect(sportsOf("Vos favoris")).toEqual(["Vélo", "Course", "Marche"]),
+      expect(sportsOf("Tes favoris")).toEqual(["Vélo", "Course", "Marche"]),
     );
   });
 
   it("sans historique, seul le sport pratiqué apparaît", async () => {
     renderAs("mtb", []);
-    expect(sportsOf("Vos favoris")).toEqual(["VTT"]);
+    expect(sportsOf("Tes favoris")).toEqual(["VTT"]);
     expect(sportsOf("Autres sports")).not.toContain("VTT");
     expect(sportsOf("Autres sports")).toHaveLength(6);
   });
@@ -123,7 +123,7 @@ describe("Vos favoris", () => {
   it("choisir un favori le sélectionne pour le lancement", async () => {
     renderAs("biathlon", []);
     const favorite = within(
-      screen.getByRole("radiogroup", { name: "Vos favoris" }),
+      screen.getByRole("radiogroup", { name: "Tes favoris" }),
     ).getByRole("radio", { name: "Ski de fond" });
     fireEvent.click(favorite);
     expect(favorite).toHaveAttribute("aria-checked", "true");
@@ -137,7 +137,7 @@ describe("Vos favoris", () => {
     const summaries = renderAs(null, []);
     await vi.waitFor(() => expect(summaries).toHaveBeenCalled());
     expect(
-      screen.queryByRole("radiogroup", { name: "Vos favoris" }),
+      screen.queryByRole("radiogroup", { name: "Tes favoris" }),
     ).not.toBeInTheDocument();
     // Sans favoris, la liste complète s'appelle simplement « Sports ».
     expect(sportsOf("Sports")).toHaveLength(7);

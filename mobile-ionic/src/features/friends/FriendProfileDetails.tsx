@@ -184,7 +184,7 @@ export default function FriendProfileDetails({
             </div>
             {!mutual && (
               <p className="sq-profile-hint">
-                Suivez-vous mutuellement pour pouvoir discuter.
+                Il faut vous suivre mutuellement pour discuter.
               </p>
             )}
 
@@ -290,7 +290,7 @@ function PrivateProfileCard() {
       <h2 id={titleId}>Compte privé</h2>
       <p className="friend-profile-hint">
         Seuls ses amis voient ses statistiques, ses trophées, ses abonnés et ses
-        abonnements. Suivez-vous mutuellement pour devenir amis.
+        abonnements. Vous devenez amis quand vous vous suivez mutuellement.
       </p>
     </section>
   );

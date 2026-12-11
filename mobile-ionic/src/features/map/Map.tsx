@@ -483,7 +483,7 @@ const MapPage: React.FC = () => {
           message={
             isConfigured
               ? "Le rendu vectoriel Mapbox GL JS et le calcul d'itinéraires via l'API Mapbox Directions v5 sont actifs."
-              : "Aucun jeton Mapbox n'est défini dans le fichier .env (VITE_MAPBOX_TOKEN). Ajoutez votre clé pour débloquer les styles Mapbox complets."
+              : "Aucun jeton Mapbox n'est défini dans le fichier .env (VITE_MAPBOX_TOKEN). Ajoute ta clé pour débloquer les styles Mapbox complets."
           }
           buttons={["OK"]}
         />

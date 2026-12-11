@@ -85,7 +85,7 @@ describe("QuestRunHud integration with Geolocation & Debug Console", () => {
   const dummyQuest: GeneratedQuest = {
     id: "quest-101",
     title: "Parcours de 1,2 km",
-    description: "Allez d'un point à l'autre en suivant le tracé proposé.",
+    description: "Va d'un point à l'autre en suivant le tracé proposé.",
     type: "linear",
     difficulty: "medium",
     xpReward: 250,

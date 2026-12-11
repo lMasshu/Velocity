@@ -7,9 +7,9 @@ import {
 } from "../services/locationNotice";
 
 const MESSAGE =
-  "Velocity utilise votre position pendant une sortie pour tracer le parcours et calculer la distance, y compris écran éteint. " +
-  "Elle sert aussi à afficher la carte et les défis autour de vous. " +
-  "Vous pourrez retirer cette autorisation dans les réglages du téléphone. " +
+  "Velocity utilise ta position pendant une sortie pour tracer le parcours et calculer la distance, y compris écran éteint. " +
+  "Elle sert aussi à afficher la carte et les défis autour de toi. " +
+  "Tu pourras retirer cette autorisation dans les réglages du téléphone. " +
   "Détails : Paramètres → Confidentialité → Politique de confidentialité.";
 
 export default function LocationNotice() {
@@ -24,7 +24,7 @@ export default function LocationNotice() {
   return (
     <IonAlert
       isOpen={open}
-      header="Utilisation de votre position"
+      header="Utilisation de ta position"
       message={MESSAGE}
       backdropDismiss={false}
       onDidDismiss={(event) => {

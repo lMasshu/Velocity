@@ -36,10 +36,10 @@ export function useAuth(): AuthContextValue {
 export function authErrorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   if (error instanceof TypeError) {
-    return "Impossible de joindre le serveur. Vérifiez votre connexion.";
+    return "Impossible de joindre le serveur. Vérifie ta connexion.";
   }
   if (error instanceof Error && /popup|closed|cancel/i.test(error.message)) {
     return "Connexion Google annulée.";
   }
-  return "Une erreur inattendue est survenue. Réessayez.";
+  return "Une erreur inattendue est survenue. Réessaie.";
 }

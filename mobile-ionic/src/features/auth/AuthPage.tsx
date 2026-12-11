@@ -193,7 +193,7 @@ const AuthPage: React.FC = () => {
               height="64"
             />
             <h1>Velocity</h1>
-            <p>Chaque sortie vous fait progresser</p>
+            <p>Chaque sortie te fait progresser</p>
           </header>
 
           <section className="sq-auth-card" aria-labelledby="auth-title">
