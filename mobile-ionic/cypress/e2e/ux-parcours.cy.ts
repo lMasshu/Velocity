@@ -164,10 +164,16 @@ describe("Bibliothèque vers fiche de parcours", () => {
       cy.intercept("GET", sortieApi, (req) =>
         req.reply({ ...activity, libraryPublication: publication }),
       );
-      // Partie publiée : le tracé sans ses bouts, masqués autour du départ et de l'arrivée.
-      cy.intercept("GET", `${sortieApi}/route-preview`, {
-        trace: [activity.coordinates.slice(10, 45)],
-      }).as("apercu");
+      // Partie publiée : le tracé sans ses bouts, masqués autour du départ et de l'arrivée,
+      // ou le tracé entier avec « Aucun » (#210).
+      cy.intercept("GET", `${sortieApi}/route-preview?maskMeters=*`, (req) =>
+        req.reply({
+          trace:
+            req.query.maskMeters === "0"
+              ? [activity.coordinates]
+              : [activity.coordinates.slice(10, 45)],
+        }),
+      ).as("apercu");
     });
     cy.intercept("GET", `${sortieApi}/strava-export`, {
       statusCode: 422,
@@ -203,8 +209,10 @@ describe("Bibliothèque vers fiche de parcours", () => {
       "Publier dans la bibliothèque",
     ).click();
 
-    // L'aperçu montre ce que verront les autres joueurs, avant tout envoi.
-    cy.wait("@apercu");
+    // L'aperçu montre ce que verront les autres joueurs, avant tout envoi, avec le rayon
+    // de la carte présélectionné.
+    cy.wait("@apercu").its("request.query.maskMeters").should("eq", "200");
+    cy.contains("ion-modal label", "200 m").find("input").should("be.checked");
     cy.get('ion-modal svg[aria-label^="Aperçu du parcours publié"]').should(
       "be.visible",
     );
@@ -215,10 +223,18 @@ describe("Bibliothèque vers fiche de parcours", () => {
     cy.get(".sq-publish-route-input").type("Boucle du jardin", {
       scrollBehavior: "center",
     });
+    // Un autre rayon relit l'aperçu avant de laisser publier.
+    cy.contains("ion-modal label", "Aucun").click();
+    cy.wait("@apercu").its("request.query.maskMeters").should("eq", "0");
+    cy.contains("ion-modal", "publié en entier").should("be.visible");
+    cy.contains("ion-modal label", "100 m").click();
+    cy.wait("@apercu").its("request.query.maskMeters").should("eq", "100");
     cy.contains("ion-modal button", "Publier le parcours").click();
-    cy.wait("@publication")
-      .its("request.body")
-      .should("deep.equal", { activityId: sortie, name: "Boucle du jardin" });
+    cy.wait("@publication").its("request.body").should("deep.equal", {
+      activityId: sortie,
+      name: "Boucle du jardin",
+      maskMeters: 100,
+    });
     cy.contains("Parcours publié dans la bibliothèque.").should("be.visible");
 
     // Le détail se relit : le menu ouvre désormais le parcours publié.

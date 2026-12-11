@@ -4,7 +4,8 @@
    toucher et les flèches du clavier restent ceux du navigateur.
    ========================================================================== */
 
-/* Un fieldset prend par défaut la largeur de son contenu : il déborderait à 320 px. */
+/* Un fieldset prend par défaut la largeur de son contenu : il déborderait à 320 px.
+   Conteneur de requête : la piste se règle sur la place réelle, Paramètres ou fenêtre. */
 .sq-privacy-radius {
   display: grid;
   gap: 8px;
@@ -12,6 +13,7 @@
   margin: 0;
   padding: 0;
   border: 0;
+  container-type: inline-size;
 }
 
 .sq-privacy-radius .sq-privacy-radius-legend {
@@ -25,12 +27,20 @@
 /* Piste du contrôle segmenté, comme le choix du sport. */
 .sq-privacy-radius .sq-privacy-radius-options {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   background: var(--sq-surface-card-subtle);
   border: 1px solid var(--sq-border);
   border-radius: var(--sq-radius-md, 12px);
+}
+
+/* Six segments ne tiennent plus sous environ 330 px (« Aucun » demande 48 px) : deux
+   rangées de trois, dans le même ordre de lecture. */
+@container (max-width: 330px) {
+  .sq-privacy-radius .sq-privacy-radius-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .sq-privacy-radius .sq-privacy-radius-option {

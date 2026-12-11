@@ -271,7 +271,8 @@ describe("publication dans la bibliothèque (#203)", () => {
           name: /aperçu du parcours publié/i,
         }),
       ).toBeInTheDocument();
-      expect(preview).toHaveBeenCalledWith("course-1", expect.anything());
+      // Carte du compte inconnue : le rayon par défaut, 200 m, est présélectionné.
+      expect(preview).toHaveBeenCalledWith("course-1", 200, expect.anything());
       fireEvent.change(within(dialog).getByLabelText("Nom du parcours"), {
         target: { value: "Boucle de la Hotoie" },
       });
@@ -282,7 +283,11 @@ describe("publication dans la bibliothèque (#203)", () => {
       expect(
         await screen.findByText("Parcours publié dans la bibliothèque."),
       ).toBeInTheDocument();
-      expect(publish).toHaveBeenCalledWith("course-1", "Boucle de la Hotoie");
+      expect(publish).toHaveBeenCalledWith(
+        "course-1",
+        "Boucle de la Hotoie",
+        200,
+      );
       expect(library.changed).toHaveBeenCalledOnce();
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
@@ -336,7 +341,7 @@ describe("publication dans la bibliothèque (#203)", () => {
     }
   });
 
-  it("explique un parcours publié que mon réglage masque entièrement", () => {
+  it("explique un parcours publié dont il reste trop peu de tracé visible", () => {
     vi.spyOn(apiClient, "getStravaExport").mockResolvedValue({
       state: "ready",
     });
@@ -348,7 +353,7 @@ describe("publication dans la bibliothèque (#203)", () => {
     });
     openMenu();
 
-    expect(menuButton(/masqué par votre réglage de la carte/)).toBeDisabled();
+    expect(menuButton(/trop peu de tracé visible/)).toBeDisabled();
     expect(menuButton("Retirer de la bibliothèque")).toBeEnabled();
     expect(
       screen.queryByRole("button", { name: "Voir le parcours publié" }),

@@ -95,6 +95,7 @@ describe('sortie vue par un ami', () => {
   it('carte montrée : positions hors des disques seulement, temps et distance repartant de zéro', () => {
     const { series } = friendActivityView(recorded, shared(100));
     const points = series.flat();
+    // Disque de R décalé de R/2 au plus (#210) : rien de visible à moins de R/2 = 50 m.
     const [start, end] = [coordinates[0], coordinates[coordinates.length - 1]];
     const meters = ([longitude, latitude]: CoordinatePair, [lng, lat]: CoordinatePair) =>
       distanceMeters({ longitude, latitude }, { longitude: lng, latitude: lat });
@@ -103,8 +104,8 @@ describe('sortie vue par un ami', () => {
     expect(points[0].slice(0, 2)).toEqual([0, 0]);
     for (const point of points) {
       const position: CoordinatePair = [point[4]!, point[5]!];
-      expect(meters(position, start)).toBeGreaterThanOrEqual(99.5);
-      expect(meters(position, end)).toBeGreaterThanOrEqual(99.5);
+      expect(meters(position, start)).toBeGreaterThanOrEqual(49.5);
+      expect(meters(position, end)).toBeGreaterThanOrEqual(49.5);
     }
     // Rien ne trahit le réglage ni sa graine.
     expect(JSON.stringify(friendActivityView(recorded, shared(100)))).not.toContain(SEED);
@@ -124,8 +125,8 @@ describe('sortie vue par un ami', () => {
     expect(points.length).toBeGreaterThan(0);
     for (const point of points) {
       const position: CoordinatePair = [point[4]!, point[5]!];
-      expect(meters(position, start)).toBeGreaterThanOrEqual(99.5);
-      expect(meters(position, end)).toBeGreaterThanOrEqual(99.5);
+      expect(meters(position, start)).toBeGreaterThanOrEqual(49.5);
+      expect(meters(position, end)).toBeGreaterThanOrEqual(49.5);
     }
   });
 

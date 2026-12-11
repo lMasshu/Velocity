@@ -9,10 +9,12 @@ import type { TrackMaskMeters } from "../../services/trackPrivacy";
 
 const LEGEND = "Masquer le départ et l'arrivée";
 const HELP =
-  "Tes abonnés ne voient pas le tracé à moins de cette distance de ton départ et de ton arrivée, même quand tu y repasses. La zone cachée est décalée : son centre ne désigne pas ton départ. Tes totaux restent complets.";
+  "Tes abonnés ne voient pas le tracé autour de ton départ et de ton arrivée, même quand tu y repasses. La zone cachée est décalée pour que son centre ne désigne pas ton départ : elle couvre environ cette distance, entre la moitié et une fois et demie selon la direction. Tes totaux restent complets.";
 const WARNING =
   "Sans masquage, tes abonnés voient aussi ton départ et ton arrivée, souvent ton domicile.";
-const LABELS = ["Aucun", "100 m", "200 m", "500 m", "1 km"];
+const SMALL_WARNING =
+  "À 50 m, la zone cachée est petite : ton départ se devine à quelques dizaines de mètres près.";
+const LABELS = ["Aucun", "50 m", "100 m", "200 m", "500 m", "1 km"];
 
 function renderControl(props: Partial<PrivacyRadiusControlProps> = {}) {
   const onSelect = vi.fn();
@@ -48,9 +50,10 @@ describe("PrivacyRadiusControl", () => {
 
     expect(group()).toHaveAccessibleDescription(HELP);
     expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
+    expect(screen.queryByText(SMALL_WARNING)).not.toBeInTheDocument();
   });
 
-  it("propose cinq boutons radio natifs d'un même groupe, la valeur cochée", () => {
+  it("propose six boutons radio natifs d'un même groupe, la valeur cochée", () => {
     renderControl();
 
     const radios = within(group()).getAllByRole("radio");
@@ -103,5 +106,15 @@ describe("PrivacyRadiusControl", () => {
 
     expect(screen.getByText(WARNING)).toBeInTheDocument();
     expect(group()).toHaveAccessibleDescription(`${HELP} ${WARNING}`);
+  });
+});
+
+describe("PrivacyRadiusControl à 50 m (#210)", () => {
+  it("avertit qu'une petite zone cachée protège peu le départ", () => {
+    renderControl({ value: 50 });
+
+    expect(screen.getByText(SMALL_WARNING)).toBeInTheDocument();
+    expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
+    expect(group()).toHaveAccessibleDescription(`${HELP} ${SMALL_WARNING}`);
   });
 });

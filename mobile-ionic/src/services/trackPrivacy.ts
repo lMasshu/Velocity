@@ -4,11 +4,12 @@ import type { TracePoint } from "./traceProjection";
  * Carte des sorties (#120) : visible du joueur seul, ou aussi de ses abonnés (ses amis
  * réciproques pour un compte privé), départ et arrivée masqués dans un rayon. Mêmes
  * valeurs que `TRACK_VISIBILITIES` et `TRACK_MASK_METERS` de l'API
- * (`apps/api/src/core/entities/player.ts`), ce que vérifie `trackPrivacy.test.ts`.
+ * (`apps/api/src/core/entities/player.ts`), ce que vérifie `trackPrivacy.test.ts`. Les
+ * mêmes rayons se choisissent à la publication d'un parcours (#210).
  */
 export type TrackVisibility = "owner" | "followers";
 
-export const TRACK_MASK_METERS = [0, 100, 200, 500, 1000] as const;
+export const TRACK_MASK_METERS = [0, 50, 100, 200, 500, 1000] as const;
 export type TrackMaskMeters = (typeof TRACK_MASK_METERS)[number];
 export const DEFAULT_TRACK_MASK_METERS: TrackMaskMeters = 200;
 

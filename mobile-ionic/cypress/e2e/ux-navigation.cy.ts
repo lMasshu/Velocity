@@ -217,7 +217,7 @@ describe("Navigation et contrôle utilisateur", () => {
       .should("deep.equal", { visibility: "followers", maskMeters: 200 });
     cy.contains('[role="status"]:visible', "Réglage enregistré.");
 
-    cy.get('fieldset:visible input[type="radio"]').should("have.length", 5);
+    cy.get('fieldset:visible input[type="radio"]').should("have.length", 6);
     cy.contains("fieldset:visible label", "500 m").click();
     cy.wait("@reglage")
       .its("request.body")

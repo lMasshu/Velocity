@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS players (
     -- abonnés, départ et arrivée masqués dans le rayon choisi (0 = rien de masqué). La graine
     -- tire le décalage du disque masqué (core/services/trackPrivacy.ts), jamais renvoyée.
     track_visibility VARCHAR(10) NOT NULL DEFAULT 'owner' CHECK (track_visibility IN ('owner', 'followers')),
-    track_mask_meters SMALLINT NOT NULL DEFAULT 200 CHECK (track_mask_meters IN (0, 100, 200, 500, 1000)),
+    track_mask_meters SMALLINT NOT NULL DEFAULT 200 CHECK (track_mask_meters IN (0, 50, 100, 200, 500, 1000)),
     track_mask_seed UUID NOT NULL DEFAULT gen_random_uuid(),
     -- Rôle d'administration et état de modération du compte
     role VARCHAR(20) NOT NULL DEFAULT 'player' CHECK (role IN ('player', 'admin')),
@@ -521,6 +521,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS library_routes_published_activity_uniq ON libr
 CREATE INDEX IF NOT EXISTS library_routes_publisher_idx ON library_routes (publisher_id);
 CREATE INDEX IF NOT EXISTS library_routes_published_at_idx
     ON library_routes (published_at DESC) WHERE publisher_id IS NOT NULL;
+
+-- Masquage proportionné (#210) : rayon choisi par l'auteur en publiant, gardé quel que soit
+-- ensuite le réglage de sa carte, et version des proportions du disque du tracé public.
+-- Voir database/migrations/041_masquage_proportionne.sql.
+ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS publish_mask_meters SMALLINT
+    CHECK (publish_mask_meters IN (0, 50, 100, 200, 500, 1000));
+ALTER TABLE library_routes ADD COLUMN IF NOT EXISTS public_mask_version SMALLINT;
 
 CREATE INDEX IF NOT EXISTS library_routes_start_gist_idx ON library_routes USING GIST (start_point);
 CREATE INDEX IF NOT EXISTS library_routes_end_gist_idx ON library_routes USING GIST (end_point);
