@@ -1,0 +1,6 @@
+/* « Vu » des conversations (#222). Le statut vient d'AccountVisibilitySection.css. */
+
+/* Même espacement que la visibilité du compte et la carte des sorties. */
+.read-receipts-section {
+  margin-bottom: 40px;
+}

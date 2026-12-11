@@ -103,9 +103,13 @@ export class PgPrivateMessageRepository implements IPrivateMessageRepository {
          SELECT 1 FROM follows WHERE ${FOLLOW_PAIR} HAVING COUNT(*) = 2
        ), anchor AS (
          SELECT position FROM private_messages WHERE id = $3 AND ${CONVERSATION_PAIR}
+       ), receipts AS (
+         SELECT bool_and(read_receipts) AS shown FROM players WHERE id IN ($1, $2)
        ), updated AS (
-         UPDATE private_messages message SET read_at = now()
-           FROM allowed, anchor
+         -- Les réglages « Vu » des deux joueurs sont figés à la lecture : lu pendant que l'un
+         -- des deux l'avait coupé, jamais « Vu », même une fois rallumé (#222).
+         UPDATE private_messages message SET read_at = now(), read_receipt = receipts.shown
+           FROM allowed, anchor, receipts
           WHERE message.recipient_id = $1 AND message.sender_id = $2
             AND message.read_at IS NULL AND message.position <= anchor.position
        )
@@ -125,14 +129,19 @@ export class PgPrivateMessageRepository implements IPrivateMessageRepository {
     const { rows } = await this.pool.query<MessageRow | { id: null }>(
       `WITH allowed AS (
          SELECT 1 FROM follows WHERE ${FOLLOW_PAIR} HAVING COUNT(*) = 2
+       ), receipts AS (
+         -- « Vu » réciproque (#222) : seulement si les deux joueurs l'ont laissé actif.
+         SELECT bool_and(read_receipts) AS shown FROM players WHERE id IN ($1, $2)
        ), conversation AS NOT MATERIALIZED (
-         SELECT id, sender_id, body, created_at, position, read_at
+         SELECT id, sender_id, body, created_at, position, read_at, read_receipt
            FROM private_messages
           WHERE ${CONVERSATION_PAIR}
        )
        SELECT page.id, page.sender_id, page.body, page.created_at,
-              CASE WHEN page.sender_id = $1 THEN page.read_at IS NOT NULL END AS seen
+              CASE WHEN page.sender_id = $1 AND receipts.shown
+                   THEN page.read_at IS NOT NULL AND page.read_receipt END AS seen
          FROM allowed
+        CROSS JOIN receipts
          LEFT JOIN LATERAL (
            SELECT * FROM conversation
             WHERE $3::uuid IS NULL OR position < (SELECT position FROM conversation WHERE id = $3)

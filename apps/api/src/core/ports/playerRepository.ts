@@ -41,4 +41,6 @@ export interface IPlayerRepository {
   updateAccountVisibility(id: string, visibility: AccountVisibility): Promise<Player>;
   /** Montre ou cache la carte des sorties aux abonnés, et règle le rayon masqué (#120). */
   updateTrackPrivacy(id: string, settings: Pick<TrackPrivacy, 'visibility' | 'maskMeters'>): Promise<Player>;
+  /** Montre ou coupe le « Vu » des conversations (#222). */
+  updateReadReceipts(id: string, enabled: boolean): Promise<Player>;
 }

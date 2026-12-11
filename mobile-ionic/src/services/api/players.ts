@@ -34,6 +34,8 @@ export interface PlayerProfileDto {
   trackVisibility?: TrackVisibility;
   /** Rayon (m) masqué pour mes abonnés autour du départ et de l'arrivée ; 200 si absent. */
   trackMaskMeters?: number;
+  /** « Vu » des conversations (#222), réciproque ; actif si absent. */
+  readReceipts?: boolean;
 }
 
 /** Privé : hors amis, les autres joueurs ne voient que l'en-tête du profil. */
@@ -138,6 +140,31 @@ export class PlayersApi extends StravaApi {
       visibility: data.trackVisibility,
       maskMeters: data.trackMaskMeters,
     };
+  }
+
+  /**
+   * Montre ou coupe le « Vu » des conversations (#222). Réciproque : coupé, je ne vois plus
+   * non plus celui de mes amis. Renvoie le réglage enregistré par l'API.
+   */
+  async updateReadReceipts(readReceipts: boolean): Promise<boolean> {
+    const response = await this.authorizedFetch(
+      "/api/players/me/read-receipts",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ readReceipts }),
+      },
+    );
+    const data: unknown = await response.json();
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("readReceipts" in data) ||
+      typeof data.readReceipts !== "boolean"
+    ) {
+      throw new Error("Réglage « Vu » invalide.");
+    }
+    return data.readReceipts;
   }
 
   /** Change le sport pratiqué affiché sur le profil (`null` l'efface). */

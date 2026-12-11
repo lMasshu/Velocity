@@ -40,10 +40,11 @@ interface PlayerRow {
   track_mask_meters: TrackMaskMeters;
   track_mask_seed: string;
   session_version: number;
+  read_receipts: boolean;
 }
 
 const COLUMNS =
-  `id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal_text, to_char(coach_race_date, 'YYYY-MM-DD') AS coach_race_date, created_at, avatar_updated_at, practiced_sport, account_visibility, account_status, suspended_until, moderation_note, equipped_frame, track_visibility, track_mask_meters, track_mask_seed, session_version`;
+  `id, username, email, password_hash, auth0_sub, level, experience, coach_enabled, coach_goal_text, to_char(coach_race_date, 'YYYY-MM-DD') AS coach_race_date, created_at, avatar_updated_at, practiced_sport, account_visibility, account_status, suspended_until, moderation_note, equipped_frame, track_visibility, track_mask_meters, track_mask_seed, session_version, read_receipts`;
 
 function toPlayer(row: PlayerRow): Player {
   return {
@@ -70,6 +71,7 @@ function toPlayer(row: PlayerRow): Player {
       seed: row.track_mask_seed,
     },
     sessionVersion: row.session_version,
+    readReceipts: row.read_receipts,
   };
 }
 
@@ -183,6 +185,14 @@ export class PgPlayerRepository implements IPlayerRepository {
     return this.required(
       `UPDATE players SET track_visibility = $2, track_mask_meters = $3 WHERE id = $1 RETURNING ${COLUMNS}`,
       [id, settings.visibility, settings.maskMeters],
+      id,
+    );
+  }
+
+  async updateReadReceipts(id: string, enabled: boolean): Promise<Player> {
+    return this.required(
+      `UPDATE players SET read_receipts = $2 WHERE id = $1 RETURNING ${COLUMNS}`,
+      [id, enabled],
       id,
     );
   }
