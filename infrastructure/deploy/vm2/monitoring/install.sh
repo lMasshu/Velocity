@@ -52,7 +52,7 @@ for t in json.load(sys.stdin)["data"]["activeTargets"]:
 echo "== 6. Alerte de test vers Discord (arrive dans ~30 s)"
 END=$(date -u -d '+5 min' +%Y-%m-%dT%H:%M:%SZ)
 curl -fs -X POST http://127.0.0.1:9093/api/v2/alerts -H 'Content-Type: application/json' \
-  -d "[{\"labels\":{\"alertname\":\"TestSupervision\",\"vm\":\"vm2\"},\"annotations\":{\"summary\":\"Test : la supervision de Stride Quest est en place\"},\"endsAt\":\"$END\"}]" \
+  -d "[{\"labels\":{\"alertname\":\"TestSupervision\",\"vm\":\"vm2\"},\"annotations\":{\"summary\":\"Test : la supervision de Velocity est en place\"},\"endsAt\":\"$END\"}]" \
   && echo "envoyée"
 
 echo "== 7. Mémoire"

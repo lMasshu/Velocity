@@ -11,5 +11,5 @@ receivers:
       # Secret hors git : écrit par install.sh, lisible seulement par Alertmanager.
       - webhook_url_file: /etc/alertmanager-secrets/discord_webhook
         send_resolved: true
-        title: '{{ if eq .Status "firing" }}🔴 Alerte{{ else }}✅ Résolu{{ end }} : {{ .CommonLabels.alertname }}'
+        title: '{{ if eq .Status "firing" }}🔴 Velocity — alerte{{ else }}✅ Velocity — résolu{{ end }} : {{ .CommonLabels.alertname }}'
         message: '{{ range .Alerts }}• {{ .Annotations.summary }}{{ "\n" }}{{ end }}'
