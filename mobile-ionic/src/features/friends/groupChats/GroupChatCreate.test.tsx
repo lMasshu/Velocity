@@ -362,6 +362,39 @@ describe("nouveau message", () => {
       expect(screen.getByText("Aucun ami choisi.")).toBeInTheDocument();
     });
 
+    it("crée le groupe avec la touche Entrée du champ du nom", async () => {
+      // Clavier ouvert sur un téléphone, il cache le bouton « Créer le groupe ».
+      const user = userEvent.setup();
+      renderCreate();
+      await screen.findAllByRole("checkbox");
+      await fillForm(user, ["Lea", "Éloïse"], "Sortie du dimanche");
+      expect(nameInput()).toHaveAttribute("enterkeyhint", "go");
+
+      await user.type(nameInput(), "{Enter}");
+
+      await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+      expect(create).toHaveBeenCalledExactlyOnceWith({
+        clientGroupId: expect.stringMatching(UUID),
+        name: "Sortie du dimanche",
+        memberIds: [LEA.id, ELOISE.id],
+      });
+    });
+
+    it("ne crée rien avec Entrée pendant une saisie composée ou avec un nom refusé", async () => {
+      const user = userEvent.setup();
+      renderCreate();
+      await screen.findAllByRole("checkbox");
+      await fillForm(user, ["Lea", "Éloïse"], "Sortie");
+
+      fireEvent.keyDown(nameInput(), { key: "Enter", isComposing: true });
+      fireEvent.keyDown(nameInput(), { key: "Enter", keyCode: 229 });
+      await user.clear(nameInput());
+      await user.type(nameInput(), "x".repeat(61));
+      await user.type(nameInput(), "{Enter}");
+
+      expect(create).not.toHaveBeenCalled();
+    });
+
     it("crée le groupe sans nom quand aucun nom n'est saisi", async () => {
       const user = userEvent.setup();
       renderCreate();

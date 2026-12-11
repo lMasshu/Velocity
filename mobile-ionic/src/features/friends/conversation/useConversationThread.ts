@@ -200,6 +200,18 @@ function sameIds(left: readonly string[], right: readonly string[]): boolean {
   );
 }
 
+/**
+ * Brouillon après un envoi réussi : le champ reste modifiable pendant l’envoi (en lecture
+ * seule, Chrome pour Android refermerait le clavier), donc ce qui a été tapé après le texte
+ * envoyé reste pour le message suivant. Un texte réécrit pendant l’envoi reste tel quel.
+ */
+export function draftAfterSend(current: string, sent: string): string {
+  if (current === sent) return "";
+  return current.startsWith(sent)
+    ? current.slice(sent.length).trimStart()
+    : current;
+}
+
 /** Ajoute la page la plus récente à l’historique chargé, sans perdre les pages précédentes. */
 export function mergeLatest<M extends { id: string }>(
   previous: ConversationPage<M> | null,
@@ -248,6 +260,8 @@ export function useConversationThread<M extends { id: string }>(
   const readRequest = useRef<AbortController | null>(null);
   const pushRefreshPending = useRef(false);
   const sendRequest = useRef<AbortController | null>(null);
+  /** Le brouillon a changé pendant l’envoi en cours : un échec ne le relance pas tel quel. */
+  const draftChangedWhileSending = useRef(false);
   const readMarker = useRef<AbortController | null>(null);
   const lastRead = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -526,6 +540,7 @@ export function useConversationThread<M extends { id: string }>(
 
   const changeDraft = useCallback(
     (value: string) => {
+      if (sendRequest.current) draftChangedWhileSending.current = true;
       setDraft(value);
       setFailed(null);
       setSendError(null);
@@ -684,14 +699,16 @@ export function useConversationThread<M extends { id: string }>(
       text,
       ...(reply ? { replyToId: reply.id } : {}),
     };
+    const sentDraft = draft;
     const controller = new AbortController();
     sendRequest.current = controller;
+    draftChangedWhileSending.current = false;
     setSending(true);
     setSendError(null);
     try {
       await source.send(submission, controller.signal);
       if (controller.signal.aborted) return;
-      setDraft("");
+      setDraft((current) => draftAfterSend(current, sentDraft));
       setFailed(null);
       setReply(null);
       setAtBottom(true);
@@ -718,8 +735,11 @@ export function useConversationThread<M extends { id: string }>(
         return;
       }
       const rejection = source.rejection?.(error, "send") ?? null;
-      // Message refusé pour lui-même : le brouillon reste, le prochain envoi tire un nouveau couple.
-      setFailed(rejection ? null : submission);
+      // Message refusé pour lui-même, ou brouillon modifié pendant l’envoi : le prochain envoi
+      // part avec le texte affiché et un nouveau couple, jamais en relance de l’ancien.
+      setFailed(
+        rejection || draftChangedWhileSending.current ? null : submission,
+      );
       setSendError(rejection ?? UNCONFIRMED);
     } finally {
       if (sendRequest.current === controller) {

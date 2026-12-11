@@ -465,13 +465,90 @@ describe("conversation individuelle", () => {
       expect.any(AbortSignal),
     );
     expect(input).toHaveFocus();
-    // Pendant l'envoi : lecture seule, jamais désactivé (le clavier mobile se refermerait).
-    expect(input).toHaveAttribute("readonly");
+    // Pendant l'envoi, le champ reste modifiable : désactivé, il perdrait le focus, et en
+    // lecture seule, Chrome pour Android referme quand même le clavier.
+    expect(input).not.toHaveAttribute("readonly");
     expect(input).not.toBeDisabled();
 
     confirmSend();
     await waitFor(() => expect(input).toHaveValue(""));
     expect(input).toHaveFocus();
+  });
+
+  it("garde le texte tapé pendant l’envoi pour le message suivant", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+    });
+    let confirmSend: () => void = () => undefined;
+    vi.spyOn(apiClient, "sendPrivateMessage").mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          confirmSend = resolve;
+        }),
+    );
+    render(<FriendConversation myId="moi" peer={peer} />);
+    const input = await screen.findByRole("textbox", { name: "Ton message" });
+    fireEvent.change(input, { target: { value: first.text } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    fireEvent.change(input, { target: { value: `${first.text} Et toi ?` } });
+    confirmSend();
+
+    await waitFor(() => expect(input).toHaveValue("Et toi ?"));
+  });
+
+  it("ne renvoie pas l’ancien texte quand il a changé pendant un envoi en échec", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+    });
+    let failSend: () => void = () => undefined;
+    const send = vi
+      .spyOn(apiClient, "sendPrivateMessage")
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((_, reject) => {
+            failSend = () => reject(new TypeError("réseau inaccessible"));
+          }),
+      )
+      .mockResolvedValueOnce(undefined);
+    render(<FriendConversation myId="moi" peer={peer} />);
+    const input = await screen.findByRole("textbox", { name: "Ton message" });
+    fireEvent.change(input, { target: { value: first.text } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.change(input, { target: { value: "Autre chose" } });
+    failSend();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Message non confirmé",
+    );
+
+    // Le texte affiché a changé : il part comme un nouveau message, pas en relance du premier.
+    expect(input).toHaveValue("Autre chose");
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls[1][1]).toEqual({
+      clientMessageId: expect.any(String),
+      text: "Autre chose",
+    });
+    expect(send.mock.calls[1][1].clientMessageId).not.toBe(
+      send.mock.calls[0][1].clientMessageId,
+    );
+  });
+
+  it("garde le focus dans le champ quand on touche le bouton d’envoi", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+    });
+    render(<FriendConversation myId="moi" peer={peer} />);
+    const input = await screen.findByRole("textbox", { name: "Ton message" });
+    fireEvent.change(input, { target: { value: first.text } });
+
+    // Sans action par défaut, le toucher ne déplace pas le focus : le clavier reste ouvert.
+    expect(
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Envoyer" })),
+    ).toBe(false);
   });
 
   it("garde Maj+Entrée et la saisie composée pour écrire", async () => {
