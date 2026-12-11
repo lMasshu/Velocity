@@ -9,7 +9,7 @@ import {
   useIonRouter,
 } from "@ionic/react";
 import { peopleOutline } from "ionicons/icons";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useMatch } from "react-router-dom";
 import ErrorBoundary from "../../../components/ErrorBoundary";
 import PageBackButton from "../../../components/PageBackButton";
@@ -243,6 +243,17 @@ export default function GroupChatCreate() {
     else void createGroup(chosen.map((friend) => friend.id));
   };
 
+  /**
+   * Entrée dans le champ du nom crée le groupe : sur un téléphone, le clavier ouvert cache le
+   * bouton du pied de page. Pendant une saisie composée (accent), Entrée valide le caractère.
+   */
+  const createOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter") return;
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    submit();
+  };
+
   const noFriends = friends?.length === 0;
   const submitLabel = !isGroup
     ? "Discuter"
@@ -380,12 +391,13 @@ export default function GroupChatCreate() {
                   className="group-chat-input"
                   type="text"
                   autoComplete="off"
-                  enterKeyHint="done"
+                  enterKeyHint="go"
                   placeholder={untitled}
                   value={name}
                   aria-invalid={nameInvalid}
                   aria-describedby={`${counterId} ${nameHintId}`}
                   onChange={(event) => changeName(event.target.value)}
+                  onKeyDown={createOnEnter}
                 />
                 <span id={counterId} className="sq-visually-hidden">
                   {groupChatNameCounterLabel(length)}

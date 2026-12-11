@@ -7,6 +7,7 @@ import {
   useState,
   type FormEvent,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
 } from "react";
 import {
@@ -315,6 +316,14 @@ export default function ConversationThread<M extends { id: string }>({
       ]
     : [];
 
+  /**
+   * Toucher un bouton du champ (envoi, annulation) n’en retire pas le focus : le clavier
+   * mobile reste ouvert, comme sur Instagram. Le clic part quand même.
+   */
+  function keepDraftFocus(event: PointerEvent<HTMLButtonElement>): void {
+    event.preventDefault();
+  }
+
   function submitForm(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     void thread.send();
@@ -496,6 +505,7 @@ export default function ConversationThread<M extends { id: string }>({
                   editing ? "Annuler la modification" : "Annuler la réponse"
                 }
                 disabled={sending}
+                onPointerDown={keepDraftFocus}
                 onClick={cancelContext}
               >
                 <IonIcon icon={closeOutline} aria-hidden="true" />
@@ -513,8 +523,8 @@ export default function ConversationThread<M extends { id: string }>({
               maxLength={maxLength}
               rows={1}
               enterKeyHint="send"
-              // Lecture seule plutôt que désactivé : le champ garde le focus et le clavier reste ouvert.
-              readOnly={sending}
+              // Ni désactivé (perte du focus) ni en lecture seule pendant l’envoi : Chrome pour
+              // Android referme le clavier dans les deux cas. Le texte tapé entre-temps reste.
               value={draft}
               placeholder="Écrire un message…"
               onKeyDown={sendOnEnter}
@@ -523,6 +533,7 @@ export default function ConversationThread<M extends { id: string }>({
             <button
               className="friend-chat-send"
               type="submit"
+              onPointerDown={keepDraftFocus}
               aria-label={
                 sending
                   ? editing
