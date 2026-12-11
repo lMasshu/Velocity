@@ -65,6 +65,10 @@ describe('ActivityService', () => {
         player = { ...player, trackPrivacy: { seed: 'graine', ...settings } };
         return player;
       }),
+      updateReadReceipts: vi.fn(async (_id, readReceipts) => {
+        player = { ...player, readReceipts };
+        return player;
+      }),
       updatePracticedSport: vi.fn(async (_id, practicedSport) => {
         player = { ...player, practicedSport };
         return player;

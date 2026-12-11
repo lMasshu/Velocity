@@ -312,7 +312,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   registerSocialRoutes(app, authenticate, socialService);
 
   const privateMessageRepo = deps.privateMessageRepo ??
-    (socialRepo instanceof InMemorySocialRepository ? new InMemoryPrivateMessageRepository(socialRepo) : null);
+    (socialRepo instanceof InMemorySocialRepository ? new InMemoryPrivateMessageRepository(socialRepo, playerRepo) : null);
   if (!privateMessageRepo) throw new Error('privateMessageRepo requis avec un dépôt social persistant');
   registerFriendMessagesRoutes(
     app,

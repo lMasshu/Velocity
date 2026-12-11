@@ -900,4 +900,30 @@ describe("ApiClient", () => {
       ).rejects.toEqual(new ApiError("Réglage de la carte invalide.", 400));
     });
   });
+
+  describe("réglage « Vu » (#222)", () => {
+    it("envoie le choix et renvoie le réglage enregistré", async () => {
+      client.setAuthToken("jwt");
+      fetchMock.mockResolvedValue(
+        jsonResponse(200, { id: "joueur-1", readReceipts: false }),
+      );
+
+      expect(await client.updateReadReceipts(false)).toBe(false);
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe("http://test-api:3000/api/players/me/read-receipts");
+      expect(init).toMatchObject({ method: "PUT" });
+      expect(JSON.parse(init.body)).toEqual({ readReceipts: false });
+    });
+
+    it("refuse une réponse sans réglage booléen", async () => {
+      client.setAuthToken("jwt");
+      for (const body of [{ readReceipts: "false" }, { id: "joueur-1" }]) {
+        fetchMock.mockResolvedValueOnce(jsonResponse(200, body));
+
+        await expect(client.updateReadReceipts(true)).rejects.toThrow(
+          "Réglage « Vu » invalide.",
+        );
+      }
+    });
+  });
 });

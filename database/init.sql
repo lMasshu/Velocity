@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS players (
     track_visibility VARCHAR(10) NOT NULL DEFAULT 'owner' CHECK (track_visibility IN ('owner', 'followers')),
     track_mask_meters SMALLINT NOT NULL DEFAULT 200 CHECK (track_mask_meters IN (0, 50, 100, 200, 500, 1000)),
     track_mask_seed UUID NOT NULL DEFAULT gen_random_uuid(),
+    -- « Vu » des conversations (#222) : montré à ses amis et vu chez eux, réciproque
+    read_receipts BOOLEAN NOT NULL DEFAULT true,
     -- Rôle d'administration et état de modération du compte
     role VARCHAR(20) NOT NULL DEFAULT 'player' CHECK (role IN ('player', 'admin')),
     account_status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (account_status IN ('active', 'suspended', 'banned')),
@@ -334,6 +336,8 @@ CREATE TABLE IF NOT EXISTS private_messages (
     body TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     read_at TIMESTAMPTZ,
+    -- « Vu » actif chez les deux joueurs quand le message a été lu (#222) : faux, jamais de « Vu »
+    read_receipt BOOLEAN NOT NULL DEFAULT true,
     UNIQUE (sender_id, client_message_id),
     CHECK (sender_id <> recipient_id),
     CHECK (char_length(body) BETWEEN 1 AND 2000 AND body ~ '[^[:space:]]')

@@ -96,6 +96,11 @@ export interface Player {
   /** Carte des sorties ; absente : cachée aux abonnés. */
   trackPrivacy?: TrackPrivacy;
   /**
+   * « Vu » des conversations (#222) : montré à ses amis et vu chez eux, réciproque. Absent :
+   * actif.
+   */
+  readReceipts?: boolean;
+  /**
    * Version des sessions, signée dans chaque jeton : la réinitialisation du mot de passe
    * l'incrémente et ferme ainsi toutes les sessions ouvertes. Absente : 0.
    */
@@ -120,6 +125,7 @@ export type NewPlayer = Omit<
   | 'equippedFrame'
   | 'trackPrivacy'
   | 'sessionVersion'
+  | 'readReceipts'
 > & {
   coachEnabled?: boolean;
   coachGoal?: CoachGoal;
@@ -145,6 +151,8 @@ export interface PlayerProfile {
   /** Réglage de la carte des sorties, sans sa graine. */
   trackVisibility: TrackVisibility;
   trackMaskMeters: TrackMaskMeters;
+  /** « Vu » des conversations ; jamais dans la vue publique. */
+  readReceipts: boolean;
 }
 
 /** Vue publique (consultée par d'autres joueurs) : sans e-mail ni secrets. */
@@ -190,6 +198,7 @@ export function toPlayerProfile(player: Player): PlayerProfile {
     equippedFrame: player.equippedFrame ?? null,
     trackVisibility: player.trackPrivacy?.visibility ?? DEFAULT_TRACK_VISIBILITY,
     trackMaskMeters: player.trackPrivacy?.maskMeters ?? DEFAULT_TRACK_MASK_METERS,
+    readReceipts: player.readReceipts ?? true,
   };
 }
 

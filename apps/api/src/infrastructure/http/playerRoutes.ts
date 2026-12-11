@@ -26,6 +26,11 @@ const trackPrivacySchema = z.strictObject({
   maskMeters: z.literal(TRACK_MASK_METERS),
 });
 
+/** « Vu » des conversations (#222) : le montrer à ses amis et voir le leur, réciproque. */
+const readReceiptsSchema = z.strictObject({
+  readReceipts: z.boolean(),
+});
+
 const practicedSportSchema = z.object({
   practicedSport: z.enum(PRACTICED_SPORTS).nullable(),
 });
@@ -90,6 +95,18 @@ export function registerPlayerRoutes(
     const player = await playerRepo.updateTrackPrivacy(req.user.sub, parsed.data);
     // Les parcours de la bibliothèque créés par ce joueur suivent son nouveau rayon.
     await onTrackPrivacyChanged(req.user.sub);
+    return toPlayerProfile(player);
+  });
+
+  app.put('/api/players/me/read-receipts', { preHandler: authenticate }, async (req, reply) => {
+    const parsed = readReceiptsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Réglage « Vu » invalide : readReceipts vaut true ou false.' });
+    }
+    if (!(await playerRepo.findById(req.user.sub))) {
+      return reply.status(401).send({ error: 'Authentification requise' });
+    }
+    const player = await playerRepo.updateReadReceipts(req.user.sub, parsed.data.readReceipts);
     return toPlayerProfile(player);
   });
 

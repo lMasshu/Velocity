@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { IPlayerRepository } from '../../../core/ports/playerRepository.js';
 import type {
   IPrivateMessageRepository,
   InboxEntry,
@@ -11,7 +12,8 @@ function conversationKey(first: string, second: string): string {
   return [first, second].sort().join(':');
 }
 
-type StoredMessage = PrivateMessage & { position: number; unread: boolean };
+/** `readReceipt` : « Vu » actif chez les deux joueurs quand le destinataire l'a lu (#222). */
+type StoredMessage = PrivateMessage & { position: number; unread: boolean; readReceipt: boolean };
 
 function toMessage({ id, senderId, text, createdAt }: StoredMessage): PrivateMessage {
   return { id, senderId, text, createdAt };
@@ -22,7 +24,10 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
   private readonly submissions = new Map<string, { peerId: string; message: StoredMessage }>();
   private position = 0;
 
-  constructor(private readonly social: InMemorySocialRepository) {}
+  constructor(
+    private readonly social: InMemorySocialRepository,
+    private readonly players: Pick<IPlayerRepository, 'findById'>,
+  ) {}
 
   async inbox(playerId: string, before: string | undefined, limit: number): Promise<InboxEntry[]> {
     const cursor = before === undefined ? Infinity : Number(before);
@@ -52,8 +57,14 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
     const messages = this.conversations.get(conversationKey(playerId, peerId)) ?? [];
     const last = messages.find((message) => message.id === through);
     if (!last) return 'not-found';
+    // Les deux réglages « Vu » sont figés à la lecture : lu pendant que l'un des deux l'avait
+    // coupé, jamais « Vu », même une fois rallumé.
+    const readReceipt = await this.bothShowReceipts(playerId, peerId);
     for (const message of messages) {
-      if (message.senderId === peerId && message.position <= last.position) message.unread = false;
+      if (message.senderId === peerId && message.unread && message.position <= last.position) {
+        message.unread = false;
+        message.readReceipt = readReceipt;
+      }
     }
     return 'marked';
   }
@@ -68,11 +79,15 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
     const messages = this.conversations.get(conversationKey(playerId, peerId)) ?? [];
     const end = before ? messages.findIndex((message) => message.id === before) : messages.length;
     if (end < 0) return [];
+    // « Vu » réciproque : seulement si les deux joueurs l'ont laissé actif.
+    const shown = await this.bothShowReceipts(playerId, peerId);
     return messages
       .slice(Math.max(0, end - limit), end)
       .reverse()
       .map((message) =>
-        message.senderId === playerId ? { ...toMessage(message), seen: !message.unread } : toMessage(message),
+        message.senderId === playerId && shown
+          ? { ...toMessage(message), seen: !message.unread && message.readReceipt }
+          : toMessage(message),
       );
   }
 
@@ -90,6 +105,7 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
 
     const message = {
       id: randomUUID(), senderId, text, createdAt: new Date(), position: ++this.position, unread: true,
+      readReceipt: true,
     };
     const key = conversationKey(senderId, recipientId);
     const messages = this.conversations.get(key) ?? [];
@@ -108,6 +124,11 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
       const latest = messages.at(-1);
       return latest ? [{ peer: { id, username, avatarUrl, equippedFrame }, latest, messages }] : [];
     });
+  }
+
+  private async bothShowReceipts(playerId: string, peerId: string): Promise<boolean> {
+    const [player, peer] = await Promise.all([this.players.findById(playerId), this.players.findById(peerId)]);
+    return (player?.readReceipts ?? true) && (peer?.readReceipts ?? true);
   }
 
   private allowed(playerId: string, peerId: string): boolean {
