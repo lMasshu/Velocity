@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { PrivacyOptions } from '../http/privacyRoutes.js';
+import { checkMailSetup, mailTransport } from './mailTransport.js';
 
 const config = z.object({
   PRIVACY_CONTACT_EMAIL: z.string().email(),
@@ -23,51 +24,19 @@ export function privacyPilotMail(env: NodeJS.ProcessEnv): (
   if (!parsed.success) throw new Error('Configuration courriel RGPD de recette incomplète.');
   const settings = parsed.data;
   const site = new URL(settings.PRIVACY_WEB_ORIGIN);
-  const localMail = env.PRIVACY_LOCAL_MAILPIT === 'true';
-  const localOrigin = site.protocol === 'http:' &&
-    (site.hostname === 'localhost' || site.hostname === '127.0.0.1');
-  if (localMail && (env.NODE_ENV === 'production' || env.HOST !== '127.0.0.1' || !localOrigin)) {
-    throw new Error('Mailpit est réservé à la recette locale sur la boucle locale.');
-  }
-  if ((!localMail && (site.protocol !== 'https:' || !settings.RESEND_API_KEY?.trim())) ||
-      site.username || site.password || site.pathname !== '/' || site.search || site.hash) {
-    throw new Error('Configurer une origine web valide et le transport de courriel de recette.');
-  }
+  const transport = {
+    from: settings.PRIVACY_MAIL_FROM,
+    localMailpit: env.PRIVACY_LOCAL_MAILPIT === 'true',
+    resendApiKey: settings.RESEND_API_KEY,
+  };
+  checkMailSetup(env, site, transport,
+    'Configurer une origine web valide et le transport de courriel de recette.');
   const allowed = new Set(settings.PRIVACY_PILOT_EMAILS);
   const canSubmit = (email: string) => allowed.has(email.toLowerCase());
+  const sendMail = mailTransport(transport);
   async function send(email: string, subject: string, text: string, idempotencyKey?: string) {
     if (!canSubmit(email)) throw new Error('Adresse hors recette.');
-    if (localMail) {
-      const localResponse = await fetch('http://127.0.0.1:8025/api/v1/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(10_000),
-        body: JSON.stringify({
-          From: { Email: settings.PRIVACY_MAIL_FROM },
-          To: [{ Email: email }],
-          Subject: subject,
-          Text: text,
-        }),
-      });
-      if (!localResponse.ok) throw new Error('Mailpit n’a pas accepté le courriel.');
-      return;
-    }
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${settings.RESEND_API_KEY}`,
-        'Content-Type': 'application/json',
-        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
-      },
-      signal: AbortSignal.timeout(10_000),
-      body: JSON.stringify({
-        from: settings.PRIVACY_MAIL_FROM,
-        to: [email],
-        subject,
-        text,
-      }),
-    });
-    if (!res.ok) throw new Error('Le prestataire n’a pas accepté le courriel.');
+    await sendMail(email, subject, text, idempotencyKey);
   }
   return {
     contact: settings.PRIVACY_CONTACT_EMAIL,

@@ -56,6 +56,12 @@ import { SocialService } from '../../core/services/socialService.js';
 import type { ISocialRepository } from '../../core/ports/socialRepository.js';
 import type { IActivityRepository, PersistActivity } from '../../core/ports/activityRepository.js';
 import type { IPlayerRepository } from '../../core/ports/playerRepository.js';
+import type {
+  PasswordResetMailer,
+  PasswordResetRepository,
+} from '../../core/ports/passwordResetRepository.js';
+import { PasswordResetService } from '../../core/services/passwordReset.js';
+import { InMemoryPasswordResetRepository } from '../repositories/inMemory/inMemoryPasswordResetRepo.js';
 import type { IEventPublisher } from '../../core/ports/eventPublisher.js';
 import type { ICoachRepository } from '../../core/ports/coachRepository.js';
 import { MemoryDailyQuestRepository, type DailyQuestRepository } from '../../core/services/dailyQuest.js';
@@ -75,13 +81,19 @@ export { MIN_PASSWORD_LENGTH } from './authRoutes.js';
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
-    payload: { sub: string; authenticatedAt?: number | null };
-    user: { sub: string; authenticatedAt?: number | null };
+    // `sv` : version des sessions du compte, absente des jetons émis avant son ajout (0).
+    payload: { sub: string; authenticatedAt?: number | null; sv?: number };
+    user: { sub: string; authenticatedAt?: number | null; sv?: number };
   }
 }
 
 export interface AppDependencies {
   privacy?: PrivacyOptions;
+  /**
+   * Mot de passe oublié ; absent : routes en 503. Le dépôt par défaut n'existe qu'avec le
+   * dépôt de joueurs en mémoire.
+   */
+  passwordReset?: { mailer: PasswordResetMailer; repository?: PasswordResetRepository };
   pushRepo?: PgPushRepository;
   achievementRepo?: AchievementRepository;
   /** Récompenses cosmétiques (#168) ; absent : routes en 503. */
@@ -180,6 +192,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     deps.rejectionLogger ?? deps.adminRepo,
   );
   const authService = new AuthService(playerRepo);
+  const passwordReset = passwordResetService(playerRepo, deps.passwordReset);
   const coachRepo = deps.coachRepo ?? new InMemoryCoachRepository();
   const llmClient = deps.llmClient ?? new OllamaClient();
   const coachService = new CoachService(
@@ -248,6 +261,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     }
     const player = await playerRepo.findById(req.user.sub);
     if (player) {
+      // Mot de passe réinitialisé depuis l'ouverture de la session : elle est fermée.
+      if ((req.user.sv ?? 0) !== (player.sessionVersion ?? 0)) {
+        return reply.status(401).send({ error: 'Session expirée, reconnectez-vous.' });
+      }
       const restriction = activeAccountRestriction(player);
       if (restriction) {
         return reply.status(403).send(restriction);
@@ -256,7 +273,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   };
 
   const sessionFor = (player: Player, authenticatedAt: number | null = Math.floor(Date.now() / 1000)) => ({
-    token: app.jwt.sign({ sub: player.id, authenticatedAt }),
+    token: app.jwt.sign({ sub: player.id, authenticatedAt, sv: player.sessionVersion ?? 0 }),
     player: toPlayerProfile(player),
   });
   const authRateLimitPerMinute = deps.authRateLimitPerMinute ?? 10;
@@ -272,6 +289,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     googleVerifier,
     nativeGoogleVerifier: deps.nativeGoogleVerifier,
     authChallengeRepo: deps.authChallengeRepo,
+    passwordReset,
     rateLimitPerMinute: authRateLimitPerMinute,
   });
   if (deps.passkeys && deps.authChallengeRepo) {
@@ -337,6 +355,22 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   registerCoachRoutes(app, authenticate, coachService);
 
   return app;
+}
+
+function passwordResetService(
+  playerRepo: IPlayerRepository,
+  options: AppDependencies['passwordReset'],
+): PasswordResetService | undefined {
+  if (!options) return undefined;
+  if (options.repository) return new PasswordResetService(playerRepo, options.repository, options.mailer);
+  if (!(playerRepo instanceof InMemoryPlayerRepository)) {
+    throw new Error('passwordReset.repository requis quand les joueurs ne sont pas en mémoire');
+  }
+  return new PasswordResetService(
+    playerRepo,
+    new InMemoryPasswordResetRepository(playerRepo),
+    options.mailer,
+  );
 }
 
 function defaultRouteLibraryRepo(

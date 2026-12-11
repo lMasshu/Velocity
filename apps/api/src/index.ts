@@ -7,6 +7,7 @@ import { buildApp, type AppDependencies } from './infrastructure/http/app.js';
 import { Auth0IdentityVerifier } from './infrastructure/auth/auth0IdentityVerifier.js';
 import { GoogleNativeIdentityVerifier } from './infrastructure/auth/googleNativeIdentityVerifier.js';
 import { PgAuthChallengeRepository } from './infrastructure/repositories/postgres/pgAuthChallengeRepo.js';
+import { PgPasswordResetRepository } from './infrastructure/repositories/postgres/pgPasswordResetRepo.js';
 import { PgPasskeyRepository } from './infrastructure/repositories/postgres/pgPasskeyRepo.js';
 import { PgActivityRepository } from './infrastructure/repositories/postgres/pgActivityRepo.js';
 import { PgPlayerRepository } from './infrastructure/repositories/postgres/pgPlayerRepo.js';
@@ -33,6 +34,7 @@ import { PgPushRepository } from './infrastructure/repositories/postgres/pgPushR
 import { firebasePushTransport } from './infrastructure/push/firebasePushTransport.js';
 import { PgPrivacyRepository } from './infrastructure/repositories/postgres/pgPrivacyRepo.js';
 import { privacyPilotMail } from './infrastructure/mail/privacyMail.js';
+import { passwordResetMail } from './infrastructure/mail/passwordResetMail.js';
 import { PgPrivacyErasure } from './infrastructure/repositories/postgres/pgPrivacyErasure.js';
 import { connectErasureJournal, PgErasureJournal } from './infrastructure/repositories/postgres/pgErasureJournal.js';
 import { tolerateIdleClientErrors } from './infrastructure/repositories/postgres/poolErrors.js';
@@ -59,6 +61,7 @@ async function storage(): Promise<
     privacyErasure?: PgPrivacyErasure;
     privacyRetentionDays?: number;
     authChallengeRepo?: PgAuthChallengeRepository;
+    passwordResetRepo?: PgPasswordResetRepository;
     passkeys?: AppDependencies['passkeys'];
     stravaExports?: PgStravaExports;
     close?: () => Promise<void>;
@@ -131,6 +134,7 @@ async function storage(): Promise<
     stravaExports: strava ? new PgStravaExports(pool, activityRepo, strava) : undefined,
     playerRepo: new PgPlayerRepository(pool),
     authChallengeRepo: new PgAuthChallengeRepository(pool),
+    passwordResetRepo: new PgPasswordResetRepository(pool),
     passkeys: passkeyConfig(pool),
     activityRepo,
     persistActivity: activityRepo.createWithExperience,
@@ -218,7 +222,8 @@ function googleVerifier(): Auth0IdentityVerifier | null {
 }
 
 async function main() {
-  const { close, privacyErasure, privacyRetentionDays, ...repos } = await storage();
+  const resetMailer = passwordResetMail(process.env);
+  const { close, privacyErasure, privacyRetentionDays, passwordResetRepo, ...repos } = await storage();
   const app = await buildApp({
     jwtSecret: jwtSecret(),
     googleVerifier: googleVerifier(),
@@ -228,6 +233,8 @@ async function main() {
         : undefined,
     corsOrigins: process.env.CORS_ORIGINS?.split(',').map((o) => o.trim()).filter(Boolean),
     trustProxy: process.env.TRUST_PROXY === 'true',
+    // Sans PostgreSQL, les liens restent en mémoire comme les comptes.
+    passwordReset: resetMailer ? { mailer: resetMailer, repository: passwordResetRepo } : undefined,
     ...repos,
   });
   if (close) app.addHook('onClose', close);

@@ -10,11 +10,16 @@ import { authErrorMessage, useAuth } from "../../auth/authContext";
 import {
   AuthFormValues as FormValues,
   AuthMode as Mode,
-  MIN_PASSWORD_LENGTH,
-  evaluatePassword,
   validateAuthForm,
   validateAuthField,
 } from "./authForm";
+import { PasswordStrength } from "./PasswordStrength";
+import { ForgotPasswordForm, NewPasswordForm } from "./PasswordResetForms";
+import {
+  isPasswordResetPage,
+  leavePasswordResetPage,
+  readPasswordResetToken,
+} from "./passwordResetLink";
 import { LegalConsent } from "../../components/LegalLinks";
 import "./AuthPage.css";
 
@@ -39,8 +44,33 @@ const GoogleLogo: React.FC = () => (
   </svg>
 );
 
-const AuthPage: React.FC = () => {
+const AuthBrand: React.FC = () => (
+  <header className="sq-auth-brand">
+    <img
+      className="sq-auth-logo"
+      src="/branding/velocity-icon.svg"
+      alt=""
+      width="64"
+      height="64"
+    />
+    <h1>Velocity</h1>
+    <p>Chaque sortie vous fait progresser</p>
+  </header>
+);
+
+/** Écran « Mot de passe oublié » (demande du lien) ou « Nouveau mot de passe » (lien ouvert). */
+type RecoveryView = "forgot" | "reset" | null;
+
+const PASSWORD_CHANGED =
+  "Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.";
+
+const AuthPage: React.FC<{
+  /** Appelé quand on quitte la page ouverte par le lien de réinitialisation. */
+  onLeavePasswordReset?: () => void;
+}> = ({ onLeavePasswordReset }) => {
   const {
+    status,
+    logout,
     login,
     register,
     loginWithGoogle,
@@ -49,6 +79,11 @@ const AuthPage: React.FC = () => {
     androidCredentialSelector,
   } = useAuth();
   const [mode, setMode] = useState<Mode>("login");
+  const [recovery, setRecovery] = useState<RecoveryView>(() =>
+    isPasswordResetPage() ? "reset" : null,
+  );
+  const [resetToken] = useState(() => readPasswordResetToken());
+  const [notice, setNotice] = useState<string | null>(null);
   // Inscription : choix du moyen (Google ou e-mail) avant d'afficher le formulaire.
   const [registerWithEmail, setRegisterWithEmail] = useState(false);
   const [values, setValues] = useState<FormValues>({
@@ -87,7 +122,6 @@ const AuthPage: React.FC = () => {
   const isRegister = mode === "register";
   const showRegisterChoice =
     isRegister && googleAvailable && !registerWithEmail;
-  const passwordEval = evaluatePassword(values.password);
 
   const update =
     (field: keyof FormValues) => (event: { target: { value: string } }) => {
@@ -102,8 +136,32 @@ const AuthPage: React.FC = () => {
     setShowPassword(false);
     setTouched({});
     setError(null);
+    setNotice(null);
     setCredentialHint(null);
     setValues((current) => ({ ...current, password: "", confirm: "" }));
+  };
+
+  const leaveRecovery = (next: RecoveryView = null) => {
+    if (recovery === "reset") {
+      leavePasswordResetPage();
+      onLeavePasswordReset?.();
+    }
+    switchMode("login");
+    setRecovery(next);
+  };
+
+  const handlePasswordChanged = () => {
+    if (status === "authenticated") {
+      // Le serveur a fermé toutes les sessions, celle-ci comprise. Cette page reste
+      // affichée jusqu'à la fin de la déconnexion, puis l'écran de connexion la remplace.
+      logout();
+      leavePasswordResetPage();
+      switchMode("login");
+      setRecovery(null);
+    } else {
+      leaveRecovery();
+    }
+    setNotice(PASSWORD_CHANGED);
   };
 
   const handleSubmit = async (event: FormEvent) => {
@@ -123,6 +181,7 @@ const AuthPage: React.FC = () => {
     submitting.current = true;
     setBusy("form");
     setError(null);
+    setNotice(null);
     setCredentialHint(null);
     try {
       if (isRegister) {
@@ -180,21 +239,39 @@ const AuthPage: React.FC = () => {
     submitting.current = false;
   };
 
+  if (recovery !== null) {
+    return (
+      <IonPage>
+        <IonContent fullscreen className="sq-auth-content">
+          <main className="sq-auth-container">
+            <AuthBrand />
+            <section className="sq-auth-card" aria-labelledby="auth-title">
+              {recovery === "forgot" ? (
+                <ForgotPasswordForm
+                  initialEmail={values.email}
+                  onBack={() => leaveRecovery()}
+                />
+              ) : (
+                <NewPasswordForm
+                  token={resetToken}
+                  onDone={handlePasswordChanged}
+                  onRequestNewLink={() => leaveRecovery("forgot")}
+                  onBack={() => leaveRecovery()}
+                />
+              )}
+            </section>
+            <LegalConsent />
+          </main>
+        </IonContent>
+      </IonPage>
+    );
+  }
+
   return (
     <IonPage>
       <IonContent fullscreen className="sq-auth-content">
         <main className="sq-auth-container">
-          <header className="sq-auth-brand">
-            <img
-              className="sq-auth-logo"
-              src="/branding/velocity-icon.svg"
-              alt=""
-              width="64"
-              height="64"
-            />
-            <h1>Velocity</h1>
-            <p>Chaque sortie vous fait progresser</p>
-          </header>
+          <AuthBrand />
 
           <section className="sq-auth-card" aria-labelledby="auth-title">
             <div
@@ -225,6 +302,12 @@ const AuthPage: React.FC = () => {
             <h2 id="auth-title" className="sq-auth-title">
               {isRegister ? "Créer un compte" : "Se connecter"}
             </h2>
+
+            {!isRegister && notice && (
+              <p className="sq-auth-notice" role="status">
+                {notice}
+              </p>
+            )}
 
             {!isRegister && loginWithStoredPassword && (
               <>
@@ -395,59 +478,25 @@ const AuthPage: React.FC = () => {
                     </button>
                   </div>
                   {fieldMessage("password")}
-                  {isRegister && values.password.length > 0 && (
-                    <div
-                      className="sq-password-strength-container"
-                      aria-live="polite"
+                  {!isRegister && (
+                    <button
+                      type="button"
+                      className="sq-auth-forgot"
+                      onClick={() => {
+                        if (submitting.current) return;
+                        setError(null);
+                        setNotice(null);
+                        setRecovery("forgot");
+                      }}
                     >
-                      <div className="sq-password-meter-header">
-                        <span className="sq-password-meter-title">
-                          Norme de sécurité (CNIL / ANSSI)
-                        </span>
-                        <span
-                          className={`sq-password-meter-badge sq-strength-${passwordEval.colorClass}`}
-                        >
-                          {passwordEval.label}
-                        </span>
-                      </div>
-                      <div
-                        className="sq-password-meter-track"
-                        role="progressbar"
-                        aria-valuenow={passwordEval.score}
-                        aria-valuemin={0}
-                        aria-valuemax={passwordEval.maxScore}
-                        aria-label="Force du mot de passe"
-                      >
-                        <div
-                          className={`sq-password-meter-fill sq-strength-${passwordEval.colorClass}`}
-                          style={{
-                            width: `${(passwordEval.score / passwordEval.maxScore) * 100}%`,
-                          }}
-                        />
-                      </div>
-                      <ul className="sq-password-checklist">
-                        {passwordEval.criteria.map((c) => (
-                          <li
-                            key={c.id}
-                            className={`sq-password-check-item ${c.met ? "met" : "unmet"}`}
-                          >
-                            <span
-                              className="sq-password-check-icon"
-                              aria-hidden="true"
-                            >
-                              {c.met ? "✓" : "○"}
-                            </span>
-                            <span>{c.label}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
+                      Mot de passe oublié ?
+                    </button>
                   )}
-                  {isRegister && values.password.length === 0 && (
-                    <small id="auth-password-hint">
-                      Au moins {MIN_PASSWORD_LENGTH} caractères avec majuscule,
-                      minuscule, chiffre et symbole.
-                    </small>
+                  {isRegister && (
+                    <PasswordStrength
+                      password={values.password}
+                      hintId="auth-password-hint"
+                    />
                   )}
                 </div>
 

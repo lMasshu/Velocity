@@ -90,6 +90,11 @@ export interface Player {
   equippedFrame?: string | null;
   /** Carte des sorties ; absente : cachée aux abonnés. */
   trackPrivacy?: TrackPrivacy;
+  /**
+   * Version des sessions, signée dans chaque jeton : la réinitialisation du mot de passe
+   * l'incrémente et ferme ainsi toutes les sessions ouvertes. Absente : 0.
+   */
+  sessionVersion?: number;
 }
 
 /** Données nécessaires à la création d'un compte (l'identifiant est généré par le dépôt). */
@@ -109,6 +114,7 @@ export type NewPlayer = Omit<
   | 'moderationNote'
   | 'equippedFrame'
   | 'trackPrivacy'
+  | 'sessionVersion'
 > & {
   coachEnabled?: boolean;
   coachGoal?: CoachGoal;

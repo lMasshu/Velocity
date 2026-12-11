@@ -58,6 +58,7 @@ export class InMemoryPlayerRepository implements IPlayerRepository {
         maskMeters: DEFAULT_TRACK_MASK_METERS,
         seed: randomUUID(),
       },
+      sessionVersion: 0,
     };
     this.players.set(player.id, player);
     return { ...player };
@@ -133,6 +134,21 @@ export class InMemoryPlayerRepository implements IPlayerRepository {
       suspendedUntil,
       moderationNote,
     }));
+  }
+
+  /**
+   * Remplace le mot de passe d'un compte qui en a un et ferme ses sessions, comme
+   * `PgPasswordResetRepository.consume` ; `false` pour un compte inconnu ou Google seul.
+   */
+  replacePassword(id: string, passwordHash: string): boolean {
+    const player = this.players.get(id);
+    if (!player?.passwordHash) return false;
+    this.update(id, (p) => ({
+      ...p,
+      passwordHash,
+      sessionVersion: (p.sessionVersion ?? 0) + 1,
+    }));
+    return true;
   }
 
   private find(predicate: (player: Player) => boolean): Player | undefined {

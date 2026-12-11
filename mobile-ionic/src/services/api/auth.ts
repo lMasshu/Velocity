@@ -25,6 +25,28 @@ export class AuthApi extends HttpClient {
     return this.authRequest("/api/auth/login", { email, password });
   }
 
+  /**
+   * Demande un lien de réinitialisation. Renvoie le message du serveur, identique que
+   * l'adresse ait un compte ou non.
+   */
+  async requestPasswordReset(email: string): Promise<string> {
+    const { message } = await this.authRequest<{ message: string }>(
+      "/api/auth/password/forgot",
+      { email },
+    );
+    return message;
+  }
+
+  /** Choisit un nouveau mot de passe avec le jeton du lien reçu par e-mail. */
+  async resetPassword(token: string, password: string): Promise<void> {
+    const res = await fetch(`${this.baseUrl}/api/auth/password/reset`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, password }),
+    });
+    if (!res.ok) throw await this.toError(res);
+  }
+
   /** Échange l'ID token Auth0 (connexion Google) contre une session Velocity. */
   loginWithGoogle(idToken: string): Promise<AuthSession> {
     return this.authRequest("/api/auth/google", { idToken });

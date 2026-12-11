@@ -324,6 +324,44 @@
   cursor: pointer;
 }
 
+/* Lien vers « Mot de passe oublié », sous le champ du mot de passe de la connexion. */
+.sq-auth-forgot {
+  align-self: flex-end;
+  min-height: 44px;
+  margin: -8px 0 -12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sq-text-main);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.sq-auth-forgot:focus-visible {
+  outline: 2px solid var(--sq-text-main);
+  outline-offset: 2px;
+}
+
+.sq-auth-intro {
+  margin: 0;
+  color: var(--sq-text-muted);
+  font-size: 0.9rem;
+}
+
+/* Confirmation (lien envoyé, mot de passe modifié) : texte principal sur fond teinté. */
+.sq-auth-notice {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 0.9rem;
+  color: var(--sq-text-main);
+  background: color-mix(in srgb, var(--sq-green-athletic) 16%, transparent);
+  border-radius: var(--sq-radius-md, 12px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sq-auth-choice-button:active:not(:disabled) {
     transform: none;

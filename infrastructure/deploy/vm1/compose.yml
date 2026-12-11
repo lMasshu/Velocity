@@ -81,6 +81,8 @@ services:
       PRIVACY_MAIL_FROM: ${PRIVACY_MAIL_FROM:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       PRIVACY_ERASURE_JOURNAL_URL: ${PRIVACY_ERASURE_JOURNAL_URL:-}
+      PASSWORD_RESET_WEB_ORIGIN: ${PASSWORD_RESET_WEB_ORIGIN:-}
+      PASSWORD_RESET_MAIL_FROM: ${PASSWORD_RESET_MAIL_FROM:-}
       GOOGLE_APPLICATION_CREDENTIALS: /run/stride-quest/firebase/service-account.json
     volumes:
       # Répertoire hôte dédié, monté uniquement dans l’API ; peut rester vide si FCM est désactivé.
