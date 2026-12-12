@@ -138,43 +138,43 @@ export default function PushSettingsSection({
           {labels[category]}
         </IonToggle>
       ))}
-      <IonToggle
-        className="settings-theme-toggle"
-        justify="space-between"
-        checked={preferences?.messageSender ?? false}
-        disabled={busy || !preferences?.messages || !state?.available}
-        onIonChange={(event) => {
-          void change({ messageSender: event.detail.checked });
-        }}
-      >
-        Afficher le nom de l’expéditeur
-      </IonToggle>
-      {/* Sans le nom, le serveur n’envoie jamais le texte : un message sans auteur n’a pas de sens. */}
-      <IonToggle
-        className="settings-theme-toggle"
-        justify="space-between"
-        checked={preferences?.messageContent ?? false}
-        disabled={
-          busy ||
-          !preferences?.messages ||
-          !preferences.messageSender ||
-          !state?.available
-        }
-        onIonChange={(event) => {
-          void change({ messageContent: event.detail.checked });
-        }}
-      >
-        Afficher le contenu des messages
-      </IonToggle>
-      <p>
-        Avec le nom de l’expéditeur, tes derniers messages non lus s’affichent
-        dans la notification. Leur texte passe alors par Firebase, le service de
-        notifications de Google.
-      </p>
-      <p>
-        Sur l’écran verrouillé, Android applique tes réglages de
-        confidentialité.
-      </p>
+      {/* Libellés courts : celui d’un IonToggle ne revient jamais à la ligne et poussait
+          l’interrupteur hors de la carte. Le détail passe en texte d’aide, lu avec lui. */}
+      <h3 id="push-preview-heading" className="settings-subheading">
+        Aperçu des messages
+      </h3>
+      <div role="group" aria-labelledby="push-preview-heading">
+        <IonToggle
+          className="settings-theme-toggle settings-toggle-described"
+          justify="space-between"
+          checked={preferences?.messageSender ?? false}
+          disabled={busy || !preferences?.messages || !state?.available}
+          helperText="La notification indique qui t’écrit."
+          onIonChange={(event) => {
+            void change({ messageSender: event.detail.checked });
+          }}
+        >
+          Nom de l’expéditeur
+        </IonToggle>
+        {/* Sans le nom, le serveur n’envoie jamais le texte : un message sans auteur n’a pas de sens. */}
+        <IonToggle
+          className="settings-theme-toggle settings-toggle-described"
+          justify="space-between"
+          checked={preferences?.messageContent ?? false}
+          disabled={
+            busy ||
+            !preferences?.messages ||
+            !preferences.messageSender ||
+            !state?.available
+          }
+          helperText="La notification montre tes messages non lus."
+          onIonChange={(event) => {
+            void change({ messageContent: event.detail.checked });
+          }}
+        >
+          Contenu des messages
+        </IonToggle>
+      </div>
       {state?.available && enabled && !optedIn && (
         <button
           className="sq-button-secondary"

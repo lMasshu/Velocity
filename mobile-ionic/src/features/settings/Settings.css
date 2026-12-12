@@ -54,6 +54,25 @@
   border-radius: var(--sq-radius-md);
 }
 
+/* Intertitre d’un groupe de réglages, plus discret que le titre de la section. */
+.settings-subheading {
+  margin: 24px 0 12px;
+  color: var(--sq-text-secondary);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* Interrupteur suivi d’une ligne d’aide : la carte s’agrandit, le texte reste secondaire. */
+.settings-toggle-described {
+  padding-block: 12px;
+}
+
+.settings-toggle-described::part(helper-text) {
+  color: var(--sq-text-muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
 .settings-palette-card {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr) 24px;
