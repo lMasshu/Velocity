@@ -457,15 +457,18 @@
 }
 
 /* Case masquée mais toujours lue et cochable au clavier ; le focus se voit sur la ligne. */
+/* Case invisible étendue à toute la ligne : la ligne entière se coche, sans carré affiché. */
 .group-chat-option input {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  inset: 0;
+  z-index: 1;
   margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  opacity: 0;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  outline: none;
+  cursor: pointer;
+  appearance: none;
 }
 
 .group-chat-option:has(input:focus-visible) {
