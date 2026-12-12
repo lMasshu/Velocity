@@ -2,15 +2,16 @@ import type {
   ActivitySeries,
   SeriesPoint,
 } from "../../services/activitySeries";
+import {
+  trackElevation,
+  type ElevationTracker,
+} from "../../services/elevationGain";
 
 /** Longueur d'un passage complet. */
 const SPLIT_METERS = 1000;
 
 /** Un reste final plus court n'est pas affiché : ce ne serait qu'un écart d'arrondi. */
 const MIN_REMAINDER_METERS = 0.5;
-
-/** Une perte d'altitude plus faible est du bruit du GPS (même seuil que le D+). */
-const ELEVATION_NOISE_METERS = 0.5;
 
 /** Durée minimale d'une fenêtre de vitesse maximale : un pic isolé du GPS s'y dilue. */
 const MAX_SPEED_WINDOW_SECONDS = 10;
@@ -288,8 +289,7 @@ function markFastest(splits: ActivitySplit[]): void {
 
 /**
  * D− et altitudes extrêmes. Le D− suit la règle du D+ de l'enregistrement
- * (`workoutRecording.ts`) : dans une portion, chaque altitude est comparée à la dernière
- * connue, et une perte de plus de 0,5 m est ajoutée arrondie.
+ * (`trackElevation`, dans chaque portion) : altitude lissée, puis seuil de 2 m.
  */
 function elevationOf(series: ActivitySeries): ActivityElevation | null {
   let lossMeters = 0;
@@ -297,15 +297,17 @@ function elevationOf(series: ActivitySeries): ActivityElevation | null {
   let maxMeters = -Infinity;
 
   for (const portion of series) {
-    let lastAltitude: number | null = null;
+    let tracker: ElevationTracker | null = null;
 
     for (let index = 0; index < portion.length; index += 1) {
       const altitude = portion[index][2];
       if (altitude === null) continue;
 
-      const loss = lastAltitude === null ? 0 : lastAltitude - altitude;
-      if (loss > ELEVATION_NOISE_METERS) lossMeters += Math.round(loss);
-      lastAltitude = altitude;
+      // Sans temps connu, le point compte comme simultané au précédent.
+      const seconds = portion[index][0] ?? tracker?.seconds ?? 0;
+      const step = trackElevation(tracker, altitude, seconds);
+      lossMeters += Math.round(step.lossMeters);
+      tracker = step.tracker;
       minMeters = Math.min(minMeters, altitude);
       maxMeters = Math.max(maxMeters, altitude);
     }

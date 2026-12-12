@@ -211,7 +211,8 @@ describe("simulation GPS de développement", () => {
     const fixes = simulate(freeRun("run", 42), 1800);
     const state = record(fixes, "run");
     const simulatedMeters = fixes.at(-1)!.distanceMeters;
-    // À 2,25 m/s au moins, chaque point s'écarte de plus de 2 m et compte : le D+ est la
+    // À 2,25 m/s au moins, chaque point s'écarte de plus de 2 m et compte. Le D+ lissé
+    // (`elevationGain.ts`) perd au plus le seuil de 2 m par côte et ne dépasse pas la
     // somme des montées d'un relevé au suivant.
     const climbedMeters = fixes
       .slice(1)
@@ -225,7 +226,8 @@ describe("simulation GPS de développement", () => {
     expect(state.distanceMeters).toBeGreaterThan(simulatedMeters * 0.995);
     expect(state.distanceMeters).toBeLessThanOrEqual(simulatedMeters + 1);
     expect(climbedMeters).toBeGreaterThan(20);
-    expect(state.elevationGainMeters).toBe(climbedMeters);
+    expect(state.elevationGainMeters).toBeGreaterThan(climbedMeters * 0.5);
+    expect(state.elevationGainMeters).toBeLessThanOrEqual(climbedMeters + 5);
 
     const analysis = analyzeSeries(
       roundSeries(seriesFromRecording(state.recording)),

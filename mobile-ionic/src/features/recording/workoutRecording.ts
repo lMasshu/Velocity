@@ -7,6 +7,10 @@ import type {
 import type { WorkoutStatus } from "./useActiveWorkout";
 import type { SportType } from "../../services/activityStats";
 import { haversineMeters } from "../../services/geo";
+import {
+  trackElevation,
+  type ElevationTracker,
+} from "../../services/elevationGain";
 
 export interface WorkoutRecordingState {
   status: WorkoutStatus;
@@ -14,7 +18,8 @@ export interface WorkoutRecordingState {
   distanceMeters: number;
   elevationGainMeters: number;
   lastTrackSample: RecordedSample | null;
-  lastAltitudeMeters: number | null;
+  /** Suivi du dénivelé dans le morceau en cours (voir `elevationGain.ts`). */
+  elevation: ElevationTracker | null;
   lastAccurateTimestampMs: number | null;
   pendingReason: TrackSegment["reason"] | null;
 }
@@ -36,7 +41,6 @@ export type RecordingAction =
       /** Seuil de saut GPS du sport enregistré (voir `maxTrackSpeedMetersPerSecond`). */
       maxTrackSpeedMetersPerSecond?: number;
     }
-  | { type: "signalLost" }
   | { type: "reset" };
 
 /** Seuil de saut GPS quand le sport n'est pas précisé : celui de la course à pied. */
@@ -78,7 +82,7 @@ export function createRecordingState(): WorkoutRecordingState {
     distanceMeters: 0,
     elevationGainMeters: 0,
     lastTrackSample: null,
-    lastAltitudeMeters: null,
+    elevation: null,
     lastAccurateTimestampMs: null,
     pendingReason: "start",
   };
@@ -93,16 +97,6 @@ export function reduceRecording(
   action: RecordingAction,
 ): WorkoutRecordingState {
   if (action.type === "reset") return createRecordingState();
-  if (action.type === "signalLost") {
-    if (state.status !== "recording" || state.pendingReason) return state;
-    return {
-      ...state,
-      lastTrackSample: null,
-      lastAltitudeMeters: null,
-      lastAccurateTimestampMs: null,
-      pendingReason: "gps-gap",
-    };
-  }
   if (action.type !== "sample") {
     const allowed =
       action.type === "start"
@@ -140,7 +134,7 @@ export function reduceRecording(
         ],
       },
       lastTrackSample: null,
-      lastAltitudeMeters: null,
+      elevation: null,
       lastAccurateTimestampMs: null,
       pendingReason: action.type === "resume" ? "resume" : state.pendingReason,
     };
@@ -178,6 +172,8 @@ export function reduceRecording(
     point.speedMetersPerSecond = null;
   if (point.speedMetersPerSecond === null) point.speedSource = null;
 
+  // Une erreur passagère du GPS ne coupe pas le tracé : seule compte la mesure. Plus de
+  // 5 s sans point précis ou un saut trop rapide (plus bas) ouvrent un nouveau segment.
   let pendingReason = state.pendingReason;
   if (previous && previous.source !== point.source)
     pendingReason = "source-change";
@@ -202,7 +198,7 @@ export function reduceRecording(
   let lastAccurateTimestampMs = state.lastAccurateTimestampMs;
   let distanceMeters = state.distanceMeters;
   let elevationGainMeters = state.elevationGainMeters;
-  let lastAltitudeMeters = pendingReason ? null : state.lastAltitudeMeters;
+  let elevation = pendingReason ? null : state.elevation;
   if (goodAccuracy) {
     lastAccurateTimestampMs = point.timestampMs;
     if (newOrigin) {
@@ -211,7 +207,11 @@ export function reduceRecording(
         { reason: pendingReason ?? "gps-gap", sampleIndices: [index] },
       ];
       lastTrackSample = point;
-      lastAltitudeMeters = point.altitudeMeters;
+      elevation =
+        point.altitudeMeters === null
+          ? null
+          : trackElevation(null, point.altitudeMeters, point.timestampMs / 1000)
+              .tracker;
       pendingReason = null;
     } else if (lastTrackSample) {
       const delta = haversineMeters(
@@ -225,16 +225,19 @@ export function reduceRecording(
       if (delta / seconds > maxSpeed) {
         pendingReason = "gps-gap";
         lastTrackSample = null;
-        lastAltitudeMeters = null;
+        elevation = null;
         lastAccurateTimestampMs = null;
       } else if (delta >= Math.max(2, point.horizontalAccuracyMeters! * 0.4)) {
         distanceMeters += delta;
-        if (point.altitudeMeters !== null && lastAltitudeMeters !== null) {
-          const gain = point.altitudeMeters - lastAltitudeMeters;
-          if (gain > 0.5) elevationGainMeters += Math.round(gain);
+        if (point.altitudeMeters !== null) {
+          const step = trackElevation(
+            elevation,
+            point.altitudeMeters,
+            point.timestampMs / 1000,
+          );
+          elevationGainMeters += Math.round(step.gainMeters);
+          elevation = step.tracker;
         }
-        if (point.altitudeMeters !== null)
-          lastAltitudeMeters = point.altitudeMeters;
         segments = [
           ...segments.slice(0, -1),
           {
@@ -254,7 +257,7 @@ export function reduceRecording(
     distanceMeters,
     elevationGainMeters,
     lastTrackSample,
-    lastAltitudeMeters,
+    elevation,
     lastAccurateTimestampMs,
     pendingReason,
     recording: {

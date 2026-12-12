@@ -41,9 +41,29 @@ describe("workout recording", () => {
   it("keeps the last known altitude baseline inside a segment without filling missing sample data", () => {
     let state = add(start(), sample(101000, 48, { altitudeMeters: 30 }));
     state = add(state, sample(102000, 48.00003, { altitudeMeters: null }));
-    state = add(state, sample(103000, 48.00006, { altitudeMeters: 33 }));
-    expect(state.elevationGainMeters).toBe(3);
+    // Une côte de 10 m, puis le palier : l'altitude lissée rattrape les 40 m.
+    for (let second = 3; second <= 40; second++)
+      state = add(
+        state,
+        sample(100000 + second * 1000, 48 + second * 0.00003, {
+          altitudeMeters: 40,
+        }),
+      );
+    expect(state.elevationGainMeters).toBeGreaterThanOrEqual(8);
+    expect(state.elevationGainMeters).toBeLessThanOrEqual(10);
     expect(state.recording.samples[1].altitudeMeters).toBeNull();
+  });
+
+  it("ne compte pas le tremblement de l'altitude GPS comme du dénivelé", () => {
+    let state = add(start(), sample(101000, 48, { altitudeMeters: 100 }));
+    for (let second = 2; second <= 120; second++)
+      state = add(
+        state,
+        sample(100000 + second * 1000, 48 + second * 0.00003, {
+          altitudeMeters: 100 + [0, 1.5, -1, 2, -1.5, 0.5][second % 6],
+        }),
+      );
+    expect(state.elevationGainMeters).toBe(0);
   });
   it("freezes actual event times and excludes pauses rather than counting timer callbacks", () => {
     let state = start();
@@ -122,12 +142,10 @@ describe("workout recording", () => {
     expect(state.distanceMeters).toBeGreaterThan(2);
   });
 
-  it.each(["gap", "error", "resume", "source"])(
+  it.each(["gap", "resume", "source"])(
     "does not bridge a %s interruption",
     (kind) => {
       let state = add(start(), sample(101000));
-      if (kind === "error")
-        state = reduceRecording(state, { type: "signalLost" });
       if (kind === "resume") {
         state = reduceRecording(state, { type: "pause", timestampMs: 101100 });
         state = reduceRecording(state, { type: "resume", timestampMs: 101500 });
