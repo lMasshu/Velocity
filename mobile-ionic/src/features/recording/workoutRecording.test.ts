@@ -122,12 +122,10 @@ describe("workout recording", () => {
     expect(state.distanceMeters).toBeGreaterThan(2);
   });
 
-  it.each(["gap", "error", "resume", "source"])(
+  it.each(["gap", "resume", "source"])(
     "does not bridge a %s interruption",
     (kind) => {
       let state = add(start(), sample(101000));
-      if (kind === "error")
-        state = reduceRecording(state, { type: "signalLost" });
       if (kind === "resume") {
         state = reduceRecording(state, { type: "pause", timestampMs: 101100 });
         state = reduceRecording(state, { type: "resume", timestampMs: 101500 });

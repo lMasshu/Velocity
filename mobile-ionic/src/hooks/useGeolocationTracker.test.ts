@@ -19,6 +19,7 @@ import {
   useGeolocationTracker,
 } from "./useGeolocationTracker";
 import { useActiveWorkout } from "../features/recording/useActiveWorkout";
+import { loadGeoid } from "../services/geoid";
 import {
   LOCATION_NOTICE_EVENT,
   LOCATION_NOTICE_KEY,
@@ -164,6 +165,24 @@ describe("useGeolocationTracker hook", () => {
     expect(result.current.position).toBeNull();
     expect(result.current.error).toBeNull();
     expect(Geolocation.watchPosition).not.toHaveBeenCalled();
+  });
+
+  it("ramène l'altitude Android au niveau de la mer", async () => {
+    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+    vi.mocked(Capacitor.getPlatform).mockReturnValue("android");
+    const { result } = renderHook(() => useGeolocationTracker(true));
+    await waitFor(() => expect(watchCallback).not.toBeNull());
+    await loadGeoid();
+    act(() => {
+      watchCallback?.(
+        createMockPosition(
+          { latitude: 48.85, longitude: 2.35, accuracy: 5, altitude: 200 },
+          1700000000000,
+        ),
+      );
+    });
+    expect(result.current.position?.altitude).toBeCloseTo(154, 0);
+    vi.mocked(Capacitor.getPlatform).mockReturnValue("ios");
   });
 
   it("should start GPS tracking and handle successful positions with extended fields", async () => {

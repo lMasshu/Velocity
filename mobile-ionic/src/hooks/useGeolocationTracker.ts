@@ -6,6 +6,7 @@ import {
   type Location as BackgroundLocation,
 } from "@capgo/background-geolocation";
 import { haversineMeters, type LngLat } from "../services/geo";
+import { ellipsoidToSeaLevelMeters, loadGeoid } from "../services/geoid";
 import { requestLocationNotice } from "../services/locationNotice";
 
 export interface TrackedPosition {
@@ -40,6 +41,15 @@ export const BACKGROUND_TRACKING_NOTIFICATION = {
 };
 
 const MAX_BACKGROUND_CLOCK_LEAD_MS = 500;
+
+/** iOS donne déjà l'altitude au-dessus du niveau de la mer, Android non. */
+function altitudeIsEllipsoidal(): boolean {
+  if (Capacitor.isNativePlatform())
+    return Capacitor.getPlatform() === "android";
+  return (
+    typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent)
+  );
+}
 
 /** Position du suivi en arrière-plan, convertie au format du plugin Geolocation. */
 export function backgroundLocationToPosition(
@@ -183,6 +193,8 @@ export function useGeolocationTracker(
     let hiddenSince: number | null = null;
     let replaying = false;
     const pendingFixes: Position[] = [];
+    // Grille du géoïde chargée à part ; d'ici là (quelques ms), l'altitude reste inconnue.
+    if (altitudeIsEllipsoidal()) void loadGeoid();
 
     const handleValidPosition = (
       nextPosition: Position,
@@ -210,9 +222,17 @@ export function useGeolocationTracker(
           ? coords.accuracy
           : null;
 
+      // Android mesure l'altitude au-dessus de l'ellipsoïde : la ramener au niveau
+      // de la mer, comme Strava et les cartes (environ 45 m de moins en France).
       const altitude =
         typeof coords.altitude === "number" && Number.isFinite(coords.altitude)
-          ? coords.altitude
+          ? altitudeIsEllipsoidal()
+            ? ellipsoidToSeaLevelMeters(
+                coords.latitude,
+                coords.longitude,
+                coords.altitude,
+              )
+            : coords.altitude
           : null;
 
       const sourceTimestamp = nextPosition.timestamp;
