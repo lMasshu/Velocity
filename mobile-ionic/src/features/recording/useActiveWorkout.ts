@@ -8,6 +8,7 @@ import {
 } from "../../services/gpsSimulation";
 import type { GeneratedQuest } from "../../services/questGenerator";
 import { getLivePace, type LivePaceState } from "../../services/livePace";
+import { averagePaceMinPerKm } from "../../services/averagePace";
 import {
   initialPaceAlertState,
   paceAlertDisplayState,
@@ -45,6 +46,8 @@ export interface ActiveWorkoutMetrics {
   speedKmh: number;
   paceMinPerKm: string;
   paceState: LivePaceState;
+  /** Allure moyenne « m:ss » de toute la sortie, pauses exclues (« --:-- » sous 25 m). */
+  averagePaceMinPerKm: string;
   elevationGainMeters: number;
   trackCoordinates: [number, number][];
   trackSegments: [number, number][][];
@@ -464,6 +467,10 @@ export function useActiveWorkout(
       speedKmh: Number(((currentPosition?.speed ?? 0) * 3.6).toFixed(1)),
       paceMinPerKm: pace.paceMinPerKm,
       paceState: pace.state,
+      averagePaceMinPerKm: averagePaceMinPerKm(
+        session.recording,
+        session.distanceMeters,
+      ),
       elevationGainMeters: session.elevationGainMeters,
       trackCoordinates,
       trackSegments,

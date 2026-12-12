@@ -109,22 +109,39 @@ export default function WorkoutStatsScreen({
         </div>
       )}
 
-      <div className="sq-workout-realtime-pace">
-        <span className="sq-workout-pace-label">
-          {speedDisplay ? "Vitesse" : "Rythme réel"}
-        </span>
-        <div className="sq-workout-pace-value sq-tabular">
-          {status === "idle"
-            ? speedDisplay
-              ? "--"
-              : "--:--"
-            : speedDisplay
-              ? paceToSpeedKmh(metrics.paceMinPerKm)
-              : metrics.paceMinPerKm}
+      <div className="sq-workout-pace-duo">
+        <div className="sq-workout-pace-col">
+          <span className="sq-workout-pace-label">
+            {speedDisplay ? "Vitesse" : "Rythme réel"}
+          </span>
+          <div className="sq-workout-pace-value sq-tabular">
+            {status === "idle"
+              ? speedDisplay
+                ? "--"
+                : "--:--"
+              : speedDisplay
+                ? paceToSpeedKmh(metrics.paceMinPerKm)
+                : metrics.paceMinPerKm}
+          </div>
+          <span className="sq-workout-pace-unit">
+            {speedDisplay
+              ? "km/h • à cet instant"
+              : getLivePaceCaption(metrics.paceState)}
+          </span>
         </div>
-        <span className="sq-workout-pace-unit">
-          {speedDisplay ? "km/h" : getLivePaceCaption(metrics.paceState)}
-        </span>
+        <div className="sq-workout-pace-col">
+          <span className="sq-workout-pace-label">
+            {speedDisplay ? "Vitesse moyenne" : "Allure moyenne"}
+          </span>
+          <div className="sq-workout-pace-value sq-tabular">
+            {speedDisplay
+              ? paceToSpeedKmh(metrics.averagePaceMinPerKm)
+              : metrics.averagePaceMinPerKm}
+          </div>
+          <span className="sq-workout-pace-unit">
+            {speedDisplay ? "km/h" : "min/km"} • depuis le départ
+          </span>
+        </div>
       </div>
 
       <div className="sq-workout-stats-grid">
