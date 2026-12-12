@@ -321,7 +321,8 @@ export interface DetailMeasure {
   relief?: boolean;
   /**
    * Colonne sous le grand chiffre que la mesure complète : « start » sous l'allure (ou la
-   * vitesse) moyenne, « end » sous le temps actif.
+   * vitesse) moyenne, « end » sous le temps actif. Dans le relief : dénivelés à gauche,
+   * altitudes à droite.
    */
   column?: "start" | "end";
 }
@@ -461,6 +462,7 @@ function climbMeasures(
     measures.push({
       label: "Dénivelé positif",
       parts: elevationParts(facts.elevationGainMeters),
+      column: "start",
     });
   }
 
@@ -469,6 +471,7 @@ function climbMeasures(
     measures.push({
       label: "Dénivelé négatif",
       parts: elevationParts(elevation.lossMeters),
+      column: "start",
     });
   }
   return measures.filter(
@@ -514,11 +517,11 @@ function altitudeMeasures(
   const max = altitudeParts(elevation.maxMeters);
   // Sortie plate : une seule altitude plutôt que deux valeurs identiques.
   if (partsText(min) === partsText(max))
-    return [{ label: "Altitude", parts: min }];
+    return [{ label: "Altitude", parts: min, column: "end" }];
 
   return [
-    { label: "Altitude minimale", parts: min },
-    { label: "Altitude maximale", parts: max },
+    { label: "Altitude maximale", parts: max, column: "end" },
+    { label: "Altitude minimale", parts: min, column: "end" },
   ];
 }
 
@@ -572,10 +575,16 @@ export function secondaryMeasures(
   facts: OutingFacts,
   analysis: ActivityAnalysis,
 ): DetailMeasure[] {
-  const relief = [
-    ...climbMeasures(facts, analysis),
-    ...altitudeMeasures(facts, analysis),
-  ].map((measure) => ({ ...measure, relief: true }));
+  // Relief en deux colonnes : dénivelés à gauche, altitudes à droite. Sans dénivelé,
+  // les altitudes reprennent toute la largeur.
+  const climb = climbMeasures(facts, analysis);
+  const altitudes = altitudeMeasures(facts, analysis).map((measure) =>
+    climb.length > 0 ? measure : { ...measure, column: undefined },
+  );
+  const relief = [...climb, ...altitudes].map((measure) => ({
+    ...measure,
+    relief: true,
+  }));
 
   return [
     ...topSpeedMeasures(facts, analysis),
