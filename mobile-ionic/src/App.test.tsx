@@ -74,9 +74,34 @@ describe("App (connexion obligatoire)", () => {
       await screen.findByRole("heading", { name: "Paramètres" }, APP_BOOT),
     ).toBeInTheDocument();
     expect(container.querySelector("ion-tab-bar")).toHaveClass(
-      "tab-bar-hidden",
+      "sq-tab-bar-hidden",
     );
     expect(getPlayer).toHaveBeenCalled();
+  });
+
+  it("garde les onglets masqués après l’ouverture puis la fermeture du clavier", async () => {
+    localStorage.setItem(TOKEN_KEY, "jeton-valide");
+    vi.spyOn(apiClient, "getCurrentPlayer").mockResolvedValue(TEST_PLAYER);
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: "Paramètres" }, APP_BOOT);
+    const tabBar = container.querySelector("ion-tab-bar");
+    const classesBefore = Array.from(tabBar?.classList ?? []);
+
+    // Événements du clavier natif (Capacitor), qu’écoute ion-tab-bar : il se masque lui-même
+    // pendant la saisie, puis retire sa propre classe à la fermeture du clavier.
+    act(() => {
+      window.dispatchEvent(new Event("keyboardWillShow"));
+    });
+    await waitFor(() => expect(tabBar).toHaveAttribute("aria-hidden", "true"));
+    act(() => {
+      window.dispatchEvent(new Event("keyboardWillHide"));
+    });
+    await waitFor(() => expect(tabBar).not.toHaveAttribute("aria-hidden"));
+
+    expect(Array.from(tabBar?.classList ?? [])).toEqual(
+      expect.arrayContaining(classesBefore),
+    );
+    expect(tabBar).toHaveClass("sq-tab-bar-hidden");
   });
 
   it("ouvre les réglages d’apparence depuis le menu des paramètres", async () => {
@@ -103,7 +128,7 @@ describe("App (connexion obligatoire)", () => {
     ).toBeInTheDocument();
     expect(window.location.pathname).toBe("/parametres/apparence");
     expect(container.querySelector("ion-tab-bar")).toHaveClass(
-      "tab-bar-hidden",
+      "sq-tab-bar-hidden",
     );
   });
 
@@ -175,7 +200,7 @@ describe("App (connexion obligatoire)", () => {
       expect.any(AbortSignal),
     );
     expect(container.querySelector("ion-tab-bar")).toHaveClass(
-      "tab-bar-hidden",
+      "sq-tab-bar-hidden",
     );
   });
 
@@ -199,7 +224,7 @@ describe("App (connexion obligatoire)", () => {
     expect(screen.getByText("Nouveau message")).toBeInTheDocument();
     expect(getMutualFriends).toHaveBeenCalled();
     expect(container.querySelector("ion-tab-bar")).toHaveClass(
-      "tab-bar-hidden",
+      "sq-tab-bar-hidden",
     );
   });
 
@@ -223,7 +248,7 @@ describe("App (connexion obligatoire)", () => {
     expect(screen.queryByText("Nouveau message")).toBeNull();
     expect(getMutualFriends).not.toHaveBeenCalled();
     expect(container.querySelector("ion-tab-bar")).toHaveClass(
-      "tab-bar-hidden",
+      "sq-tab-bar-hidden",
     );
   });
 
@@ -250,7 +275,7 @@ describe("App (connexion obligatoire)", () => {
     );
     await waitFor(() =>
       expect(container.querySelector("ion-tab-bar")).not.toHaveClass(
-        "tab-bar-hidden",
+        "sq-tab-bar-hidden",
       ),
     );
     expect(screen.queryByRole("heading", { name: "Paramètres" })).toBeNull();
