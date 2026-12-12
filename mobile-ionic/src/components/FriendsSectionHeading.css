@@ -1,4 +1,4 @@
-/* En-tête de section de la page Amis : pastille d'accent, titre et sous-titre. */
+/* En-tête de section de la page Amis : icône d'accent, titre et sous-titre. */
 
 .friends-section-head {
   display: flex;
@@ -6,19 +6,16 @@
   gap: 12px;
 }
 
-/* Pastille teintée, comme les badges du profil ; --sq-accent-text reste lisible
-   dans chaque palette, en clair comme en sombre. */
+/* Icône seule, sans pastille : --sq-accent-text reste lisible dans chaque palette,
+   en clair comme en sombre. */
 .friends-section-icon {
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--sq-border-highlight);
-  border-radius: var(--sq-radius-md, 10px);
-  background: var(--sq-green-athletic-bg);
+  width: 28px;
+  height: 28px;
   color: var(--sq-accent-text);
-  font-size: 1.15rem;
+  font-size: 1.4rem;
 }
 
 .friends-section-titles {

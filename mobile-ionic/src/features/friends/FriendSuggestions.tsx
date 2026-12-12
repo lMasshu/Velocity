@@ -98,7 +98,6 @@ const SuggestionCard: React.FC<SuggestionCardProps> = ({
         aria-label={`Suivre ${suggestion.username}`}
         onClick={onFollow}
       >
-        <IonIcon slot="start" icon={personAddOutline} aria-hidden="true" />
         Suivre
       </IonButton>
     </article>
@@ -152,7 +151,7 @@ const EmptySuggestions: React.FC<EmptySuggestionsProps> = ({
           </p>
           <button
             type="button"
-            className="friend-suggestion-empty-action"
+            className="sq-button-primary friend-suggestion-empty-action"
             onClick={onSearch}
           >
             Chercher un pseudo
@@ -166,7 +165,10 @@ const EmptySuggestions: React.FC<EmptySuggestionsProps> = ({
           <p className="friends-empty">
             Enregistre une sortie GPS pour découvrir les coureurs de ta ville.
           </p>
-          <Link className="friend-suggestion-empty-action" to={recordPath}>
+          <Link
+            className="sq-button-primary friend-suggestion-empty-action"
+            to={recordPath}
+          >
             Enregistrer une sortie
           </Link>
         </>
@@ -202,7 +204,7 @@ const FriendSuggestions: React.FC<FriendSuggestionsProps> = ({
         </p>
         <button
           type="button"
-          className="friend-suggestion-empty-action"
+          className="sq-button-primary friend-suggestion-empty-action"
           onClick={onRetry}
         >
           Réessayer

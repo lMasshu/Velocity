@@ -179,7 +179,13 @@ export default function FriendProfileDetails({
                   icon={following ? personRemoveOutline : personAddOutline}
                   aria-hidden="true"
                 />
-                <span>{following ? "Ne plus suivre" : "Suivre"}</span>
+                <span>
+                  {following
+                    ? "Ne plus suivre"
+                    : followsMe
+                      ? "Suivre en retour"
+                      : "Suivre"}
+                </span>
               </button>
             </div>
             {!mutual && (

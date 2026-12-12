@@ -10,6 +10,9 @@
    -------------------------------------------------------------------------- */
 
 .messages-tabs {
+  --sq-seg-bg: var(--sq-color-primary);
+  --sq-seg-radius: 999px;
+  position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
@@ -41,7 +44,6 @@
 
 .messages-tab[aria-selected="true"] {
   color: var(--sq-primary-fg);
-  background: var(--sq-color-primary);
 }
 
 .messages-tab:focus-visible {
@@ -418,8 +420,10 @@
   list-style: none;
 }
 
-/* Toute la ligne est cliquable : la case et le pseudo forment une cible de 56 px. */
+/* Toute la ligne est cliquable (cible de 56 px) ; sans case visible, c'est la ligne
+   entière qui prend la couleur des boutons quand l'ami est choisi. */
 .group-chat-option {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -431,11 +435,20 @@
   border-radius: var(--sq-radius-md);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 200ms ease-out,
+    border-color 200ms ease-out,
+    color 200ms ease-out;
 }
 
 .group-chat-option.is-selected {
-  background: var(--sq-green-athletic-bg);
-  border-color: var(--sq-border-highlight);
+  color: var(--sq-primary-fg, #000000);
+  background: var(--sq-green-athletic);
+  border-color: var(--sq-green-athletic);
+}
+
+.group-chat-option.is-selected .group-chat-option-note {
+  color: inherit;
 }
 
 .group-chat-option.is-disabled {
@@ -443,17 +456,27 @@
   opacity: 0.6;
 }
 
+/* Case masquée mais toujours lue et cochable au clavier ; le focus se voit sur la ligne. */
 .group-chat-option input {
-  flex-shrink: 0;
-  width: 22px;
-  height: 22px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
   margin: 0;
-  accent-color: var(--sq-color-primary);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  opacity: 0;
 }
 
-.group-chat-option input:focus-visible {
+.group-chat-option:has(input:focus-visible) {
   outline: 3px solid var(--sq-border-highlight);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group-chat-option {
+    transition: none;
+  }
 }
 
 .group-chat-option-avatar {

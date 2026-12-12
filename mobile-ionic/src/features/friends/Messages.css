@@ -76,9 +76,7 @@
   place-items: center;
   width: 46px;
   height: 46px;
-  border-radius: 50%;
-  background: var(--sq-surface-card-subtle);
-  font-weight: 700;
+  font-size: 1.75rem;
 }
 
 .message-thread-copy,
@@ -151,5 +149,5 @@
 .message-inbox-empty-icon {
   width: 54px;
   height: 54px;
-  font-size: 1.45rem;
+  font-size: 1.9rem;
 }

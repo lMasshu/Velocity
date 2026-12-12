@@ -209,10 +209,8 @@
   place-items: center;
   width: 48px;
   height: 48px;
-  border-radius: 50%;
-  background: rgba(var(--sq-primary-rgb), 0.16);
   color: var(--sq-text-main);
-  font-size: 1.4rem;
+  font-size: 1.75rem;
 }
 
 .friend-suggestion-empty-title {
@@ -226,36 +224,10 @@
   max-width: 34ch;
 }
 
+/* Style du bouton principal (sq-button-primary) ; seul l'espacement est propre à la carte. */
 .friend-suggestion-empty-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   min-height: 44px;
   margin-top: 4px;
-  padding: 0 16px;
-  font: inherit;
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: var(--sq-text-main);
-  text-decoration: none;
-  background: var(--sq-surface-card-subtle);
-  border: 1px solid var(--sq-border);
-  border-radius: 999px;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    transform 120ms ease-out,
-    background-color 120ms ease-out;
-}
-
-.friend-suggestion-empty-action:active {
-  transform: scale(0.97);
-}
-
-@media (hover: hover) {
-  .friend-suggestion-empty-action:hover {
-    background: var(--sq-surface-card-hover);
-  }
 }
 
 .friend-suggestion-empty-action:focus-visible,

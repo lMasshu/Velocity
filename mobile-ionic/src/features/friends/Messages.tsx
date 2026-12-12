@@ -186,9 +186,13 @@ export default function Messages() {
               {error && (
                 <div className="message-inbox-state">
                   <p role="alert">Impossible de charger les conversations.</p>
-                  <IonButton fill="outline" onClick={() => void load()}>
+                  <button
+                    type="button"
+                    className="sq-button-primary"
+                    onClick={() => void load()}
+                  >
                     Réessayer
-                  </IonButton>
+                  </button>
                 </div>
               )}
               {!page && !error && (
@@ -256,13 +260,14 @@ export default function Messages() {
                 </ul>
               )}
               {page?.nextCursor && (
-                <IonButton
-                  fill="outline"
+                <button
+                  type="button"
+                  className="sq-button-secondary"
                   disabled={paging}
                   onClick={() => void load(page.nextCursor ?? undefined)}
                 >
                   Conversations précédentes
-                </IonButton>
+                </button>
               )}
             </div>
 

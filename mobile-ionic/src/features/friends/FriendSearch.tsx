@@ -12,7 +12,6 @@ import {
   lockClosedOutline,
   peopleCircleOutline,
   peopleOutline,
-  personAddOutline,
   pulseOutline,
   trophyOutline,
 } from "ionicons/icons";
@@ -230,9 +229,6 @@ const PlayerCard: React.FC<PlayerCardProps> = ({
         aria-label={`${following ? "Ne plus suivre" : "Suivre"} ${player.username}`}
         onClick={onToggle}
       >
-        {!following && (
-          <IonIcon slot="start" icon={personAddOutline} aria-hidden="true" />
-        )}
         {following ? "Ne plus suivre" : "Suivre"}
       </IonButton>
     </article>
