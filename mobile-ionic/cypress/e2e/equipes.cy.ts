@@ -1440,7 +1440,7 @@ describe("Équipes et duels (API simulée)", REGLAGE_DES_SUITES, () => {
     cy.contains(
       "La compétition est finie. Une sortie faite hors ligne pendant la compétition compte encore si elle est envoyée avant la date limite.",
     ).should("be.visible");
-    // Le délai restant s'affiche sous la date, sans parenthèses.
+    // Le délai restant s'affiche à droite de la date, sans parenthèses.
     cy.contains(".sq-duel-timeline dt", "Date limite de synchronisation")
       .next("dd")
       .find(".sq-duel-timeline-rel")
