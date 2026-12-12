@@ -72,7 +72,9 @@ ion-tab-bar {
     display 200ms allow-discrete;
 }
 
-ion-tab-bar.tab-bar-hidden {
+/* Classe propre à l'appli : ion-tab-bar pose et retire lui-même « tab-bar-hidden » selon le
+   clavier, et effacerait une classe du même nom à la fermeture du clavier. */
+ion-tab-bar.sq-tab-bar-hidden {
   display: none !important;
   opacity: 0;
   transform: translateY(100%);
@@ -80,7 +82,7 @@ ion-tab-bar.tab-bar-hidden {
 }
 
 @starting-style {
-  ion-tab-bar:not(.tab-bar-hidden) {
+  ion-tab-bar:not(.sq-tab-bar-hidden) {
     opacity: 0;
     transform: translateY(100%);
   }
