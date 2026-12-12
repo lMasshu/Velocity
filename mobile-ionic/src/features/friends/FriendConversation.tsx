@@ -24,9 +24,6 @@ const NOT_MUTUAL = "Il faut vous suivre mutuellement pour discuter.";
 // Joueur inconnu, bloqué ou sanctionné : le serveur ne dit pas lequel, l’écran non plus.
 const UNAVAILABLE = "Cette conversation n’est plus disponible.";
 
-/** Texte d’un message supprimé, le même que celui de l’API. */
-const DELETED_TEXT = "Message supprimé";
-
 /**
  * Accès d’une conversation privée à l’API. Un `403` (suivi retiré) ferme toujours la
  * conversation ; un `404` aussi, sauf pour le repère de lecture, qui peut ne viser que le
@@ -47,13 +44,6 @@ function privateConversation(
       apiClient.editPrivateMessage(peerId, messageId, text, signal),
     remove: (messageId, signal) =>
       apiClient.deletePrivateMessage(peerId, messageId, signal),
-    asDeleted: (message) => ({
-      ...message,
-      text: DELETED_TEXT,
-      editedAt: null,
-      deleted: true,
-      replyTo: null,
-    }),
     refusal: (error, operation) => {
       if (!(error instanceof ApiError) || messageRefusalOf(error)) return null;
       if (error.status === 403) return NOT_MUTUAL;

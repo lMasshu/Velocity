@@ -306,9 +306,7 @@ describe("Recette des discussions de groupe : trois amis, puis un quatrième", (
     ecrire(lea, A_CORRIGER);
 
     // Clic droit : l'appui long d'Android émet le même événement.
-    cy.intercept("POST", `**/api/group-chats/${groupeId}/messages`).as(
-      "envoi",
-    );
+    cy.intercept("POST", `**/api/group-chats/${groupeId}/messages`).as("envoi");
     ouvrirLaDiscussion(zoe);
     bulleDuGroupe(RENDEZ_VOUS).trigger("contextmenu");
     choisirDansLeMenu("Répondre");
@@ -358,16 +356,18 @@ describe("Recette des discussions de groupe : trois amis, puis un quatrième", (
     choisirDansLeMenu("Supprimer pour tout le monde");
     alerteOuverte().contains("button", "Supprimer").click();
     cy.wait("@suppression").its("response.statusCode").should("eq", 204);
+    // Comme sur Instagram, le message disparaît sans laisser de bulle à sa place.
     historiqueDuGroupe()
-      .contains(".friend-chat-bubble-deleted", "Message supprimé")
-      .should("be.visible");
+      .contains(".friend-chat-bubble", CORRIGE)
+      .should("not.exist");
+    historiqueDuGroupe().contains("Message supprimé").should("not.exist");
 
-    // Hugo, par l'API : le texte d'origine a disparu, la citation de Zoe reste lisible.
+    // Hugo, par l'API : le message n'est plus renvoyé, la citation de Zoe reste lisible.
     messagesVusPar(hugo).then((messages) => {
       const textes = messages.map(({ text }) => text);
       expect(textes).not.to.include(A_CORRIGER);
       expect(textes).not.to.include(CORRIGE);
-      expect(messages.filter(({ deleted }) => deleted)).to.have.length(1);
+      expect(messages.filter(({ deleted }) => deleted)).to.have.length(0);
       const reponse = messages.find(({ text }) => text === REPONSE_DE_ZOE);
       expect(reponse?.replyTo?.state).to.eq("visible");
     });
@@ -391,7 +391,11 @@ describe("Recette des discussions de groupe : trois amis, puis un quatrième", (
     ecrire(zoe, EN_DIRECT);
     // Elle suit la réponse de Zoe de moins de 5 minutes : même bloc, sans pseudo en tête.
     historiqueDuGroupe()
-      .contains("[data-message-side] .friend-chat-bubble", EN_DIRECT, EN_TEMPS_REEL)
+      .contains(
+        "[data-message-side] .friend-chat-bubble",
+        EN_DIRECT,
+        EN_TEMPS_REEL,
+      )
       .should("be.visible")
       .closest("[data-message-side]")
       .should("have.attr", "data-message-side", "received");

@@ -109,11 +109,6 @@ export interface ConversationSource<M extends { id: string }> {
   /** Supprime un de mes messages pour tout le monde. */
   remove(messageId: string, signal: AbortSignal): Promise<unknown>;
   /**
-   * Le message tel que l’API le renverra une fois supprimé : il remplace aussitôt l’original,
-   * y compris dans une page plus ancienne que le relevé ne relit pas.
-   */
-  asDeleted(message: M): M;
-  /**
    * Refus durable qui ferme la conversation (historique et saisie masqués) : texte à
    * afficher, ou null pour une erreur passagère, à réessayer, ou à ignorer pour le repère.
    * Les refus propres à un message (`MESSAGE_NOT_FOUND`, `EDIT_WINDOW_CLOSED`,
@@ -186,8 +181,11 @@ export interface ConversationThreadState<M> {
   startEdit: (target: ConversationEditTarget) => void;
   /** Quitte la modification et rend le brouillon d’avant. */
   cancelEdit: () => void;
-  /** Supprime ce message pour tout le monde. */
-  remove: (messageId: string) => Promise<void>;
+  /**
+   * Supprime ce message pour tout le monde : il disparaît aussitôt, sans trace, y compris
+   * d’une page plus ancienne que le relevé ne relit pas. Vrai si la suppression a abouti.
+   */
+  remove: (messageId: string) => Promise<boolean>;
   /** Joueurs en train d’écrire, dans l’ordre où ils ont commencé. */
   typing: readonly string[];
 }
@@ -749,32 +747,44 @@ export function useConversationThread<M extends { id: string }>(
     }
   }
 
-  async function remove(messageId: string): Promise<void> {
-    if (denied || removeRequest.current) return;
+  async function remove(messageId: string): Promise<boolean> {
+    if (denied || removeRequest.current) return false;
 
     const controller = new AbortController();
     removeRequest.current = controller;
     setSendError(null);
     try {
       await source.remove(messageId, controller.signal);
-      if (controller.signal.aborted) return;
-      replaceMessage(messageId, (message) => source.asDeleted(message));
+      if (controller.signal.aborted) return false;
+      // Comme sur Instagram, le message disparaît sans laisser de bulle à sa place.
+      setPage((current) =>
+        current
+          ? {
+              ...current,
+              messages: current.messages.filter(
+                (message) => message.id !== messageId,
+              ),
+            }
+          : current,
+      );
       setReply((current) => (current?.id === messageId ? null : current));
       if (editingRef.current?.id === messageId && !sendRequest.current) {
         finishEdit();
       }
       reloadLatest();
+      return true;
     } catch (error) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) return false;
       const refused = messageRefusalOf(error);
       if (refused) {
         setSendError(messageRefusalText(refused));
         reloadLatest();
-        return;
+        return false;
       }
       const refusal = source.refusal(error, "delete");
       if (refusal) deny(refusal);
       else setSendError(DELETE_FAILED);
+      return false;
     } finally {
       if (removeRequest.current === controller) removeRequest.current = null;
     }

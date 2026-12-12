@@ -284,14 +284,6 @@
   outline-offset: 2px;
 }
 
-/* Message supprimé : bulle vide de couleur, texte en italique, des deux côtés. */
-.friend-chat-message[data-message-side] .friend-chat-bubble-deleted {
-  border: 1px solid var(--sq-border);
-  background: transparent;
-  color: var(--sq-text-secondary);
-  font-style: italic;
-}
-
 /* Message cité au-dessus d'une réponse, en retrait, comme sur Instagram. */
 .friend-chat-quote {
   display: grid;
@@ -330,8 +322,10 @@
   font-style: italic;
 }
 
+/* « Modifié » au-dessus de la bulle, aligné sur son texte, comme sur Instagram. */
 .friend-chat-edited {
-  padding-inline: 4px;
+  margin-bottom: -2px;
+  padding-inline: 12px;
   color: var(--sq-text-secondary);
   font-size: 0.72rem;
 }

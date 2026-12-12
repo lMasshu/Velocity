@@ -23,16 +23,14 @@ export const MESSAGE_ACTION_LABELS: Record<MessageAction, string> = {
 };
 
 /**
- * Actions permises sur un message : aucune sur un message supprimé ; répondre et copier sur
- * tous les autres ; revoir le message cité s’il est chargé ; modifier mes messages de moins de
+ * Actions permises sur un message (un message supprimé n’est jamais affiché) : répondre et
+ * copier ; revoir le message cité s’il est chargé ; modifier mes messages de moins de
  * 15 minutes (horloge de l’appareil, le serveur tranche) et supprimer les miens.
  */
 export function messageActions(
   entry: ConversationMessageEntry,
   options: { mine: boolean; quoteLoaded: boolean; now: number },
 ): MessageAction[] {
-  if (entry.deleted) return [];
-
   const actions: MessageAction[] = ["reply", "copy"];
   if (options.quoteLoaded && entry.replyTo?.state !== "unavailable") {
     actions.push("quote");

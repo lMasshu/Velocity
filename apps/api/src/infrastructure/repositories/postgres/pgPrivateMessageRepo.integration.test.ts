@@ -199,7 +199,7 @@ describe.skipIf(!url)('messages 1 à 1 en PostgreSQL : réponses, modifications 
     expect((await storedRow(mine.id))?.body).toBe('Rendez-vous à 10 h');
   });
 
-  it('supprime pour les deux, de façon idempotente : texte et cible effacés, non-lus recalculés', async () => {
+  it('supprime pour les deux, sans trace et de façon idempotente : texte et cible effacés, non-lus recalculés', async () => {
     const [alice, bob] = await pair();
     const question = await send(bob, alice, 'Qui vient ?');
     const answer = await send(alice, bob, 'Moi', question.id);
@@ -210,9 +210,9 @@ describe.skipIf(!url)('messages 1 à 1 en PostgreSQL : réponses, modifications 
     expect(await remove(alice, bob, answer.id)).toBe('deleted');
     expect(await remove(alice, bob, answer.id)).toBe('deleted');
     expect(await storedRow(answer.id)).toEqual({ body: null, reply_to_id: null, edited: true, deleted: true });
-    const deleted = { ...answer, text: 'Message supprimé', editedAt: null, deleted: true, replyTo: null };
-    expect(await seenBy(bob, alice, answer.id)).toMatchObject(deleted);
-    expect(await seenBy(alice, bob, answer.id)).toMatchObject(deleted);
+    // Comme sur Instagram, le message disparaît de l'historique des deux joueurs.
+    expect(await seenBy(bob, alice, answer.id)).toBeUndefined();
+    expect(await seenBy(alice, bob, answer.id)).toBeUndefined();
     expect(await edit(alice, bob, answer.id, 'Finalement non')).toBe('message-deleted');
     // Un message supprimé non lu ne compte plus, ni au total ni dans la boîte.
     expect(await messages.countUnread(bob.id)).toBe(1);
@@ -222,10 +222,21 @@ describe.skipIf(!url)('messages 1 à 1 en PostgreSQL : réponses, modifications 
       ({ conversation }) => conversation.peer.id === alice.id,
     );
     expect(entry?.conversation.unreadCount).toBe(0);
-    expect(entry?.conversation.lastMessage).toMatchObject({ id: last.id, text: 'Message supprimé', deleted: true });
+    // La boîte reprend le dernier message restant.
+    expect(entry?.conversation.lastMessage).toMatchObject({ id: question.id, text: 'Qui vient ?', deleted: false });
+    // « Messages précédents » depuis un repère supprimé depuis son chargement.
+    expect((await messages.list(bob.id, alice.id, last.id, 50))?.map(({ id }) => id)).toEqual([question.id]);
 
     // On ne répond plus à un message supprimé.
     expect(await messages.send(submission(bob, alice, 'Super', last.id))).toBe('reply-unavailable');
+
+    // Tout supprimé : la conversation sort de la boîte des deux joueurs.
+    expect(await remove(bob, alice, question.id)).toBe('deleted');
+    for (const [reader, peer] of [[alice, bob], [bob, alice]]) {
+      const listed = await messages.inbox(reader.id, undefined, 10);
+      expect(listed.some(({ conversation }) => conversation.peer.id === peer.id)).toBe(false);
+      expect(await messages.list(reader.id, peer.id, undefined, 50)).toEqual([]);
+    }
   });
 
   it('refuse un état incohérent par les contraintes de private_messages', async () => {

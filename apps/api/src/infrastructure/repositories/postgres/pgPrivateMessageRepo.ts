@@ -107,6 +107,8 @@ export class PgPrivateMessageRepository implements IPrivateMessageRepository {
          FROM follows outgoing
          JOIN follows incoming ON incoming.follower_id = outgoing.followed_id AND incoming.followed_id = $1
          JOIN players peer ON peer.id = outgoing.followed_id
+         -- Dernier message non supprimé : un message supprimé disparaît sans trace, comme sur
+         -- Instagram, et une conversation dont tout a été supprimé sort de la boîte.
          JOIN LATERAL (
            SELECT id, sender_id, LEFT(body, ${REPLY_PREVIEW_LENGTH}) AS body, created_at, position,
                   edited_at, deleted_at, reply_to_id
@@ -114,6 +116,7 @@ export class PgPrivateMessageRepository implements IPrivateMessageRepository {
              WHERE recipient_id IS NOT NULL
                AND LEAST(sender_id, recipient_id) = LEAST($1::uuid, peer.id)
               AND GREATEST(sender_id, recipient_id) = GREATEST($1::uuid, peer.id)
+              AND deleted_at IS NULL
             ORDER BY position DESC LIMIT 1
          ) latest ON true
          LEFT JOIN private_messages quoted ON quoted.id = latest.reply_to_id
@@ -205,8 +208,11 @@ export class PgPrivateMessageRepository implements IPrivateMessageRepository {
          FROM allowed
         CROSS JOIN receipts
          LEFT JOIN LATERAL (
+           -- Les messages supprimés sortent de la page, mais le repère est cherché parmi tous :
+           -- le plus ancien message chargé peut avoir été supprimé depuis.
            SELECT * FROM conversation
-            WHERE $3::uuid IS NULL OR position < (SELECT position FROM conversation WHERE id = $3)
+            WHERE deleted_at IS NULL
+              AND ($3::uuid IS NULL OR position < (SELECT position FROM conversation WHERE id = $3))
             ORDER BY position DESC
             LIMIT $4
          ) page ON true

@@ -792,9 +792,7 @@ describe("Découverte et conversation entre amis", () => {
     cy.intercept("GET", `${peerApi}/messages`, (req) =>
       req.reply({ messages: history, nextCursor: null }),
     );
-    cy.intercept("POST", `${peerApi}/typing`, { statusCode: 204 }).as(
-      "jEcris",
-    );
+    cy.intercept("POST", `${peerApi}/typing`, { statusCode: 204 }).as("jEcris");
     // Le serveur simulé ferme chaque flux aussitôt : le client se reconnecte après 1 s.
     // Premier flux, servi une fois la conversation ouverte (le flux s'ouvre dès le lancement
     // de l'application) : Camille écrit. Les suivants : sa réponse est arrivée.
@@ -802,7 +800,10 @@ describe("Découverte et conversation entre amis", () => {
     cy.intercept("GET", "**/api/messages/events", (req) => {
       connexions += 1;
       if (connexions === 1) {
-        req.reply({ ...flux({ type: "typing", peerId: peer.id }), delay: 2000 });
+        req.reply({
+          ...flux({ type: "typing", peerId: peer.id }),
+          delay: 2000,
+        });
         return;
       }
       if (!history.includes(reponse)) history.push(reponse);
@@ -1643,16 +1644,10 @@ describe("Réponses, modifications et suppressions de messages", () => {
       message.editedAt = ilYA(0);
       req.reply(200, { message });
     }).as("modification");
+    // Comme l'API : un message supprimé n'est plus renvoyé.
     cy.intercept("DELETE", `${peerApi}/messages/*`, (req) => {
-      const message = historique.find((item) => req.url.endsWith(item.id));
-      if (message) {
-        Object.assign(message, {
-          text: "Message supprimé",
-          editedAt: null,
-          deleted: true,
-          replyTo: null,
-        });
-      }
+      const index = historique.findIndex((item) => req.url.endsWith(item.id));
+      if (index >= 0) historique.splice(index, 1);
       req.reply(204);
     }).as("suppression");
 
@@ -1667,12 +1662,10 @@ describe("Réponses, modifications et suppressions de messages", () => {
       .and("contain.text", "Sortie au parc ?");
     pageAffichee().find("textarea#friend-chat-draft").should("have.focus");
     envoyerMessage("Oui, au kiosque");
-    cy.wait("@envoi")
-      .its("request.body")
-      .should("deep.include", {
-        text: "Oui, au kiosque",
-        replyToId: "question",
-      });
+    cy.wait("@envoi").its("request.body").should("deep.include", {
+      text: "Oui, au kiosque",
+      replyToId: "question",
+    });
     pageAffichee().find(".friend-chat-compose-context").should("not.exist");
     bulle("Oui, au kiosque")
       .closest("li")
@@ -1693,10 +1686,19 @@ describe("Réponses, modifications et suppressions de messages", () => {
     cy.wait("@modification")
       .its("request.body")
       .should("deep.equal", { text: "Départ 9 h 30" });
+    // Comme sur Instagram, « Modifié » s'affiche au-dessus de la bulle.
     bulle("Départ 9 h 30")
       .closest("li")
       .find(".friend-chat-edited")
-      .should("have.text", "Modifié");
+      .should("have.text", "Modifié")
+      .then(($modifie) => {
+        const mention = $modifie[0].getBoundingClientRect();
+        bulle("Départ 9 h 30").then(($bulle) => {
+          expect(mention.bottom).to.be.at.most(
+            $bulle[0].getBoundingClientRect().top + 1,
+          );
+        });
+      });
     pageAffichee().find("textarea#friend-chat-draft").should("have.value", "");
 
     // Supprimer pour tout le monde, après confirmation.
@@ -1707,17 +1709,15 @@ describe("Réponses, modifications et suppressions de messages", () => {
       .contains("button", "Supprimer")
       .click();
     cy.wait("@suppression");
-    pageAffichee()
-      .contains(".friend-chat-bubble-deleted", "Message supprimé")
-      .should("be.visible");
+    // Comme sur Instagram, le message disparaît sans laisser de bulle à sa place.
     pageAffichee()
       .contains("[data-message-side] .friend-chat-bubble", "Départ 9 h 30")
       .should("not.exist");
-    // Un message supprimé n'a plus de menu.
+    pageAffichee().contains("Message supprimé").should("not.exist");
     pageAffichee()
-      .contains(".friend-chat-bubble-deleted", "Message supprimé")
-      .trigger("contextmenu");
-    cy.get("ion-action-sheet:visible").should("not.exist");
+      .find("[data-message-side]")
+      .last()
+      .should("contain.text", "Oui, au kiosque");
   });
 
   it("répond dans un groupe en glissant la bulle d’un membre vers la droite", () => {

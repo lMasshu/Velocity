@@ -27,13 +27,16 @@ export interface ConversationMessageEntry {
   id: string;
   createdAt: string;
   author: ConversationAuthor;
-  /** Texte du message ; celui de remplacement de l’API s’il a été supprimé. */
+  /** Texte du message. */
   text: string;
   /** « Vu » : lu par l’autre joueur, sur mes messages d’une conversation privée seulement. */
   seen?: boolean;
   /** Modifié après son envoi : la bulle porte la mention « Modifié ». */
   edited: boolean;
-  /** Supprimé pour tout le monde : bulle « Message supprimé », sans menu ni geste. */
+  /**
+   * Supprimé pour tout le monde : jamais affiché, comme sur Instagram. L’API ne renvoie plus
+   * ces messages ; une API antérieure les renvoyait avec un texte de remplacement.
+   */
   deleted: boolean;
   /** Message auquel celui-ci répond, cité au-dessus de la bulle. */
   replyTo: ConversationQuote | null;

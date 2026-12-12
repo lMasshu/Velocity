@@ -137,8 +137,10 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
     if (end < 0) return [];
     // « Vu » réciproque : seulement si les deux joueurs l'ont laissé actif.
     const shown = await this.bothShowReceipts(playerId, peerId);
-    return messages
-      .slice(Math.max(0, end - limit), end)
+    // Messages supprimés hors de la page, sans trace ; le repère, lui, peut en être un.
+    const kept = messages.slice(0, end).filter((message) => message.deletedAt === null);
+    return kept
+      .slice(Math.max(0, kept.length - limit))
       .reverse()
       .map((message) =>
         message.senderId === playerId && shown
@@ -221,7 +223,8 @@ export class InMemoryPrivateMessageRepository implements IPrivateMessageReposito
     return peers.flatMap(({ id, username, avatarUrl, equippedFrame }) => {
       if (!this.allowed(playerId, id)) return [];
       const messages = this.conversations.get(conversationKey(playerId, id)) ?? [];
-      const latest = messages.at(-1);
+      // Dernier message non supprimé : une conversation dont tout a été supprimé sort de la boîte.
+      const latest = messages.filter((message) => message.deletedAt === null).at(-1);
       return latest ? [{ peer: { id, username, avatarUrl, equippedFrame }, latest, messages }] : [];
     });
   }

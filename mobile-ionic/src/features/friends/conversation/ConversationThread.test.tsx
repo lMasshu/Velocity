@@ -109,17 +109,9 @@ function fakeSource(initial: TestMessage[]) {
       messages = messages.map((item) => (item.id === id ? saved : item));
       return saved;
     }),
+    // Comme l’API : un message supprimé n’est plus renvoyé.
     remove: vi.fn(async (id: string) => {
-      messages = messages.map((item) =>
-        item.id === id ? source.asDeleted(item) : item,
-      );
-    }),
-    asDeleted: (item) => ({
-      ...item,
-      text: "Message supprimé",
-      deleted: true,
-      edited: false,
-      replyTo: null,
+      messages = messages.filter((item) => item.id !== id);
     }),
     refusal: vi.fn((error: unknown) =>
       error instanceof ApiError && error.status === 403
@@ -253,7 +245,7 @@ describe("menu d’un message", () => {
     ]);
   });
 
-  it("n’ouvre ni menu ni geste sur un message supprimé", async () => {
+  it("n’affiche pas un message supprimé renvoyé par une API antérieure", async () => {
     const deleted = message({
       id: "supprime",
       senderId: ME,
@@ -262,15 +254,12 @@ describe("menu d’un message", () => {
     });
     await renderThread([RECEIVED, deleted]);
 
-    const line = screen
-      .getByText("Message supprimé")
-      .closest("[data-message-side]");
-    expect(line).toHaveAttribute("data-message-side", "own");
+    expect(screen.queryByText("Message supprimé")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Message supprimé" }),
+      document.querySelector("[data-message-id='supprime']"),
     ).not.toBeInTheDocument();
-    fireEvent.contextMenu(screen.getByText("Message supprimé"));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // Le message reçu, désormais le dernier, porte l’arrêt de tabulation.
+    expect(bubble("Sortie samedi ?")).toHaveAttribute("tabindex", "0");
   });
 
   it("s’ouvre au clavier, avec un seul arrêt de tabulation dans l’historique", async () => {
@@ -684,7 +673,7 @@ describe("modifier", () => {
 });
 
 describe("supprimer", () => {
-  it("demande confirmation, puis affiche « Message supprimé »", async () => {
+  it("demande confirmation, puis retire le message sans trace", async () => {
     const { source } = await renderThread();
 
     openMenu("Oui, au parc !");
@@ -713,20 +702,55 @@ describe("supprimer", () => {
         screen.queryByRole("button", { name: "Oui, au parc !" }),
       ).not.toBeInTheDocument(),
     );
-    expect(screen.getByText("Message supprimé")).toHaveClass(
-      "friend-chat-bubble-deleted",
-    );
+    expect(
+      document.querySelector("[data-message-id='mien']"),
+    ).not.toBeInTheDocument();
+    // Rien ne s’affiche à sa place ; seul un lecteur d’écran entend l’annonce.
+    const announcement = screen
+      .getAllByRole("status")
+      .find((status) => status.textContent === "Message supprimé.");
+    expect(announcement).toHaveClass("sq-visually-hidden");
   });
 
-  it("garde le focus sur « Message supprimé », focalisable hors de la tabulation", async () => {
+  it("annonce chaque suppression, même deux de suite", async () => {
+    const other = message({ id: "autre", senderId: ME, text: "À demain" });
+    await renderThread([RECEIVED, MINE, other]);
+
+    const removeAndWait = async (text: string) => {
+      openMenu(text);
+      choose("Supprimer pour tout le monde");
+      fireEvent.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", {
+          name: "Supprimer",
+        }),
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: text }),
+        ).not.toBeInTheDocument(),
+      );
+    };
+    const announced = () =>
+      screen
+        .getAllByRole("status")
+        .map((status) => status.textContent ?? "")
+        .find((text) => text.startsWith("Message supprimé."));
+
+    await removeAndWait("Oui, au parc !");
+    const first = announced();
+    await removeAndWait("À demain");
+    // Un texte différent : le lecteur d’écran relit l’annonce.
+    expect(announced()).not.toBe(first);
+    expect(announced()?.trim()).toBe("Message supprimé.");
+  });
+
+  it("donne le focus à la bulle voisine quand la bulle supprimée l’avait", async () => {
     await renderThread();
 
     bubble("Oui, au parc !").focus();
     fireEvent.keyDown(bubble("Oui, au parc !"), { key: "Enter" });
     choose("Supprimer pour tout le monde");
-    // Comme Ionic à la fermeture de l'alerte, le focus revient sur la bulle. Le navigateur, lui,
-    // l'enverrait sur la page si l'élément réutilisé perdait son tabindex : jsdom ne le fait pas,
-    // d'où l'attribut vérifié plus bas.
+    // Comme Ionic à la fermeture de l'alerte, le focus revient sur la bulle, qui disparaît.
     bubble("Oui, au parc !").focus();
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {
@@ -734,14 +758,28 @@ describe("supprimer", () => {
       }),
     );
 
-    await waitFor(() =>
-      expect(screen.getByText("Message supprimé")).toHaveFocus(),
-    );
-    expect(screen.getByText("Message supprimé")).toHaveAttribute(
-      "tabindex",
-      "-1",
-    );
+    await waitFor(() => expect(bubble("Sortie samedi ?")).toHaveFocus());
     expect(bubble("Sortie samedi ?")).toHaveAttribute("tabindex", "0");
+  });
+
+  it("laisse le focus en place s’il était ailleurs que sur la bulle supprimée", async () => {
+    await renderThread();
+
+    openMenu("Oui, au parc !");
+    choose("Supprimer pour tout le monde");
+    draftField().focus();
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Supprimer",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Oui, au parc !" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(draftField()).toHaveFocus();
   });
 
   it("signale un message disparu sans fermer la conversation", async () => {

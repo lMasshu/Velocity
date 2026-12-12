@@ -732,7 +732,7 @@ describe("réponses, modification et suppression 1 à 1", () => {
     return screen.getByRole("dialog", { name: "Options du message" });
   }
 
-  it("cite le message, signale la modification et la suppression", async () => {
+  it("cite le message, signale la modification au-dessus de la bulle et cache un message supprimé", async () => {
     const deleted: PrivateMessageDto = {
       ...second,
       id: "supprime",
@@ -751,10 +751,15 @@ describe("réponses, modification et suppression 1 à 1", () => {
     ).closest("li");
     expect(line).toHaveTextContent(`${peer.username} t’a répondu`);
     expect(line).toHaveTextContent("Départ à 9 h");
-    expect(line).toHaveTextContent("Modifié");
-    expect(screen.getByText("Message supprimé")).toHaveClass(
-      "friend-chat-bubble-deleted",
-    );
+    // Comme sur Instagram, « Modifié » est au-dessus de la bulle.
+    const edited = within(line as HTMLElement).getByText("Modifié");
+    expect(
+      edited.compareDocumentPosition(
+        screen.getByRole("button", { name: "Parfait" }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // Un message supprimé renvoyé par une API antérieure n’est pas affiché.
+    expect(screen.queryByText("Message supprimé")).not.toBeInTheDocument();
   });
 
   it("envoie une réponse avec la cible choisie", async () => {

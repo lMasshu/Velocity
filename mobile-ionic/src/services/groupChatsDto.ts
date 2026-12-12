@@ -110,8 +110,9 @@ interface GroupChatMessageBaseDto {
 export interface GroupChatTextMessageDto extends GroupChatMessageBaseDto {
   type: "text";
   /**
-   * Texte complet dans la discussion ; ses 160 premiers caractères dans la liste des groupes ;
-   * « Message supprimé » (texte fixe de l'API) s'il a été supprimé.
+   * Texte complet dans la discussion ; ses 160 premiers caractères dans la liste des groupes.
+   * L'API ne renvoie plus les messages supprimés ; une API antérieure les renvoyait avec
+   * « Message supprimé ».
    */
   text: string;
   target: null;

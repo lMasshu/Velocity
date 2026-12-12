@@ -61,16 +61,6 @@ describe("actions du menu d’un message", () => {
     expect(canStillEdit("pas une date", NOW)).toBe(false);
   });
 
-  it("ne propose rien sur un message supprimé", () => {
-    expect(
-      messageActions(entry({ deleted: true }), {
-        mine: true,
-        quoteLoaded: false,
-        now: NOW,
-      }),
-    ).toEqual([]);
-  });
-
   it("propose de revoir un message cité chargé, sauf s’il est indisponible", () => {
     const quote = {
       id: "m-0",
