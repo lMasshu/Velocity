@@ -19,6 +19,7 @@ import {
   useGeolocationTracker,
 } from "./useGeolocationTracker";
 import { useActiveWorkout } from "../features/recording/useActiveWorkout";
+import { loadGeoid } from "../services/geoid";
 import {
   LOCATION_NOTICE_EVENT,
   LOCATION_NOTICE_KEY,
@@ -171,6 +172,7 @@ describe("useGeolocationTracker hook", () => {
     vi.mocked(Capacitor.getPlatform).mockReturnValue("android");
     const { result } = renderHook(() => useGeolocationTracker(true));
     await waitFor(() => expect(watchCallback).not.toBeNull());
+    await loadGeoid();
     act(() => {
       watchCallback?.(
         createMockPosition(

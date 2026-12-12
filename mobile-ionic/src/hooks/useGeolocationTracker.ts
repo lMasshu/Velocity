@@ -6,7 +6,7 @@ import {
   type Location as BackgroundLocation,
 } from "@capgo/background-geolocation";
 import { haversineMeters, type LngLat } from "../services/geo";
-import { ellipsoidToSeaLevelMeters } from "../services/geoid";
+import { ellipsoidToSeaLevelMeters, loadGeoid } from "../services/geoid";
 import { requestLocationNotice } from "../services/locationNotice";
 
 export interface TrackedPosition {
@@ -193,6 +193,8 @@ export function useGeolocationTracker(
     let hiddenSince: number | null = null;
     let replaying = false;
     const pendingFixes: Position[] = [];
+    // Grille du géoïde chargée à part ; d'ici là (quelques ms), l'altitude reste inconnue.
+    if (altitudeIsEllipsoidal()) void loadGeoid();
 
     const handleValidPosition = (
       nextPosition: Position,
