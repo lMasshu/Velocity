@@ -36,7 +36,6 @@ export type RecordingAction =
       /** Seuil de saut GPS du sport enregistré (voir `maxTrackSpeedMetersPerSecond`). */
       maxTrackSpeedMetersPerSecond?: number;
     }
-  | { type: "signalLost" }
   | { type: "reset" };
 
 /** Seuil de saut GPS quand le sport n'est pas précisé : celui de la course à pied. */
@@ -93,16 +92,6 @@ export function reduceRecording(
   action: RecordingAction,
 ): WorkoutRecordingState {
   if (action.type === "reset") return createRecordingState();
-  if (action.type === "signalLost") {
-    if (state.status !== "recording" || state.pendingReason) return state;
-    return {
-      ...state,
-      lastTrackSample: null,
-      lastAltitudeMeters: null,
-      lastAccurateTimestampMs: null,
-      pendingReason: "gps-gap",
-    };
-  }
   if (action.type !== "sample") {
     const allowed =
       action.type === "start"
@@ -178,6 +167,8 @@ export function reduceRecording(
     point.speedMetersPerSecond = null;
   if (point.speedMetersPerSecond === null) point.speedSource = null;
 
+  // Une erreur passagère du GPS ne coupe pas le tracé : seule compte la mesure. Plus de
+  // 5 s sans point précis ou un saut trop rapide (plus bas) ouvrent un nouveau segment.
   let pendingReason = state.pendingReason;
   if (previous && previous.source !== point.source)
     pendingReason = "source-change";
