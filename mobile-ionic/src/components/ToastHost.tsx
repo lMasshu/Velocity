@@ -8,6 +8,13 @@ import {
 } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Haptics, NotificationType } from "@capacitor/haptics";
+import { IonIcon } from "@ionic/react";
+import {
+  alertCircle,
+  checkmarkCircle,
+  close,
+  informationCircle,
+} from "ionicons/icons";
 import { ToastContext, ToastInput } from "../hooks/useToasts";
 import {
   createNotificationReadState,
@@ -18,6 +25,15 @@ import "./ToastHost.css";
 interface Toast extends ToastInput {
   id: string;
 }
+
+const TONE_ICON = {
+  info: informationCircle,
+  success: checkmarkCircle,
+  error: alertCircle,
+} as const;
+
+/** Distance (px) à partir de laquelle un glissement horizontal ferme la notification. */
+const SWIPE_DISMISS_PX = 80;
 function ToastItem({
   toast,
   dismiss,
@@ -30,6 +46,9 @@ function ToastItem({
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const remaining = useRef(toast.action ? 8000 : 4000);
+  // Glisser la notification sur le côté la ferme, comme sur Android et iOS.
+  const swipeStart = useRef<number | null>(null);
+  const [offset, setOffset] = useState(0);
   useEffect(() => {
     if (hovered || focused || blocked) return;
     const started = Date.now();
@@ -44,7 +63,37 @@ function ToastItem({
   }, [dismiss, toast.id, hovered, focused, blocked]);
   return (
     <li
-      className={`sq-toast sq-toast-${toast.tone ?? "info"}`}
+      className={`sq-toast sq-toast-${toast.tone ?? "info"}${offset !== 0 ? " is-swiping" : ""}`}
+      style={
+        offset === 0
+          ? undefined
+          : {
+              transform: `translateX(${offset}px)`,
+              opacity: Math.max(0.2, 1 - Math.abs(offset) / 240),
+            }
+      }
+      onPointerDown={(event) => {
+        if (event.pointerType === "mouse") return;
+        if ((event.target as HTMLElement).closest("button")) return;
+        swipeStart.current = event.clientX;
+        setHovered(true);
+      }}
+      onPointerMove={(event) => {
+        if (swipeStart.current === null) return;
+        setOffset(event.clientX - swipeStart.current);
+      }}
+      onPointerUp={() => {
+        if (swipeStart.current === null) return;
+        swipeStart.current = null;
+        setHovered(false);
+        if (Math.abs(offset) >= SWIPE_DISMISS_PX) dismiss(toast.id);
+        else setOffset(0);
+      }}
+      onPointerCancel={() => {
+        swipeStart.current = null;
+        setHovered(false);
+        setOffset(0);
+      }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
@@ -53,12 +102,21 @@ function ToastItem({
           setFocused(false);
       }}
     >
-      <span role={toast.tone === "error" ? "alert" : "status"}>
+      <IonIcon
+        className="sq-toast-icon"
+        icon={TONE_ICON[toast.tone ?? "info"]}
+        aria-hidden="true"
+      />
+      <span
+        className="sq-toast-message"
+        role={toast.tone === "error" ? "alert" : "status"}
+      >
         {toast.message}
       </span>
       {toast.action && (
         <button
           type="button"
+          className="sq-toast-action"
           onClick={() => {
             dismiss(toast.id);
             toast.action?.run();
@@ -69,10 +127,11 @@ function ToastItem({
       )}
       <button
         type="button"
+        className="sq-toast-close"
         aria-label={`Fermer ${toast.message}`}
         onClick={() => dismiss(toast.id)}
       >
-        ×
+        <IonIcon icon={close} aria-hidden="true" />
       </button>
     </li>
   );
