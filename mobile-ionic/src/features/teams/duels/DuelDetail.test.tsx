@@ -131,7 +131,9 @@ describe("détail d'un duel", () => {
         "L’équipe Club des Rapides défie ton équipe : à toi d’accepter ou de refuser le duel.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText("Proposé")).toBeInTheDocument();
+    expect(
+      screen.getByText("Proposé", { selector: ".sq-duel-badge" }),
+    ).toBeInTheDocument();
     expect(timelineValue("Réponse attendue avant le")).toHaveTextContent(
       /dans 1j:16h:\d{2}m$/,
     );
@@ -200,7 +202,9 @@ describe("détail d'un duel", () => {
     expect(
       screen.getByText("Ton équipe a refusé ce duel."),
     ).toBeInTheDocument();
-    expect(screen.getByText("Refusé")).toBeInTheDocument();
+    expect(
+      screen.getByText("Refusé", { selector: ".sq-duel-badge" }),
+    ).toBeInTheDocument();
   });
 
   it("laisse le capitaine qui défie annuler sa proposition, sans y répondre", async () => {
@@ -432,7 +436,9 @@ describe("détail d'un duel", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       /^Le duel a commencé ! Compétition jusqu’au .+\.$/,
     );
-    expect(screen.getByText("En cours")).toBeInTheDocument();
+    expect(
+      screen.getByText("En cours", { selector: ".sq-duel-badge" }),
+    ).toBeInTheDocument();
     expect(detail()).toHaveFocus();
   });
 
@@ -556,7 +562,9 @@ describe("détail d'un duel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Ce duel n’attend plus de réponse.",
     );
-    expect(await screen.findByText("Annulé")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Annulé", { selector: ".sq-duel-badge" }),
+    ).toBeInTheDocument();
     expect(getDuel).toHaveBeenCalledTimes(2);
     expect(onDuelChanged).toHaveBeenCalled();
   });
@@ -636,7 +644,9 @@ describe("détail d'un duel", () => {
     const expired = preparingDuel({ pendingUntil: fromNow(-MINUTE_MS) });
     const { getDuel, onDuelChanged } = renderDetail([expired, cancelledDuel()]);
 
-    expect(await screen.findByText("Annulé")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Annulé", { selector: ".sq-duel-badge" }),
+    ).toBeInTheDocument();
     expect(getDuel).toHaveBeenCalledTimes(2);
     expect(onDuelChanged).toHaveBeenCalled();
   });

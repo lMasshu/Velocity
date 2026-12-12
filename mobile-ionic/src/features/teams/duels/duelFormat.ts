@@ -363,49 +363,98 @@ export function duelSummary(duel: DuelDto): string {
 export interface DuelTimelineRow {
   label: string;
   value: string;
+  /** Étape de la frise (0 Proposé, 1 Préparation, 2 En cours, 3 Fini) sous laquelle l'afficher. */
+  step: number;
+  /** Libellé qui redit le titre de l'étape (« Proposé le » sous « Proposé ») : lu, pas affiché. */
+  quiet?: true;
+}
+
+const stepDate = new Intl.DateTimeFormat("fr-FR", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
+const stepTime = new Intl.DateTimeFormat("fr-FR", {
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** Date courte des étapes du duel, en heure locale : « 12/12/2026 02:40 ». */
+export function formatDuelStepMoment(at: string): string {
+  const date = new Date(at);
+  if (!Number.isFinite(date.getTime())) return "date inconnue";
+  return `${stepDate.format(date)} ${stepTime.format(date)}`;
 }
 
 /** Dates clés du détail d'un duel, en heure locale, avec le temps restant. */
 export function duelTimeline(duel: DuelDto, now: number): DuelTimelineRow[] {
-  const moment = (at: string) => formatDuelMoment(at, now);
+  const moment = (at: string) => formatDuelStepMoment(at);
   const until = (at: string) =>
     `${moment(at)} (dans ${formatDuelRemaining(Date.parse(at) - now)})`;
 
   switch (duel.status) {
     case "proposed":
       return [
-        { label: "Proposé le", value: moment(duel.createdAt) },
-        { label: "Réponse attendue avant le", value: until(duel.pendingUntil) },
+        {
+          label: "Proposé le",
+          value: moment(duel.createdAt),
+          step: 0,
+          quiet: true,
+        },
+        {
+          label: "Réponse attendue avant le",
+          value: until(duel.pendingUntil),
+          step: 0,
+        },
       ];
     case "preparing":
       return [
+        {
+          label: "Proposé le",
+          value: moment(duel.createdAt),
+          step: 0,
+          quiet: true,
+        },
         ...(duel.answeredAt === null
           ? []
-          : [{ label: "Accepté le", value: moment(duel.answeredAt) }]),
-        { label: "Départ au plus tard le", value: until(duel.pendingUntil) },
+          : [{ label: "Accepté le", value: moment(duel.answeredAt), step: 1 }]),
+        {
+          label: "Départ au plus tard le",
+          value: until(duel.pendingUntil),
+          step: 1,
+        },
       ];
     case "active":
       return [
-        { label: "Départ", value: moment(duel.startsAt) },
+        { label: "Départ", value: moment(duel.startsAt), step: 2 },
         {
           label: "Fin de la compétition",
           value: moment(duel.competitionEndsAt),
+          step: 2,
         },
         {
           label: "Temps restant",
           value: formatDuelRemaining(Date.parse(duel.competitionEndsAt) - now),
+          step: 2,
         },
-        { label: "Fin de la synchronisation", value: moment(duel.syncEndsAt) },
+        {
+          label: "Fin de la synchronisation",
+          value: moment(duel.syncEndsAt),
+          step: 2,
+        },
       ];
     case "syncing":
       return [
         {
           label: "Fin de la compétition",
           value: moment(duel.competitionEndsAt),
+          step: 2,
         },
         {
           label: "Date limite de synchronisation",
           value: until(duel.syncEndsAt),
+          step: 2,
         },
       ];
     case "closed":
@@ -413,12 +462,44 @@ export function duelTimeline(duel: DuelDto, now: number): DuelTimelineRow[] {
         {
           label: "Compétition",
           value: `du ${moment(duel.startsAt)} au ${moment(duel.competitionEndsAt)}`,
+          step: 2,
         },
-        { label: "Terminé le", value: moment(duel.finishedAt) },
+        {
+          label: "Terminé le",
+          value: moment(duel.finishedAt),
+          step: 3,
+          quiet: true,
+        },
       ];
     case "declined":
-      return [{ label: "Refusé le", value: moment(duel.finishedAt) }];
+      return [
+        {
+          label: "Proposé le",
+          value: moment(duel.createdAt),
+          step: 0,
+          quiet: true,
+        },
+        {
+          label: "Refusé le",
+          value: moment(duel.finishedAt),
+          step: 1,
+          quiet: true,
+        },
+      ];
     case "cancelled":
-      return [{ label: "Annulé le", value: moment(duel.finishedAt) }];
+      return [
+        {
+          label: "Proposé le",
+          value: moment(duel.createdAt),
+          step: 0,
+          quiet: true,
+        },
+        {
+          label: "Annulé le",
+          value: moment(duel.finishedAt),
+          step: duel.answeredAt ? 2 : 1,
+          quiet: true,
+        },
+      ];
   }
 }

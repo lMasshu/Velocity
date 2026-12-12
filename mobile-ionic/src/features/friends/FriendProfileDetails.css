@@ -123,11 +123,8 @@
   width: 48px;
   height: 48px;
   place-items: center;
-  border-radius: 50%;
-  background: var(--sq-surface-card-subtle);
-  border: 1px solid var(--sq-border);
   color: var(--sq-text-secondary);
-  font-size: 1.35rem;
+  font-size: 1.75rem;
 }
 
 .friend-profile-locked .friend-profile-hint {

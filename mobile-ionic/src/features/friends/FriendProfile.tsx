@@ -1,5 +1,4 @@
 import {
-  IonButton,
   IonButtons,
   IonContent,
   IonHeader,
@@ -230,9 +229,13 @@ function FriendProfilePage({
           {error && (
             <div className="friend-detail-status">
               <p role="alert">{error}</p>
-              <IonButton fill="outline" onClick={refresh}>
+              <button
+                type="button"
+                className="sq-button-primary"
+                onClick={refresh}
+              >
                 Réessayer
-              </IonButton>
+              </button>
             </div>
           )}
           {!profile && !error && (

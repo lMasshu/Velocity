@@ -4,6 +4,7 @@
 
 /* Sélecteur Semaine / Mois / Année */
 .sq-stats-periods {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
@@ -27,6 +28,10 @@
 
 .sq-stats-periods button.is-active {
   color: var(--ion-color-primary-contrast, #0f172a);
+}
+
+/* Les sports peuvent passer à la ligne : pas de fond qui glisse, l'option garde le sien. */
+.sq-stats-sports button.is-active {
   background: var(--sq-green-athletic);
 }
 

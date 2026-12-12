@@ -12,6 +12,7 @@ import {
   checkmarkCircle,
   chevronForward,
   linkOutline,
+  logOutOutline,
   notificationsOutline,
   personOutline,
   shieldCheckmarkOutline,
@@ -137,6 +138,7 @@ export default function Settings() {
   const { section } = useParams();
   const { pathname, search } = useLocation();
   const current = sections.find(({ id }) => id === section);
+  const { logout } = useAuth();
 
   if (section && !current) return <Navigate to="/parametres" replace />;
   // Les URL de retour OAuth configurées sur les serveurs pointent encore vers le menu.
@@ -193,6 +195,14 @@ export default function Settings() {
                   </li>
                 ))}
               </ul>
+              <button
+                type="button"
+                className="sq-button-secondary settings-logout"
+                onClick={logout}
+              >
+                <IonIcon icon={logOutOutline} aria-hidden="true" />
+                Se déconnecter
+              </button>
             </nav>
           )}
         </main>

@@ -667,7 +667,10 @@
   pointer-events: none;
 }
 .map-workout-segment-bar {
-  display: flex;
+  --sq-seg-radius: var(--sq-radius-full, 999px);
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
@@ -687,11 +690,9 @@
   color: var(--sq-text-muted);
   border-radius: var(--sq-radius-full, 999px);
   cursor: pointer;
-  transition: all 0.15s ease-out;
 }
 
 .map-workout-segment-btn.is-active {
-  background: var(--sq-green-athletic);
   color: var(--sq-primary-fg, #000000);
   font-weight: 700;
 }

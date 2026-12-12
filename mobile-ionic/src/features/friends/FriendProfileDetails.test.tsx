@@ -228,10 +228,11 @@ describe("profil détaillé d’un joueur", () => {
     ).not.toHaveClass("is-primary");
     page.unmount();
 
+    // Il me suit déjà : l'action devient « Suivre en retour ».
     renderProfile({ ...profile, following: false });
-    expect(screen.getByRole("button", { name: "Suivre" })).toHaveClass(
-      "is-primary",
-    );
+    expect(
+      screen.getByRole("button", { name: "Suivre en retour" }),
+    ).toHaveClass("is-primary");
     expect(
       screen.getByText("Il faut vous suivre mutuellement pour discuter."),
     ).toBeVisible();

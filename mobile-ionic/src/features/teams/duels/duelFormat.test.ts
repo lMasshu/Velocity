@@ -269,8 +269,9 @@ describe("textes des duels", () => {
     ]);
     expect(
       labels(duelTimeline(preparingDuel({ answeredAt: null }), now)),
-    ).toEqual(["Départ au plus tard le"]);
+    ).toEqual(["Proposé le", "Départ au plus tard le"]);
     expect(labels(duelTimeline(preparingDuel(), now))).toEqual([
+      "Proposé le",
       "Accepté le",
       "Départ au plus tard le",
     ]);
@@ -290,8 +291,14 @@ describe("textes des duels", () => {
       "Compétition",
       "Terminé le",
     ]);
-    expect(labels(duelTimeline(declinedDuel(), now))).toEqual(["Refusé le"]);
-    expect(labels(duelTimeline(cancelledDuel(), now))).toEqual(["Annulé le"]);
+    expect(labels(duelTimeline(declinedDuel(), now))).toEqual([
+      "Proposé le",
+      "Refusé le",
+    ]);
+    expect(labels(duelTimeline(cancelledDuel(), now))).toEqual([
+      "Proposé le",
+      "Annulé le",
+    ]);
   });
 
   it("écrit l'échéance ou la date clé de chaque carte", () => {

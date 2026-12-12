@@ -199,17 +199,20 @@ function DuelCard({
           {result && <p className="sq-duel-card-result">{result}</p>}
         </div>
       )}
-      {/* Libellé au-dessus, date dessous, délai sous la date : comme le calendrier du détail. */}
-      <p className="sq-duel-card-when">
-        <span className="sq-duel-card-when-label">{moment.label}</span>{" "}
-        <span className="sq-duel-card-when-value">{moment.value}</span>
-        {moment.remaining && (
-          <>
-            {" "}
-            <span className="sq-duel-card-when-rel">{moment.remaining}</span>
-          </>
-        )}
-      </p>
+      {/* Libellé au-dessus, date dessous, délai sous la date. Dépliée, la carte le laisse
+          aux étapes du duel, qui affichent déjà cette échéance. */}
+      {!expanded && (
+        <p className="sq-duel-card-when">
+          <span className="sq-duel-card-when-label">{moment.label}</span>{" "}
+          <span className="sq-duel-card-when-value">{moment.value}</span>
+          {moment.remaining && (
+            <>
+              {" "}
+              <span className="sq-duel-card-when-rel">{moment.remaining}</span>
+            </>
+          )}
+        </p>
+      )}
       <div className="sq-duel-card-foot">
         {note && <p className="sq-duel-card-line">{note}</p>}
         {/* Un seul bouton, qu'il déplie ou ouvre le détail : il garde le focus au repli.

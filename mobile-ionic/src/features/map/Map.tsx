@@ -47,6 +47,7 @@ import { useWorkoutMap } from "./useWorkoutMap";
 import { useMapQuest } from "./useMapQuest";
 import { MapFloatingActions, MapInfoBanner } from "./MapOverlays";
 import "./Map.css";
+import { segmentStyle } from "../../components/segmentIndicator";
 
 const MapPage: React.FC = () => {
   // Navigation & Auto-Start depuis l'accueil
@@ -300,7 +301,12 @@ const MapPage: React.FC = () => {
 
           {/* Barre Supérieure Épurée : Sélecteur Statistiques / Carte, puis statut du défi collectif */}
           <div ref={headerRef} className="map-unified-header">
-            <div className="map-workout-segment-bar" role="tablist">
+            <div
+              className="map-workout-segment-bar"
+              role="tablist"
+              style={segmentStyle(2, workoutSegment === "map" ? 1 : 0)}
+            >
+              <span className="sq-segment-indicator" aria-hidden="true" />
               <button
                 type="button"
                 className={`map-workout-segment-btn ${workoutSegment === "stats" ? "is-active" : ""}`}

@@ -320,8 +320,11 @@
   gap: 8px;
 }
 
+/* Pas collée en haut, mais toujours repère du fond vert qui glisse. */
+/* Défile avec la page (pas collant) et passe sous les onglets collants du profil. */
 .sq-team-section-tabs .sq-profile-tabs {
-  position: static;
+  position: relative;
+  z-index: 1;
 }
 
 .sq-team-section-tabs .sq-profile-tab {

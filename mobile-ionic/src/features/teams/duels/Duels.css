@@ -354,41 +354,35 @@
 }
 
 /* --------------------------------------------------------------------------
-   Badge de statut
+   Statut
    -------------------------------------------------------------------------- */
 
+/* Statut en texte coloré précédé d'un point, sans fond ni contour. */
 .sq-duel-badge {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
-  padding: 4px 8px;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--sq-text-main);
-  background: var(--sq-surface-card-subtle);
-  border: 1px solid var(--sq-border);
-  border-radius: 999px;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--sq-text-secondary);
 }
 
-.sq-duel-badge.is-waiting {
-  color: var(--sq-accent-text);
-  background: var(--sq-green-athletic-bg);
-  border-color: var(--sq-green-athletic-shade);
+.sq-duel-badge::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  border-radius: 50%;
 }
 
+.sq-duel-badge.is-waiting,
 .sq-duel-badge.is-live {
   color: var(--sq-accent-text);
-  background: var(--sq-green-athletic-bg);
-  border-color: var(--sq-border-highlight);
 }
 
 .sq-duel-badge.is-syncing {
-  background: var(--sq-accent-cyan-bg);
-  border-color: var(--sq-accent-cyan);
-}
-
-.sq-duel-badge.is-off {
-  color: var(--sq-text-secondary);
+  color: var(--sq-accent-cyan);
 }
 
 /* --------------------------------------------------------------------------
@@ -493,11 +487,8 @@
   place-items: center;
   width: 28px;
   height: 28px;
-  font-size: 0.95rem;
+  font-size: 1.15rem;
   color: var(--sq-text-secondary);
-  background: var(--sq-surface-card-subtle);
-  border: 1px solid var(--sq-border);
-  border-radius: var(--sq-radius-md, 8px);
 }
 
 .sq-duel-panel-title {
@@ -576,8 +567,8 @@
 .sq-duel-timeline {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  margin: 0;
+  gap: 8px;
+  margin: 4px 0 0;
 }
 
 .sq-duel-timeline-row {
@@ -594,14 +585,15 @@
 .sq-duel-timeline-row dd {
   margin: 0;
   font-size: 0.92rem;
-  font-weight: 600;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
   color: var(--sq-text-main);
 }
 
-/* Délai sous la date, à la taille du libellé : la date reste la valeur lue en premier. */
+/* Délai à droite de la date, à la taille du libellé : la date reste la valeur lue en premier. */
 .sq-duel-timeline-rel {
-  display: block;
-  margin-top: 2px;
+  display: inline;
+  margin-left: 6px;
   font-size: 0.8rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -875,10 +867,8 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  font-size: 1rem;
+  font-size: 1.3rem;
   color: var(--sq-accent-text);
-  background: var(--sq-green-athletic-bg);
-  border-radius: 50%;
 }
 
 .sq-duel-step-body {
@@ -1015,4 +1005,99 @@
   .sq-duel-candidate {
     transition: none;
   }
+}
+
+/* --------------------------------------------------------------------------
+   Étapes du duel : pastilles reliées, libellé dessous
+   -------------------------------------------------------------------------- */
+
+.sq-duel-stepper {
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Une étape par ligne : cercle à gauche, titre et date à droite. Le trait vertical
+   relie le cercle au suivant. */
+.sq-duel-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 12px;
+  padding-bottom: 16px;
+}
+
+.sq-duel-step:last-child {
+  padding-bottom: 0;
+}
+
+.sq-duel-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 26px;
+  bottom: 2px;
+  left: 11px;
+  width: 2px;
+  background: var(--sq-border);
+  border-radius: 1px;
+}
+
+.sq-duel-step.is-done:not(:last-child)::before {
+  background: var(--sq-text-secondary);
+}
+
+.sq-duel-step-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  font-size: 0.8rem;
+  color: var(--sq-text-secondary);
+  border: 2px solid var(--sq-border);
+  border-radius: 50%;
+}
+
+.sq-duel-step.is-done .sq-duel-step-dot {
+  color: var(--sq-text-main);
+  border-color: var(--sq-text-secondary);
+}
+
+.sq-duel-step.is-current .sq-duel-step-dot {
+  border-color: var(--sq-green-athletic);
+}
+
+.sq-duel-step.is-stopped .sq-duel-step-dot {
+  color: var(--ion-color-danger, #ef4444);
+  border-color: var(--ion-color-danger, #ef4444);
+}
+
+.sq-duel-step-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.sq-duel-step-label {
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--sq-text-main);
+}
+
+.sq-duel-step.is-upcoming .sq-duel-step-label {
+  color: var(--sq-text-secondary);
+}
+
+.sq-duel-step-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
