@@ -167,36 +167,34 @@ describe("passages par kilomètre", () => {
 });
 
 describe("altitude", () => {
-  it("reporte la dernière altitude connue et arrondit le D− comme le D+", () => {
-    const altitudes = [100, null, 98, 98.4, 97.8, null, 95];
+  it("compte le D− comme le D+, altitude lissée et seuil de 2 m, malgré les trous", () => {
+    // Descente de 100 à 90 m, une mesure sur cinq manquante, puis un palier.
+    const altitudes = [
+      ...Array.from({ length: 21 }, (_, index) =>
+        index % 5 === 2 ? null : 100 - index * 0.5,
+      ),
+      ...Array.from({ length: 30 }, () => 90),
+    ];
     const portion = altitudes.map((altitude, index) =>
-      point(index, index * 10, altitude),
+      point(index, index * 3, altitude),
+    );
+
+    const elevation = analyzeSeries([portion], "run").elevation!;
+    expect(elevation.minMeters).toBe(90);
+    expect(elevation.maxMeters).toBe(100);
+    expect(elevation.lossMeters).toBeGreaterThanOrEqual(8);
+    expect(elevation.lossMeters).toBeLessThanOrEqual(10);
+  });
+
+  it("ne compte pas le tremblement du GPS dans le D−", () => {
+    const portion = Array.from({ length: 120 }, (_, index) =>
+      point(index, index * 3, 100 + [0, 1.5, -1, 2, -1.5, 0.5][index % 6]),
     );
 
     expect(analyzeSeries([portion], "run").elevation).toEqual({
-      lossMeters: 6,
-      minMeters: 95,
-      maxMeters: 100,
-    });
-  });
-
-  it("ignore les pertes de 0,5 m ou moins, sans les cumuler", () => {
-    const portion = (altitudes: number[]) =>
-      altitudes.map((altitude, index) => point(index, index * 10, altitude));
-
-    const elevation = analyzeSeries(
-      [
-        portion([100, 99.6, 99.2, 98.8]),
-        portion([100, 99.5]),
-        portion([100, 98.5]),
-      ],
-      "run",
-    ).elevation;
-
-    expect(elevation).toEqual({
-      lossMeters: 2,
+      lossMeters: 0,
       minMeters: 98.5,
-      maxMeters: 100,
+      maxMeters: 102,
     });
   });
 
