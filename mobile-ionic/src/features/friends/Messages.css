@@ -76,6 +76,18 @@
   place-items: center;
   width: 46px;
   height: 46px;
+}
+
+/* Photo ou initiale du correspondant : un cercle, comme partout ailleurs. */
+.message-thread-avatar {
+  flex: none;
+  border-radius: 50%;
+  background: var(--sq-surface-card-subtle);
+  font-weight: 700;
+}
+
+/* Icône de la boîte vide : sans fond. */
+.message-inbox-empty-icon {
   font-size: 1.75rem;
 }
 
