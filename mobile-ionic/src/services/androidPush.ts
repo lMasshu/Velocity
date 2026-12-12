@@ -7,7 +7,10 @@ import { apiClient } from "./apiClient";
 
 export const pushCategories = ["messages", "quests", "raids"] as const;
 export type PushCategory = (typeof pushCategories)[number];
-export type PushPreferences = Record<PushCategory | "messageSender", boolean>;
+export type PushPreferences = Record<
+  PushCategory | "messageSender" | "messageContent",
+  boolean
+>;
 
 interface PushState {
   available: boolean;

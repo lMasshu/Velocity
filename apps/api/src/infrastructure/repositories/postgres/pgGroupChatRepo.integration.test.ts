@@ -1477,7 +1477,7 @@ describe.skipIf(!url)('discussions de groupe en PostgreSQL', () => {
       expect(await remove(group.id, ben, mine.id)).toBe('own-message-not-found');
     }, 30_000);
 
-    it('supprime pour tout le monde, de façon idempotente : texte et cible effacés, non-lus recalculés', async () => {
+    it('supprime pour tout le monde, sans trace et de façon idempotente : texte et cible effacés, non-lus recalculés', async () => {
       const [ana, ben, cleo] = [await newPlayer('ana'), await newPlayer('ben'), await newPlayer('cleo')];
       await befriend(ana, ben, cleo);
       const group = await createGroup(ana, [ben.id, cleo.id], 'Sortie');
@@ -1504,20 +1504,25 @@ describe.skipIf(!url)('discussions de groupe en PostgreSQL', () => {
       expect(await remove(group.id, ben, answer.id)).toBe('deleted');
       expect(await remove(group.id, ben, answer.id)).toBe('deleted');
       expect(await storedRow(answer.id)).toEqual({ body: null, reply_to_id: null, edited: true, deleted: true });
-      const deleted = { ...answer, text: 'Message supprimé', editedAt: null, deleted: true, replyTo: null };
-      for (const reader of [ana, ben, cleo]) expect(await seenBy(reader, group.id, answer.id)).toEqual(deleted);
+      // Comme sur Instagram, le message disparaît de l'historique de tous les membres.
+      for (const reader of [ana, ben, cleo]) expect(await seenBy(reader, group.id, answer.id)).toBeUndefined();
       expect(await unreadFor(ana)).toBe(1);
       expect(await listedUnread(ana)).toBe(1);
       expect(await edit(group.id, ben, answer.id, 'Finalement non')).toBe('message-deleted');
       expect(await groups.send(submission)).toBe('message-conflict');
 
-      // Le dernier message supprimé reste l'aperçu de la liste, avec le texte de remplacement.
+      // Le dernier message supprimé, l'aperçu de la liste reprend le précédent visible.
       expect(await remove(group.id, cleo, elsewhere.id)).toBe('deleted');
       expect((await summaryOf(ana, group.id)).lastMessage).toMatchObject({
-        id: elsewhere.id,
-        text: 'Message supprimé',
-        deleted: true,
+        id: question.id,
+        text: 'Qui vient ?',
+        deleted: false,
       });
+      // « Messages précédents » depuis un repère supprimé depuis son chargement.
+      expect((await pageFor(ana, group.id, elsewhere.id))?.map(({ id }) => id)).toEqual([
+        question.id,
+        (await pageFor(ana, group.id))?.at(-1)?.id,
+      ]);
       // Supprimer le message cité garde la réponse ; les contraintes refusent un état incohérent.
       await expect(
         pool.query(`UPDATE group_chat_messages SET deleted_at = now() WHERE id = $1`, [question.id]),

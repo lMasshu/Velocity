@@ -119,7 +119,11 @@ export class InMemoryGroupChatRepository implements IGroupChatRepository {
       if (!membership) continue;
 
       const visibleMembers = this.visibleMembers(groupId, playerId, invisible);
-      const last = this.visibleHistory(groupId, membership, invisible).at(-1) ?? null;
+      // Un message supprimé disparaît sans trace : l'aperçu reprend le précédent.
+      const last =
+        this.visibleHistory(groupId, membership, invisible)
+          .filter((message) => message.deletedAt === null)
+          .at(-1) ?? null;
       const reader = { membership, invisible };
       summaries.push({
         activity: groupChatActivityPosition(last?.position ?? null, membership.joinedPosition),
@@ -272,7 +276,7 @@ export class InMemoryGroupChatRepository implements IGroupChatRepository {
     const membership = this.members.get(request.groupId)?.get(request.playerId);
     if (!membership) return null;
 
-    // Repère cherché dans le groupe sans filtre de visibilité : inconnu, page vide.
+    // Repère cherché dans le groupe sans filtre de visibilité ni de suppression : inconnu, page vide.
     let before = Infinity;
     if (request.before !== undefined) {
       const anchor = (this.messages.get(request.groupId) ?? []).find((message) => message.id === request.before);
@@ -283,7 +287,7 @@ export class InMemoryGroupChatRepository implements IGroupChatRepository {
     const players = this.playersById();
     const invisible = this.invisibleIds(request.hiddenIds);
     return this.visibleHistory(request.groupId, membership, invisible)
-      .filter((message) => message.position < before)
+      .filter((message) => message.position < before && message.deletedAt === null)
       .reverse()
       .slice(0, request.limit)
       .map((message) => this.toMessage(players, message, { membership, invisible }));

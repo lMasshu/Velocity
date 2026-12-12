@@ -69,6 +69,7 @@ describe.skipIf(!url)("livraison Android PostGIS", () => {
           quests: false,
           raids: false,
           messageSender: false,
+          messageContent: false,
         });
         expect(
           (
@@ -84,6 +85,7 @@ describe.skipIf(!url)("livraison Android PostGIS", () => {
           quests: false,
           raids: false,
           messageSender: false,
+          messageContent: false,
         });
         await repo.setPreferences(a.id, { messages: true });
 
@@ -258,4 +260,154 @@ describe.skipIf(!url)("livraison Android PostGIS", () => {
       }
     },
   );
+
+  it("n’envoie le texte des derniers non-lus qu’avec le nom et le contenu activés, jamais à la lecture", async () => {
+    const schema = `push_${randomUUID().replaceAll("-", "")}`;
+    const admin = new pg.Pool({ connectionString: url });
+    const pool = new pg.Pool({
+      connectionString: url,
+      options: `-c search_path=${schema},public`,
+    });
+    const repo = new PgPushRepository(pool);
+    const app = await buildApp({
+      pushRepo: repo,
+      jwtSecret: "push-recipe-secret-123456789-123456789",
+    });
+    try {
+      await admin.query(`CREATE SCHEMA ${schema}`);
+      await pool.query(
+        await readFile(
+          new URL("../../../../../../database/init.sql", import.meta.url),
+          "utf8",
+        ),
+      );
+      const {
+        rows: [a, b],
+      } = await pool.query<{ id: string }>(`
+        INSERT INTO players (username, email, password_hash) VALUES
+          ('emetteur', 'a@apercu.example', 'hash'), ('destinataire', 'b@apercu.example', 'hash') RETURNING id
+      `);
+      await pool.query(
+        "INSERT INTO follows (follower_id, followed_id) VALUES ($1, $2), ($2, $1)",
+        [a.id, b.id],
+      );
+      const headers = {
+        authorization: `Bearer ${app.jwt.sign({ sub: b.id })}`,
+      };
+      expect(
+        (
+          await app.inject({
+            method: "PATCH",
+            url: "/api/push/preferences",
+            headers,
+            payload: { messages: true, messageContent: true },
+          })
+        ).json(),
+      ).toEqual({
+        messages: true,
+        quests: false,
+        raids: false,
+        messageSender: false,
+        messageContent: true,
+      });
+      await repo.associate(b.id, randomUUID(), {
+        secret: "c".repeat(64),
+        token: "b-apercu",
+        bindingId: null,
+        nextBindingId: randomUUID(),
+        channels: ["messages" as const],
+      });
+
+      const messages = new PgPrivateMessageRepository(pool);
+      const sent: string[] = [];
+      for (let index = 1; index <= 8; index += 1) {
+        const message = await messages.send({
+          senderId: a.id,
+          recipientId: b.id,
+          clientMessageId: randomUUID(),
+          text: `Message ${index}`,
+        });
+        if (typeof message === "string") throw new Error(message);
+        sent.push(message.id);
+      }
+      // Le 1er est lu, le 7e supprimé : restent 2 à 6 et 8, dont les 5 derniers partent.
+      expect(await messages.markRead(b.id, a.id, sent[0])).toBe("marked");
+      expect(
+        await messages.remove({ playerId: a.id, peerId: b.id, messageId: sent[6], now: new Date() }),
+      ).toBe("deleted");
+
+      // Contenu sans le nom : aucun texte, la notification n'aurait pas d'auteur.
+      const send = vi.fn().mockResolvedValue({ kind: "accepted" });
+      await repo.dispatch({ send });
+      expect(send).toHaveBeenCalled();
+      expect(JSON.stringify(send.mock.calls)).not.toContain("Message 8");
+
+      await repo.setPreferences(b.id, { messageSender: true });
+      await pool.query("UPDATE push_deliveries SET finished = false, due_at = now(), lease = NULL");
+      send.mockClear();
+      await repo.dispatch({ send });
+      const data = send.mock.calls[0][1];
+      expect(data.senderName).toBe("emetteur");
+      expect(JSON.parse(data.messages).map((m: { text: string }) => m.text)).toEqual([
+        "Message 3", "Message 4", "Message 5", "Message 6", "Message 8",
+      ]);
+      expect(JSON.parse(data.messages)[0].sentAt).toEqual(expect.any(Number));
+
+      // La route lue par l'application à l'ouverture ne renvoie jamais le texte.
+      const target = await app.inject({ url: `/api/push/events/${data.eventId}/target`, headers });
+      expect(target.json()).toEqual({ category: "messages", peerId: a.id });
+
+      // Expéditeur bloqué (dans un sens puis dans l'autre), puis suspendu : ni nom ni texte,
+      // et la livraison s'arrête, comme pour un joueur introuvable.
+      const hidden = [
+        {
+          hide: "INSERT INTO player_blocks (blocker_id, blocked_id) VALUES ($1, $2)",
+          restore: "DELETE FROM player_blocks WHERE blocker_id = $1 AND blocked_id = $2",
+          params: [b.id, a.id],
+        },
+        {
+          hide: "INSERT INTO player_blocks (blocker_id, blocked_id) VALUES ($1, $2)",
+          restore: "DELETE FROM player_blocks WHERE blocker_id = $1 AND blocked_id = $2",
+          params: [a.id, b.id],
+        },
+        {
+          hide: "UPDATE players SET account_status = 'suspended' WHERE id = $1",
+          restore: "UPDATE players SET account_status = 'active' WHERE id = $1",
+          params: [a.id],
+        },
+      ];
+      for (const { hide, restore, params } of hidden) {
+        await pool.query(hide, params);
+        await pool.query("UPDATE push_deliveries SET finished = false, due_at = now(), lease = NULL");
+        send.mockClear();
+        await repo.dispatch({ send });
+        expect(send).not.toHaveBeenCalled();
+        await pool.query(restore, params);
+      }
+      // Témoin : rétabli, l'expéditeur retrouve nom et texte.
+      await pool.query("UPDATE push_deliveries SET finished = false, due_at = now(), lease = NULL");
+      send.mockClear();
+      await repo.dispatch({ send });
+      expect(JSON.parse(send.mock.calls[0][1].messages)).toHaveLength(5);
+
+      // Plus d'ami réciproque : ni nom ni texte, et la livraison s'arrête.
+      await pool.query("DELETE FROM follows WHERE follower_id = $1", [a.id]);
+      await pool.query("UPDATE push_deliveries SET finished = false, due_at = now(), lease = NULL");
+      send.mockClear();
+      await repo.dispatch({ send });
+      expect(send).not.toHaveBeenCalled();
+
+      // Couper le nom efface aussi le choix du contenu : le texte ne repartira pas sans un
+      // nouveau geste quand le nom sera rallumé.
+      for (const payload of [{ messageSender: false }, { messageSender: true }]) {
+        await app.inject({ method: "PATCH", url: "/api/push/preferences", headers, payload });
+      }
+      expect(await repo.preferences(b.id)).toMatchObject({ messageSender: true, messageContent: false });
+    } finally {
+      await app.close();
+      await pool.end();
+      await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+      await admin.end();
+    }
+  });
 });

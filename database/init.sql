@@ -786,7 +786,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS notifications_event_uniq
 -- Android push (028_android_push.sql).
 CREATE TABLE IF NOT EXISTS push_preferences (
     player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
-    category TEXT NOT NULL CHECK (category IN ('messages', 'quests', 'raids', 'messageSender')),
+    category TEXT NOT NULL CHECK (category IN ('messages', 'quests', 'raids', 'messageSender', 'messageContent')),
     PRIMARY KEY (player_id, category)
 );
 
