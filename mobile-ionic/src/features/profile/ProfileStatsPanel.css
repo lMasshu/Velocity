@@ -30,28 +30,34 @@
   color: var(--ion-color-primary-contrast, #0f172a);
 }
 
-/* Tous les sports sur une ligne qui défile au doigt ; l'option choisie garde son fond. */
-.sq-stats-sports {
-  display: flex;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
+/* Choix du sport : liste déroulante native, le sélecteur du téléphone s'ouvre. */
+.sq-stats-sport-select {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
 }
 
-.sq-stats-sports::-webkit-scrollbar {
-  display: none;
+.sq-stats-sport-select-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--sq-text-muted);
 }
 
-.sq-stats-sports button {
-  flex: none;
-  padding: 0 14px;
-  white-space: nowrap;
-  scroll-snap-align: start;
+.sq-stats-sport-select select {
+  min-height: 44px;
+  width: 100%;
+  padding: 0 12px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--sq-text-main);
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md, 12px);
 }
 
-.sq-stats-sports button.is-active {
-  background: var(--sq-green-athletic);
+.sq-stats-sport-select select:focus-visible {
+  outline: 3px solid var(--sq-border-highlight);
+  outline-offset: 2px;
 }
 
 .sq-stats-periods button:focus-visible {

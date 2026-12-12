@@ -118,7 +118,7 @@ describe("ProfileStatsPanel", () => {
     expect(
       screen.getByText(/Enregistre une première sortie/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Sport affiché" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Sport" })).toBeNull();
   });
 
   it("affiche l'erreur de chargement sans le message « aucune sortie »", () => {
@@ -139,21 +139,22 @@ describe("ProfileStatsPanel", () => {
       ],
     });
 
-    const group = screen.getByRole("group", { name: "Sport affiché" });
-    const buttons = within(group).getAllByRole("button");
-    expect(buttons.map((b) => b.textContent)).toEqual([
-      "Course",
-      "Trail",
-      "Marche",
-      "Randonnée",
-      "Vélo",
-      "VTT",
-      "Ski de fond",
-      "Natation",
-    ]);
+    const select = screen.getByRole("combobox", { name: "Sport" });
     expect(
-      within(group).getByRole("button", { name: "Course" }),
-    ).toHaveAttribute("aria-pressed", "true");
+      within(select)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      "Course",
+      "Trail (aucune sortie)",
+      "Marche (aucune sortie)",
+      "Randonnée (aucune sortie)",
+      "Vélo",
+      "VTT (aucune sortie)",
+      "Ski de fond (aucune sortie)",
+      "Natation (aucune sortie)",
+    ]);
+    expect(select).toHaveValue("run");
 
     const runChart = screen.getByRole("list", {
       name: "Distance par jour – Course",
@@ -165,7 +166,7 @@ describe("ProfileStatsPanel", () => {
       within(runChart).getByRole("listitem", { name: "Mar : 0 km" }),
     ).toBeInTheDocument();
 
-    fireEvent.click(within(group).getByRole("button", { name: "Vélo" }));
+    fireEvent.change(select, { target: { value: "bike" } });
     const bikeChart = screen.getByRole("list", {
       name: "Distance par jour – Vélo",
     });
