@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
-import { findRaidZoneIntervals } from './pgRaidSegments.js';
+import { findRaidZoneIntervals, findRaidZoneIntervalsBatch } from './pgRaidSegments.js';
 import { PgLiveRaids } from './pgLiveRaids.js';
 import { randomUUID } from 'node:crypto';
 import { buildApp } from '../../http/app.js';
@@ -33,6 +33,16 @@ describe.skipIf(!url)('stockage PostGIS des raids en direct', () => {
         ],
       };
       expect(await findRaidZoneIntervals(pool, batch.samples[0], batch.samples[1])).toHaveLength(1);
+      // Une requête pour tout le lot : résultats rendus segment par segment, dans l'ordre.
+      const inside = { start: batch.samples[0], end: batch.samples[1] };
+      const outside = {
+        start: { ...batch.samples[0], longitude: 10 }, end: { ...batch.samples[1], longitude: 10.0004 },
+      };
+      const grouped = await findRaidZoneIntervalsBatch(pool, [inside, outside, inside]);
+      expect(grouped.map((intervals) => intervals.length)).toEqual([1, 0, 1]);
+      expect(grouped[2]).toEqual(grouped[0]);
+      expect(grouped[0]).toEqual(await findRaidZoneIntervals(pool, inside.start, inside.end));
+      expect(await findRaidZoneIntervalsBatch(pool, [])).toEqual([]);
       const repo = new PgLiveRaids(pool);
       const app = await buildApp({ jwtSecret: 'secret de test du raid supérieur à trente-deux caractères', raidRepo: repo });
       const headers = (id: string) => ({ authorization: `Bearer ${app.jwt.sign({ sub: id })}` });
