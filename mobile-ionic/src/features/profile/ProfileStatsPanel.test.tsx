@@ -130,7 +130,7 @@ describe("ProfileStatsPanel", () => {
     expect(screen.queryByText(/Aucune sortie/)).toBeNull();
   });
 
-  it("distance par sport : un onglet par sport pratiqué, graphique filtré", () => {
+  it("distance par sport : tous les sports au choix, graphique filtré", () => {
     renderPanel({
       sports: ["run", "bike"],
       activities: [
@@ -141,8 +141,19 @@ describe("ProfileStatsPanel", () => {
 
     const group = screen.getByRole("group", { name: "Sport affiché" });
     const buttons = within(group).getAllByRole("button");
-    expect(buttons.map((b) => b.textContent)).toEqual(["Course", "Vélo"]);
-    expect(buttons[0]).toHaveAttribute("aria-pressed", "true");
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      "Course",
+      "Trail",
+      "Marche",
+      "Randonnée",
+      "Vélo",
+      "VTT",
+      "Ski de fond",
+      "Natation",
+    ]);
+    expect(
+      within(group).getByRole("button", { name: "Course" }),
+    ).toHaveAttribute("aria-pressed", "true");
 
     const runChart = screen.getByRole("list", {
       name: "Distance par jour – Course",
