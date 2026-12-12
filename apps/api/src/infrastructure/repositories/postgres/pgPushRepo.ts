@@ -3,12 +3,13 @@ import type { Pool } from 'pg';
 import { questDay, type DailyQuest } from '../../../core/services/dailyQuest.js';
 import { dailyQuestOffers } from '../../../core/services/questConfig.js';
 import {
-  deliverPush, questCanStart, type PushCategory, type PushJob, type PushPreferences, type PushTransport,
+  deliverPush, PUSH_PREVIEW_MESSAGES, questCanStart,
+  type PushCategory, type PushJob, type PushPreferences, type PushPreviewMessage, type PushTransport,
 } from '../../../core/services/pushDelivery.js';
 import { visibleAccountSql } from './accountRestriction.js';
 
 type InstallationProof = { secret: string; bindingId: string; replacementId: string };
-export type PushTarget = { category: 'messages'; peerId: string; senderName?: string }
+export type PushTarget = { category: 'messages'; peerId: string; senderName?: string; preview?: PushPreviewMessage[] }
   | { category: 'raids'; raidId: string } | { category: 'quests' };
 
 function hash(secret: string): string {
@@ -26,7 +27,7 @@ export class PgPushRepository {
     const { rows } = await this.pool.query<{ category: keyof PushPreferences }>(
       'SELECT category FROM push_preferences WHERE player_id = $1', [playerId],
     );
-    const result = { messages: false, quests: false, raids: false, messageSender: false };
+    const result = { messages: false, quests: false, raids: false, messageSender: false, messageContent: false };
     for (const { category } of rows) result[category] = true;
     return result;
   }
@@ -94,12 +95,29 @@ export class PgPushRepository {
   async target(playerId: string, eventId: string, sending = false): Promise<PushTarget | null> {
     const { rows } = await this.pool.query<{
       category: PushCategory; event_key: string; level: number; attempt: DailyQuest | null;
-      sender_id: string | null; sender_name: string | null; raid_available: boolean;
+      sender_id: string | null; sender_name: string | null; preview: PushPreviewMessage[] | null;
+      raid_available: boolean;
     }>(`
       SELECT e.category, e.event_key, p.level, q.attempt, sender.id AS sender_id,
         CASE WHEN $3::boolean AND sender.id IS NOT NULL AND EXISTS (
           SELECT FROM push_preferences pref WHERE pref.player_id = p.id AND pref.category = 'messageSender'
         ) THEN sender.username END AS sender_name,
+        -- Texte lu à l'envoi seulement, jamais stocké dans la file : les derniers messages
+        -- non lus et non supprimés de cet ami, si le destinataire a activé le nom et le contenu.
+        CASE WHEN $3::boolean AND sender.id IS NOT NULL AND (
+          SELECT count(*) FROM push_preferences pref
+          WHERE pref.player_id = p.id AND pref.category IN ('messageSender', 'messageContent')
+        ) = 2 THEN (
+          SELECT json_agg(json_build_object('text', recent.body, 'sentAt', recent.sent_at) ORDER BY recent.position)
+          FROM (
+            SELECT unread.body, unread.position,
+              floor(extract(epoch FROM unread.created_at) * 1000)::bigint AS sent_at
+            FROM private_messages unread
+            WHERE unread.recipient_id = p.id AND unread.sender_id = sender.id
+              AND unread.read_at IS NULL AND unread.deleted_at IS NULL
+            ORDER BY unread.position DESC LIMIT ${PUSH_PREVIEW_MESSAGES}
+          ) recent
+        ) END AS preview,
         COALESCE(r.status = 'active' AND r.expires_at > now() AND (
           r.cycle_code = 'national' OR ST_Covers(r.territory, (
             SELECT ST_StartPoint(a.track) FROM activities a
@@ -125,6 +143,7 @@ export class PgPushRepository {
     if (row.category === 'messages') return row.sender_id ? {
       category: 'messages', peerId: row.sender_id,
       ...(row.sender_name ? { senderName: row.sender_name } : {}),
+      ...(row.preview ? { preview: row.preview } : {}),
     } : null;
     if (row.category === 'raids') {
       if (row.raid_available) return { category: 'raids', raidId: row.event_key };
@@ -194,7 +213,8 @@ export class PgPushRepository {
       const result = !target && token && job.category === 'quests' && nextQuotaCheck < job.expiresAt
         ? { kind: 'retry' as const, at: nextQuotaCheck }
         : await deliverPush(job, target && token ? {
-          token, ...(target.category === 'messages' ? { peerId: target.peerId, senderName: target.senderName } : {}),
+          token, ...(target.category === 'messages'
+            ? { peerId: target.peerId, senderName: target.senderName, preview: target.preview } : {}),
         } : null, transport, now);
       await this.pool.query(`
         WITH settled AS (

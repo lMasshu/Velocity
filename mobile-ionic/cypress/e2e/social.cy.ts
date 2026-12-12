@@ -1,3 +1,18 @@
+import { alerteOuverte } from "../support/equipes";
+import {
+  boutonDeLaPage,
+  bulleEnvoyee,
+  bulleRecue,
+  caseDeLAmi,
+  champDeLaPage,
+  envoyerMessage,
+  evenementDuGroupe,
+  ligneDuGroupe,
+  ongletMessagerie,
+  ouvrirOngletGroupes,
+  pageAffichee,
+} from "../support/groupes";
+
 const peer = {
   id: "a56ba504-7e28-486e-acfd-0dd0dfe4bfa2",
   username: "Camille_Trail",
@@ -748,6 +763,78 @@ describe("Découverte et conversation entre amis", () => {
     cy.get("@envoi.all").should("have.length", 1);
   });
 
+  it("affiche « … écrit » puis le nouveau message dès les signaux du flux temps réel", () => {
+    const history = [
+      {
+        id: "premier",
+        text: "Sortie au parc ?",
+        senderId: peer.id,
+        createdAt: "2026-11-30T10:00:00.000Z",
+      },
+    ];
+    const reponse = {
+      id: "reponse",
+      text: "Je pars dans 10 minutes",
+      senderId: peer.id,
+      createdAt: "2026-11-30T10:02:00.000Z",
+    };
+    const flux = (...signaux: object[]) => ({
+      statusCode: 200,
+      headers: {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+      },
+      body: [": connecté", ...signaux.map((s) => `data: ${JSON.stringify(s)}`)]
+        .map((ligne) => `${ligne}\n\n`)
+        .join(""),
+    });
+    preparerConversation();
+    cy.intercept("GET", `${peerApi}/messages`, (req) =>
+      req.reply({ messages: history, nextCursor: null }),
+    );
+    cy.intercept("POST", `${peerApi}/typing`, { statusCode: 204 }).as("jEcris");
+    // Le serveur simulé ferme chaque flux aussitôt : le client se reconnecte après 1 s.
+    // Premier flux, servi une fois la conversation ouverte (le flux s'ouvre dès le lancement
+    // de l'application) : Camille écrit. Les suivants : sa réponse est arrivée.
+    let connexions = 0;
+    cy.intercept("GET", "**/api/messages/events", (req) => {
+      connexions += 1;
+      if (connexions === 1) {
+        req.reply({
+          ...flux({ type: "typing", peerId: peer.id }),
+          delay: 2000,
+        });
+        return;
+      }
+      if (!history.includes(reponse)) history.push(reponse);
+      req.reply(flux({ type: "conversation", peerId: peer.id }));
+    }).as("flux");
+
+    visit(`${peerPath}/messages`);
+    cy.contains("Sortie au parc ?").should("be.visible");
+    cy.wait("@flux")
+      .its("request.headers.authorization")
+      .should("eq", "Bearer fixture");
+
+    cy.get(".friend-chat-typing")
+      .should("be.visible")
+      .and("have.attr", "aria-hidden", "true")
+      .find(".friend-chat-typing-dot")
+      .should("have.length", 3);
+    cy.contains('[role="status"]', `${peer.username} écrit…`).should("exist");
+
+    // Bien avant le relevé de secours de 5 s : la réponse remplace « … écrit ».
+    cy.contains(".friend-chat-bubble", "Je pars dans 10 minutes", {
+      timeout: 4000,
+    }).should("be.visible");
+    cy.get(".friend-chat-typing").should("not.exist");
+
+    // Ma saisie prévient Camille une seule fois toutes les 3 s.
+    cy.get("textarea").type("J’arrive");
+    cy.wait("@jEcris");
+    cy.get("@jEcris.all").should("have.length", 1);
+  });
+
   it("présente les suggestions en cartes et suit un joueur depuis sa carte", () => {
     let following = false;
     const longName = "Jean-Eudes-Alexandre-De-La-Tour-D-Auvergne";
@@ -977,5 +1064,732 @@ describe("Découverte et conversation entre amis", () => {
       cy.get('[role="slider"]').should("exist");
       verifierSansDefilementHorizontal();
     });
+  });
+});
+
+/*
+ * Discussions de groupe entre amis réciproques, API simulée. Le joueur connecté est celui de
+ * ux-player.json ; l'état des groupes vit dans le test et chaque réponse le relit.
+ */
+interface JoueurReduit {
+  id: string;
+  username: string;
+  avatarUrl: string | null;
+  equippedFrame: string | null;
+}
+
+interface MessageDeGroupe {
+  id: string;
+  type: "text" | "created" | "member_added" | "member_left" | "renamed";
+  sender: JoueurReduit;
+  target: JoueurReduit | null;
+  text: string | null;
+  createdAt: string;
+}
+
+const groupeId = "3f6d2a1b-8c4e-4b7a-9d2f-6e1c0b5a4d39";
+const groupeApi = `**/api/group-chats/${groupeId}`;
+const groupePath = `/messages/groupes/${groupeId}`;
+const moi: JoueurReduit = {
+  id: "ux-player",
+  username: "Audit",
+  avatarUrl: null,
+  equippedFrame: null,
+};
+const lea: JoueurReduit = {
+  id: "1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71",
+  username: "Lea",
+  avatarUrl: null,
+  equippedFrame: null,
+};
+const hugo: JoueurReduit = {
+  id: "5a7b9c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d",
+  username: "Hugo",
+  avatarUrl: null,
+  equippedFrame: null,
+};
+const sam: JoueurReduit = {
+  id: "e4f5a6b7-c8d9-4e0f-a1b2-c3d4e5f6a7b8",
+  username: "Sam",
+  avatarUrl: null,
+  equippedFrame: null,
+};
+const groupeCreeLe = "2026-12-06T08:00:00.000Z";
+
+/** Joueur complet, comme dans GET /api/friends/mutual et le détail d'un groupe. */
+function joueurComplet(joueur: JoueurReduit) {
+  return {
+    ...joueur,
+    level: 4,
+    experience: 1200,
+    createdAt: "2026-10-01T00:00:00.000Z",
+    practicedSport: null,
+    accountVisibility: "public",
+  };
+}
+
+/** Résumé annoncé du choix d'amis, dans le pied de la page de création. */
+function resumeDeLaCreation() {
+  return pageAffichee().find(".group-chat-create-summary");
+}
+
+function detailDuGroupe(nom: string, membres: JoueurReduit[]) {
+  return {
+    id: groupeId,
+    name: nom,
+    createdAt: groupeCreeLe,
+    members: [moi, ...membres].map((joueur) => ({
+      player: joueurComplet(joueur),
+      joinedAt: groupeCreeLe,
+      isMe: joueur.id === moi.id,
+    })),
+  };
+}
+
+function resumeDuGroupe(
+  nom: string,
+  membres: JoueurReduit[],
+  dernier: MessageDeGroupe | null,
+  unreadCount = 0,
+) {
+  return {
+    id: groupeId,
+    name: nom,
+    memberCount: membres.length + 1,
+    members: membres.slice(0, 3),
+    lastMessage: dernier,
+    unreadCount,
+  };
+}
+
+function evenementCree(nom: string): MessageDeGroupe {
+  return {
+    id: "0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+    type: "created",
+    sender: moi,
+    target: null,
+    text: nom,
+    createdAt: groupeCreeLe,
+  };
+}
+
+function messageDe(
+  auteur: JoueurReduit,
+  id: string,
+  text: string,
+  createdAt: string,
+): MessageDeGroupe {
+  return { id, type: "text", sender: auteur, target: null, text, createdAt };
+}
+
+describe("Discussions de groupe", () => {
+  beforeEach(() => {
+    cy.viewport(390, 844);
+    cy.intercept("GET", "**/api/players/me", { fixture: "ux-player.json" });
+    cy.intercept("GET", "**/api/quests/today", { quest: null });
+    cy.intercept("GET", "**/api/notifications*", {
+      notifications: [],
+      unreadCount: 0,
+    });
+    cy.intercept("GET", "**/api/friends/activities*", { activities: [] });
+    cy.intercept("GET", "**/api/friends/leaderboard*", { leaderboard: [] });
+    cy.intercept("GET", "**/api/messages/unread-count", {
+      unreadCount: 0,
+      groupUnreadCount: 0,
+    });
+    cy.intercept("GET", "**/api/messages/inbox", {
+      conversations: [],
+      nextCursor: null,
+    });
+    cy.intercept("GET", "**/api/friends/mutual", {
+      friends: [hugo, lea, sam].map(joueurComplet),
+    });
+    cy.intercept("PUT", `${groupeApi}/read-state`, { statusCode: 204 });
+  });
+
+  it("crée un groupe avec deux amis depuis l’onglet Groupes vide, puis y discute", () => {
+    const nom = "Sortie du dimanche";
+    let groupes: object[] = [];
+    const messages: MessageDeGroupe[] = [];
+    cy.intercept("GET", "**/api/group-chats", (req) =>
+      req.reply({ groups: groupes }),
+    ).as("groupes");
+    cy.intercept("POST", "**/api/group-chats", (req) => {
+      expect(req.body.name).to.equal(nom);
+      expect(req.body.clientGroupId).to.match(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      );
+      expect([...req.body.memberIds].sort()).to.deep.equal(
+        [hugo.id, lea.id].sort(),
+      );
+      // Lea écrit aussitôt : sa bulle suit l'événement de création.
+      messages.push(
+        evenementCree(nom),
+        messageDe(
+          lea,
+          "6c8e0a2b-4d6f-4b8a-9c1e-3f5a7c9e1b4d",
+          "Rendez-vous au parc à 9 h",
+          "2026-12-06T08:05:00.000Z",
+        ),
+      );
+      groupes = [resumeDuGroupe(nom, [hugo, lea], messages[1])];
+      req.reply(201, { group: detailDuGroupe(nom, [hugo, lea]) });
+    }).as("creation");
+    cy.intercept("GET", groupeApi, (req) =>
+      req.reply({ group: detailDuGroupe(nom, [hugo, lea]) }),
+    );
+    cy.intercept("GET", `${groupeApi}/messages*`, (req) =>
+      req.reply({ messages, nextCursor: null }),
+    );
+    cy.intercept("POST", `${groupeApi}/messages`, (req) => {
+      const message = messageDe(
+        moi,
+        "9a1c3e5f-7b9d-4f1a-8c3e-5a7c9e1f3b5d",
+        req.body.text,
+        "2026-12-06T08:06:00.000Z",
+      );
+      messages.push(message);
+      groupes = [resumeDuGroupe(nom, [hugo, lea], message)];
+      req.reply(201, { message });
+    }).as("envoi");
+
+    visit("/messages?onglet=groupes");
+    ongletMessagerie("Groupes").should("have.attr", "aria-selected", "true");
+    cy.wait("@groupes");
+    pageAffichee().contains("h1", "Aucun groupe").should("be.visible");
+    pageAffichee().contains("a", "Créer un groupe").click();
+
+    cy.location("pathname").should("eq", "/messages/groupes/nouveau");
+    pageAffichee().contains("ion-title", "Nouveau message").should("exist");
+    resumeDeLaCreation().should("have.text", "Aucun ami choisi.");
+    caseDeLAmi("Lea").check();
+    resumeDeLaCreation().should("have.text", "Conversation avec Lea.");
+    boutonDeLaPage("Discuter").should("exist");
+    caseDeLAmi("Hugo").check();
+    resumeDeLaCreation()
+      .invoke("text")
+      .should("match", /^2\samis choisis\s:\sgroupe de 3\smembres avec toi\.$/);
+    // Le nom n'apparaît qu'à partir de deux amis choisis.
+    champDeLaPage("Nom du groupe (facultatif)").type(nom);
+    boutonDeLaPage("Créer le groupe").click();
+    cy.wait("@creation");
+
+    cy.location("pathname").should("eq", groupePath);
+    pageAffichee()
+      .find(`a[aria-label^="Infos du groupe ${nom}"]`)
+      .should("be.visible");
+    evenementDuGroupe(/^Tu as créé le groupe «\sSortie du dimanche\s»$/).should(
+      "be.visible",
+    );
+    bulleRecue("Lea", "Rendez-vous au parc à 9 h");
+
+    envoyerMessage("Je serai là");
+    cy.wait("@envoi").its("request.body.text").should("eq", "Je serai là");
+    bulleEnvoyee("Je serai là");
+
+    boutonRetour("Retour aux groupes").click();
+    cy.location("pathname").should("eq", "/messages");
+    cy.location("search").should("eq", "?onglet=groupes");
+    ligneDuGroupe(nom)
+      .find(".group-chat-thread-preview")
+      .invoke("text")
+      .should("match", /^Toi\s: Je serai là$/);
+  });
+
+  it("ouvre Nouveau message depuis l’en-tête, crée un groupe de trois amis et ouvre la conversation privée pour un seul ami", () => {
+    const groupes: object[] = [];
+    cy.intercept("GET", "**/api/group-chats", { groups: groupes });
+    cy.intercept("POST", "**/api/group-chats", (req) => {
+      expect(req.body.name).to.equal("Les trois");
+      expect(req.body.memberIds).to.deep.equal([lea.id, hugo.id, sam.id]);
+      req.reply(201, {
+        group: detailDuGroupe("Les trois", [lea, hugo, sam]),
+      });
+    }).as("creation");
+    cy.intercept("GET", groupeApi, {
+      group: detailDuGroupe("Les trois", [lea, hugo, sam]),
+    });
+    cy.intercept("GET", `${groupeApi}/messages*`, {
+      messages: [evenementCree("Les trois")],
+      nextCursor: null,
+    });
+    cy.intercept("GET", `**/api/friends/${lea.id}/messages*`, {
+      messages: [],
+      nextCursor: null,
+    });
+
+    visit("/messages?onglet=groupes");
+    pageAffichee().find(".messages-create").click();
+    cy.location("pathname").should("eq", "/messages/groupes/nouveau");
+    cy.location("search").should("eq", "?onglet=groupes");
+
+    caseDeLAmi("Lea").check();
+    caseDeLAmi("Hugo").check();
+    caseDeLAmi("Sam").check();
+    champDeLaPage("Nom du groupe (facultatif)").type("Les trois");
+    boutonDeLaPage("Créer le groupe").click();
+    cy.wait("@creation");
+    cy.location("pathname").should("eq", groupePath);
+
+    // Un seul ami : « Discuter » ouvre la conversation privée, sans créer de groupe.
+    visit("/messages/groupes/nouveau");
+    caseDeLAmi("Lea").check();
+    resumeDeLaCreation().should("have.text", "Conversation avec Lea.");
+    boutonDeLaPage("Discuter").click();
+    cy.location("pathname").should("eq", `/amis/${lea.id}/messages`);
+  });
+
+  it("compte les non-lus des groupes dans la pastille et l’onglet Groupes jusqu’à la lecture", () => {
+    const nom = "Sortie du dimanche";
+    const recu = messageDe(
+      lea,
+      "8e2f4a6c-1b3d-4f5e-a7c9-0d2b4f6a8c1e",
+      "Rendez-vous devant la mairie.",
+      "2026-12-06T08:12:31.402Z",
+    );
+    let nonLus = 2;
+    cy.intercept("GET", "**/api/messages/unread-count", (req) =>
+      req.reply({ unreadCount: 0, groupUnreadCount: nonLus }),
+    );
+    cy.intercept("GET", "**/api/group-chats", (req) =>
+      req.reply({
+        groups: [resumeDuGroupe(nom, [hugo, lea], recu, nonLus)],
+      }),
+    );
+    cy.intercept("GET", groupeApi, {
+      group: detailDuGroupe(nom, [hugo, lea]),
+    });
+    cy.intercept("GET", `${groupeApi}/messages*`, {
+      messages: [evenementCree(nom), recu],
+      nextCursor: null,
+    });
+    cy.intercept("PUT", `${groupeApi}/read-state`, (req) => {
+      expect(req.body.through).to.equal(recu.id);
+      nonLus = 0;
+      req.reply(204);
+    }).as("lecture");
+
+    visit("/accueil");
+    cy.get('[aria-label="Messages, 2 messages non lus"]').should("be.visible");
+    cy.contains(".sq-toast", "Tu as 2 messages non lus.").should("be.visible");
+    cy.contains(".sq-toast button", "Ouvrir").click();
+    cy.location("pathname").should("eq", "/messages");
+    ongletMessagerie("Conversations").should("not.have.attr", "aria-label");
+    ongletMessagerie("Groupes").should(
+      "have.attr",
+      "aria-label",
+      "Groupes, 2 messages non lus",
+    );
+    ouvrirOngletGroupes();
+    ligneDuGroupe(nom)
+      .should("have.class", "message-thread-unread")
+      .and("contain.text", "2 messages non lus")
+      .click();
+
+    cy.wait("@lecture");
+    bulleRecue("Lea", "Rendez-vous devant la mairie.");
+    boutonRetour("Retour aux groupes").click();
+    // La pastille se relit toutes les 5 s.
+    ligneDuGroupe(nom, { timeout: 10_000 }).should(
+      "not.have.class",
+      "message-thread-unread",
+    );
+    ongletMessagerie("Groupes", { timeout: 10_000 }).should(
+      "not.have.attr",
+      "aria-label",
+    );
+    boutonRetour("Retour à l’accueil").click();
+    cy.get('[aria-label="Messages"]').should("be.visible");
+    cy.get('[aria-label^="Messages,"]').should("not.exist");
+  });
+
+  it("renomme le groupe, ajoute un ami puis le quitte après confirmation", () => {
+    let nom = "Sortie du dimanche";
+    let membres = [hugo, lea];
+    let present = true;
+    cy.intercept("GET", "**/api/group-chats", (req) =>
+      req.reply({
+        groups: present ? [resumeDuGroupe(nom, membres, null)] : [],
+      }),
+    );
+    cy.intercept("GET", groupeApi, (req) =>
+      req.reply({ group: detailDuGroupe(nom, membres) }),
+    );
+    cy.intercept("PUT", `${groupeApi}/name`, (req) => {
+      nom = req.body.name;
+      req.reply(204);
+    }).as("renommage");
+    cy.intercept("POST", `${groupeApi}/members`, (req) => {
+      membres = [...membres, sam];
+      req.reply(204);
+    }).as("ajout");
+    cy.intercept("DELETE", `${groupeApi}/members/me`, (req) => {
+      present = false;
+      req.reply(204);
+    }).as("depart");
+
+    visit(`${groupePath}/infos`);
+    pageAffichee().contains("h1", nom).should("be.visible");
+    pageAffichee()
+      .find(".group-chat-identity-facts")
+      .invoke("text")
+      .should("match", /^3\smembres · créé le 6 décembre 2026$/);
+
+    champDeLaPage("Nom du groupe")
+      .should("have.value", nom)
+      .clear()
+      .type("Sortie du dimanche matin");
+    boutonDeLaPage("Renommer le groupe").click();
+    cy.wait("@renommage")
+      .its("request.body.name")
+      .should("eq", "Sortie du dimanche matin");
+    pageAffichee()
+      .contains('[role="status"]', "Nom du groupe modifié.")
+      .should("be.visible");
+    pageAffichee().contains("h1", "Sortie du dimanche matin");
+
+    boutonDeLaPage("Ajouter des amis")
+      .click()
+      .should("have.attr", "aria-expanded", "true");
+    caseDeLAmi("Lea").should("be.checked").and("be.disabled");
+    caseDeLAmi("Hugo").should("be.checked").and("be.disabled");
+    caseDeLAmi("Sam").should("not.be.checked").check();
+    boutonDeLaPage("Ajouter au groupe").click();
+    cy.wait("@ajout")
+      .its("request.body.playerIds")
+      .should("deep.equal", [sam.id]);
+    pageAffichee()
+      .find(".group-chat-add .group-chat-status")
+      .invoke("text")
+      .should("match", /^1\sami ajouté au groupe\.$/);
+    pageAffichee()
+      .find('a[aria-label="Voir le profil de Sam"]')
+      .should("be.visible");
+
+    // Annuler la confirmation ne quitte pas le groupe.
+    boutonDeLaPage("Quitter le groupe").click();
+    alerteOuverte()
+      .should("contain.text", "Quitter le groupe ?")
+      .contains("button", "Annuler")
+      .click();
+    cy.get("ion-alert:visible").should("not.exist");
+    cy.get("@depart.all").should("have.length", 0);
+
+    boutonDeLaPage("Quitter le groupe").click();
+    alerteOuverte()
+      .should("contain.text", "Tu n’auras plus accès à l’historique")
+      .contains("button", "Quitter")
+      .click();
+    cy.wait("@depart");
+    cy.location("pathname").should("eq", "/messages");
+    cy.location("search").should("eq", "?onglet=groupes");
+    pageAffichee().contains("h1", "Aucun groupe").should("be.visible");
+  });
+
+  it("ferme une discussion quittée ailleurs (404) et signale un groupe complet (409)", () => {
+    const introuvable = { error: "Discussion introuvable." };
+    cy.intercept("GET", "**/api/group-chats", { groups: [] });
+    cy.intercept("GET", groupeApi, { statusCode: 404, body: introuvable });
+    cy.intercept("GET", `${groupeApi}/messages*`, {
+      statusCode: 404,
+      body: introuvable,
+    });
+
+    visit(groupePath);
+    pageAffichee()
+      .contains("h1", "Discussion introuvable")
+      .should("be.visible");
+    pageAffichee()
+      .contains('[role="alert"]', "tu n’en fais plus partie")
+      .should("be.visible");
+    pageAffichee().find("textarea").should("not.exist");
+    boutonDeLaPage("Voir mes groupes").click();
+    cy.location("pathname").should("eq", "/messages");
+    cy.location("search").should("eq", "?onglet=groupes");
+    pageAffichee().contains("h1", "Aucun groupe").should("be.visible");
+
+    // Groupe complet : l'API compte aussi les membres que le joueur ne voit pas.
+    const autreId = "5a3c2d6e-0f7b-4a5c-9dbe-6b9f2c4a7eb5";
+    cy.intercept("GET", `**/api/group-chats/${autreId}`, {
+      group: { ...detailDuGroupe("Club du jeudi", [hugo, lea]), id: autreId },
+    }).as("detailComplet");
+    cy.intercept("POST", `**/api/group-chats/${autreId}/members`, {
+      statusCode: 409,
+      body: { error: "Ce groupe est complet." },
+    }).as("ajoutRefuse");
+
+    visit(`/messages/groupes/${autreId}/infos`);
+    pageAffichee().contains("h1", "Club du jeudi").should("be.visible");
+    boutonDeLaPage("Ajouter des amis").click();
+    caseDeLAmi("Sam").check();
+    boutonDeLaPage("Ajouter au groupe").click();
+    cy.wait("@ajoutRefuse");
+    pageAffichee()
+      .contains('.group-chat-add [role="alert"]', "Ce groupe est complet")
+      .should("contain.text", "25 membres au plus.");
+    caseDeLAmi("Sam").should("be.checked");
+    // Le refus relit les membres, dont le nombre a pu changer.
+    cy.get("@detailComplet.all").should("have.length.at.least", 2);
+  });
+});
+
+/*
+ * Répondre, modifier et supprimer un message (appui long, clavier, glissement), API simulée.
+ * L'historique vit dans le test ; chaque requête le modifie comme le ferait l'API, puis la
+ * relecture de la page récente le renvoie. Les messages datent de quelques minutes : la
+ * modification n'est proposée que pendant 15 minutes, d'après l'horloge de l'appareil.
+ */
+describe("Réponses, modifications et suppressions de messages", () => {
+  const ilYA = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000).toISOString();
+
+  /** Bulle de la page affichée qui contient ce texte (jamais une citation). */
+  function bulle(texte: string) {
+    return pageAffichee()
+      .contains("[data-message-side] .friend-chat-bubble", texte)
+      .should("have.length", 1);
+  }
+
+  function choisirDansLeMenu(action: string) {
+    cy.get("ion-action-sheet:visible")
+      .should("have.length", 1)
+      .contains("button", action)
+      .click();
+    cy.get("ion-action-sheet:visible").should("not.exist");
+  }
+
+  beforeEach(() => {
+    cy.viewport(390, 844);
+    cy.intercept("GET", "**/api/players/me", { fixture: "ux-player.json" });
+    cy.intercept("GET", "**/api/quests/today", { quest: null });
+    cy.intercept("GET", "**/api/notifications*", {
+      notifications: [],
+      unreadCount: 0,
+    });
+    cy.intercept("GET", "**/api/friends/activities*", { activities: [] });
+    cy.intercept("GET", "**/api/friends/leaderboard*", { leaderboard: [] });
+    cy.intercept("GET", "**/api/messages/unread-count", {
+      unreadCount: 0,
+      groupUnreadCount: 0,
+    });
+    cy.intercept("GET", `${peerApi}/achievements`, showcase);
+    cy.intercept("PUT", `${peerApi}/messages/read-state`, { statusCode: 204 });
+    cy.intercept("PUT", `${groupeApi}/read-state`, { statusCode: 204 });
+  });
+
+  it("répond depuis le menu, modifie au clavier puis supprime pour tout le monde", () => {
+    type Message = {
+      id: string;
+      senderId: string;
+      text: string;
+      createdAt: string;
+      editedAt: string | null;
+      deleted: boolean;
+      replyTo: {
+        id: string;
+        senderId: string;
+        text: string | null;
+        deleted: boolean;
+      } | null;
+    };
+    const historique: Message[] = [
+      {
+        id: "question",
+        senderId: peer.id,
+        text: "Sortie au parc ?",
+        createdAt: ilYA(4),
+        editedAt: null,
+        deleted: false,
+        replyTo: null,
+      },
+      {
+        id: "depart",
+        senderId: "ux-player",
+        text: "Départ 9 h",
+        createdAt: ilYA(3),
+        editedAt: null,
+        deleted: false,
+        replyTo: null,
+      },
+    ];
+    preparerConversation();
+    cy.intercept("GET", `${peerApi}/messages`, (req) =>
+      req.reply({ messages: historique, nextCursor: null }),
+    );
+    cy.intercept("POST", `${peerApi}/messages`, (req) => {
+      const cite = historique.find((item) => item.id === req.body.replyToId);
+      const message: Message = {
+        id: `envoi-${historique.length}`,
+        senderId: "ux-player",
+        text: req.body.text,
+        createdAt: ilYA(0),
+        editedAt: null,
+        deleted: false,
+        replyTo: cite
+          ? {
+              id: cite.id,
+              senderId: cite.senderId,
+              text: cite.text,
+              deleted: false,
+            }
+          : null,
+      };
+      historique.push(message);
+      req.reply(201, { message });
+    }).as("envoi");
+    cy.intercept("PATCH", `${peerApi}/messages/*`, (req) => {
+      const message = historique.find((item) => req.url.endsWith(item.id));
+      if (!message) return req.reply(404, { code: "MESSAGE_NOT_FOUND" });
+      message.text = req.body.text;
+      message.editedAt = ilYA(0);
+      req.reply(200, { message });
+    }).as("modification");
+    // Comme l'API : un message supprimé n'est plus renvoyé.
+    cy.intercept("DELETE", `${peerApi}/messages/*`, (req) => {
+      const index = historique.findIndex((item) => req.url.endsWith(item.id));
+      if (index >= 0) historique.splice(index, 1);
+      req.reply(204);
+    }).as("suppression");
+
+    visit(`${peerPath}/messages`);
+
+    // Répondre : clic droit (l'appui long d'Android émet le même événement).
+    bulle("Sortie au parc ?").trigger("contextmenu");
+    choisirDansLeMenu("Répondre");
+    pageAffichee()
+      .find(".friend-chat-compose-context")
+      .should("contain.text", `Réponse à ${peer.username}`)
+      .and("contain.text", "Sortie au parc ?");
+    pageAffichee().find("textarea#friend-chat-draft").should("have.focus");
+    envoyerMessage("Oui, au kiosque");
+    cy.wait("@envoi").its("request.body").should("deep.include", {
+      text: "Oui, au kiosque",
+      replyToId: "question",
+    });
+    pageAffichee().find(".friend-chat-compose-context").should("not.exist");
+    bulle("Oui, au kiosque")
+      .closest("li")
+      .should("contain.text", `Tu as répondu à ${peer.username}`)
+      .find(".friend-chat-quote-text")
+      .should("have.text", "Sortie au parc ?");
+
+    // Modifier au clavier : Entrée sur la bulle ouvre son menu.
+    bulle("Départ 9 h").focus().type("{enter}");
+    choisirDansLeMenu("Modifier");
+    pageAffichee()
+      .find(".friend-chat-compose-context")
+      .should("contain.text", "Modification du message");
+    pageAffichee()
+      .find("textarea#friend-chat-draft")
+      .should("have.value", "Départ 9 h")
+      .type(" 30{enter}");
+    cy.wait("@modification")
+      .its("request.body")
+      .should("deep.equal", { text: "Départ 9 h 30" });
+    // Comme sur Instagram, « Modifié » s'affiche au-dessus de la bulle.
+    bulle("Départ 9 h 30")
+      .closest("li")
+      .find(".friend-chat-edited")
+      .should("have.text", "Modifié")
+      .then(($modifie) => {
+        const mention = $modifie[0].getBoundingClientRect();
+        bulle("Départ 9 h 30").then(($bulle) => {
+          expect(mention.bottom).to.be.at.most(
+            $bulle[0].getBoundingClientRect().top + 1,
+          );
+        });
+      });
+    pageAffichee().find("textarea#friend-chat-draft").should("have.value", "");
+
+    // Supprimer pour tout le monde, après confirmation.
+    bulle("Départ 9 h 30").trigger("contextmenu");
+    choisirDansLeMenu("Supprimer pour tout le monde");
+    alerteOuverte()
+      .should("contain.text", "Supprimer ce message pour tout le monde ?")
+      .contains("button", "Supprimer")
+      .click();
+    cy.wait("@suppression");
+    // Comme sur Instagram, le message disparaît sans laisser de bulle à sa place.
+    pageAffichee()
+      .contains("[data-message-side] .friend-chat-bubble", "Départ 9 h 30")
+      .should("not.exist");
+    pageAffichee().contains("Message supprimé").should("not.exist");
+    pageAffichee()
+      .find("[data-message-side]")
+      .last()
+      .should("contain.text", "Oui, au kiosque");
+  });
+
+  it("répond dans un groupe en glissant la bulle d’un membre vers la droite", () => {
+    const nom = "Sortie du dimanche";
+    const messages: object[] = [
+      { ...evenementCree(nom), editedAt: null, deleted: false, replyTo: null },
+      {
+        ...messageDe(
+          lea,
+          "6c8e0a2b-4d6f-4b8a-9c1e-3f5a7c9e1b4d",
+          "Rendez-vous au parc à 9 h",
+          ilYA(3),
+        ),
+        editedAt: null,
+        deleted: false,
+        replyTo: null,
+      },
+    ];
+    cy.intercept("GET", "**/api/group-chats", {
+      groups: [resumeDuGroupe(nom, [hugo, lea], null)],
+    });
+    cy.intercept("GET", groupeApi, {
+      group: detailDuGroupe(nom, [hugo, lea]),
+    });
+    cy.intercept("GET", `${groupeApi}/messages*`, (req) =>
+      req.reply({ messages, nextCursor: null }),
+    );
+    cy.intercept("POST", `${groupeApi}/messages`, (req) => {
+      const message = {
+        ...messageDe(
+          moi,
+          "9a1c3e5f-7b9d-4f1a-8c3e-5a7c9e1f3b5d",
+          req.body.text,
+          ilYA(0),
+        ),
+        editedAt: null,
+        deleted: false,
+        replyTo: {
+          id: req.body.replyToId,
+          sender: lea,
+          text: "Rendez-vous au parc à 9 h",
+          state: "visible",
+        },
+      };
+      messages.push(message);
+      req.reply(201, { message });
+    }).as("envoi");
+
+    visit(groupePath);
+    const pointeur = {
+      eventConstructor: "PointerEvent",
+      pointerType: "touch",
+      pointerId: 7,
+      isPrimary: true,
+    };
+    bulle("Rendez-vous au parc à 9 h")
+      .trigger("pointerdown", { ...pointeur, clientX: 60, clientY: 300 })
+      .trigger("pointermove", { ...pointeur, clientX: 100, clientY: 302 })
+      .trigger("pointermove", { ...pointeur, clientX: 160, clientY: 304 })
+      .trigger("pointerup", { ...pointeur, clientX: 160, clientY: 304 });
+
+    pageAffichee()
+      .find(".friend-chat-compose-context")
+      .should("contain.text", "Réponse à Lea");
+    envoyerMessage("Je prends le pain");
+    cy.wait("@envoi").its("request.body").should("deep.include", {
+      text: "Je prends le pain",
+      replyToId: "6c8e0a2b-4d6f-4b8a-9c1e-3f5a7c9e1b4d",
+    });
+    bulleEnvoyee("Je prends le pain")
+      .should("contain.text", "Tu as répondu à Lea")
+      .find(".friend-chat-quote-text")
+      .should("have.text", "Rendez-vous au parc à 9 h");
   });
 });

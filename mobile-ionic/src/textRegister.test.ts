@@ -19,6 +19,7 @@ const SOURCE_ROOT = __dirname;
  */
 const RECIPROCAL_PHRASES = [
   "Il faut vous suivre mutuellement pour discuter.",
+  "Il faut vous suivre mutuellement pour ajouter ce joueur.",
   "Vous vous suivez",
   "Vous devenez amis quand vous vous suivez mutuellement.",
   "(vous vous suivez mutuellement)",

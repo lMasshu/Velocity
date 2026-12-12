@@ -1,10 +1,5 @@
 import { IonAlert, IonIcon } from "@ionic/react";
-import {
-  calendarOutline,
-  checkmarkCircle,
-  peopleOutline,
-  refreshOutline,
-} from "ionicons/icons";
+import { checkmarkCircle, peopleOutline, refreshOutline } from "ionicons/icons";
 import {
   useCallback,
   useEffect,
@@ -27,7 +22,6 @@ import {
   duelStatusLabel,
   duelStatusTone,
   duelSummary,
-  duelTimeline,
   formatConfirmedParticipants,
   formatDuelFormat,
   formatDuelMoment,
@@ -35,10 +29,10 @@ import {
   nextDuelDeadline,
   type DuelExpectedAction,
 } from "./duelFormat";
-import DuelPanelTitle from "./DuelPanelTitle";
 import DuelParticipants from "./DuelParticipants";
 import DuelScoreboard from "./DuelScoreboard";
 import DuelSelectionEditor from "./DuelSelectionEditor";
+import DuelStepper from "./DuelStepper";
 
 export interface DuelDetailProps {
   duelId: string;
@@ -133,7 +127,6 @@ export default function DuelDetail({
 }: DuelDetailProps) {
   const titleId = useId();
   const participationTitleId = useId();
-  const calendarTitleId = useId();
   const busyHintId = useId();
   const selectionId = useId();
   const detailRef = useRef<HTMLElement>(null);
@@ -557,6 +550,7 @@ export default function DuelDetail({
                 </li>
               </ul>
             )}
+            <DuelStepper duel={duel} now={now} />
             {duel.myTeam.id !== team.id && (
               <p className="sq-team-hint">
                 Tu participes avec ton ancienne équipe {duel.myTeam.name}.
@@ -604,37 +598,6 @@ export default function DuelDetail({
           )}
 
           <DuelScoreboard duel={duel} />
-
-          <section className="sq-duel-panel" aria-labelledby={calendarTitleId}>
-            <DuelPanelTitle
-              id={calendarTitleId}
-              icon={calendarOutline}
-              title="Calendrier"
-            />
-            <dl className="sq-duel-timeline">
-              {duelTimeline(duel, now).map((row) => {
-                // « date (dans 2j:…) » : le délai passe sous la date, sans parenthèses.
-                const split = row.value.match(/^(.*) \((dans .+)\)$/);
-                return (
-                  <div key={row.label} className="sq-duel-timeline-row">
-                    <dt>{row.label}</dt>
-                    <dd>
-                      {split ? (
-                        <>
-                          {split[1]}{" "}
-                          <span className="sq-duel-timeline-rel">
-                            {split[2]}
-                          </span>
-                        </>
-                      ) : (
-                        row.value
-                      )}
-                    </dd>
-                  </div>
-                );
-              })}
-            </dl>
-          </section>
 
           {/* Retirer sa confirmation, choisir les participants : entre le titre
               « Participants » et les listes qu'ils modifient. */}

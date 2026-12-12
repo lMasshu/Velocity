@@ -480,17 +480,17 @@
   color: var(--sq-text-muted);
 }
 
-/* Version teintée, comme les badges du profil : la page n'est plus couverte d'aplats d'accent. */
+/* Même style que le bouton principal (« Lancer le défi ») : aplat vert, texte gras. */
 .friends-follow-btn {
-  --color: var(--sq-accent-text);
-  --background: var(--sq-green-athletic-bg);
-  --background-activated: rgba(var(--sq-primary-rgb), 0.3);
-  --background-hover: rgba(var(--sq-primary-rgb), 0.3);
-  --border-color: var(--sq-border-highlight);
+  --color: var(--sq-primary-fg, #000000);
+  --background: var(--sq-green-athletic);
+  --background-activated: var(--sq-green-athletic-shade);
+  --background-hover: var(--sq-green-athletic-shade);
+  --border-color: transparent;
   --border-style: solid;
   --border-width: 1px;
-  --border-radius: 999px;
-  --box-shadow: none;
+  --border-radius: var(--sq-radius-md);
+  --box-shadow: var(--sq-shadow-sm);
   font-size: 0.8rem;
   font-weight: 700;
   letter-spacing: 0;
@@ -507,12 +507,13 @@
 
 /* Déjà suivi : action secondaire, discrète, pour que « Suivre » ressorte. */
 .friends-follow-btn.is-following {
-  --color: var(--sq-text-secondary, #94a3b8);
+  --color: var(--sq-text-main);
   --border-color: var(--sq-border, #1f293d);
   --border-width: 1px;
-  --background: transparent;
-  --background-activated: var(--sq-surface-card-subtle);
-  --background-hover: var(--sq-surface-card-subtle);
+  --background: var(--sq-surface-muted);
+  --background-activated: var(--sq-surface-card);
+  --background-hover: var(--sq-surface-card);
+  --box-shadow: none;
   font-weight: 600;
 }
 

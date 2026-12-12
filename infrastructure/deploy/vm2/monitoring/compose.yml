@@ -1,0 +1,104 @@
+# Supervision de Stride Quest sur VM2 : installée par install.sh dans /opt/stride-monitoring.
+# Aucun port sur le réseau : Grafana, Prometheus et Alertmanager n'écoutent qu'en local (tunnel SSH).
+# Prometheus va chercher les mesures de VM1 par le tunnel WireGuard ; VM1 n'a aucun accès ici.
+name: stride-monitoring
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Historique plafonné : 15 jours ou 2 Go, le premier atteint.
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    mem_limit: 512m
+    memswap_limit: 512m
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - ./secrets:/etc/alertmanager-secrets:ro
+      - alertmanager_data:/alertmanager
+    ports:
+      - "127.0.0.1:9093:9093"
+    mem_limit: 64m
+    memswap_limit: 64m
+
+  grafana:
+    image: grafana/grafana-oss:13.0.2
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      # Aucune connexion sortante inutile depuis VM2.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # Pas de téléchargement de plugins au démarrage (sortie vers grafana.com, échecs de droits).
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    mem_limit: 256m
+    memswap_limit: 256m
+
+  # Sonde HTTPS de l'API et du panel admin (disponibilité et temps de réponse).
+  blackbox:
+    image: prom/blackbox-exporter:v0.30.0
+    restart: unless-stopped
+    command: [--config.file=/etc/blackbox/blackbox.yml]
+    volumes:
+      - ./blackbox:/etc/blackbox:ro
+    read_only: true
+    mem_limit: 32m
+    memswap_limit: 32m
+
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    restart: unless-stopped
+    pid: host
+    read_only: true
+    command: [--path.rootfs=/host]
+    volumes:
+      - /:/host:ro,rslave
+    mem_limit: 64m
+    memswap_limit: 64m
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.55.1
+    restart: unless-stopped
+    command:
+      - -docker_only=true
+      - -housekeeping_interval=30s
+      - -store_container_labels=false
+      - -enable_metrics=cpu,memory,network,oom_event
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    mem_limit: 160m
+    memswap_limit: 160m
+
+volumes:
+  prometheus_data:
+  alertmanager_data:
+  grafana_data:

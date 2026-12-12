@@ -1,6 +1,7 @@
 import { KeyboardEvent, useRef } from "react";
 import { IonIcon } from "@ionic/react";
 import { panelId, tabId } from "./profileTabIds";
+import { segmentStyle } from "./segmentIndicator";
 import "./ProfileTabs.css";
 
 export interface ProfileTab<T extends string> {
@@ -16,17 +17,18 @@ export interface ProfileTabsProps<T extends string> {
   /** Préfixe des identifiants DOM, pour relier chaque onglet à son panneau. */
   idPrefix: string;
   label: string;
-  showAllLabels?: boolean;
 }
 
-/** Barre d'onglets accessible (motif ARIA « tabs », navigation aux flèches). */
+/**
+ * Barre d'onglets accessible (motif ARIA « tabs », navigation aux flèches) : parts
+ * égales, chaque nom visible, et un fond vert qui glisse vers l'onglet choisi.
+ */
 function ProfileTabs<T extends string>({
   tabs,
   activeTab,
   onChange,
   idPrefix,
   label,
-  showAllLabels = false,
 }: ProfileTabsProps<T>) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -49,7 +51,16 @@ function ProfileTabs<T extends string>({
   };
 
   return (
-    <div className="sq-profile-tabs" role="tablist" aria-label={label}>
+    <div
+      className="sq-profile-tabs"
+      role="tablist"
+      aria-label={label}
+      style={segmentStyle(
+        tabs.length,
+        tabs.findIndex((tab) => tab.id === activeTab),
+      )}
+    >
+      <span className="sq-segment-indicator" aria-hidden="true" />
       {tabs.map((tab, index) => {
         const selected = tab.id === activeTab;
         return (
@@ -70,11 +81,7 @@ function ProfileTabs<T extends string>({
             onKeyDown={(event) => handleKeyDown(event, index)}
           >
             <IonIcon icon={tab.icon} aria-hidden="true" />
-            <span
-              className={`sq-profile-tab-label ${selected || showAllLabels ? "" : "sq-visually-hidden"}`}
-            >
-              {tab.label}
-            </span>
+            <span className="sq-profile-tab-label">{tab.label}</span>
           </button>
         );
       })}

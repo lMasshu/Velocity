@@ -133,39 +133,31 @@
 }
 
 /* Icônes par type */
+/* Icône seule, sans pastille ni bordure : seule sa couleur indique la catégorie. */
 .notif-icon-wrap {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--sq-radius-md, 8px);
+  width: 28px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.25rem;
+  font-size: 1.4rem;
   flex-shrink: 0;
 }
 
 .notif-icon-wrap.type-raids {
-  background: rgba(239, 68, 68, 0.12);
   color: #ef4444;
-  border: 1px solid rgba(239, 68, 68, 0.25);
 }
 
 .notif-icon-wrap.type-succes {
-  background: rgba(245, 158, 11, 0.12);
   color: var(--sq-gold-rpg-text);
-  border: 1px solid rgba(245, 158, 11, 0.25);
 }
 
 .notif-icon-wrap.type-amis {
-  background: rgba(22, 163, 74, 0.12);
   color: var(--sq-color-primary, #16a34a);
-  border: 1px solid rgba(22, 163, 74, 0.25);
 }
 
 .notif-icon-wrap.type-defis {
-  background: rgba(14, 165, 233, 0.12);
   color: #0284c7;
-  border: 1px solid rgba(14, 165, 233, 0.25);
 }
 
 .notif-body {
@@ -264,7 +256,8 @@
   color: var(--ion-color-primary-contrast, #0f172a);
   background: var(--sq-green-athletic, #16a34a);
   border: none;
-  border-radius: 999px;
+  border-radius: var(--sq-radius-md);
+  box-shadow: var(--sq-shadow-sm);
   cursor: pointer;
 }
 

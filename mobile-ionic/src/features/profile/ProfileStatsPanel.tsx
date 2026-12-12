@@ -15,6 +15,7 @@ import {
   StatsPeriod,
 } from "../../services/activityStats";
 import "./ProfileStatsPanel.css";
+import { segmentStyle } from "../../components/segmentIndicator";
 
 export interface ProfileStatsPanelProps {
   period: StatsPeriod;
@@ -91,9 +92,8 @@ const ProfileStatsPanel: React.FC<ProfileStatsPanelProps> = ({
   sports,
 }) => {
   const [chosenSport, setChosenSport] = useState<SportType | null>(null);
-  // Le sport choisi peut disparaître de la liste (rechargement) : on retombe sur le premier.
-  const sport =
-    chosenSport && sports.includes(chosenSport) ? chosenSport : sports[0];
+  // Tous les sports se choisissent ; sans choix, le premier sport pratiqué s'affiche.
+  const sport = sports.length > 0 ? (chosenSport ?? sports[0]) : undefined;
 
   const range = periodRange(period, now);
   const totals = computeTotals(activities, range);
@@ -123,7 +123,12 @@ const ProfileStatsPanel: React.FC<ProfileStatsPanelProps> = ({
           className="sq-stats-periods"
           role="group"
           aria-label="Période des statistiques"
+          style={segmentStyle(
+            PERIODS.length,
+            PERIODS.findIndex((option) => option.id === period),
+          )}
         >
+          <span className="sq-segment-indicator" aria-hidden="true" />
           {PERIODS.map((option) => (
             <button
               key={option.id}
@@ -212,26 +217,25 @@ const ProfileStatsPanel: React.FC<ProfileStatsPanelProps> = ({
 
         {sport ? (
           <>
-            <div
-              className="sq-stats-periods sq-stats-sports"
-              role="group"
-              aria-label="Sport affiché"
-              style={{
-                gridTemplateColumns: `repeat(${sports.length}, minmax(0, 1fr))`,
-              }}
-            >
-              {sports.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={id === sport}
-                  className={id === sport ? "is-active" : ""}
-                  onClick={() => setChosenSport(id)}
-                >
-                  {SPORTS.find((s) => s.id === id)?.label}
-                </button>
-              ))}
-            </div>
+            <label className="sq-stats-sport-select">
+              <span className="sq-stats-sport-select-label">Sport</span>
+              <select
+                value={sport}
+                onChange={(event) => {
+                  const chosen = SPORTS.find(
+                    ({ id }) => id === event.target.value,
+                  );
+                  if (chosen) setChosenSport(chosen.id);
+                }}
+              >
+                {SPORTS.map(({ id, label }) => (
+                  <option key={id} value={id}>
+                    {label}
+                    {sports.includes(id) ? "" : " (aucune sortie)"}
+                  </option>
+                ))}
+              </select>
+            </label>
             <DistanceBarChart
               bars={sportBars}
               period={period}

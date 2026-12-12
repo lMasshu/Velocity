@@ -21,4 +21,5 @@ export * from "./api/messages";
 export * from "./api/notifications";
 export * from "./api/teams";
 export * from "./api/duels";
+export * from "./api/groupChats";
 export * from "./api/client";

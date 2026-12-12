@@ -1,0 +1,573 @@
+/* --------------------------------------------------------------------------
+   Discussions de groupe : onglets de l'écran Messages, liste des groupes et
+   création d'un groupe. Les lignes de la liste reprennent le gabarit des
+   conversations (Messages.css). Cibles tactiles de 44 px au moins.
+   -------------------------------------------------------------------------- */
+
+/* --------------------------------------------------------------------------
+   Onglets Conversations et Groupes. Les panneaux n'ont pas de règle display :
+   l'attribut hidden doit pouvoir masquer le panneau inactif.
+   -------------------------------------------------------------------------- */
+
+.messages-tabs {
+  --sq-seg-bg: var(--sq-color-primary);
+  --sq-seg-radius: 999px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 14px;
+  padding: 4px;
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  border-radius: 999px;
+}
+
+.messages-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--sq-text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.messages-tab[aria-selected="true"] {
+  color: var(--sq-primary-fg);
+}
+
+.messages-tab:focus-visible {
+  outline: 3px solid var(--sq-border-highlight);
+  outline-offset: 2px;
+}
+
+.messages-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.messages-tab-badge {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding-inline: 5px;
+  font-size: 0.75rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--sq-primary-fg);
+  background: var(--sq-color-primary);
+  border-radius: 999px;
+}
+
+/* Sur l'onglet choisi, la pastille inverse ses couleurs pour rester visible. */
+.messages-tab[aria-selected="true"] .messages-tab-badge {
+  color: var(--sq-color-primary);
+  background: var(--sq-primary-fg);
+}
+
+/* --------------------------------------------------------------------------
+   Avatars d'un groupe : jusqu'à trois cercles dans le carré de 46 px des
+   conversations, pour que les deux listes restent alignées.
+   -------------------------------------------------------------------------- */
+
+.group-chat-avatars {
+  position: relative;
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+}
+
+.group-chat-avatar {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  overflow: hidden;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+  background: var(--sq-surface-card-subtle);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--sq-surface-card);
+}
+
+.group-chat-avatars[data-count="1"] .group-chat-avatar,
+.group-chat-avatar.is-icon {
+  inset: 0;
+}
+
+.group-chat-avatar.is-icon {
+  font-size: 1.35rem;
+  color: var(--sq-text-secondary);
+  box-shadow: none;
+}
+
+.group-chat-avatars[data-count="2"] .group-chat-avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 0.82rem;
+}
+
+.group-chat-avatars[data-count="2"] .group-chat-avatar:first-child {
+  top: 0;
+  left: 0;
+}
+
+.group-chat-avatars[data-count="2"] .group-chat-avatar:last-child {
+  right: 0;
+  bottom: 0;
+}
+
+.group-chat-avatars[data-count="3"] .group-chat-avatar {
+  width: 27px;
+  height: 27px;
+  font-size: 0.72rem;
+}
+
+.group-chat-avatars[data-count="3"] .group-chat-avatar:nth-child(1) {
+  top: 0;
+  left: calc(50% - 13.5px);
+}
+
+.group-chat-avatars[data-count="3"] .group-chat-avatar:nth-child(2) {
+  bottom: 0;
+  left: 0;
+}
+
+.group-chat-avatars[data-count="3"] .group-chat-avatar:nth-child(3) {
+  right: 0;
+  bottom: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Onglet Groupes
+   -------------------------------------------------------------------------- */
+
+.group-chat-panel {
+  display: grid;
+  gap: 12px;
+}
+
+/* Cible du focus après « Réessayer » : un conteneur, sans contour propre. */
+.group-chat-panel:focus {
+  outline: none;
+}
+
+.group-chat-panel .message-inbox-list {
+  margin: 0;
+}
+
+.group-chat-new {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 16px;
+  font-weight: 700;
+  color: var(--sq-accent-text);
+  text-decoration: none;
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-xl);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.group-chat-new ion-icon {
+  flex-shrink: 0;
+  font-size: 1.3rem;
+}
+
+@media (hover: hover) {
+  .group-chat-new:hover {
+    background: var(--sq-surface-card-hover);
+  }
+}
+
+.group-chat-new:focus-visible,
+.group-chat-empty-action:focus-visible,
+.group-chat-retry:focus-visible {
+  outline: 3px solid var(--sq-border-highlight);
+  outline-offset: 2px;
+}
+
+.group-chat-empty-action {
+  min-height: 44px;
+}
+
+.group-chat-empty-action ion-icon {
+  font-size: 1.2rem;
+}
+
+/* Erreur (fond d'alerte) ou remarque (fond neutre), avec son action à droite. */
+.group-chat-error,
+.group-chat-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  color: var(--sq-text-main);
+  background: var(--sq-danger-raid-bg);
+  border: 1px solid var(--sq-danger-raid);
+  border-radius: var(--sq-radius-md);
+}
+
+.group-chat-note {
+  background: var(--sq-surface-card-subtle);
+  border-color: var(--sq-border);
+}
+
+.group-chat-error p,
+.group-chat-note p {
+  margin: 0;
+}
+
+.group-chat-retry {
+  min-height: 44px;
+}
+
+.group-chat-skeleton {
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-xl);
+}
+
+.group-chat-skeleton-row {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 78px;
+  padding: 12px 14px;
+}
+
+.group-chat-skeleton-row + .group-chat-skeleton-row {
+  border-top: 1px solid var(--sq-border);
+}
+
+.group-chat-skeleton-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+}
+
+.group-chat-skeleton-lines {
+  display: grid;
+  gap: 8px;
+}
+
+.group-chat-skeleton-line {
+  width: 72%;
+  height: 12px;
+}
+
+.group-chat-skeleton-line.is-title {
+  width: 46%;
+  height: 14px;
+}
+
+.group-chat-thread-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.group-chat-thread-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.group-chat-thread-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-chat-thread-count {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  color: var(--sq-text-secondary);
+  white-space: nowrap;
+}
+
+.group-chat-thread-preview {
+  overflow: hidden;
+  font-size: 0.9rem;
+  color: var(--sq-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-thread-unread .group-chat-thread-preview {
+  font-weight: 600;
+  color: var(--sq-text-main);
+}
+
+/* --------------------------------------------------------------------------
+   Création d'un groupe
+   -------------------------------------------------------------------------- */
+
+.group-chat-create {
+  display: grid;
+  gap: 22px;
+  width: min(calc(100% - 24px), 44rem);
+  margin-inline: auto;
+  padding-block: 18px 24px;
+}
+
+.group-chat-field,
+.group-chat-section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.group-chat-section:focus {
+  outline: none;
+}
+
+.group-chat-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.group-chat-label,
+.group-chat-section-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--sq-text-main);
+}
+
+.group-chat-counter {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--sq-text-secondary);
+}
+
+.group-chat-counter[data-over="true"] {
+  font-weight: 800;
+  color: var(--sq-text-main);
+}
+
+.group-chat-hint {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--sq-text-secondary);
+}
+
+.group-chat-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--sq-text-main);
+  background: var(--sq-surface-card-subtle);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md);
+}
+
+.group-chat-input::placeholder {
+  color: var(--sq-text-muted);
+}
+
+.group-chat-input:focus-visible {
+  outline: 3px solid var(--sq-border-highlight);
+  outline-offset: 1px;
+}
+
+.group-chat-input[aria-invalid="true"] {
+  border-color: var(--sq-danger-raid);
+}
+
+/* Marges plutôt qu'un écart de grille : la zone annoncée, vide, ne doit pas en ajouter un. */
+.group-chat-picker {
+  display: grid;
+  min-width: 0;
+}
+
+.group-chat-options {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Toute la ligne est cliquable (cible de 56 px) ; sans case visible, c'est la ligne
+   entière qui prend la couleur des boutons quand l'ami est choisi. */
+.group-chat-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 12px;
+  color: var(--sq-text-main);
+  background: var(--sq-surface-card);
+  border: 1px solid var(--sq-border);
+  border-radius: var(--sq-radius-md);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 200ms ease-out,
+    border-color 200ms ease-out,
+    color 200ms ease-out;
+}
+
+.group-chat-option.is-selected {
+  color: var(--sq-primary-fg, #000000);
+  background: var(--sq-green-athletic);
+  border-color: var(--sq-green-athletic);
+}
+
+.group-chat-option.is-selected .group-chat-option-note {
+  color: inherit;
+}
+
+.group-chat-option.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Case masquée mais toujours lue et cochable au clavier ; le focus se voit sur la ligne. */
+/* Case invisible étendue à toute la ligne : la ligne entière se coche, sans carré affiché. */
+.group-chat-option input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  outline: none;
+  cursor: pointer;
+  appearance: none;
+}
+
+.group-chat-option:has(input:focus-visible) {
+  outline: 3px solid var(--sq-border-highlight);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group-chat-option {
+    transition: none;
+  }
+}
+
+.group-chat-option-avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  font-weight: 700;
+  background: var(--sq-surface-card-subtle);
+  border-radius: 50%;
+}
+
+.group-chat-option-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.group-chat-option-name {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-chat-option-note {
+  font-size: 0.78rem;
+  color: var(--sq-text-secondary);
+}
+
+.group-chat-picker-empty {
+  margin: 10px 0 0;
+  padding: 16px 12px;
+  font-size: 0.9rem;
+  color: var(--sq-text-secondary);
+  text-align: center;
+  background: var(--sq-surface-card-subtle);
+  border-radius: var(--sq-radius-md);
+}
+
+.group-chat-picker-skeleton {
+  display: grid;
+  gap: 6px;
+}
+
+.group-chat-picker-skeleton .sq-skeleton {
+  height: 56px;
+}
+
+.group-chat-create-bar {
+  background: var(--sq-surface-card);
+  border-top: 1px solid var(--sq-border);
+}
+
+.group-chat-create-footer {
+  display: grid;
+  gap: 8px;
+  width: min(calc(100% - 24px), 44rem);
+  margin-inline: auto;
+  padding-block: 12px max(12px, env(safe-area-inset-bottom));
+}
+
+.group-chat-create-summary {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--sq-text-main);
+}
+
+.group-chat-create-reason {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--sq-text-secondary);
+}
+
+.group-chat-create-submit {
+  width: 100%;
+  min-height: 48px;
+}
+
+.group-chat-create-submit:focus-visible {
+  outline: 3px solid var(--sq-border-highlight);
+  outline-offset: 2px;
+}
+
+.group-chat-create-submit[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}

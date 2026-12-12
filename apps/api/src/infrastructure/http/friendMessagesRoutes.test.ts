@@ -212,7 +212,9 @@ describe('conversations privées entre joueurs', () => {
     expect(read.statusCode).toBe(204);
     expect(await list(alice, bob)).toEqual([{ ...sent, seen: true }]);
     expect((await list(bob, alice))[0]).not.toHaveProperty('seen');
-    expect(Object.keys((await list(alice, bob))[0]).sort()).toEqual(['createdAt', 'id', 'seen', 'senderId', 'text']);
+    expect(Object.keys((await list(alice, bob))[0]).sort()).toEqual([
+      'createdAt', 'deleted', 'editedAt', 'id', 'replyTo', 'seen', 'senderId', 'text',
+    ]);
   });
 
   it('règle le « Vu » : réciproque, sans rattrapage des lectures faites pendant qu’il était coupé', async () => {
@@ -327,8 +329,8 @@ describe('conversations privées entre joueurs', () => {
 
     expect((await app.inject({ url: '/api/messages/inbox' })).statusCode).toBe(401);
     expect((await app.inject({ url: '/api/messages/unread-count' })).statusCode).toBe(401);
-    expect((await unread(alice)).json()).toEqual({ unreadCount: 0 });
-    expect((await unread(bob)).json()).toEqual({ unreadCount: 3 });
+    expect((await unread(alice)).json()).toEqual({ unreadCount: 0, groupUnreadCount: 0 });
+    expect((await unread(bob)).json()).toEqual({ unreadCount: 3, groupUnreadCount: 0 });
     const firstPage = (await inbox(bob, '?limit=1')).json();
     expect(firstPage).toMatchObject({
       conversations: [{ peer: { id: camille.playerId }, lastMessage: another, unreadCount: 1 }],
@@ -365,10 +367,10 @@ describe('conversations privées entre joueurs', () => {
     expect((await read(bob, alice, another.id)).statusCode).toBe(404);
     expect((await read(bob, alice, first.id)).statusCode).toBe(204);
     expect((await read(bob, alice, first.id)).statusCode).toBe(204);
-    expect((await unread(bob)).json()).toEqual({ unreadCount: 1 });
+    expect((await unread(bob)).json()).toEqual({ unreadCount: 1, groupUnreadCount: 0 });
 
     await app.inject({ method: 'DELETE', url: profileUrl(bob), headers: alice.headers });
-    expect((await unread(bob)).json()).toEqual({ unreadCount: 0 });
+    expect((await unread(bob)).json()).toEqual({ unreadCount: 0, groupUnreadCount: 0 });
     expect((await inbox(bob)).json().conversations).toHaveLength(0);
   });
 
@@ -476,7 +478,10 @@ describe('comptes sanctionnés : profil, trophées et conversations', () => {
     return response.json<{ message: { id: string } }>().message;
   }
 
-  /** Les cinq accès directs d'un lecteur à un autre joueur (`through` : repère de lecture). */
+  /**
+   * Les sept accès directs d'un lecteur à un autre joueur (`through` : repère de lecture, et
+   * message du pair visé par la modification et la suppression).
+   */
   const directAccesses = (peerId: string, through: string) =>
     [
       { method: 'GET', url: `/api/friends/${peerId}` },
@@ -488,6 +493,8 @@ describe('comptes sanctionnés : profil, trophées et conversations', () => {
         payload: { text: 'Toujours là ?', clientMessageId: randomUUID() },
       },
       { method: 'PUT', url: `/api/friends/${peerId}/messages/read-state`, payload: { through } },
+      { method: 'PATCH', url: `/api/friends/${peerId}/messages/${through}`, payload: { text: 'Modifié' } },
+      { method: 'DELETE', url: `/api/friends/${peerId}/messages/${through}` },
     ] as const;
 
   it('profil, trophées et conversation : 404 comme un inconnu pour un compte banni, suspendu ou bloquant', async () => {
@@ -532,7 +539,8 @@ describe('comptes sanctionnés : profil, trophées et conversations', () => {
     for (const access of visible) {
       statuses.push((await app.inject({ ...access, headers: alice.headers })).statusCode);
     }
-    expect(statuses).toEqual([200, 200, 200, 201, 204]);
+    // Le message visé est celui du pair : on ne modifie ni ne supprime que les siens.
+    expect(statuses).toEqual([200, 200, 200, 201, 204, 404, 404]);
   });
 
   it('boîte de réception et pastille : conversation d’un compte sanctionné masquée, pagination intacte', async () => {
@@ -550,7 +558,7 @@ describe('comptes sanctionnés : profil, trophées et conversations', () => {
     expect(inbox.conversations).toEqual([
       expect.objectContaining({ peer: expect.objectContaining({ id: pairs.echue.playerId }), unreadCount: 1 }),
     ]);
-    expect((await get('/api/messages/unread-count', alice)).json()).toEqual({ unreadCount: 1 });
+    expect((await get('/api/messages/unread-count', alice)).json()).toEqual({ unreadCount: 1, groupUnreadCount: 0 });
     const nextPage = (await get(`/api/messages/inbox?before=${firstPage.nextCursor}&limit=1`, alice)).json();
     expect(nextPage).toEqual({
       conversations: [
@@ -580,7 +588,7 @@ describe('comptes sanctionnés : profil, trophées et conversations', () => {
 
     expect((await get('/api/friends', alice)).json().friends).toEqual([]);
     expect((await get('/api/messages/inbox', alice)).json().conversations).toEqual([]);
-    expect((await get('/api/messages/unread-count', alice)).json()).toEqual({ unreadCount: 0 });
+    expect((await get('/api/messages/unread-count', alice)).json()).toEqual({ unreadCount: 0, groupUnreadCount: 0 });
     expect((await get('/api/notifications', alice)).json()).toEqual({ unreadCount: 0, notifications: [] });
     const refused = await app.inject({
       method: 'POST',
@@ -597,7 +605,7 @@ describe('comptes sanctionnés : profil, trophées et conversations', () => {
     expect((await get('/api/messages/inbox', alice)).json().conversations).toEqual([
       expect.objectContaining({ peer: expect.objectContaining({ id: bob.playerId }), lastMessage: message, unreadCount: 1 }),
     ]);
-    expect((await get('/api/messages/unread-count', alice)).json()).toEqual({ unreadCount: 1 });
+    expect((await get('/api/messages/unread-count', alice)).json()).toEqual({ unreadCount: 1, groupUnreadCount: 0 });
     expect((await get('/api/notifications', alice)).json()).toMatchObject({
       unreadCount: 1,
       notifications: [{ actor: { id: bob.playerId } }],
@@ -795,6 +803,9 @@ describe('détail d’une sortie d’un ami', () => {
       return response.json().activities;
     };
 
+    // Graine fixe : avec une graine tirée au hasard, le disque de 1000 m laisse parfois plus de
+    // 200 m visibles sur ce parcours (environ 1,6 % des graines) et le test échouait au hasard.
+    playerRepo.setTrackMaskSeed(owner.playerId, 'graine-du-test-vignette');
     expect((await feed())[0]).toMatchObject({ id: activityId, trace: null });
 
     expect((await setTrackPrivacy(owner, 'followers', 100)).statusCode).toBe(200);
@@ -924,5 +935,281 @@ describe('détail d’une sortie d’un ami', () => {
     });
     expect(response.body).not.toContain('hc-secret-42');
     expect(response.body).not.toContain('Edge 540');
+  });
+});
+
+describe('conversation 1 à 1 : répondre, modifier et supprimer un message', () => {
+  const MINUTE = 60 * 1000;
+  const MESSAGE_NOT_FOUND = { error: 'Message introuvable.', code: 'MESSAGE_NOT_FOUND' };
+  const EDIT_WINDOW_CLOSED = {
+    error: 'Le délai de 15 minutes pour modifier ce message est passé.',
+    code: 'EDIT_WINDOW_CLOSED',
+  };
+  const MESSAGE_DELETED = { error: 'Ce message a été supprimé.', code: 'MESSAGE_DELETED' };
+  const REPLY_UNAVAILABLE = { error: 'Le message auquel tu réponds n’est plus disponible.', code: 'REPLY_UNAVAILABLE' };
+
+  interface MessageBody {
+    id: string;
+    senderId: string;
+    text: string;
+    createdAt: string;
+    seen?: boolean;
+    editedAt: string | null;
+    deleted: boolean;
+    replyTo: { id: string; senderId: string; text: string | null; deleted: boolean } | null;
+  }
+
+  let app: FastifyInstance;
+  let alice: TestSession;
+  let bob: TestSession;
+  let camille: TestSession;
+  /** Avance de l'horloge des modifications sur l'heure réelle, en millisecondes. */
+  let clockOffset: number;
+
+  beforeEach(async () => {
+    clockOffset = 0;
+    app = await buildTestApp({ messageClock: () => new Date(Date.now() + clockOffset) });
+    [alice, bob, camille] = await Promise.all([registerPlayer(app), registerPlayer(app), registerPlayer(app)]);
+    for (const [from, to] of [[alice, bob], [bob, alice], [alice, camille], [camille, alice]]) {
+      expect((await app.inject({ method: 'PUT', url: profileUrl(to), headers: from.headers })).statusCode).toBe(204);
+    }
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  const post = (from: TestSession, to: TestSession, payload: object) =>
+    app.inject({ method: 'POST', url: messagesUrl(to), headers: from.headers, payload });
+
+  async function write(from: TestSession, to: TestSession, text: string, replyToId?: string): Promise<MessageBody> {
+    const response = await post(from, to, { clientMessageId: randomUUID(), text, ...(replyToId ? { replyToId } : {}) });
+    expect(response.statusCode, response.body).toBe(201);
+    return response.json<{ message: MessageBody }>().message;
+  }
+
+  const edit = (from: TestSession, to: TestSession, messageId: string, text: unknown) =>
+    app.inject({ method: 'PATCH', url: `${messagesUrl(to)}/${messageId}`, headers: from.headers, payload: { text } });
+
+  const remove = (from: TestSession, to: TestSession, messageId: string) =>
+    app.inject({ method: 'DELETE', url: `${messagesUrl(to)}/${messageId}`, headers: from.headers });
+
+  async function history(viewer: TestSession, peer: TestSession): Promise<MessageBody[]> {
+    const response = await app.inject({ url: messagesUrl(peer), headers: viewer.headers });
+    expect(response.statusCode).toBe(200);
+    return response.json<{ messages: MessageBody[] }>().messages;
+  }
+
+  async function unread(session: TestSession): Promise<number> {
+    const response = await app.inject({ url: '/api/messages/unread-count', headers: session.headers });
+    return response.json<{ unreadCount: number }>().unreadCount;
+  }
+
+  it('répond à un message de la conversation, avec un extrait de 160 caractères du message cité', async () => {
+    const question = await write(bob, alice, `${'Tu viens samedi ? '.repeat(12)}Réponds vite.`);
+    const answer = await write(alice, bob, 'Oui', question.id.toUpperCase());
+
+    expect(answer).toEqual({
+      id: answer.id,
+      senderId: alice.playerId,
+      text: 'Oui',
+      createdAt: answer.createdAt,
+      editedAt: null,
+      deleted: false,
+      replyTo: {
+        id: question.id,
+        senderId: bob.playerId,
+        text: Array.from('Tu viens samedi ? '.repeat(12)).slice(0, 160).join(''),
+        deleted: false,
+      },
+    });
+    expect(question).toMatchObject({ editedAt: null, deleted: false, replyTo: null });
+    // Même forme dans l'historique, des deux côtés, et dans la boîte de réception.
+    expect(await history(bob, alice)).toEqual([question, answer].map((message) => (
+      message.senderId === bob.playerId ? { ...message, seen: false } : message
+    )));
+    const inbox = await app.inject({ url: '/api/messages/inbox', headers: bob.headers });
+    expect(inbox.json().conversations[0].lastMessage).toEqual(answer);
+
+    // `replyToId` absent ou null : un message ordinaire.
+    const plain = await post(alice, bob, { clientMessageId: randomUUID(), text: 'Sans réponse', replyToId: null });
+    expect(plain.statusCode).toBe(201);
+    expect(plain.json().message.replyTo).toBeNull();
+    expect((await post(alice, bob, { clientMessageId: randomUUID(), text: 'x', replyToId: 'pas-un-uuid' })).statusCode)
+      .toBe(400);
+  });
+
+  it('refuse une réponse à un message inconnu, d’une autre conversation ou supprimé (409 REPLY_UNAVAILABLE)', async () => {
+    const elsewhere = await write(camille, alice, 'Autre conversation');
+    const removed = await write(bob, alice, 'Bientôt supprimé');
+    expect((await remove(bob, alice, removed.id)).statusCode).toBe(204);
+
+    for (const replyToId of [randomUUID(), elsewhere.id, removed.id]) {
+      const response = await post(alice, bob, { clientMessageId: randomUUID(), text: 'Réponse', replyToId });
+      expect(response.statusCode).toBe(409);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.json()).toEqual(REPLY_UNAVAILABLE);
+    }
+    // Aucune réponse enregistrée, et le message supprimé n’apparaît plus.
+    expect(await history(alice, bob)).toEqual([]);
+  });
+
+  it('dédoublonne un réessai avec le même message cité, 409 pour une autre cible ou après une modification', async () => {
+    const question = await write(bob, alice, 'Tu viens ?');
+    const other = await write(bob, alice, 'Et Camille ?');
+    const submission = { clientMessageId: randomUUID(), text: 'Oui', replyToId: question.id };
+
+    const [first, retry] = await Promise.all([post(alice, bob, submission), post(alice, bob, submission)]);
+    expect([first.statusCode, retry.statusCode]).toEqual([201, 201]);
+    expect(retry.json()).toEqual(first.json());
+    expect((await post(alice, bob, { ...submission, replyToId: other.id })).statusCode).toBe(409);
+    expect((await post(alice, bob, { clientMessageId: submission.clientMessageId, text: 'Oui' })).statusCode).toBe(409);
+
+    // Modifié ou supprimé depuis : le réessai n'est plus le même message.
+    const sent = first.json<{ message: MessageBody }>().message;
+    expect((await edit(alice, bob, sent.id, 'Oui, à 9 h')).statusCode).toBe(200);
+    expect((await post(alice, bob, submission)).json()).toEqual({ error: 'Cet envoi est déjà associé à un autre message.' });
+    expect((await remove(alice, bob, sent.id)).statusCode).toBe(204);
+    expect((await post(alice, bob, { ...submission, text: 'Oui, à 9 h' })).statusCode).toBe(409);
+  });
+
+  it('modifie son message pendant 15 minutes, à sa place, puis refuse (409 EDIT_WINDOW_CLOSED)', async () => {
+    const first = await write(alice, bob, 'Rendez-vous à 9 h');
+    const second = await write(bob, alice, 'D’accord');
+
+    clockOffset = 14 * MINUTE;
+    const response = await edit(alice, bob, first.id, '  Rendez-vous à 10 h  ');
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    const edited = response.json<{ message: MessageBody }>().message;
+    expect(edited).toEqual({ ...first, text: 'Rendez-vous à 10 h', editedAt: edited.editedAt });
+    expect(Date.parse(edited.editedAt ?? '')).toBeGreaterThanOrEqual(Date.parse(first.createdAt) + 14 * MINUTE);
+    // Il garde sa place, et l'autre joueur lit le nouveau texte.
+    expect((await history(bob, alice)).map(({ id, text }) => [id, text])).toEqual([
+      [first.id, 'Rendez-vous à 10 h'],
+      [second.id, 'D’accord'],
+    ]);
+
+    // Même texte : 200 sans nouvelle heure de modification, même après le délai (réessai).
+    clockOffset = 20 * MINUTE;
+    const same = await edit(alice, bob, first.id, 'Rendez-vous à 10 h');
+    expect(same.statusCode).toBe(200);
+    expect(same.json().message.editedAt).toBe(edited.editedAt);
+    const late = await edit(alice, bob, first.id, 'Rendez-vous à 11 h');
+    expect(late.statusCode).toBe(409);
+    expect(late.json()).toEqual(EDIT_WINDOW_CLOSED);
+    clockOffset = 15 * MINUTE;
+    expect((await edit(alice, bob, first.id, 'Rendez-vous à 11 h')).json()).toEqual(EDIT_WINDOW_CLOSED);
+  });
+
+  it('ne modifie ni ne supprime que ses propres messages de cette conversation (404 MESSAGE_NOT_FOUND)', async () => {
+    const fromBob = await write(bob, alice, 'Message de Bob');
+    const fromCamille = await write(alice, camille, 'Message pour Camille');
+
+    for (const messageId of [fromBob.id, fromCamille.id, randomUUID()]) {
+      for (const response of [await edit(alice, bob, messageId, 'Piraté'), await remove(alice, bob, messageId)]) {
+        expect(response.statusCode).toBe(404);
+        expect(response.headers['cache-control']).toBe('no-store');
+        expect(response.json()).toEqual(MESSAGE_NOT_FOUND);
+      }
+    }
+    expect((await history(alice, bob))[0]).toMatchObject({ id: fromBob.id, text: 'Message de Bob', deleted: false });
+  });
+
+  it('contrôle la session, les identifiants, le texte, le joueur et le suivi réciproque', async () => {
+    const mine = await write(alice, bob, 'Salut');
+    const url = `${messagesUrl(bob)}/${mine.id}`;
+    expect((await app.inject({ method: 'PATCH', url, payload: { text: 'x' } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'DELETE', url })).statusCode).toBe(401);
+
+    const invalidParams = { error: 'Paramètres de conversation invalides.' };
+    expect((await edit(alice, bob, 'pas-un-uuid', 'x')).json()).toEqual(invalidParams);
+    expect((await remove(alice, bob, 'pas-un-uuid')).json()).toEqual(invalidParams);
+    const invalidText = { error: 'Le message doit contenir entre 1 et 2 000 caractères.' };
+    for (const text of ['   ', 'x'.repeat(2001), 42]) {
+      const response = await edit(alice, bob, mine.id, text);
+      expect([response.statusCode, response.json()]).toEqual([400, invalidText]);
+    }
+    const extra = await app.inject({
+      method: 'PATCH', url, headers: alice.headers, payload: { text: 'x', clientMessageId: randomUUID() },
+    });
+    expect(extra.statusCode).toBe(400);
+
+    const stranger = { ...bob, playerId: randomUUID() };
+    expect((await edit(alice, stranger, mine.id, 'x')).json()).toEqual({ error: 'Joueur introuvable.' });
+    expect((await remove(alice, stranger, mine.id)).statusCode).toBe(404);
+
+    await app.inject({ method: 'DELETE', url: profileUrl(bob), headers: alice.headers });
+    const forbidden = { error: 'Il faut vous suivre mutuellement pour discuter.' };
+    expect([(await edit(alice, bob, mine.id, 'x')).statusCode, (await edit(alice, bob, mine.id, 'x')).json()])
+      .toEqual([403, forbidden]);
+    expect((await remove(alice, bob, mine.id)).statusCode).toBe(403);
+  });
+
+  it('supprime pour tout le monde, de façon idempotente et sans trace dans l’historique ni la boîte', async () => {
+    const question = await write(bob, alice, 'Tu viens ?');
+    const answer = await write(alice, bob, 'Oui', question.id);
+    clockOffset = 5 * MINUTE;
+    expect((await edit(alice, bob, answer.id, 'Oui, à 9 h')).statusCode).toBe(200);
+
+    // Sans limite de temps, et deux fois de suite.
+    clockOffset = 48 * 60 * MINUTE;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const response = await remove(alice, bob, answer.id);
+      expect(response.statusCode).toBe(204);
+      expect(response.body).toBe('');
+      expect(response.headers['cache-control']).toBe('no-store');
+    }
+
+    // Comme sur Instagram, le message disparaît : la boîte reprend le message précédent.
+    expect(await history(bob, alice)).toEqual([{ ...question, seen: false }]);
+    expect(await history(alice, bob)).toEqual([question]);
+    const inbox = await app.inject({ url: '/api/messages/inbox', headers: bob.headers });
+    expect(inbox.json().conversations[0].lastMessage).toEqual(question);
+
+    const response = await edit(alice, bob, answer.id, 'Finalement non');
+    expect([response.statusCode, response.json()]).toEqual([409, MESSAGE_DELETED]);
+
+    // Une réponse au message supprimé le montre supprimé, sans texte.
+    const reply = await write(bob, alice, 'Tu es sûre ?', question.id);
+    expect((await remove(bob, alice, question.id)).statusCode).toBe(204);
+    expect((await history(alice, bob)).find(({ id }) => id === reply.id)?.replyTo).toEqual({
+      id: question.id,
+      senderId: bob.playerId,
+      text: null,
+      deleted: true,
+    });
+  });
+
+  it('pagine depuis un repère supprimé et retire de la boîte une conversation toute supprimée', async () => {
+    const first = await write(alice, bob, 'Premier');
+    const second = await write(alice, bob, 'Second');
+    const third = await write(alice, bob, 'Troisième');
+    const newest = await app.inject({ url: `${messagesUrl(bob)}?limit=1`, headers: alice.headers });
+    expect(newest.json().nextCursor).toBe(third.id);
+
+    // Le plus ancien message chargé est supprimé avant « Messages précédents ».
+    expect((await remove(alice, bob, third.id)).statusCode).toBe(204);
+    expect((await remove(alice, bob, second.id)).statusCode).toBe(204);
+    const previous = await app.inject({
+      url: `${messagesUrl(bob)}?before=${third.id}`, headers: alice.headers,
+    });
+    expect(previous.json()).toEqual({ messages: [{ ...first, seen: false }], nextCursor: null });
+
+    expect((await remove(alice, bob, first.id)).statusCode).toBe(204);
+    expect(await history(bob, alice)).toEqual([]);
+    const inbox = await app.inject({ url: '/api/messages/inbox', headers: bob.headers });
+    expect(inbox.json().conversations).toEqual([]);
+  });
+
+  it('ne compte plus un message supprimé avant d’être lu', async () => {
+    const first = await write(alice, bob, 'Premier');
+    await write(alice, bob, 'Second');
+    expect(await unread(bob)).toBe(2);
+
+    expect((await remove(alice, bob, first.id)).statusCode).toBe(204);
+    expect(await unread(bob)).toBe(1);
+    const inbox = await app.inject({ url: '/api/messages/inbox', headers: bob.headers });
+    expect(inbox.json().conversations[0].unreadCount).toBe(1);
   });
 });

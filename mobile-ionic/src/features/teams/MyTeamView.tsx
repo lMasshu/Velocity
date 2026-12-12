@@ -221,7 +221,6 @@ export default function MyTeamView({
           onChange={selectSection}
           idPrefix={tabsId}
           label="Sections de mon équipe"
-          showAllLabels
         />
       </div>
       <div {...sectionPanel("classement")}>

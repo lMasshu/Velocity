@@ -22,6 +22,7 @@ import {
 } from "./passwordResetLink";
 import { LegalConsent } from "../../components/LegalLinks";
 import "./AuthPage.css";
+import { segmentStyle } from "../../components/segmentIndicator";
 
 const GoogleLogo: React.FC = () => (
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -278,7 +279,9 @@ const AuthPage: React.FC<{
               className="sq-auth-switch"
               role="tablist"
               aria-label="Connexion ou inscription"
+              style={segmentStyle(2, isRegister ? 1 : 0)}
             >
+              <span className="sq-segment-indicator" aria-hidden="true" />
               <button
                 type="button"
                 role="tab"

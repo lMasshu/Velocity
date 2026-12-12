@@ -12,39 +12,104 @@
   gap: 8px;
   pointer-events: none;
 }
+
+/* Icône d'état, message, action en vrai bouton, fermeture : tout se touche au pouce. */
 .sq-toast {
   display: flex;
   gap: 12px;
   align-items: center;
-  padding: 12px;
-  border-radius: 12px;
+  min-height: 56px;
+  padding: 6px 6px 6px 16px;
+  border-radius: var(--sq-radius-md, 12px);
   background: var(--sq-surface-card, #fff);
   color: var(--sq-text-main, #111827);
   border: 1px solid var(--sq-border, #9ca3af);
-  box-shadow: 0 4px 20px #0003;
+  box-shadow: 0 8px 24px #0004;
   pointer-events: auto;
+  touch-action: pan-y;
+  user-select: none;
   animation: sq-reveal-mask 200ms ease-out;
+  transition:
+    transform 200ms ease-out,
+    opacity 200ms ease-out;
 }
+
+/* Pendant le glissement, la notification suit le doigt sans retard. */
+.sq-toast.is-swiping {
+  transition: none;
+}
+
 /* Une réussite pulse, une erreur ne fait rien de plus. */
 .sq-toast-success {
   animation:
     sq-reveal-mask 200ms ease-out,
     sq-confirm-pulse 320ms 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.sq-toast > span {
-  flex: 1;
+
+.sq-toast-icon {
+  flex: none;
+  font-size: 1.4rem;
+  color: var(--sq-text-secondary);
 }
+
+.sq-toast-success .sq-toast-icon {
+  color: var(--sq-accent-text);
+}
+
+.sq-toast-error .sq-toast-icon {
+  color: var(--ion-color-danger, #b91c1c);
+}
+
+.sq-toast-message {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.92rem;
+  line-height: 1.35;
+}
+
 .sq-toast button {
-  min-height: 44px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 44px;
+  min-height: 44px;
+  margin: 0;
   color: inherit;
   background: transparent;
   border: 0;
-  text-decoration: underline;
+  border-radius: var(--sq-radius-md, 12px);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
+
+.sq-toast button:active {
+  background: var(--sq-surface-muted);
+}
+
+/* Action (Annuler, Ouvrir…) : texte vert en gras, sans soulignement. */
+.sq-toast-action {
+  padding: 0 12px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--sq-accent-text) !important;
+}
+
+.sq-toast-close {
+  font-size: 1.25rem;
+  color: var(--sq-text-secondary) !important;
+}
+
 .sq-toast-error {
   border-inline-start: 4px solid var(--ion-color-danger, #b91c1c);
 }
+
 .sq-toast-stack[hidden] {
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-toast {
+    transition: none;
+  }
 }

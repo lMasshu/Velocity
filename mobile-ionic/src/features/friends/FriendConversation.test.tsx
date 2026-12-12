@@ -13,7 +13,15 @@ import {
   type PrivateMessageDto,
   type PublicPlayerDto,
 } from "../../services/apiClient";
+import { fakeMessageEvents } from "../../test/fakeMessageEvents";
 import FriendConversation from "./FriendConversation";
+
+// Feuille d'actions et alerte Ionic rendues simplement (src/test/ionicOverlays.tsx).
+vi.mock("@ionic/react", async (importOriginal) =>
+  (await import("../../test/ionicOverlays")).withSimpleOverlays(
+    await importOriginal<typeof import("@ionic/react")>(),
+  ),
+);
 
 const peer: PublicPlayerDto = {
   id: "lea",
@@ -27,12 +35,18 @@ const first: PrivateMessageDto = {
   senderId: "moi",
   text: "Sortie samedi ?",
   createdAt: "2026-11-30T10:00:00.000Z",
+  editedAt: null,
+  deleted: false,
+  replyTo: null,
 };
 const second: PrivateMessageDto = {
   id: "second",
   senderId: peer.id,
   text: "Oui, au parc !",
   createdAt: "2026-11-30T10:01:00.000Z",
+  editedAt: null,
+  deleted: false,
+  replyTo: null,
 };
 
 beforeEach(() => {
@@ -93,6 +107,9 @@ describe("conversation individuelle", () => {
       senderId,
       text,
       createdAt: date.toISOString(),
+      editedAt: null,
+      deleted: false,
+      replyTo: null,
     });
     const on30 = (hour: number, minute: number) =>
       new Date(2026, 10, 30, hour, minute);
@@ -165,6 +182,9 @@ describe("conversation individuelle", () => {
       senderId: "moi",
       text,
       createdAt: new Date(2026, 11, 11, 15, minute, second).toISOString(),
+      editedAt: null,
+      deleted: false,
+      replyTo: null,
     });
     vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
       messages: [
@@ -204,6 +224,9 @@ describe("conversation individuelle", () => {
       senderId: "moi",
       text,
       createdAt: new Date(2026, 11, 11, hour, minute, second).toISOString(),
+      editedAt: null,
+      deleted: false,
+      replyTo: null,
     });
     const messages = [
       at("hello", 15, 45, 29),
@@ -249,6 +272,9 @@ describe("conversation individuelle", () => {
       senderId: "moi",
       text: "Départ à 9 h ?",
       createdAt: "2026-11-30T10:00:30.000Z",
+      editedAt: null,
+      deleted: false,
+      replyTo: null,
     };
     // Rangs des messages sous lesquels « Vu » s’affiche.
     const show = async (messages: PrivateMessageDto[]) => {
@@ -300,6 +326,86 @@ describe("conversation individuelle", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("quand le clavier s’ouvre", () => {
+    /** Zone des messages aux dimensions réglables, et son ResizeObserver déclenché à la main. */
+    async function renderResizableHistory() {
+      const resizeCallbacks: ResizeObserverCallback[] = [];
+      const observed: Element[] = [];
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(callback: ResizeObserverCallback) {
+            resizeCallbacks.push(callback);
+          }
+          observe(element: Element) {
+            observed.push(element);
+          }
+          disconnect() {}
+        },
+      );
+      vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+        messages: [first, second],
+        nextCursor: null,
+      });
+      render(<FriendConversation myId="moi" peer={peer} />);
+      const list = await screen.findByRole("list", {
+        name: "Messages de la conversation",
+      });
+      const scroller = list.parentElement as HTMLElement;
+      await waitFor(() => expect(observed).toContain(scroller));
+      const size = { scrollHeight: 1000, clientHeight: 400, scrollTop: 600 };
+      Object.defineProperty(scroller, "scrollHeight", {
+        configurable: true,
+        get: () => size.scrollHeight,
+      });
+      Object.defineProperty(scroller, "clientHeight", {
+        configurable: true,
+        get: () => size.clientHeight,
+      });
+      Object.defineProperty(scroller, "scrollTop", {
+        configurable: true,
+        get: () => size.scrollTop,
+        set: (value: number) => {
+          size.scrollTop = value;
+        },
+      });
+      const resize = (clientHeight: number) => {
+        size.clientHeight = clientHeight;
+        act(() =>
+          resizeCallbacks.forEach((callback) =>
+            callback([], {} as ResizeObserver),
+          ),
+        );
+      };
+      return { scroller, size, resize };
+    }
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("garde les derniers messages visibles", async () => {
+      const { size, resize } = await renderResizableHistory();
+
+      // Le clavier rétrécit la zone de 150 px sans changer sa position de défilement.
+      resize(250);
+
+      expect(size.scrollTop).toBe(size.scrollHeight);
+      expect(
+        screen.queryByRole("button", { name: "Derniers messages" }),
+      ).toBeNull();
+    });
+
+    it("laisse en place un historique remonté par le joueur", async () => {
+      const { scroller, size, resize } = await renderResizableHistory();
+      size.scrollTop = 100;
+      fireEvent.scroll(scroller);
+      await screen.findByRole("button", { name: "Derniers messages" });
+
+      resize(250);
+
+      expect(size.scrollTop).toBe(100);
+    });
   });
 
   it("bloque un message vide et réessaie après une panne avec le même identifiant", async () => {
@@ -359,13 +465,90 @@ describe("conversation individuelle", () => {
       expect.any(AbortSignal),
     );
     expect(input).toHaveFocus();
-    // Pendant l'envoi : lecture seule, jamais désactivé (le clavier mobile se refermerait).
-    expect(input).toHaveAttribute("readonly");
+    // Pendant l'envoi, le champ reste modifiable : désactivé, il perdrait le focus, et en
+    // lecture seule, Chrome pour Android referme quand même le clavier.
+    expect(input).not.toHaveAttribute("readonly");
     expect(input).not.toBeDisabled();
 
     confirmSend();
     await waitFor(() => expect(input).toHaveValue(""));
     expect(input).toHaveFocus();
+  });
+
+  it("garde le texte tapé pendant l’envoi pour le message suivant", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+    });
+    let confirmSend: () => void = () => undefined;
+    vi.spyOn(apiClient, "sendPrivateMessage").mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          confirmSend = resolve;
+        }),
+    );
+    render(<FriendConversation myId="moi" peer={peer} />);
+    const input = await screen.findByRole("textbox", { name: "Ton message" });
+    fireEvent.change(input, { target: { value: first.text } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    fireEvent.change(input, { target: { value: `${first.text} Et toi ?` } });
+    confirmSend();
+
+    await waitFor(() => expect(input).toHaveValue("Et toi ?"));
+  });
+
+  it("ne renvoie pas l’ancien texte quand il a changé pendant un envoi en échec", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+    });
+    let failSend: () => void = () => undefined;
+    const send = vi
+      .spyOn(apiClient, "sendPrivateMessage")
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((_, reject) => {
+            failSend = () => reject(new TypeError("réseau inaccessible"));
+          }),
+      )
+      .mockResolvedValueOnce(undefined);
+    render(<FriendConversation myId="moi" peer={peer} />);
+    const input = await screen.findByRole("textbox", { name: "Ton message" });
+    fireEvent.change(input, { target: { value: first.text } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.change(input, { target: { value: "Autre chose" } });
+    failSend();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Message non confirmé",
+    );
+
+    // Le texte affiché a changé : il part comme un nouveau message, pas en relance du premier.
+    expect(input).toHaveValue("Autre chose");
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls[1][1]).toEqual({
+      clientMessageId: expect.any(String),
+      text: "Autre chose",
+    });
+    expect(send.mock.calls[1][1].clientMessageId).not.toBe(
+      send.mock.calls[0][1].clientMessageId,
+    );
+  });
+
+  it("garde le focus dans le champ quand on touche le bouton d’envoi", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+    });
+    render(<FriendConversation myId="moi" peer={peer} />);
+    const input = await screen.findByRole("textbox", { name: "Ton message" });
+    fireEvent.change(input, { target: { value: first.text } });
+
+    // Sans action par défaut, le toucher ne déplace pas le focus : le clavier reste ouvert.
+    expect(
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Envoyer" })),
+    ).toBe(false);
   });
 
   it("garde Maj+Entrée et la saisie composée pour écrire", async () => {
@@ -525,5 +708,189 @@ describe("conversation individuelle", () => {
 
     expect(screen.getByText(second.text)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("réponses, modification et suppression 1 à 1", () => {
+  const recent = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000).toISOString();
+  const mine: PrivateMessageDto = {
+    ...first,
+    text: "Départ à 9 h",
+    createdAt: recent(2),
+  };
+  const reply: PrivateMessageDto = {
+    ...second,
+    text: "Parfait",
+    createdAt: recent(1),
+    editedAt: recent(1),
+    replyTo: { id: mine.id, senderId: "moi", text: mine.text, deleted: false },
+  };
+
+  function openMenu(text: string) {
+    fireEvent.contextMenu(screen.getByRole("button", { name: text }));
+    return screen.getByRole("dialog", { name: "Options du message" });
+  }
+
+  it("cite le message, signale la modification au-dessus de la bulle et cache un message supprimé", async () => {
+    const deleted: PrivateMessageDto = {
+      ...second,
+      id: "supprime",
+      text: "Message supprimé",
+      createdAt: recent(0),
+      deleted: true,
+    };
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [mine, reply, deleted],
+      nextCursor: null,
+    });
+    render(<FriendConversation myId="moi" peer={peer} />);
+
+    const line = (
+      await screen.findByRole("button", { name: "Parfait" })
+    ).closest("li");
+    expect(line).toHaveTextContent(`${peer.username} t’a répondu`);
+    expect(line).toHaveTextContent("Départ à 9 h");
+    // Comme sur Instagram, « Modifié » est au-dessus de la bulle.
+    const edited = within(line as HTMLElement).getByText("Modifié");
+    expect(
+      edited.compareDocumentPosition(
+        screen.getByRole("button", { name: "Parfait" }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // Un message supprimé renvoyé par une API antérieure n’est pas affiché.
+    expect(screen.queryByText("Message supprimé")).not.toBeInTheDocument();
+  });
+
+  it("envoie une réponse avec la cible choisie", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [mine, reply],
+      nextCursor: null,
+    });
+    const send = vi
+      .spyOn(apiClient, "sendPrivateMessage")
+      .mockResolvedValue(undefined);
+    render(<FriendConversation myId="moi" peer={peer} />);
+    await screen.findByRole("button", { name: "Parfait" });
+
+    fireEvent.click(
+      within(openMenu("Parfait")).getByRole("button", { name: "Répondre" }),
+    );
+    expect(screen.getByText(`Réponse à ${peer.username}`)).toBeInTheDocument();
+    const input = screen.getByRole("textbox", { name: "Ton message" });
+    fireEvent.change(input, { target: { value: "À samedi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith(
+        peer.id,
+        expect.objectContaining({ text: "À samedi", replyToId: reply.id }),
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
+  it("garde la conversation ouverte quand le message à supprimer a disparu", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [mine],
+      nextCursor: null,
+    });
+    const remove = vi
+      .spyOn(apiClient, "deletePrivateMessage")
+      .mockRejectedValue(
+        new ApiError("Message introuvable.", 404, "MESSAGE_NOT_FOUND"),
+      );
+    render(<FriendConversation myId="moi" peer={peer} />);
+    await screen.findByRole("button", { name: mine.text });
+
+    fireEvent.click(
+      within(openMenu(mine.text)).getByRole("button", {
+        name: "Supprimer pour tout le monde",
+      }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Supprimer",
+      }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Ce message n’existe plus.",
+    );
+    expect(remove).toHaveBeenCalledWith(
+      peer.id,
+      mine.id,
+      expect.any(AbortSignal),
+    );
+    expect(
+      screen.getByRole("textbox", { name: "Ton message" }),
+    ).toBeInTheDocument();
+  });
+
+  it("ferme la conversation si le suivi a été retiré pendant une modification", async () => {
+    vi.spyOn(apiClient, "getPrivateMessages").mockResolvedValue({
+      messages: [mine],
+      nextCursor: null,
+    });
+    const edit = vi
+      .spyOn(apiClient, "editPrivateMessage")
+      .mockRejectedValue(new ApiError("Accès refusé", 403));
+    render(<FriendConversation myId="moi" peer={peer} />);
+    await screen.findByRole("button", { name: mine.text });
+
+    fireEvent.click(
+      within(openMenu(mine.text)).getByRole("button", { name: "Modifier" }),
+    );
+    const input = screen.getByRole("textbox", { name: "Ton message" });
+    fireEvent.change(input, { target: { value: "Départ à 10 h" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enregistrer la modification" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "suivre mutuellement",
+      ),
+    );
+    expect(edit).toHaveBeenCalledWith(
+      peer.id,
+      mine.id,
+      "Départ à 10 h",
+      expect.any(AbortSignal),
+    );
+  });
+});
+
+describe("conversation individuelle en temps réel", () => {
+  const LEA_ID = "1c9e8f2a-6b3d-4c1e-9f7a-2d5b8e0c3a71";
+  const lea: PublicPlayerDto = { ...peer, id: LEA_ID };
+
+  it("relit sur un signal de Léa, affiche « Léa écrit… » et signale ma saisie", async () => {
+    const feed = fakeMessageEvents();
+    const load = vi
+      .spyOn(apiClient, "getPrivateMessages")
+      .mockResolvedValue({ messages: [first], nextCursor: null });
+    const sendTyping = vi
+      .spyOn(apiClient, "sendPrivateTyping")
+      .mockResolvedValue(undefined);
+    render(
+      <feed.Provider connected>
+        <FriendConversation myId="moi" peer={lea} />
+      </feed.Provider>,
+    );
+    await screen.findByText("Sortie samedi ?");
+
+    feed.emit({ type: "typing", groupId: LEA_ID, playerId: LEA_ID });
+    expect(screen.queryByText("Léa écrit…")).not.toBeInTheDocument();
+    feed.emit({ type: "typing", peerId: LEA_ID });
+    expect(screen.getByText("Léa écrit…")).toBeInTheDocument();
+
+    feed.emit({ type: "conversation", peerId: LEA_ID });
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Ton message" }), {
+      target: { value: "Salut" },
+    });
+    expect(sendTyping).toHaveBeenCalledWith(LEA_ID, expect.any(AbortSignal));
   });
 });

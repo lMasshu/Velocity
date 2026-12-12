@@ -44,22 +44,12 @@ describe("ProfileTabs", () => {
     );
   });
 
-  it("n'affiche le nom que sous l'onglet actif, sans le retirer aux lecteurs d'écran", () => {
+  it("affiche le nom de chaque onglet", () => {
     render(<Harness />);
 
-    expect(screen.getByText("Statistiques")).not.toHaveClass(
-      "sq-visually-hidden",
-    );
-    expect(screen.getByText("Activités")).toHaveClass("sq-visually-hidden");
-    expect(screen.getByRole("tab", { name: "Activités" })).toHaveAttribute(
-      "title",
-      "Activités",
-    );
-
-    fireEvent.click(screen.getByRole("tab", { name: "Activités" }));
-
-    expect(screen.getByText("Activités")).not.toHaveClass("sq-visually-hidden");
-    expect(screen.getByText("Statistiques")).toHaveClass("sq-visually-hidden");
+    expect(screen.getByText("Statistiques")).toBeVisible();
+    expect(screen.getByText("Activités")).toBeVisible();
+    expect(screen.getByText("Accomplissements")).toBeVisible();
   });
 
   it("change d'onglet au clic", () => {

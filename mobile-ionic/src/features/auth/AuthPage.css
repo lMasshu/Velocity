@@ -57,6 +57,9 @@
 }
 
 .sq-auth-switch {
+  --sq-seg-bg: var(--sq-surface-card);
+  --sq-seg-shadow: var(--sq-shadow-sm);
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
@@ -78,8 +81,6 @@
 
 .sq-auth-switch button.is-active {
   color: var(--sq-text-main);
-  background: var(--sq-surface-card);
-  box-shadow: var(--sq-shadow-sm);
 }
 
 .sq-auth-title {
@@ -418,38 +419,24 @@
 .sq-password-meter-badge {
   font-size: 0.75rem;
   font-weight: 700;
-  padding: 4px 8px;
-  border-radius: 9999px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
 .sq-password-meter-badge.sq-strength-weak {
   color: var(--ion-color-danger, #ef4444);
-  background: color-mix(
-    in srgb,
-    var(--ion-color-danger, #ef4444) 15%,
-    transparent
-  );
 }
 
 .sq-password-meter-badge.sq-strength-fair {
   color: #f59e0b;
-  background: color-mix(in srgb, #f59e0b 15%, transparent);
 }
 
 .sq-password-meter-badge.sq-strength-good {
   color: #84cc16;
-  background: color-mix(in srgb, #84cc16 15%, transparent);
 }
 
 .sq-password-meter-badge.sq-strength-strong {
   color: var(--sq-green-athletic, #65a30d);
-  background: color-mix(
-    in srgb,
-    var(--sq-green-athletic, #65a30d) 20%,
-    transparent
-  );
 }
 
 .sq-password-meter-track {

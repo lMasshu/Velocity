@@ -14,29 +14,39 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@ionic/react", () => ({
+  // Comme Ionic, le texte d’aide est hors du libellé et décrit l’interrupteur.
   IonToggle: ({
     children,
     checked,
     disabled,
+    helperText,
     onIonChange,
   }: {
     children: string;
     checked: boolean;
     disabled: boolean;
+    helperText?: string;
     onIonChange: (event: { detail: { checked: boolean } }) => void;
-  }) => (
-    <label>
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) =>
-          onIonChange({ detail: { checked: event.target.checked } })
-        }
-      />
-      {children}
-    </label>
-  ),
+  }) => {
+    const helperId = `aide-${children.replace(/\W+/g, "-")}`;
+    return (
+      <>
+        <label>
+          <input
+            type="checkbox"
+            checked={checked}
+            disabled={disabled}
+            aria-describedby={helperText ? helperId : undefined}
+            onChange={(event) =>
+              onIonChange({ detail: { checked: event.target.checked } })
+            }
+          />
+          {children}
+        </label>
+        {helperText && <span id={helperId}>{helperText}</span>}
+      </>
+    );
+  },
 }));
 
 vi.mock("../../services/androidPush", () => ({
@@ -70,6 +80,7 @@ beforeEach(() => {
     quests: false,
     raids: false,
     messageSender: false,
+    messageContent: false,
   });
   let consent = "";
   mocks.readState.mockImplementation(async () => ({
@@ -90,7 +101,7 @@ it("enregistre le choix d’afficher l’expéditeur sans redemander la permissi
   render(<PushSettingsSection playerId="player" />);
   await screen.findByRole("button", { name: "Activer sur cet appareil" });
   const toggle = screen.getByRole("checkbox", {
-    name: "Afficher le nom de l’expéditeur",
+    name: "Nom de l’expéditeur",
   });
   expect(toggle).not.toBeChecked();
   fireEvent.click(toggle);
@@ -98,6 +109,47 @@ it("enregistre le choix d’afficher l’expéditeur sans redemander la permissi
     expect(mocks.preferences).toHaveBeenCalledWith({ messageSender: true }),
   );
   expect(mocks.permission).not.toHaveBeenCalled();
+});
+
+it("n’active le contenu des messages qu’avec le nom de l’expéditeur", async () => {
+  render(<PushSettingsSection playerId="player" />);
+  await screen.findByRole("button", { name: "Activer sur cet appareil" });
+  const content = screen.getByRole("checkbox", {
+    name: "Contenu des messages",
+  });
+  expect(content).not.toBeChecked();
+  expect(content).toBeDisabled();
+  expect(
+    screen.getByRole("group", { name: "Aperçu des messages" }),
+  ).toContainElement(content);
+  expect(content).toHaveAccessibleDescription(
+    "La notification montre tes messages non lus.",
+  );
+
+  mocks.preferences.mockResolvedValueOnce({
+    messages: true,
+    quests: false,
+    raids: false,
+    messageSender: true,
+    messageContent: false,
+  });
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Nom de l’expéditeur" }),
+  );
+  await waitFor(() => expect(content).toBeEnabled());
+
+  mocks.preferences.mockResolvedValueOnce({
+    messages: true,
+    quests: false,
+    raids: false,
+    messageSender: true,
+    messageContent: true,
+  });
+  fireEvent.click(content);
+  await waitFor(() => expect(content).toBeChecked());
+  expect(mocks.preferences).toHaveBeenLastCalledWith({ messageContent: true });
+  expect(mocks.permission).not.toHaveBeenCalled();
+  expect(mocks.sync).not.toHaveBeenCalled();
 });
 
 it("attend le geste d’activation et explique le refus Android", async () => {

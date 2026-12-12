@@ -139,6 +139,8 @@
 
 .friend-chat-scroll {
   flex: 1;
+  /* Une bulle glissée vers la droite ne doit pas faire apparaître de défilement horizontal. */
+  overflow-x: hidden;
   overflow-y: auto;
   min-height: 0;
   overflow-anchor: none;
@@ -198,11 +200,35 @@
 }
 
 .friend-chat-message-copy {
+  position: relative;
   display: grid;
   justify-items: start;
   max-width: min(80%, 53ch);
   min-width: 0;
   gap: 4px;
+  /* Le navigateur garde le défilement vertical ; le glissement horizontal répond. */
+  touch-action: pan-y;
+  transform: translateX(var(--friend-chat-swipe, 0px));
+}
+
+.friend-chat-swipe-release .friend-chat-message-copy {
+  transition: transform 180ms ease-out;
+}
+
+/* Flèche de réponse révélée à gauche de la bulle pendant le glissement. */
+.friend-chat-swipe-hint {
+  position: absolute;
+  inset-inline-start: -36px;
+  inset-block-end: 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--sq-surface-card);
+  color: var(--sq-text-secondary);
+  opacity: var(--friend-chat-swipe-progress, 0);
+  pointer-events: none;
 }
 
 .friend-chat-message[data-message-side="own"] .friend-chat-message-copy {
@@ -210,6 +236,10 @@
 }
 
 .friend-chat-bubble {
+  /* L'appui long ouvre le menu du message : ni sélection ni menu natif du navigateur. */
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
   padding: 8px 12px;
   margin: 0;
   max-width: 100%;
@@ -249,11 +279,96 @@
   border-end-end-radius: 4px;
 }
 
+.friend-chat-bubble[data-message-actions]:focus-visible {
+  outline: 2px solid var(--sq-color-primary);
+  outline-offset: 2px;
+}
+
+/* Message cité au-dessus d'une réponse, en retrait, comme sur Instagram. */
+.friend-chat-quote {
+  display: grid;
+  gap: 2px;
+  max-width: 100%;
+  min-width: 0;
+  margin-bottom: -2px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: var(--sq-surface-card);
+  color: var(--sq-text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.friend-chat-quote-link {
+  cursor: pointer;
+}
+
+.friend-chat-quote-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.friend-chat-quote-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.friend-chat-quote[data-quote-state="deleted"] .friend-chat-quote-text,
+.friend-chat-quote[data-quote-state="unavailable"] .friend-chat-quote-text {
+  font-style: italic;
+}
+
+/* « Modifié » au-dessus de la bulle, aligné sur son texte, comme sur Instagram. */
+.friend-chat-edited {
+  margin-bottom: -2px;
+  padding-inline: 12px;
+  color: var(--sq-text-secondary);
+  font-size: 0.72rem;
+}
+
+/* Message cité retrouvé : anneau bref autour de sa bulle. */
+.friend-chat-message-highlight .friend-chat-bubble {
+  box-shadow: 0 0 0 3px var(--sq-color-primary);
+  transition: box-shadow 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .friend-chat-swipe-release .friend-chat-message-copy,
+  .friend-chat-message-highlight .friend-chat-bubble {
+    transition: none;
+  }
+}
+
 .friend-chat-seen {
   padding-inline: 4px;
   color: var(--sq-text-secondary);
   font-size: 0.72rem;
   font-weight: 600;
+}
+
+/* Groupe : pseudo de l’auteur au-dessus de la première bulle reçue de chaque groupe. */
+.friend-chat-author {
+  padding-inline: 12px;
+  color: var(--sq-text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Groupe : arrivée, départ ou renommage, centré et sans bulle. */
+.friend-chat-event {
+  align-self: center;
+  max-width: min(100%, 36rem);
+  margin: 6px 0 12px;
+  color: var(--sq-text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .friend-chat-compose {
@@ -263,6 +378,55 @@
   padding: 8px clamp(12px, 4vw, 32px) max(8px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--sq-border);
   background: var(--sq-bg-base);
+}
+
+/* Bandeau de réponse ou de modification, au-dessus du champ. */
+.friend-chat-compose-context {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--sq-color-primary);
+}
+
+.friend-chat-compose-context-copy {
+  min-width: 0;
+}
+
+.friend-chat-compose-context-copy p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.friend-chat-compose-context-title {
+  color: var(--sq-text-main);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.friend-chat-compose-context-text {
+  color: var(--sq-text-secondary);
+  font-size: 0.8rem;
+}
+
+.friend-chat-compose-context-cancel {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sq-text-secondary);
+  font-size: 1.25rem;
+}
+
+.friend-chat-compose-context-cancel:focus-visible {
+  outline: 2px solid var(--sq-color-primary);
+  outline-offset: 2px;
 }
 
 .friend-chat-compose-row {

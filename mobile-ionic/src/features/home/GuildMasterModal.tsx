@@ -137,14 +137,14 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
                 Pour que le Coach analyse tes kilomètres, prépare tes bilans et
                 suive tes objectifs, active-le dans tes paramètres.
               </p>
-              <IonButton
-                expand="block"
+              <button
+                type="button"
                 onClick={handleGoToSettings}
-                className="coach-settings-btn"
+                className="sq-button-primary coach-settings-btn"
               >
-                <IonIcon icon={settingsOutline} slot="start" />
+                <IonIcon icon={settingsOutline} aria-hidden="true" />
                 Ouvrir les Paramètres
-              </IonButton>
+              </button>
             </div>
           ) : isReportLoading ? (
             <div className="coach-loading-pane">
@@ -156,10 +156,14 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
               <IonIcon icon={warningOutline} className="coach-warning-icon" />
               <h3>Bilan indisponible</h3>
               <p>{reportError}</p>
-              <IonButton fill="outline" onClick={loadWeeklyReport}>
-                <IonIcon icon={refreshOutline} slot="start" />
+              <button
+                type="button"
+                className="sq-button-secondary"
+                onClick={loadWeeklyReport}
+              >
+                <IonIcon icon={refreshOutline} aria-hidden="true" />
                 Réessayer
-              </IonButton>
+              </button>
             </div>
           ) : report ? (
             <div className="coach-report-container">
@@ -305,9 +309,13 @@ const GuildMasterModal: React.FC<GuildMasterModalProps> = ({
           ) : (
             <div className="coach-empty-card">
               <p>Aucun bilan disponible pour cette semaine.</p>
-              <IonButton fill="outline" onClick={loadWeeklyReport}>
+              <button
+                type="button"
+                className="sq-button-primary"
+                onClick={loadWeeklyReport}
+              >
                 Générer le bilan
-              </IonButton>
+              </button>
             </div>
           )}
         </div>

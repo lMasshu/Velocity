@@ -10,6 +10,8 @@ import {
   canSeeActivities,
   visibleProfileDetails,
 } from '../../core/services/profileVisibility.js';
+import type { GroupChatService } from '../../core/services/groupChatService.js';
+import type { MessageSignals } from '../../core/services/messageSignals.js';
 import type { AchievementRepository } from '../../core/ports/achievementRepository.js';
 import type { RewardRepository } from '../../core/ports/rewardRepository.js';
 import { equippedBannerView } from '../../core/services/rewards.js';
@@ -20,6 +22,15 @@ import type { IPrivateMessageRepository } from '../../core/ports/privateMessageR
 import type { ISocialRepository } from '../../core/ports/socialRepository.js';
 import type { TeamService } from '../../core/services/teamService.js';
 import type { createInboxCursor } from './inboxCursor.js';
+import { TYPING_RATE_LIMIT } from './messageEventsRoutes.js';
+import { perPlayerLimit } from './teamRoutes.js';
+import {
+  EDIT_WINDOW_CLOSED_REPLY,
+  MESSAGE_DELETED_REPLY,
+  MESSAGE_NOT_FOUND_REPLY,
+  REPLY_UNAVAILABLE_REPLY,
+  type MessageRefusalReply,
+} from './messageRefusals.js';
 
 const identifier = z.string().uuid().transform((value) => value.toLowerCase());
 const paramsSchema = z.object({ id: identifier });
@@ -29,14 +40,26 @@ const pageSchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(50).default(30),
 });
 const inboxPageSchema = pageSchema.extend({ before: z.string().max(80).optional() });
+const messageText = z.string().trim().min(1).max(2000).refine((text) => !text.includes('\0'));
 const messageSchema = z.strictObject({
   clientMessageId: identifier,
-  text: z.string().trim().min(1).max(2000).refine((text) => !text.includes('\0')),
+  text: messageText,
+  // Facultatif : absent ou `null` pour un message qui ne répond à rien.
+  replyToId: identifier.nullish().transform((value) => value ?? undefined),
 });
+const editSchema = z.strictObject({ text: messageText });
+const messageParamsSchema = z.object({ id: identifier, messageId: identifier });
 const readSchema = z.strictObject({ through: identifier });
 
 const forbidden = { error: 'Il faut vous suivre mutuellement pour discuter.' };
 const notFound = { error: 'Joueur introuvable.' };
+const invalidText = { error: 'Le message doit contenir entre 1 et 2 000 caractères.' };
+const invalidConversation = { error: 'Paramètres de conversation invalides.' };
+/** Envoi, modification et suppression d'un message : 60 par minute, comme l'envoi. */
+const messageWriteLimit = { rateLimit: { max: 60, timeWindow: '1 minute' } };
+
+/** Corps d'un refus propre à un message (`messageRefusals.ts`). */
+const refusalBody = ({ error, code }: MessageRefusalReply) => ({ error, code });
 /** Même réponse pour tous les refus : elle ne dit pas si le joueur ou la sortie existe. */
 const activityNotFound = { error: 'Sortie introuvable.' };
 const PROFILE_ACTIVITY_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -62,12 +85,17 @@ export function registerFriendMessagesRoutes(
   players: IPlayerRepository,
   social: ISocialRepository,
   messages: IPrivateMessageRepository,
+  groupChats: Pick<GroupChatService, 'unreadCount'>,
   moderation: Pick<IModerationRepository, 'hiddenPlayerIds'>,
   activities: Pick<IActivityRepository, 'findById'>,
   inboxCursor: ReturnType<typeof createInboxCursor>,
   teams: Pick<TeamService, 'visibleTeamName'>,
+  /** Signaux en temps réel, publiés après chaque écriture réussie, sans l'attendre. */
+  signals: MessageSignals,
   achievementRepo?: AchievementRepository,
   rewardRepo?: RewardRepository,
+  /** Heure des modifications et suppressions de messages ; `new Date()` par défaut. */
+  now: () => Date = () => new Date(),
 ): void {
   const profileUrl = '/api/friends/:id';
   const messagesUrl = '/api/friends/:id/messages';
@@ -142,7 +170,12 @@ export function registerFriendMessagesRoutes(
 
   app.get('/api/messages/unread-count', { preHandler: authenticate }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
-    return { unreadCount: await messages.countUnread(req.user.sub) };
+    // `unreadCount` reste le 1 à 1 seul : c'est le seul nombre que lisent les APK installées.
+    const [unreadCount, groupUnreadCount] = await Promise.all([
+      messages.countUnread(req.user.sub),
+      groupChats.unreadCount(req.user.sub),
+    ]);
+    return { unreadCount, groupUnreadCount };
   });
 
   app.get(profileUrl, { preHandler: authenticate }, async (req, reply) => {
@@ -252,36 +285,123 @@ export function registerFriendMessagesRoutes(
     const result = await messages.markRead(req.user.sub, params.data.id, body.data.through);
     if (result === 'forbidden') return reply.code(403).send(forbidden);
     if (result === 'not-found') return reply.code(404).send({ error: 'Message introuvable dans la conversation.' });
+    // Rien de marqué (conversation déjà lue, repère sur son propre message) : aucun signal,
+    // qui dirait seulement au pair que le lecteur vient d'ouvrir la conversation.
+    if (result === 'marked') void signals.conversationRead(req.user.sub, params.data.id);
     return reply.code(204).send();
   });
+
+  // « En train d'écrire » : mêmes contrôles qu'un envoi, rien n'est stocké. Débit par joueur.
+  app.post(
+    '/api/friends/:id/typing',
+    { preHandler: authenticate, bodyLimit: 1024, config: perPlayerLimit(TYPING_RATE_LIMIT, '1 minute') },
+    async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const peer = await lookUpPeer(req.user.sub, req.params);
+      if ('error' in peer) return reply.code(peer.status).send({ error: peer.error });
+
+      const { following, followsMe } = await social.followRelationship(req.user.sub, peer.player.id);
+      if (!following || !followsMe) return reply.code(403).send(forbidden);
+
+      // 204 que le signal parte ou non : la réponse ne dit rien du « Vu » de l'autre.
+      void signals.conversationTyping(req.user.sub, peer.player.id);
+      return reply.code(204).send();
+    },
+  );
 
   app.post(
     messagesUrl,
     {
       preHandler: authenticate,
       bodyLimit: 16 * 1024,
-      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      config: messageWriteLimit,
     },
     async (req, reply) => {
       reply.header('Cache-Control', 'no-store');
       const params = paramsSchema.safeParse(req.params);
       const body = messageSchema.safeParse(req.body);
       if (!params.success || !body.success) {
-        return reply.code(400).send({ error: 'Le message doit contenir entre 1 et 2 000 caractères.' });
+        return reply.code(400).send(invalidText);
       }
       // Rien n'est stocké pour un compte sanctionné : il ne recevrait le message qu'à sa réactivation.
       if (!(await findVisiblePeer(req.user.sub, params.data.id))) return reply.code(404).send(notFound);
 
+      const { clientMessageId, text, replyToId } = body.data;
       const message = await messages.send({
         senderId: req.user.sub,
         recipientId: params.data.id,
-        ...body.data,
+        clientMessageId,
+        text,
+        ...(replyToId === undefined ? {} : { replyToId }),
       });
       if (message === 'forbidden') return reply.code(403).send(forbidden);
       if (message === 'conflict') {
         return reply.code(409).send({ error: 'Cet envoi est déjà associé à un autre message.' });
       }
+      if (message === 'reply-unavailable') {
+        return reply.code(REPLY_UNAVAILABLE_REPLY.status).send(refusalBody(REPLY_UNAVAILABLE_REPLY));
+      }
+      void signals.conversationChanged(req.user.sub, params.data.id);
       return reply.code(201).send({ message });
+    },
+  );
+
+  // Modification d'un de ses messages, moins de 15 minutes après son envoi : mêmes contrôles
+  // qu'un envoi (joueur visible, suivi réciproque), puis les refus propres au message.
+  app.patch(
+    `${messagesUrl}/:messageId`,
+    { preHandler: authenticate, bodyLimit: 16 * 1024, config: messageWriteLimit },
+    async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const params = messageParamsSchema.safeParse(req.params);
+      if (!params.success) return reply.code(400).send(invalidConversation);
+      const body = editSchema.safeParse(req.body);
+      if (!body.success) return reply.code(400).send(invalidText);
+      if (!(await findVisiblePeer(req.user.sub, params.data.id))) return reply.code(404).send(notFound);
+
+      const edited = await messages.edit({
+        playerId: req.user.sub,
+        peerId: params.data.id,
+        messageId: params.data.messageId,
+        text: body.data.text,
+        now: now(),
+      });
+      if (edited === 'forbidden') return reply.code(403).send(forbidden);
+      if (typeof edited === 'string') {
+        const refusal = {
+          'message-not-found': MESSAGE_NOT_FOUND_REPLY,
+          'message-deleted': MESSAGE_DELETED_REPLY,
+          'edit-window-closed': EDIT_WINDOW_CLOSED_REPLY,
+        }[edited];
+        return reply.code(refusal.status).send(refusalBody(refusal));
+      }
+      void signals.conversationChanged(req.user.sub, params.data.id);
+      return { message: edited };
+    },
+  );
+
+  // Suppression pour tout le monde d'un de ses messages, sans limite de temps ; idempotente.
+  app.delete(
+    `${messagesUrl}/:messageId`,
+    { preHandler: authenticate, config: messageWriteLimit },
+    async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const params = messageParamsSchema.safeParse(req.params);
+      if (!params.success) return reply.code(400).send(invalidConversation);
+      if (!(await findVisiblePeer(req.user.sub, params.data.id))) return reply.code(404).send(notFound);
+
+      const removed = await messages.remove({
+        playerId: req.user.sub,
+        peerId: params.data.id,
+        messageId: params.data.messageId,
+        now: now(),
+      });
+      if (removed === 'forbidden') return reply.code(403).send(forbidden);
+      if (removed === 'message-not-found') {
+        return reply.code(MESSAGE_NOT_FOUND_REPLY.status).send(refusalBody(MESSAGE_NOT_FOUND_REPLY));
+      }
+      void signals.conversationChanged(req.user.sub, params.data.id);
+      return reply.code(204).send();
     },
   );
 }

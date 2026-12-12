@@ -49,7 +49,23 @@ import Profile from "./features/profile/Profile";
 import Notifications from "./features/notifications/Notifications";
 import FriendSearch from "./features/friends/FriendSearch";
 import FriendProfile from "./features/friends/FriendProfile";
-import Messages from "./features/friends/Messages";
+const loadMessages = () => import("./features/friends/Messages");
+const Messages = lazy(loadMessages);
+// Messagerie et écrans de groupe à part : le morceau principal (legacy) reste sous son budget.
+const loadGroupChatCreate = () =>
+  import("./features/friends/groupChats/GroupChatCreate");
+const loadGroupChatThread = () =>
+  import("./features/friends/groupChats/GroupChatThread");
+const loadGroupChatInfo = () =>
+  import("./features/friends/groupChats/GroupChatInfo");
+const GroupChatCreate = lazy(loadGroupChatCreate);
+const GroupChatThread = lazy(loadGroupChatThread);
+const GroupChatInfo = lazy(loadGroupChatInfo);
+import {
+  GROUP_CHAT_INFO_ROUTE,
+  GROUP_CHAT_ROUTE,
+  NEW_GROUP_CHAT_ROUTE,
+} from "./features/friends/groupChats/groupChatPaths";
 const Settings = lazy(loadSettings);
 const PrivacyRequests = lazy(loadPrivacyRequests);
 const Rewards = lazy(loadRewards);
@@ -91,6 +107,7 @@ import { installElasticScroll } from "./services/elasticScroll";
 import type { RaidReceipt } from "./data/liveRaid";
 import { RAID_RECEIPT } from "./services/workoutOutbox";
 import { useNotificationPolling } from "./data/notificationReadState";
+import MessageEventsProvider from "./data/MessageEventsProvider";
 import MessageUnreadProvider from "./data/MessageUnreadProvider";
 import MessageArrivalNotice from "./components/MessageArrivalNotice";
 import AmisTabButton from "./components/AmisTabButton";
@@ -218,6 +235,10 @@ const AppTabs: React.FC = () => {
       void loadPrivacyRequests().catch(() => undefined);
       void loadRewards().catch(() => undefined);
       void loadActivityDetail().catch(() => undefined);
+      void loadMessages().catch(() => undefined);
+      void loadGroupChatCreate().catch(() => undefined);
+      void loadGroupChatThread().catch(() => undefined);
+      void loadGroupChatInfo().catch(() => undefined);
       void loadMap()
         .then(() => import("mapbox-gl"))
         .then(({ default: mapbox }) => mapbox.prewarm())
@@ -235,7 +256,8 @@ const AppTabs: React.FC = () => {
     pathname.startsWith("/parametres/") ||
     pathname.startsWith("/amis/") ||
     pathname.startsWith("/activites/") ||
-    pathname.startsWith("/equipes/");
+    pathname.startsWith("/equipes/") ||
+    pathname.startsWith("/messages/");
 
   const isActive = (path: string) => pathname === path;
   // « Enregistrer » : choix du sport, ou retour à la sortie déjà en cours.
@@ -331,7 +353,63 @@ const AppTabs: React.FC = () => {
         />
 
         <Route path="/notifications" element={<Notifications />} />
-        <Route path="/messages" element={<Messages />} />
+        <Route
+          path="/messages"
+          element={
+            <IonPage>
+              <Suspense
+                fallback={
+                  <PageSkeleton insidePage label="Chargement des messages" />
+                }
+              >
+                <Messages />
+              </Suspense>
+            </IonPage>
+          }
+        />
+        {/* La création avant le motif : « nouveau » n'est pas un identifiant de groupe. */}
+        <Route
+          path={NEW_GROUP_CHAT_ROUTE}
+          element={
+            <IonPage>
+              <Suspense
+                fallback={
+                  <PageSkeleton insidePage label="Chargement du message" />
+                }
+              >
+                <GroupChatCreate />
+              </Suspense>
+            </IonPage>
+          }
+        />
+        <Route
+          path={GROUP_CHAT_ROUTE}
+          element={
+            <IonPage>
+              <Suspense
+                fallback={
+                  <PageSkeleton insidePage label="Chargement du groupe" />
+                }
+              >
+                <GroupChatThread />
+              </Suspense>
+            </IonPage>
+          }
+        />
+        <Route
+          path={GROUP_CHAT_INFO_ROUTE}
+          element={
+            <IonPage>
+              <Suspense
+                fallback={
+                  <PageSkeleton insidePage label="Chargement du groupe" />
+                }
+              >
+                <GroupChatInfo />
+              </Suspense>
+            </IonPage>
+          }
+        />
         <Route
           path={PRIVACY_PATH}
           element={
@@ -376,7 +454,12 @@ const AppTabs: React.FC = () => {
         <Route path="/Map" element={<Navigate to="/enregistrer" replace />} />
       </IonRouterOutlet>
 
-      <IonTabBar slot="bottom" className={hideTabBar ? "tab-bar-hidden" : ""}>
+      {/* Pas « tab-bar-hidden » : ion-tab-bar gère lui-même cette classe pendant la saisie et la
+          retire à la fermeture du clavier, ce qui réaffichait la barre sous une conversation. */}
+      <IonTabBar
+        slot="bottom"
+        className={hideTabBar ? "sq-tab-bar-hidden" : ""}
+      >
         <IonTabButton tab="accueil" href="/accueil">
           <IonIcon icon={isActive("/accueil") ? home : homeOutline} />
           <IonLabel>Accueil</IonLabel>
@@ -498,13 +581,16 @@ export const AuthGate: React.FC = () => {
       <IonReactRouter
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       >
-        <MessageUnreadProvider key={player?.id}>
-          {player && <AndroidPushBridge playerId={player.id} />}
-          <MessageArrivalNotice />
-          <PasskeyOffer key={player?.id} />
-          <LocationNotice />
-          <AppTabs />
-        </MessageUnreadProvider>
+        {/* Le flux temps réel de la messagerie alimente la pastille, la boîte et les conversations. */}
+        <MessageEventsProvider key={player?.id} enabled={Boolean(player)}>
+          <MessageUnreadProvider key={player?.id}>
+            {player && <AndroidPushBridge playerId={player.id} />}
+            <MessageArrivalNotice />
+            <PasskeyOffer key={player?.id} />
+            <LocationNotice />
+            <AppTabs />
+          </MessageUnreadProvider>
+        </MessageEventsProvider>
       </IonReactRouter>
     </ToastHost>
   );

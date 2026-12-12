@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import FriendProfile from "./FriendProfile";
+import { GROUP_ID } from "./groupChats/groupChatTestData";
 import { apiClient, type FriendProfileDto } from "../../services/apiClient";
 import { withAuth } from "../../test/authTestUtils";
 
@@ -106,9 +107,60 @@ describe("retour depuis le profil d'un joueur", () => {
     );
   });
 
+  it("revient aux infos du groupe pour un profil ouvert depuis ses membres", async () => {
+    const user = userEvent.setup();
+    renderAt(`/amis/${LEA_ID}?retour=groupe&groupe=${GROUP_ID}`);
+    await blockButton();
+
+    await user.click(
+      screen.getByRole("button", { name: "Retour aux infos du groupe" }),
+    );
+
+    expect(push).toHaveBeenCalledExactlyOnceWith(
+      `/messages/groupes/${GROUP_ID}/infos`,
+      "back",
+      "replace",
+    );
+  });
+
+  it("garde le contexte de l'accueil au retour vers les infos du groupe", async () => {
+    const user = userEvent.setup();
+    renderAt(`/amis/${LEA_ID}?retour=groupe&groupe=${GROUP_ID}&boite=accueil`);
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Retour aux infos du groupe",
+      }),
+    );
+
+    expect(push).toHaveBeenCalledExactlyOnceWith(
+      `/messages/groupes/${GROUP_ID}/infos?boite=accueil`,
+      "back",
+      "replace",
+    );
+  });
+
+  it("referme sur les infos du groupe le profil d'un membre bloqué", async () => {
+    const user = userEvent.setup();
+    renderAt(`/amis/${LEA_ID}?retour=groupe&groupe=${GROUP_ID}&boite=accueil`);
+
+    await user.click(await blockButton());
+
+    expect(push).toHaveBeenCalledExactlyOnceWith(
+      `/messages/groupes/${GROUP_ID}/infos?boite=accueil`,
+      "back",
+      "replace",
+    );
+  });
+
   it.each([
     ["sans contexte", `/amis/${LEA_ID}`],
     ["avec un contexte inconnu", `/amis/${LEA_ID}?retour=inconnu`],
+    [
+      "avec un groupe mal formé",
+      `/amis/${LEA_ID}?retour=groupe&groupe=..%2F..%2Fparametres`,
+    ],
+    ["avec un groupe absent", `/amis/${LEA_ID}?retour=groupe&boite=accueil`],
   ])(
     "revient à la liste des amis %s, après un blocage aussi",
     async (_cas, path) => {

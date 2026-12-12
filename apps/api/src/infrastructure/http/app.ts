@@ -36,6 +36,14 @@ import { registerDuelRoutes } from './duelRoutes.js';
 import { DuelService } from '../../core/services/duelService.js';
 import type { IDuelRepository } from '../../core/ports/duelRepository.js';
 import { InMemoryDuelRepository } from '../repositories/inMemory/inMemoryDuelRepo.js';
+import { registerGroupChatRoutes } from './groupChatRoutes.js';
+import { GroupChatService } from '../../core/services/groupChatService.js';
+import type { IGroupChatRepository } from '../../core/ports/groupChatRepository.js';
+import { InMemoryGroupChatRepository } from '../repositories/inMemory/inMemoryGroupChatRepo.js';
+import type { IMessageEventBus } from '../../core/ports/messageEvents.js';
+import { MessageSignals } from '../../core/services/messageSignals.js';
+import { InMemoryMessageEventBus } from '../events/inMemoryMessageEventBus.js';
+import { registerMessageEventsRoutes, type MessageStreamLimits } from './messageEventsRoutes.js';
 import { RouteLibraryService } from '../../core/services/routeLibrary.js';
 import type { RouteActivity, RouteLibraryRepository } from '../../core/ports/routeLibraryRepository.js';
 import { InMemoryRouteLibraryRepository } from '../repositories/inMemory/inMemoryRouteLibraryRepo.js';
@@ -129,11 +137,25 @@ export interface AppDependencies {
   teamRepo?: ITeamRepository;
   /** Duels (#150) ; obligatoire avec des équipes, joueurs ou sorties autres qu'en mémoire. */
   duelRepo?: IDuelRepository;
+  /** Discussions de groupe ; obligatoire avec des joueurs ou des suivis autres qu'en mémoire. */
+  groupChatRepo?: IGroupChatRepository;
+  /**
+   * Bus des signaux de la messagerie en temps réel (`GET /api/messages/events`) ; un bus en
+   * mémoire propre à l'application par défaut (une seule instance de l'API écrit les messages).
+   */
+  messageEventBus?: IMessageEventBus;
+  /** Flux de messagerie ouverts au plus, par joueur et au total ; 3 et 512 par défaut. Pour les tests. */
+  messageStreamLimits?: MessageStreamLimits;
   /**
    * Horloge des équipes et des duels (semaine UTC, heure des écritures, échéances et statut
    * présenté des duels) ; `new Date()` par défaut. Pour les tests.
    */
   teamClock?: () => Date;
+  /**
+   * Horloge des modifications et suppressions de messages (délai de 15 minutes), 1 à 1 et
+   * groupes ; `new Date()` par défaut. Pour les tests.
+   */
+  messageClock?: () => Date;
   /** Journalisation best-effort des refus AntiCheatService (défaut : adminRepo si fourni). */
   rejectionLogger?: IActivityRejectionLogger;
   /** Vérificateur Auth0 pour « Continuer avec Google » ; absent = connexion Google désactivée. */
@@ -222,6 +244,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   );
   const duelRepo = defaultDuelRepo(deps, teamRepo, playerRepo, activityRepo, moderationRepo, notificationRepo);
   const duelService = new DuelService(duelRepo, moderationRepo, notificationRepo, { now: deps.teamClock });
+  const groupChatRepo = defaultGroupChatRepo(deps, playerRepo, socialRepo, moderationRepo);
+  const groupChatService = new GroupChatService(groupChatRepo, moderationRepo, { now: deps.messageClock });
+  const messageEventBus = deps.messageEventBus ?? new InMemoryMessageEventBus();
+  const messageSignals = new MessageSignals(messageEventBus, groupChatRepo, playerRepo);
   const notificationService = new NotificationService(notificationRepo, deps.achievementRepo);
   const avatarService = new AvatarService(defaultAvatarRepo(deps, playerRepo));
   const routeLibrary = new RouteLibraryService(defaultRouteLibraryRepo(deps, activityRepo, playerRepo));
@@ -314,18 +340,25 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   const privateMessageRepo = deps.privateMessageRepo ??
     (socialRepo instanceof InMemorySocialRepository ? new InMemoryPrivateMessageRepository(socialRepo, playerRepo) : null);
   if (!privateMessageRepo) throw new Error('privateMessageRepo requis avec un dépôt social persistant');
+  // Amis réciproques (GET /api/friends/mutual) et discussions de groupe entre eux.
+  registerGroupChatRoutes(app, authenticate, groupChatService, messageSignals);
+  registerMessageEventsRoutes(app, authenticate, messageEventBus, deps.messageStreamLimits);
   registerFriendMessagesRoutes(
     app,
     authenticate,
     playerRepo,
     socialRepo,
     privateMessageRepo,
+    // groupUnreadCount de GET /api/messages/unread-count.
+    groupChatService,
     moderationRepo,
     activityRepo,
     createInboxCursor(deps.jwtSecret),
     teamService,
+    messageSignals,
     deps.achievementRepo,
     deps.rewardRepo,
+    deps.messageClock,
   );
 
   registerModerationRoutes(app, authenticate, moderationService);
@@ -419,6 +452,23 @@ function defaultDuelRepo(
     return new InMemoryDuelRepository(teamRepo, playerRepo, activityRepo, moderationRepo, notificationRepo);
   }
   throw new Error('duelRepo requis quand les équipes, les joueurs ou les sorties ne sont pas en mémoire');
+}
+
+/**
+ * Discussions de groupe en mémoire : elles lisent les joueurs et les suivis en mémoire, et les
+ * blocages pour les destinataires des signaux en temps réel.
+ */
+function defaultGroupChatRepo(
+  deps: AppDependencies,
+  playerRepo: IPlayerRepository,
+  socialRepo: ISocialRepository,
+  moderationRepo: IModerationRepository,
+): IGroupChatRepository {
+  if (deps.groupChatRepo) return deps.groupChatRepo;
+  if (playerRepo instanceof InMemoryPlayerRepository && socialRepo instanceof InMemorySocialRepository) {
+    return new InMemoryGroupChatRepository(playerRepo, socialRepo, moderationRepo);
+  }
+  throw new Error('groupChatRepo requis quand les joueurs ou les suivis ne sont pas en mémoire');
 }
 
 function defaultSocialRepo(
