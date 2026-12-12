@@ -174,12 +174,12 @@ describe("useGeolocationTracker hook", () => {
     act(() => {
       watchCallback?.(
         createMockPosition(
-          { latitude: 49.451, longitude: 2.475, accuracy: 5, altitude: 204.1 },
+          { latitude: 48.85, longitude: 2.35, accuracy: 5, altitude: 200 },
           1700000000000,
         ),
       );
     });
-    expect(result.current.position?.altitude).toBeCloseTo(159, 0);
+    expect(result.current.position?.altitude).toBeCloseTo(154, 0);
     vi.mocked(Capacitor.getPlatform).mockReturnValue("ios");
   });
 

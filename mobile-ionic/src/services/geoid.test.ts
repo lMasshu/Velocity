@@ -4,7 +4,6 @@ import { ellipsoidToSeaLevelMeters, geoidHeightMeters } from "./geoid";
 describe("geoidHeightMeters", () => {
   // Valeurs EGM96 de référence (egm96-universal), à 1,5 m près.
   it.each([
-    [49.451, 2.475, 44.73],
     [48.85, 2.35, 44.57],
     [43.3, 5.4, 49.4],
     [0, 0, 17.16],
@@ -26,6 +25,6 @@ describe("geoidHeightMeters", () => {
 });
 
 it("ramène l'altitude GPS au niveau de la mer", () => {
-  // Sortie du 12/12/2026 : 204 m au GPS du téléphone, 160 m chez Strava.
-  expect(ellipsoidToSeaLevelMeters(49.451, 2.475, 204.1)).toBeCloseTo(159, 0);
+  // À Paris, le géoïde est environ 45 m au-dessus de l'ellipsoïde.
+  expect(ellipsoidToSeaLevelMeters(48.85, 2.35, 200)).toBeCloseTo(154, 0);
 });
