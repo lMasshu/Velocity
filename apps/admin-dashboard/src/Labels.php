@@ -152,4 +152,34 @@ final class Labels
         }
         return gmdate('d/m/Y H:i', $ts) . ' UTC';
     }
+
+    public static function formatDuration(int $seconds): string
+    {
+        if ($seconds <= 0) {
+            return '—';
+        }
+        $totalMinutes = (int) round($seconds / 60);
+        if ($totalMinutes < 60) {
+            return $totalMinutes . ' min';
+        }
+        $hours = intdiv($totalMinutes, 60);
+        $mins = $totalMinutes % 60;
+        return sprintf('%d h %02d', $hours, $mins);
+    }
+
+    public static function formatPaceOrSpeed(int $distanceMeters, int $durationSeconds, string $sport): string
+    {
+        if ($distanceMeters <= 0 || $durationSeconds <= 0) {
+            return '—';
+        }
+        $km = $distanceMeters / 1000.0;
+        if (in_array($sport, ['bike', 'mtb'], true)) {
+            $kmh = $km / ($durationSeconds / 3600.0);
+            return self::formatNumber($kmh, 1) . ' km/h';
+        }
+        $secPerKm = (int) round($durationSeconds / $km);
+        $mins = intdiv($secPerKm, 60);
+        $secs = $secPerKm % 60;
+        return sprintf("%d'%02d /km", $mins, $secs);
+    }
 }

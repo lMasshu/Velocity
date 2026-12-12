@@ -722,6 +722,83 @@ select {
   display: none;
 }
 
+/* Fiche détaillée d'un parcours partagé */
+.sq-route-detail {
+  border-color: var(--sq-border-highlight);
+}
+
+.sq-route-trace-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--sq-radius-md);
+  border: 1px solid var(--sq-border);
+  background-color: var(--sq-surface-card-subtle);
+}
+
+.sq-route-trace-svg {
+  display: block;
+  width: 100%;
+  height: 220px;
+}
+
+.sq-route-trace-line {
+  fill: none;
+  stroke: var(--sq-accent-text);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sq-route-start-dot {
+  fill: var(--sq-green-athletic);
+  stroke: var(--sq-text-main);
+  stroke-width: 1.5;
+}
+
+.sq-route-end-dot {
+  fill: var(--sq-gold-rpg);
+  stroke: var(--sq-text-main);
+  stroke-width: 1.5;
+}
+
+.sq-route-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--sq-text-muted);
+}
+
+.sq-route-legend-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.sq-route-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--sq-radius-full);
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.sq-route-dot-start {
+  background-color: var(--sq-green-athletic);
+  border: 1px solid var(--sq-text-main);
+}
+
+.sq-route-dot-end {
+  background-color: var(--sq-gold-rpg);
+  border: 1px solid var(--sq-text-main);
+}
+
 @media (max-width: 960px) {
   .sq-grid-2,
   .sq-grid-3 {

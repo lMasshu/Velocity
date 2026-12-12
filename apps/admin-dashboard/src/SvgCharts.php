@@ -144,4 +144,106 @@ final class SvgCharts
         $html .= '</ul>';
         return $html;
     }
+
+    /**
+     * Aperçu SVG du tracé public d'un parcours (segments de points [lng, lat]).
+     *
+     * @param array<int, array<int, array{0: float|int, 1: float|int}>> $segments
+     */
+    public static function routeTrace(array $segments, bool $isLoop = false): string
+    {
+        $cleanSegments = [];
+        $allPoints = [];
+        foreach ($segments as $seg) {
+            if (!is_array($seg)) {
+                continue;
+            }
+            $pts = [];
+            foreach ($seg as $pt) {
+                if (is_array($pt) && isset($pt[0], $pt[1]) && is_numeric($pt[0]) && is_numeric($pt[1])) {
+                    $pair = [(float) $pt[0], (float) $pt[1]];
+                    $pts[] = $pair;
+                    $allPoints[] = $pair;
+                }
+            }
+            if (count($pts) >= 2) {
+                $cleanSegments[] = $pts;
+            }
+        }
+
+        if ($cleanSegments === [] || $allPoints === []) {
+            return '<p class="sq-empty">Aucun tracé public visible (moins de 200 m restants après masquage).</p>';
+        }
+
+        $avgLat = array_sum(array_map(static fn(array $p): float => $p[1], $allPoints)) / count($allPoints);
+        $cosLat = max(0.2, cos(deg2rad($avgLat)));
+
+        $minX = INF;
+        $maxX = -INF;
+        $minY = INF;
+        $maxY = -INF;
+        foreach ($allPoints as [$lng, $lat]) {
+            $x = $lng * $cosLat;
+            $y = $lat;
+            if ($x < $minX) {
+                $minX = $x;
+            }
+            if ($x > $maxX) {
+                $maxX = $x;
+            }
+            if ($y < $minY) {
+                $minY = $y;
+            }
+            if ($y > $maxY) {
+                $maxY = $y;
+            }
+        }
+
+        $width = 420.0;
+        $height = 220.0;
+        $pad = 22.0;
+        $spanX = max(1e-6, $maxX - $minX);
+        $spanY = max(1e-6, $maxY - $minY);
+        $scale = min(($width - 2 * $pad) / $spanX, ($height - 2 * $pad) / $spanY);
+        $offsetX = ($width - $spanX * $scale) / 2.0;
+        $offsetY = ($height - $spanY * $scale) / 2.0;
+
+        $project = static function (array $pt) use ($cosLat, $minX, $maxY, $scale, $offsetX, $offsetY): array {
+            $px = $offsetX + ($pt[0] * $cosLat - $minX) * $scale;
+            $py = $offsetY + ($maxY - $pt[1]) * $scale;
+            return [$px, $py];
+        };
+
+        $label = $isLoop ? 'Aperçu du tracé public (boucle)' : 'Aperçu du tracé public';
+        $svg = '<svg class="sq-route-trace-svg" viewBox="0 0 420 220" role="img" aria-label="' . Security::e($label) . '">';
+        $svg .= '<title>' . Security::e($label) . '</title>';
+
+        // Grille légère de repère
+        foreach ([55, 110, 165] as $gy) {
+            $svg .= sprintf('<line class="sq-chart-grid" x1="12" y1="%d" x2="408" y2="%d" />', $gy, $gy);
+        }
+        foreach ([105, 210, 315] as $gx) {
+            $svg .= sprintf('<line class="sq-chart-grid" x1="%d" y1="12" x2="%d" y2="208" />', $gx, $gx);
+        }
+
+        foreach ($cleanSegments as $seg) {
+            $coords = [];
+            foreach ($seg as $pt) {
+                [$px, $py] = $project($pt);
+                $coords[] = sprintf('%.1f,%.1f', $px, $py);
+            }
+            $svg .= '<polyline class="sq-route-trace-line" points="' . implode(' ', $coords) . '" />';
+        }
+
+        $firstSeg = $cleanSegments[0];
+        $lastSeg = $cleanSegments[count($cleanSegments) - 1];
+        [$sx, $sy] = $project($firstSeg[0]);
+        [$ex, $ey] = $project($lastSeg[count($lastSeg) - 1]);
+
+        $svg .= sprintf('<circle class="sq-route-end-dot" cx="%.1f" cy="%.1f" r="5"><title>Fin du tracé public</title></circle>', $ex, $ey);
+        $svg .= sprintf('<circle class="sq-route-start-dot" cx="%.1f" cy="%.1f" r="5.5"><title>Début du tracé public</title></circle>', $sx, $sy);
+        $svg .= '</svg>';
+
+        return $svg;
+    }
 }

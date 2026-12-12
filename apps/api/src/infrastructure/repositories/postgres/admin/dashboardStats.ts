@@ -20,6 +20,8 @@ export async function getOverviewStats(pool: Pool, range: AdminRange): Promise<A
     sportsRes,
     sourcesRes,
     socialRes,
+    teamsRes,
+    routesRes,
   ] = await Promise.all([
     pool.query<{
       total_players: string;
@@ -29,6 +31,7 @@ export async function getOverviewStats(pool: Pool, range: AdminRange): Promise<A
       both_auth: string;
       private_accounts: string;
       coach_enabled: string;
+      passkey_accounts: string;
     }>(
       `SELECT
          COUNT(*)::bigint AS total_players,
@@ -37,7 +40,8 @@ export async function getOverviewStats(pool: Pool, range: AdminRange): Promise<A
          COUNT(*) FILTER (WHERE password_hash IS NULL AND auth0_sub IS NOT NULL)::bigint AS google_only,
          COUNT(*) FILTER (WHERE password_hash IS NOT NULL AND auth0_sub IS NOT NULL)::bigint AS both_auth,
          COUNT(*) FILTER (WHERE account_visibility = 'private')::bigint AS private_accounts,
-         COUNT(*) FILTER (WHERE coach_enabled IS TRUE)::bigint AS coach_enabled
+         COUNT(*) FILTER (WHERE coach_enabled IS TRUE)::bigint AS coach_enabled,
+         (SELECT COUNT(DISTINCT player_id)::bigint FROM player_passkeys) AS passkey_accounts
        FROM players`,
       [days],
     ),
@@ -54,13 +58,15 @@ export async function getOverviewStats(pool: Pool, range: AdminRange): Promise<A
       duration_hours: string;
       elevation_meters: string;
       xp_earned: string;
+      simulated_activities: string;
     }>(
       `SELECT
          COUNT(*)::bigint AS activities_count,
          COALESCE(ROUND(SUM(distance_meters)::numeric / 1000.0, 2), 0) AS distance_km,
          COALESCE(ROUND(SUM(duration_seconds)::numeric / 3600.0, 2), 0) AS duration_hours,
          COALESCE(SUM(elevation_gain_meters), 0)::bigint AS elevation_meters,
-         COALESCE(SUM(xp_earned), 0)::bigint AS xp_earned
+         COALESCE(SUM(xp_earned), 0)::bigint AS xp_earned,
+         COUNT(*) FILTER (WHERE is_simulated IS TRUE)::bigint AS simulated_activities
        FROM activities
        WHERE started_at >= now() - make_interval(days => $1::int)`,
       [days],
@@ -139,12 +145,40 @@ export async function getOverviewStats(pool: Pool, range: AdminRange): Promise<A
       messages_in_range: string;
       blocks_total: string;
       coach_reports_in_range: string;
+      group_messages_in_range: string;
     }>(
       `SELECT
          (SELECT COUNT(*)::bigint FROM follows WHERE created_at >= now() - make_interval(days => $1::int)) AS follows_in_range,
-         (SELECT COUNT(*)::bigint FROM private_messages WHERE created_at >= now() - make_interval(days => $1::int)) AS messages_in_range,
+         (SELECT COUNT(*)::bigint FROM private_messages WHERE deleted_at IS NULL AND created_at >= now() - make_interval(days => $1::int)) AS messages_in_range,
          (SELECT COUNT(*)::bigint FROM player_blocks) AS blocks_total,
-         (SELECT COUNT(*)::bigint FROM coach_weekly_reports WHERE created_at >= now() - make_interval(days => $1::int)) AS coach_reports_in_range`,
+         (SELECT COUNT(*)::bigint FROM coach_weekly_reports WHERE created_at >= now() - make_interval(days => $1::int)) AS coach_reports_in_range,
+         (SELECT COUNT(*)::bigint FROM group_chat_messages WHERE type = 'text' AND deleted_at IS NULL AND created_at >= now() - make_interval(days => $1::int)) AS group_messages_in_range`,
+      [days],
+    ),
+    pool.query<{
+      active_teams: string;
+      team_members: string;
+      active_duels: string;
+      closed_duels_in_range: string;
+    }>(
+      `SELECT
+         (SELECT COUNT(*)::bigint FROM teams WHERE closed_at IS NULL) AS active_teams,
+         (SELECT COUNT(*)::bigint FROM team_members) AS team_members,
+         (SELECT COUNT(*)::bigint FROM duels WHERE status = 'active') AS active_duels,
+         (SELECT COUNT(*)::bigint FROM duels WHERE status = 'closed' AND finished_at >= now() - make_interval(days => $1::int)) AS closed_duels_in_range`,
+      [days],
+    ),
+    pool.query<{
+      community_routes: string;
+      published_routes: string;
+      imported_routes: string;
+      completions_in_range: string;
+    }>(
+      `SELECT
+         (SELECT COUNT(*)::bigint FROM library_routes WHERE publisher_id IS NULL AND import_ref IS NULL AND player_count >= 3) AS community_routes,
+         (SELECT COUNT(*)::bigint FROM library_routes WHERE publisher_id IS NOT NULL) AS published_routes,
+         (SELECT COUNT(*)::bigint FROM library_routes WHERE import_ref IS NOT NULL) AS imported_routes,
+         (SELECT COUNT(*)::bigint FROM library_route_completions WHERE created_at >= now() - make_interval(days => $1::int)) AS completions_in_range`,
       [days],
     ),
   ]);
@@ -153,6 +187,8 @@ export async function getOverviewStats(pool: Pool, range: AdminRange): Promise<A
   const active = activeRes.rows[0];
   const act = activitiesRes.rows[0];
   const social = socialRes.rows[0];
+  const teams = teamsRes.rows[0];
+  const routes = routesRes.rows[0];
 
   return {
     range,
@@ -168,6 +204,7 @@ export async function getOverviewStats(pool: Pool, range: AdminRange): Promise<A
       elevationMetersInRange: Number(act?.elevation_meters ?? 0),
       xpEarnedInRange: Number(act?.xp_earned ?? 0),
       openReports: Number(reportsRes.rows[0]?.open_reports ?? 0),
+      simulatedActivitiesInRange: Number(act?.simulated_activities ?? 0),
     },
     authBreakdown: {
       passwordOnly: Number(p?.password_only ?? 0),
@@ -175,6 +212,7 @@ export async function getOverviewStats(pool: Pool, range: AdminRange): Promise<A
       both: Number(p?.both_auth ?? 0),
       privateAccounts: Number(p?.private_accounts ?? 0),
       coachEnabled: Number(p?.coach_enabled ?? 0),
+      passkeyAccounts: Number(p?.passkey_accounts ?? 0),
     },
     dailySeries: dailyRes.rows.map((row) => ({
       day: row.day,
@@ -197,6 +235,19 @@ export async function getOverviewStats(pool: Pool, range: AdminRange): Promise<A
       messagesInRange: Number(social?.messages_in_range ?? 0),
       blocksTotal: Number(social?.blocks_total ?? 0),
       coachReportsInRange: Number(social?.coach_reports_in_range ?? 0),
+      groupMessagesInRange: Number(social?.group_messages_in_range ?? 0),
+    },
+    teamsAndDuels: {
+      activeTeams: Number(teams?.active_teams ?? 0),
+      teamMembers: Number(teams?.team_members ?? 0),
+      activeDuels: Number(teams?.active_duels ?? 0),
+      closedDuelsInRange: Number(teams?.closed_duels_in_range ?? 0),
+    },
+    routeLibrary: {
+      communityRoutes: Number(routes?.community_routes ?? 0),
+      publishedRoutes: Number(routes?.published_routes ?? 0),
+      importedRoutes: Number(routes?.imported_routes ?? 0),
+      completionsInRange: Number(routes?.completions_in_range ?? 0),
     },
   };
 }

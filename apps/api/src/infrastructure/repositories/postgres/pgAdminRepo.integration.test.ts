@@ -18,6 +18,13 @@ describe.skipIf(!url)('administration PostgreSQL (PgAdminRepository)', () => {
     const blockerIds = [randomUUID(), randomUUID(), randomUUID()];
     const raidId = randomUUID();
     const reportId = randomUUID();
+    const groupId = randomUUID();
+    const teamAId = randomUUID();
+    const teamBId = randomUUID();
+    const duelId = randomUUID();
+    const publishedRouteId = randomUUID();
+    const importedRouteId = randomUUID();
+    const pushInstallId = randomUUID();
     const playerIds = [adminId, suspendedAdminId, suspectId, reporterId, ...blockerIds];
 
     try {
@@ -92,11 +99,91 @@ describe.skipIf(!url)('administration PostgreSQL (PgAdminRepository)', () => {
         });
       }
 
-      // 5. Signalement triche
+      // 5. Signalement triche + nouvelles fonctionnalités (passkey, groupe, équipes/duel, parcours, push, RGPD, reset)
       await pool.query(
         `INSERT INTO player_reports (id, reporter_id, reported_id, reason, message)
          VALUES ($1, $2, $3, 'cheating', 'Temps impossible sur 5 km')`,
         [reportId, reporterId, suspectId],
+      );
+      await pool.query(
+        `INSERT INTO player_passkeys (credential_id, player_id, public_key, counter)
+         VALUES ($1, $2, $3, 0)`,
+        [`cred-${adminId}`, adminId, Buffer.from([1, 2, 3, 4])],
+      );
+      await pool.query(
+        `INSERT INTO group_chats (id, name, created_by, client_group_id) VALUES ($1, 'Club Test', $2, $3)`,
+        [groupId, adminId, randomUUID()],
+      );
+      const grpCreated = await pool.query<{ position: string }>(
+        `INSERT INTO group_chat_messages (group_id, sender_id, type, body)
+         VALUES ($1, $2, 'created', 'Club Test')
+         RETURNING position`,
+        [groupId, adminId],
+      );
+      const joinPos = Number(grpCreated.rows[0].position);
+      await pool.query(
+        `INSERT INTO group_chat_members (group_id, player_id, joined_position, last_read_position)
+         VALUES ($1, $2, $3, $3)`,
+        [groupId, adminId, joinPos],
+      );
+      await pool.query(
+        `INSERT INTO group_chat_messages (group_id, sender_id, type, client_message_id, body)
+         VALUES ($1, $2, 'text', $3, 'Bonne sortie !')`,
+        [groupId, adminId, randomUUID()],
+      );
+      await pool.query(
+        `INSERT INTO teams (id, name) VALUES ($1, 'Équipe Alpha'), ($2, 'Équipe Bêta')`,
+        [teamAId, teamBId],
+      );
+      await pool.query(
+        `INSERT INTO team_members (player_id, team_id, role) VALUES ($1, $2, 'captain'), ($3, $4, 'captain')`,
+        [adminId, teamAId, reporterId, teamBId],
+      );
+      await pool.query(
+        `INSERT INTO team_invitations (team_id, invitee_id, inviter_id, status) VALUES ($1, $2, $3, 'pending')`,
+        [teamAId, suspectId, adminId],
+      );
+      await pool.query(
+        `INSERT INTO duels (
+           id, challenger_team_id, challenged_team_id, sport, participant_count, status,
+           pending_until, answered_at, starts_at, competition_ends_at, sync_ends_at
+         ) VALUES (
+           $1, $2, $3, 'run', 1, 'active',
+           now() - interval '2 hours', now() - interval '2 hours',
+           now() - interval '1 hour', now() + interval '1 day', now() + interval '1 day 2 hours'
+         )`,
+        [duelId, teamAId, teamBId],
+      );
+      await pool.query(
+        `INSERT INTO library_routes (
+           id, activity_type, track, start_point, end_point, is_loop, distance_meters,
+           name, publisher_id, published_at
+         ) VALUES (
+           $1, 'run',
+           ST_GeomFromText('LINESTRING(2.35 48.85, 2.36 48.86)', 4326),
+           ST_SetSRID(ST_MakePoint(2.35, 48.85), 4326)::geography,
+           ST_SetSRID(ST_MakePoint(2.36, 48.86), 4326)::geography,
+           false, 1200, 'Boucle test', $2, now()
+         )`,
+        [publishedRouteId, adminId],
+      );
+      await pool.query(
+        `INSERT INTO library_routes (
+           id, activity_type, track, start_point, end_point, is_loop, distance_meters,
+           name, import_ref
+         ) VALUES (
+           $1, 'hike',
+           ST_GeomFromText('LINESTRING(2.35 48.85, 2.37 48.87)', 4326),
+           ST_SetSRID(ST_MakePoint(2.35, 48.85), 4326)::geography,
+           ST_SetSRID(ST_MakePoint(2.37, 48.87), 4326)::geography,
+           false, 2400, 'Sentier OSM', $2
+         )`,
+        [importedRouteId, `osm:${importedRouteId}`],
+      );
+      await pool.query(
+        `INSERT INTO push_installations (id, player_id, secret_hash, token, channels)
+         VALUES ($1, $2, 'hash-test', $3, ARRAY['messages', 'quests', 'raids'])`,
+        [pushInstallId, adminId, `fcm-token-${pushInstallId}`],
       );
 
       const overview = await repo.getOverviewStats('7d');
@@ -104,7 +191,25 @@ describe.skipIf(!url)('administration PostgreSQL (PgAdminRepository)', () => {
       expect(overview.kpis.totalPlayers).toBeGreaterThanOrEqual(playerIds.length);
       expect(overview.kpis.activitiesInRange).toBeGreaterThanOrEqual(1);
       expect(overview.kpis.openReports).toBeGreaterThanOrEqual(1);
+      expect(overview.kpis.simulatedActivitiesInRange).toBeGreaterThanOrEqual(0);
+      expect(overview.authBreakdown.passkeyAccounts).toBeGreaterThanOrEqual(1);
+      expect(overview.social.groupMessagesInRange).toBeGreaterThanOrEqual(1);
+      expect(overview.teamsAndDuels.activeTeams).toBeGreaterThanOrEqual(2);
+      expect(overview.teamsAndDuels.teamMembers).toBeGreaterThanOrEqual(2);
+      expect(overview.teamsAndDuels.activeDuels).toBeGreaterThanOrEqual(1);
+      expect(overview.routeLibrary.publishedRoutes).toBeGreaterThanOrEqual(1);
+      expect(overview.routeLibrary.importedRoutes).toBeGreaterThanOrEqual(1);
       expect(overview.dailySeries).toHaveLength(7);
+
+      const detail = await repo.getLibraryRouteDetail(publishedRouteId);
+      expect(detail).toMatchObject({
+        id: publishedRouteId,
+        kind: 'published',
+        name: 'Boucle test',
+        distanceMeters: 1200,
+      });
+      expect(await repo.getLibraryRouteDetail(importedRouteId)).toBeNull();
+      expect(await repo.getLibraryRouteDetail('not-a-uuid')).toBeNull();
 
       const rpg = await repo.getRpgStats();
       expect(rpg.levelDistribution.length).toBe(5);
@@ -117,6 +222,7 @@ describe.skipIf(!url)('administration PostgreSQL (PgAdminRepository)', () => {
       expect(health.database.latencyMs).toBeGreaterThanOrEqual(0);
       expect(health.activityRejections.last24h).toBeGreaterThanOrEqual(3);
       expect(health.activityRejections.recent.some((r) => r.playerId === suspectId)).toBe(true);
+      expect(health.androidPush.activeInstallations).toBeGreaterThanOrEqual(1);
 
       // 6. Annuaire filtré
       const accounts = await repo.listAccounts({ q: `susp_${suspectId.slice(0, 8)}`, status: 'active', limit: 10 });
@@ -250,7 +356,11 @@ describe.skipIf(!url)('administration PostgreSQL (PgAdminRepository)', () => {
         expect(reactivated.account.accountStatus).toBe('active');
       }
     } finally {
-      // player_warnings et admin_audit_logs ont ON DELETE RESTRICT sur admin_id.
+      // duels bloque la suppression des équipes ; player_warnings et admin_audit_logs ont ON DELETE RESTRICT sur admin_id.
+      await pool.query('DELETE FROM duels WHERE id = $1', [duelId]);
+      await pool.query('DELETE FROM teams WHERE id = ANY($1::uuid[])', [[teamAId, teamBId]]);
+      await pool.query('DELETE FROM group_chats WHERE id = $1', [groupId]);
+      await pool.query('DELETE FROM library_routes WHERE id = ANY($1::uuid[])', [[publishedRouteId, importedRouteId]]);
       await pool.query('DELETE FROM player_warnings WHERE admin_id = ANY($1::uuid[])', [playerIds]);
       await pool.query('DELETE FROM admin_audit_logs WHERE admin_id = ANY($1::uuid[])', [playerIds]);
       await pool.query('DELETE FROM raids WHERE id = $1', [raidId]);

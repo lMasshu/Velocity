@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 ?>
 <!DOCTYPE html>
-<html lang="fr" data-theme="light" data-palette="lime-frost">
+<html lang="fr" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <main class="sq-login-shell">
     <section class="sq-login-card" aria-labelledby="login-heading">
       <div class="sq-brand">
-        <span class="sq-brand-mark" aria-hidden="true">SQ</span>
+        <span class="sq-brand-mark" aria-hidden="true">V</span>
         <div>
           <div id="login-heading">Velocity — Administration</div>
           <div class="sq-brand-tag">Accès interne restreint</div>

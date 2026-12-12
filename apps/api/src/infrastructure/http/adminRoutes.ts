@@ -411,14 +411,29 @@ export function registerAdminRoutes(
     return { raid };
   });
 
-  // Parcours publiés par les joueurs (#203) : leur nom est public, l'administration le modère.
+  // Parcours partagés (publiés par les joueurs #203 + communautaires 3+ joueurs) : liste, détail et retrait.
   app.get('/api/admin/routes', { preHandler: guard }, async (req, reply) => {
     const parsed = listLimitQuerySchema.safeParse(req.query);
     if (!parsed.success) {
       return reply.code(400).send({ error: 'Paramètre limit invalide.' });
     }
-    const routes = await adminRepo!.listPublishedRoutes(parsed.data.limit);
-    return { routes };
+    const [routes, communityRoutes] = await Promise.all([
+      adminRepo!.listPublishedRoutes(parsed.data.limit),
+      adminRepo!.listCommunityRoutes(parsed.data.limit),
+    ]);
+    return { routes, communityRoutes };
+  });
+
+  app.get('/api/admin/routes/:id', { preHandler: guard }, async (req, reply) => {
+    const params = routeParamsSchema.safeParse(req.params);
+    if (!params.success) {
+      return reply.code(400).send({ error: 'Identifiant de parcours invalide.' });
+    }
+    const route = await adminRepo!.getLibraryRouteDetail(params.data.id);
+    if (!route) {
+      return reply.code(404).send({ error: 'Parcours introuvable.' });
+    }
+    return { route };
   });
 
   app.delete('/api/admin/routes/:id', { preHandler: guard }, async (req, reply) => {

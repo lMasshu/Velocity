@@ -553,6 +553,25 @@ if ($activeTab === 'performance') {
     $publishedRoutes = ($routesRes->ok() && isset($routesRes->data['routes']) && is_array($routesRes->data['routes']))
         ? $routesRes->data['routes']
         : [];
+    $communityRoutes = ($routesRes->ok() && isset($routesRes->data['communityRoutes']) && is_array($routesRes->data['communityRoutes']))
+        ? $routesRes->data['communityRoutes']
+        : [];
+
+    $selectedRoute = null;
+    $selectedRouteId = isset($_GET['route']) && is_string($_GET['route']) ? trim($_GET['route']) : '';
+    if ($selectedRouteId !== '' && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $selectedRouteId) === 1) {
+        $detailRes = $api->get('/api/admin/routes/' . rawurlencode($selectedRouteId), $jwt);
+        if ($detailRes->status === 401 || $detailRes->status === 403) {
+            Security::logout();
+            header('Location: /login.php?expired=1', true, 303);
+            exit;
+        }
+        if ($detailRes->ok() && isset($detailRes->data['route']) && is_array($detailRes->data['route'])) {
+            $selectedRoute = $detailRes->data['route'];
+        } elseif ($detailRes->error !== null) {
+            $errors[] = $detailRes->error;
+        }
+    }
 
     $pageTitle = 'Parcours partagés';
     ob_start();

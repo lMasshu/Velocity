@@ -79,6 +79,11 @@ export interface AdminLibraryRouteItem {
   name: string;
   activityType: ActivityType;
   distanceMeters: number;
+  elevationGainMeters: number;
+  medianDurationSeconds: number;
+  isLoop: boolean;
+  playerCount: number;
+  completionCount: number;
   publishedAt: string;
   /** Faux quand il reste moins de 200 m visibles avec le rayon actuel de l'auteur. */
   shown: boolean;
@@ -87,6 +92,51 @@ export interface AdminLibraryRouteItem {
    * (`activeAccountRestriction`) ; le parcours est alors caché aux joueurs.
    */
   publisher: { id: string; username: string; accountStatus: AccountStatus; restricted: boolean };
+}
+
+/** Parcours communautaire (3+ joueurs distincts), consultable par l'administration. */
+export interface AdminCommunityRouteItem {
+  id: string;
+  name: string | null;
+  activityType: ActivityType;
+  distanceMeters: number;
+  elevationGainMeters: number;
+  medianDurationSeconds: number;
+  isLoop: boolean;
+  playerCount: number;
+  completionCount: number;
+  createdAt: string;
+  shown: boolean;
+}
+
+/** Fiche détaillée d'un parcours partagé (publié ou communautaire), tracé public uniquement. */
+export interface AdminLibraryRouteDetail {
+  id: string;
+  kind: 'published' | 'community';
+  name: string | null;
+  activityType: ActivityType;
+  distanceMeters: number;
+  elevationGainMeters: number;
+  medianDurationSeconds: number;
+  isLoop: boolean;
+  playerCount: number;
+  completionCount: number;
+  completions30d: number;
+  createdAt: string;
+  publishedAt: string | null;
+  shown: boolean;
+  publicMaskMeters: number | null;
+  publishMaskMeters: number | null;
+  publicStart: { lat: number; lng: number } | null;
+  /** Segments du tracé public simplifié ([lng, lat]), jamais le tracé brut non masqué. */
+  publicTrackSegments: Array<Array<[number, number]>>;
+  publisher: {
+    id: string;
+    username: string;
+    accountStatus: AccountStatus;
+    restricted: boolean;
+    publishedRoutesCount: number;
+  } | null;
 }
 
 export interface AdminAuditLogItem {
@@ -128,6 +178,7 @@ export interface AdminOverviewStats {
     elevationMetersInRange: number;
     xpEarnedInRange: number;
     openReports: number;
+    simulatedActivitiesInRange: number;
   };
   authBreakdown: {
     passwordOnly: number;
@@ -135,6 +186,7 @@ export interface AdminOverviewStats {
     both: number;
     privateAccounts: number;
     coachEnabled: number;
+    passkeyAccounts: number;
   };
   dailySeries: Array<{
     day: string;
@@ -157,6 +209,19 @@ export interface AdminOverviewStats {
     messagesInRange: number;
     blocksTotal: number;
     coachReportsInRange: number;
+    groupMessagesInRange: number;
+  };
+  teamsAndDuels: {
+    activeTeams: number;
+    teamMembers: number;
+    activeDuels: number;
+    closedDuelsInRange: number;
+  };
+  routeLibrary: {
+    communityRoutes: number;
+    publishedRoutes: number;
+    importedRoutes: number;
+    completionsInRange: number;
   };
 }
 
@@ -212,6 +277,11 @@ export interface AdminHealthStats {
     last24h: number;
     last7d: number;
     recent: RecentActivityRejection[];
+  };
+  androidPush: {
+    activeInstallations: number;
+    pendingDeliveries: number;
+    retriedDeliveries: number;
   };
 }
 
@@ -345,6 +415,10 @@ export interface AdminRepository extends IActivityRejectionLogger {
   listAuditLogs(limit: number): Promise<AdminAuditLogItem[]>;
   /** Parcours publiés par des joueurs, les plus récents d'abord. */
   listPublishedRoutes(limit: number): Promise<AdminLibraryRouteItem[]>;
+  /** Parcours communautaires (3+ joueurs), les plus parcourus d'abord. */
+  listCommunityRoutes(limit: number): Promise<AdminCommunityRouteItem[]>;
+  /** Détail complet d'un parcours publié ou communautaire (tracé public uniquement). */
+  getLibraryRouteDetail(routeId: string): Promise<AdminLibraryRouteDetail | null>;
   /** Retire un parcours publié et l'inscrit au journal ; faux s'il n'existe pas. */
   removePublishedRoute(routeId: string, adminId: string): Promise<boolean>;
 }

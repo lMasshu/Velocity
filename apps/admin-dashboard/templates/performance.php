@@ -49,9 +49,12 @@ use StrideAdmin\SvgCharts;
     $kpis = $overview['kpis'] ?? [];
     $auth = $overview['authBreakdown'] ?? [];
     $social = $overview['social'] ?? [];
+    $teamsAndDuels = is_array($overview['teamsAndDuels'] ?? null) ? $overview['teamsAndDuels'] : [];
+    $routeLibrary = is_array($overview['routeLibrary'] ?? null) ? $overview['routeLibrary'] : [];
     $daily = is_array($overview['dailySeries'] ?? null) ? $overview['dailySeries'] : [];
     $sports = is_array($overview['sportsBreakdown'] ?? null) ? $overview['sportsBreakdown'] : [];
     $sources = is_array($overview['sourcesBreakdown'] ?? null) ? $overview['sourcesBreakdown'] : [];
+    $simulatedInRange = (int) ($kpis['simulatedActivitiesInRange'] ?? 0);
 
     $activitySeries = array_map(
         static fn(array $row): array => ['day' => (string) $row['day'], 'value' => (int) ($row['activities'] ?? 0)],
@@ -81,7 +84,12 @@ use StrideAdmin\SvgCharts;
     <div class="sq-kpi-cell">
       <span class="sq-kpi-label">Sorties (<?= Security::e($range) ?>)</span>
       <span class="sq-metric-value sq-kpi-number"><?= Security::e(Labels::formatNumber((int) ($kpis['activitiesInRange'] ?? 0))) ?></span>
-      <span class="sq-kpi-meta sq-tabular"><?= Security::e(Labels::formatNumber((float) ($kpis['durationHoursInRange'] ?? 0), 1)) ?> h cumulées</span>
+      <span class="sq-kpi-meta sq-tabular">
+        <?= Security::e(Labels::formatNumber((float) ($kpis['durationHoursInRange'] ?? 0), 1)) ?> h cumulées
+        <?php if ($simulatedInRange > 0): ?>
+          · dont <?= Security::e(Labels::formatNumber($simulatedInRange)) ?> simulée<?= $simulatedInRange > 1 ? 's' : '' ?>
+        <?php endif; ?>
+      </span>
     </div>
     <div class="sq-kpi-cell">
       <span class="sq-kpi-label">Distance &amp; D+</span>
@@ -176,6 +184,10 @@ use StrideAdmin\SvgCharts;
           <dd class="sq-metric-value"><?= Security::e(Labels::formatNumber((int) ($auth['both'] ?? 0))) ?></dd>
         </div>
         <div class="sq-kv-item">
+          <dt>Clés d'accès (passkeys)</dt>
+          <dd class="sq-metric-value sq-accent-text"><?= Security::e(Labels::formatNumber((int) ($auth['passkeyAccounts'] ?? 0))) ?></dd>
+        </div>
+        <div class="sq-kv-item">
           <dt>Comptes privés</dt>
           <dd class="sq-metric-value"><?= Security::e(Labels::formatNumber((int) ($auth['privateAccounts'] ?? 0))) ?></dd>
         </div>
@@ -187,29 +199,69 @@ use StrideAdmin\SvgCharts;
     </article>
   </section>
 
-  <section class="sq-panel" aria-label="Activité sociale et Coach IA">
-    <div class="sq-panel-head">
-      <h2 class="sq-panel-title">Social &amp; Coach IA</h2>
-      <span class="sq-panel-sub">Activité sur <?= Security::e($range) ?></span>
-    </div>
-    <dl class="sq-kv-list">
-      <div class="sq-kv-item">
-        <dt>Nouveaux suivis</dt>
-        <dd class="sq-metric-value"><?= Security::e(Labels::formatNumber((int) ($social['followsInRange'] ?? 0))) ?></dd>
+  <section class="sq-grid-2" aria-label="Engagement communautaire, équipes et parcours">
+    <article class="sq-panel">
+      <div class="sq-panel-head">
+        <h2 class="sq-panel-title">Communauté, Équipes &amp; Duels</h2>
+        <span class="sq-panel-sub">Activité sur <?= Security::e($range) ?></span>
       </div>
-      <div class="sq-kv-item">
-        <dt>Messages privés</dt>
-        <dd class="sq-metric-value"><?= Security::e(Labels::formatNumber((int) ($social['messagesInRange'] ?? 0))) ?></dd>
+      <dl class="sq-kv-list">
+        <div class="sq-kv-item">
+          <dt>Équipes actives</dt>
+          <dd class="sq-metric-value">
+            <?= Security::e(Labels::formatNumber((int) ($teamsAndDuels['activeTeams'] ?? 0))) ?>
+            <span class="sq-panel-sub">(<?= Security::e(Labels::formatNumber((int) ($teamsAndDuels['teamMembers'] ?? 0))) ?> membres)</span>
+          </dd>
+        </div>
+        <div class="sq-kv-item">
+          <dt>Duels en cours / terminés (<?= Security::e($range) ?>)</dt>
+          <dd class="sq-metric-value sq-accent-text">
+            <?= Security::e(Labels::formatNumber((int) ($teamsAndDuels['activeDuels'] ?? 0))) ?>
+            / <?= Security::e(Labels::formatNumber((int) ($teamsAndDuels['closedDuelsInRange'] ?? 0))) ?>
+          </dd>
+        </div>
+        <div class="sq-kv-item">
+          <dt>Messages privés / groupes</dt>
+          <dd class="sq-metric-value">
+            <?= Security::e(Labels::formatNumber((int) ($social['messagesInRange'] ?? 0))) ?>
+            / <?= Security::e(Labels::formatNumber((int) ($social['groupMessagesInRange'] ?? 0))) ?>
+          </dd>
+        </div>
+        <div class="sq-kv-item">
+          <dt>Nouveaux suivis</dt>
+          <dd class="sq-metric-value"><?= Security::e(Labels::formatNumber((int) ($social['followsInRange'] ?? 0))) ?></dd>
+        </div>
+        <div class="sq-kv-item">
+          <dt>Bilans hebdo Coach IA</dt>
+          <dd class="sq-metric-value"><?= Security::e(Labels::formatNumber((int) ($social['coachReportsInRange'] ?? 0))) ?></dd>
+        </div>
+      </dl>
+    </article>
+
+    <article class="sq-panel">
+      <div class="sq-panel-head">
+        <h2 class="sq-panel-title">Bibliothèque de parcours</h2>
+        <a class="sq-accent-text sq-panel-sub" href="/index.php?tab=routes">Modérer les parcours partagés →</a>
       </div>
-      <div class="sq-kv-item">
-        <dt>Blocages actifs (total)</dt>
-        <dd class="sq-metric-value"><?= Security::e(Labels::formatNumber((int) ($social['blocksTotal'] ?? 0))) ?></dd>
-      </div>
-      <div class="sq-kv-item">
-        <dt>Bilans hebdo Coach IA</dt>
-        <dd class="sq-metric-value"><?= Security::e(Labels::formatNumber((int) ($social['coachReportsInRange'] ?? 0))) ?></dd>
-      </div>
-    </dl>
+      <dl class="sq-kv-list">
+        <div class="sq-kv-item">
+          <dt>Passages rattachés (<?= Security::e($range) ?>)</dt>
+          <dd class="sq-metric-value sq-gold-text"><?= Security::e(Labels::formatNumber((int) ($routeLibrary['completionsInRange'] ?? 0))) ?></dd>
+        </div>
+        <div class="sq-kv-item">
+          <dt>Parcours communautaires (3+ joueurs)</dt>
+          <dd class="sq-metric-value"><?= Security::e(Labels::formatNumber((int) ($routeLibrary['communityRoutes'] ?? 0))) ?></dd>
+        </div>
+        <div class="sq-kv-item">
+          <dt>Parcours publiés par les joueurs</dt>
+          <dd class="sq-metric-value sq-accent-text"><?= Security::e(Labels::formatNumber((int) ($routeLibrary['publishedRoutes'] ?? 0))) ?></dd>
+        </div>
+        <div class="sq-kv-item">
+          <dt>Parcours importés (OSM)</dt>
+          <dd class="sq-metric-value"><?= Security::e(Labels::formatNumber((int) ($routeLibrary['importedRoutes'] ?? 0))) ?></dd>
+        </div>
+      </dl>
+    </article>
   </section>
 <?php endif; ?>
 
@@ -347,14 +399,16 @@ use StrideAdmin\SvgCharts;
     $raidJobs = is_array($health['raidJobs'] ?? null) ? $health['raidJobs'] : [];
     $strava = is_array($health['strava'] ?? null) ? $health['strava'] : [];
     $rej = is_array($health['activityRejections'] ?? null) ? $health['activityRejections'] : [];
+    $push = is_array($health['androidPush'] ?? null) ? $health['androidPush'] : [];
     $stravaStates = is_array($strava['exportsByState'] ?? null) ? $strava['exportsByState'] : [];
     $raidErrors = is_array($raidJobs['lastErrors'] ?? null) ? $raidJobs['lastErrors'] : [];
     $recentRej = is_array($rej['recent'] ?? null) ? $rej['recent'] : [];
+    $retriedPush = (int) ($push['retriedDeliveries'] ?? 0);
   ?>
   <section class="sq-grid-2" aria-label="Santé technique">
     <article class="sq-panel">
       <div class="sq-panel-head">
-        <h2 class="sq-panel-title">Santé PostgreSQL, défis collectifs (RabbitMQ) &amp; Strava</h2>
+        <h2 class="sq-panel-title">Santé PostgreSQL, Files (RabbitMQ / FCM) &amp; Strava</h2>
         <span class="sq-pill <?= !empty($db['ok']) ? 'sq-pill-ok' : 'sq-pill-danger' ?>">
           <?= !empty($db['ok']) ? 'PostgreSQL OK' : 'PostgreSQL KO' ?>
         </span>
@@ -365,13 +419,21 @@ use StrideAdmin\SvgCharts;
           <dd class="sq-metric-value"><?= Security::e(Labels::formatNumber((float) ($db['latencyMs'] ?? 0), 1)) ?> ms</dd>
         </div>
         <div class="sq-kv-item">
-          <dt>raid_jobs en attente</dt>
-          <dd class="sq-metric-value"><?= Security::e(Labels::formatNumber((int) ($raidJobs['pending'] ?? 0))) ?></dd>
+          <dt>raid_jobs en attente / échec</dt>
+          <dd class="sq-metric-value <?= ((int) ($raidJobs['failed'] ?? 0)) > 0 ? 'sq-danger-text' : '' ?>">
+            <?= Security::e(Labels::formatNumber((int) ($raidJobs['pending'] ?? 0))) ?>
+            / <?= Security::e(Labels::formatNumber((int) ($raidJobs['failed'] ?? 0))) ?>
+          </dd>
         </div>
         <div class="sq-kv-item">
-          <dt>raid_jobs en échec</dt>
-          <dd class="sq-metric-value <?= ((int) ($raidJobs['failed'] ?? 0)) > 0 ? 'sq-danger-text' : '' ?>">
-            <?= Security::e(Labels::formatNumber((int) ($raidJobs['failed'] ?? 0))) ?>
+          <dt>Push Android (appareils actifs)</dt>
+          <dd class="sq-metric-value"><?= Security::e(Labels::formatNumber((int) ($push['activeInstallations'] ?? 0))) ?></dd>
+        </div>
+        <div class="sq-kv-item">
+          <dt>File push en attente / reprise</dt>
+          <dd class="sq-metric-value <?= $retriedPush > 0 ? 'sq-danger-text' : '' ?>">
+            <?= Security::e(Labels::formatNumber((int) ($push['pendingDeliveries'] ?? 0))) ?>
+            / <?= Security::e(Labels::formatNumber($retriedPush)) ?>
           </dd>
         </div>
         <div class="sq-kv-item">

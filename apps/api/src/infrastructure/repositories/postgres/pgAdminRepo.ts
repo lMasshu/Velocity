@@ -5,7 +5,9 @@ import type {
   AccountStatus,
   AdminAccountItem,
   AdminAuditLogItem,
+  AdminCommunityRouteItem,
   AdminHealthStats,
+  AdminLibraryRouteDetail,
   AdminLibraryRouteItem,
   AdminOverviewStats,
   AdminRaidItem,
@@ -136,6 +138,14 @@ export class PgAdminRepository implements AdminRepository {
 
   listPublishedRoutes(limit: number): Promise<AdminLibraryRouteItem[]> {
     return libraryRoutes.listPublishedRoutes(this.pool, limit);
+  }
+
+  listCommunityRoutes(limit: number): Promise<AdminCommunityRouteItem[]> {
+    return libraryRoutes.listCommunityRoutes(this.pool, limit);
+  }
+
+  getLibraryRouteDetail(routeId: string): Promise<AdminLibraryRouteDetail | null> {
+    return libraryRoutes.getLibraryRouteDetail(this.pool, routeId);
   }
 
   removePublishedRoute(routeId: string, adminId: string): Promise<boolean> {

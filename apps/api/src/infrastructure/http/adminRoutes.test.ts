@@ -4,7 +4,9 @@ import type {
   AccountModerationInput,
   AdminAccountItem,
   AdminAuditLogItem,
+  AdminCommunityRouteItem,
   AdminHealthStats,
+  AdminLibraryRouteDetail,
   AdminLibraryRouteItem,
   AdminOverviewStats,
   AdminRaidItem,
@@ -32,6 +34,7 @@ function createStubAdminRepo(
   rejections: NewActivityRejection[];
   updateReportSpy: ReturnType<typeof vi.fn>;
   publishedRoutes: AdminLibraryRouteItem[];
+  communityRoutes: AdminCommunityRouteItem[];
 } {
   const rejections: NewActivityRejection[] = [];
   const updateReportSpy = vi.fn(async (reportId: string) => reportId === EXISTING_REPORT_ID);
@@ -39,6 +42,7 @@ function createStubAdminRepo(
   const raidImages = new Map<string, StoredRaidBossImage>();
   const auditLogs: AdminAuditLogItem[] = [];
   const publishedRoutes: AdminLibraryRouteItem[] = [];
+  const communityRoutes: AdminCommunityRouteItem[] = [];
   const warningsByPlayer = new Map<string, number>();
 
   const overview: AdminOverviewStats = {
@@ -55,6 +59,7 @@ function createStubAdminRepo(
       elevationMetersInRange: 1850,
       xpEarnedInRange: 9400,
       openReports: 1,
+      simulatedActivitiesInRange: 2,
     },
     authBreakdown: {
       passwordOnly: 8,
@@ -62,6 +67,7 @@ function createStubAdminRepo(
       both: 1,
       privateAccounts: 2,
       coachEnabled: 5,
+      passkeyAccounts: 3,
     },
     dailySeries: [{ day: '2026-12-03', newPlayers: 1, activities: 3, distanceKm: 18.4, xpEarned: 750 }],
     sportsBreakdown: [{ sport: 'run', activities: 20, distanceKm: 110 }],
@@ -71,6 +77,19 @@ function createStubAdminRepo(
       messagesInRange: 30,
       blocksTotal: 2,
       coachReportsInRange: 4,
+      groupMessagesInRange: 42,
+    },
+    teamsAndDuels: {
+      activeTeams: 4,
+      teamMembers: 15,
+      activeDuels: 1,
+      closedDuelsInRange: 3,
+    },
+    routeLibrary: {
+      communityRoutes: 7,
+      publishedRoutes: 5,
+      importedRoutes: 6,
+      completionsInRange: 14,
     },
   };
 
@@ -87,6 +106,11 @@ function createStubAdminRepo(
     raidJobs: { pending: 0, failed: 0, lastErrors: [] },
     strava: { connectedPlayers: 2, exportsByState: { published: 5 } },
     activityRejections: { last24h: 1, last7d: 3, recent: [] },
+    androidPush: {
+      activeInstallations: 5,
+      pendingDeliveries: 2,
+      retriedDeliveries: 1,
+    },
   };
 
   const candidates: SuspectCandidates = {
@@ -271,6 +295,61 @@ function createStubAdminRepo(
     findRaidBossImage: async (raidId) => raidImages.get(raidId) ?? null,
     listAuditLogs: async () => auditLogs,
     listPublishedRoutes: async (limit) => publishedRoutes.slice(0, limit),
+    listCommunityRoutes: async (limit) => communityRoutes.slice(0, limit),
+    getLibraryRouteDetail: async (routeId): Promise<AdminLibraryRouteDetail | null> => {
+      const pub = publishedRoutes.find((route) => route.id === routeId);
+      if (pub) {
+        return {
+          id: pub.id,
+          kind: 'published',
+          name: pub.name,
+          activityType: pub.activityType,
+          distanceMeters: pub.distanceMeters,
+          elevationGainMeters: pub.elevationGainMeters,
+          medianDurationSeconds: pub.medianDurationSeconds,
+          isLoop: pub.isLoop,
+          playerCount: pub.playerCount,
+          completionCount: pub.completionCount,
+          completions30d: pub.completionCount,
+          createdAt: pub.publishedAt,
+          publishedAt: pub.publishedAt,
+          shown: pub.shown,
+          publicMaskMeters: 200,
+          publishMaskMeters: 200,
+          publicStart: pub.shown ? { lat: 48.8566, lng: 2.3522 } : null,
+          publicTrackSegments: pub.shown ? [[[2.3522, 48.8566], [2.3622, 48.8666]]] : [],
+          publisher: {
+            ...pub.publisher,
+            publishedRoutesCount: publishedRoutes.filter((r) => r.publisher.id === pub.publisher.id).length,
+          },
+        };
+      }
+      const comm = communityRoutes.find((route) => route.id === routeId);
+      if (comm) {
+        return {
+          id: comm.id,
+          kind: 'community',
+          name: comm.name,
+          activityType: comm.activityType,
+          distanceMeters: comm.distanceMeters,
+          elevationGainMeters: comm.elevationGainMeters,
+          medianDurationSeconds: comm.medianDurationSeconds,
+          isLoop: comm.isLoop,
+          playerCount: comm.playerCount,
+          completionCount: comm.completionCount,
+          completions30d: comm.completionCount,
+          createdAt: comm.createdAt,
+          publishedAt: null,
+          shown: comm.shown,
+          publicMaskMeters: 200,
+          publishMaskMeters: null,
+          publicStart: comm.shown ? { lat: 45.764, lng: 4.8357 } : null,
+          publicTrackSegments: comm.shown ? [[[4.8357, 45.764], [4.8457, 45.774]]] : [],
+          publisher: null,
+        };
+      }
+      return null;
+    },
     removePublishedRoute: async (routeId, adminId) => {
       const index = publishedRoutes.findIndex((route) => route.id === routeId);
       if (index < 0) return false;
@@ -289,7 +368,7 @@ function createStubAdminRepo(
     },
   };
 
-  return { repo, rejections, updateReportSpy, publishedRoutes };
+  return { repo, rejections, updateReportSpy, publishedRoutes, communityRoutes };
 }
 
 const EXISTING_REPORT_ID = '11111111-1111-4111-8111-111111111111';
@@ -387,7 +466,23 @@ describe('Routes /api/admin/* et journalisation AntiCheat', () => {
       headers: auth,
     });
     expect(goodOverview.statusCode).toBe(200);
-    expect(goodOverview.json().range).toBe('7d');
+    const overviewBody = goodOverview.json();
+    expect(overviewBody.range).toBe('7d');
+    expect(overviewBody.kpis.simulatedActivitiesInRange).toBe(2);
+    expect(overviewBody.authBreakdown.passkeyAccounts).toBe(3);
+    expect(overviewBody.social.groupMessagesInRange).toBe(42);
+    expect(overviewBody.teamsAndDuels.activeTeams).toBe(4);
+    expect(overviewBody.routeLibrary.completionsInRange).toBe(14);
+
+    const goodHealth = await app.inject({
+      method: 'GET',
+      url: '/api/admin/stats/health',
+      headers: auth,
+    });
+    expect(goodHealth.statusCode).toBe(200);
+    const healthBody = goodHealth.json();
+    expect(healthBody.androidPush.activeInstallations).toBe(5);
+    expect(healthBody.androidPush.retriedDeliveries).toBe(1);
 
     const accountsRes = await app.inject({
       method: 'GET',
@@ -697,28 +792,48 @@ describe('Routes /api/admin/* et journalisation AntiCheat', () => {
     await app.close();
   });
 
-  it('liste les parcours publiés et en retire un en l’inscrivant au journal (#203)', async () => {
+  it('liste les parcours publiés et communautaires, renvoie le détail et retire un parcours publié (#203)', async () => {
     const adminIds = new Set<string>();
-    const { repo, publishedRoutes } = createStubAdminRepo(adminIds);
+    const { repo, publishedRoutes, communityRoutes } = createStubAdminRepo(adminIds);
     const app = await buildApp({ jwtSecret: TEST_JWT_SECRET, adminRepo: repo });
     const player = await registerPlayer(app, 'auteur@example.com', 'auteur_parcours');
     const admin = await registerPlayer(app, 'admin@example.com', 'chef_club');
     adminIds.add(admin.id);
     const routeId = randomUUID();
+    const communityId = randomUUID();
     publishedRoutes.push({
       id: routeId,
       name: 'Nom déplacé',
       activityType: 'run',
       distanceMeters: 5200,
+      elevationGainMeters: 85,
+      medianDurationSeconds: 1620,
+      isLoop: true,
+      playerCount: 1,
+      completionCount: 2,
       publishedAt: '2026-12-10T17:00:00.000Z',
       shown: true,
       publisher: { id: player.id, username: 'auteur_parcours', accountStatus: 'active', restricted: false },
     });
+    communityRoutes.push({
+      id: communityId,
+      name: null,
+      activityType: 'trail',
+      distanceMeters: 9400,
+      elevationGainMeters: 310,
+      medianDurationSeconds: 3420,
+      isLoop: false,
+      playerCount: 5,
+      completionCount: 14,
+      createdAt: '2026-11-20T09:00:00.000Z',
+      shown: true,
+    });
     const adminAuth = { authorization: `Bearer ${admin.token}` };
 
-    // Un joueur ne liste ni ne retire rien.
+    // Un joueur ne liste, ne consulte ni ne retire rien.
     const playerAuth = { authorization: `Bearer ${player.token}` };
     expect((await app.inject({ method: 'GET', url: '/api/admin/routes', headers: playerAuth })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'GET', url: `/api/admin/routes/${communityId}`, headers: playerAuth })).statusCode).toBe(403);
     const refused = await app.inject({ method: 'DELETE', url: `/api/admin/routes/${routeId}`, headers: playerAuth });
     expect(refused.statusCode).toBe(403);
     expect(publishedRoutes).toHaveLength(1);
@@ -726,6 +841,20 @@ describe('Routes /api/admin/* et journalisation AntiCheat', () => {
     const listed = await app.inject({ method: 'GET', url: '/api/admin/routes', headers: adminAuth });
     expect(listed.statusCode).toBe(200);
     expect(listed.json().routes).toEqual([expect.objectContaining({ id: routeId, name: 'Nom déplacé' })]);
+    expect(listed.json().communityRoutes).toEqual([expect.objectContaining({ id: communityId, playerCount: 5 })]);
+
+    expect((await app.inject({ method: 'GET', url: '/api/admin/routes/pas-un-uuid', headers: adminAuth })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'GET', url: `/api/admin/routes/${randomUUID()}`, headers: adminAuth })).statusCode).toBe(404);
+    const detail = await app.inject({ method: 'GET', url: `/api/admin/routes/${communityId}`, headers: adminAuth });
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().route).toMatchObject({
+      id: communityId,
+      kind: 'community',
+      elevationGainMeters: 310,
+      publicMaskMeters: 200,
+      publicStart: { lat: 45.764, lng: 4.8357 },
+    });
+    expect(detail.json().route.publicTrackSegments).toHaveLength(1);
 
     expect((await app.inject({ method: 'DELETE', url: '/api/admin/routes/pas-un-uuid', headers: adminAuth })).statusCode).toBe(400);
     const removed = await app.inject({ method: 'DELETE', url: `/api/admin/routes/${routeId}`, headers: adminAuth });

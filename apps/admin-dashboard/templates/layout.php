@@ -14,7 +14,7 @@ use StrideAdmin\Security;
  */
 ?>
 <!DOCTYPE html>
-<html lang="fr" data-theme="light" data-palette="lime-frost">
+<html lang="fr" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -27,7 +27,7 @@ use StrideAdmin\Security;
   <header class="sq-topbar">
     <div class="sq-topbar-inner">
       <div class="sq-brand">
-        <span class="sq-brand-mark" aria-hidden="true">SQ</span>
+        <span class="sq-brand-mark" aria-hidden="true">V</span>
         <div>
           <div>Velocity</div>
           <div class="sq-brand-tag">Administration interne</div>
@@ -56,13 +56,6 @@ use StrideAdmin\Security;
       </nav>
 
       <div class="sq-controls">
-        <label class="sq-admin-user" for="sq-palette-select">Palette</label>
-        <select id="sq-palette-select" class="sq-select" aria-label="Palette de couleurs">
-          <option value="lime-frost">Lime Frost</option>
-          <option value="violet-bloom">Violet Bloom</option>
-          <option value="scarlet-snow">Scarlet Snow</option>
-        </select>
-
         <button id="sq-theme-toggle" type="button" class="sq-btn">Mode sombre</button>
 
         <span class="sq-admin-user"><?= Security::e($admin['username']) ?></span>

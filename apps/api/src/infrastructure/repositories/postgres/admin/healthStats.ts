@@ -3,8 +3,8 @@ import type { Pool } from 'pg';
 import type { AdminHealthStats } from '../../../../core/ports/adminRepository.js';
 import { toIsoString } from './shared.js';
 
-// Santé technique : latence de la base, file des défis collectifs, Strava
-// et rejets d'activités.
+// Santé technique : latence de la base, file des défis collectifs, Strava,
+// rejets d'activités et file push Android (FCM).
 
 export async function getHealthStats(pool: Pool): Promise<AdminHealthStats> {
   const start = performance.now();
@@ -18,6 +18,7 @@ export async function getHealthStats(pool: Pool): Promise<AdminHealthStats> {
     stravaExportsRes,
     rejectionCountsRes,
     recentRejectionsRes,
+    pushRes,
   ] = await Promise.all([
     pool.query<{ pending: string; failed: string }>(
       `SELECT
@@ -77,12 +78,24 @@ export async function getHealthStats(pool: Pool): Promise<AdminHealthStats> {
        ORDER BY ar.created_at DESC
        LIMIT 15`,
     ),
+    pool.query<{
+      active_installations: string;
+      pending_deliveries: string;
+      retried_deliveries: string;
+    }>(
+      `SELECT
+         (SELECT COUNT(*)::bigint FROM push_installations WHERE token IS NOT NULL) AS active_installations,
+         (SELECT COUNT(*)::bigint FROM push_deliveries WHERE NOT finished) AS pending_deliveries,
+         (SELECT COUNT(*)::bigint FROM push_deliveries WHERE NOT finished AND attempts > 0) AS retried_deliveries`,
+    ),
   ]);
 
   const exportsByState: Record<string, number> = {};
   for (const row of stravaExportsRes.rows) {
     exportsByState[row.state] = Number(row.count);
   }
+
+  const push = pushRes.rows[0];
 
   return {
     checkedAt: new Date().toISOString(),
@@ -115,6 +128,11 @@ export async function getHealthStats(pool: Pool): Promise<AdminHealthStats> {
         reason: row.reason,
         createdAt: toIsoString(row.created_at),
       })),
+    },
+    androidPush: {
+      activeInstallations: Number(push?.active_installations ?? 0),
+      pendingDeliveries: Number(push?.pending_deliveries ?? 0),
+      retriedDeliveries: Number(push?.retried_deliveries ?? 0),
     },
   };
 }

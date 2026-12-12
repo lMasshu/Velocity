@@ -1,17 +1,17 @@
 /**
  * Tokens Velocity synchronisés avec mobile-ionic/src/theme/design-system.css.
- * 3 palettes (lime-frost, violet-bloom, scarlet-snow) × 2 modes (light, dark).
- * Chaque jeton défini dans un bloc clair est redéfini dans son bloc sombre (AGENTS.md).
+ * Thème unique de base (Lime Frost) × 2 modes (light, dark).
+ * Chaque jeton défini dans le bloc clair est redéfini dans le bloc sombre (AGENTS.md).
  */
 
 :root,
 [data-theme="light"] {
-  --sq-bg-base: #fbfcf8;
-  --sq-surface-card: #ffffff;
-  --sq-surface-card-hover: #f8fafc;
-  --sq-surface-card-subtle: #f1f5f9;
+  --sq-bg-base: #e9eee4;
+  --sq-surface-card: #f4f7f0;
+  --sq-surface-card-hover: #e9eee4;
+  --sq-surface-card-subtle: #e2e9da;
   --sq-surface-muted: #e2e8f0;
-  --sq-surface-overlay: rgba(251, 252, 248, 0.94);
+  --sq-surface-overlay: rgba(233, 238, 228, 0.92);
 
   --sq-border: #e2e8f0;
   --sq-border-subtle: rgba(15, 23, 42, 0.08);
@@ -21,7 +21,7 @@
   --sq-green-athletic: #aff33e;
   --sq-green-athletic-tint: #c3f668;
   --sq-green-athletic-shade: #8ec72f;
-  --sq-green-athletic-bg: rgba(175, 243, 62, 0.16);
+  --sq-green-athletic-bg: rgba(175, 243, 62, 0.15);
 
   --sq-color-primary: var(--sq-green-athletic);
   --sq-primary-rgb: 175, 243, 62;
@@ -30,11 +30,11 @@
   --sq-gold-rpg: #f59e0b;
   --sq-gold-rpg-tint: #fbbf24;
   --sq-gold-rpg-shade: #d97706;
-  --sq-gold-rpg-bg: rgba(245, 158, 11, 0.14);
+  --sq-gold-rpg-bg: rgba(245, 158, 11, 0.12);
 
-  /* Contraste AA sur fond clair (AGENTS.md) */
-  --sq-accent-text: #4d7c0f;
-  --sq-gold-rpg-text: #b45309;
+  /* Contraste AA (4,5:1) sur surfaces claires (#e9eee4 / #f4f7f0) */
+  --sq-accent-text: #3f6212;
+  --sq-gold-rpg-text: #92400e;
   --sq-danger-text: #b91c1c;
 
   --sq-danger-raid: #ef4444;
@@ -46,9 +46,9 @@
   --sq-accent-cyan-bg: rgba(2, 132, 199, 0.12);
 
   --sq-text-main: #0f172a;
-  --sq-text-muted: #64748b;
-  --sq-text-secondary: #64748b;
-  --sq-text-subtle: #94a3b8;
+  --sq-text-muted: #52617a;
+  --sq-text-secondary: #52617a;
+  --sq-text-subtle: #5f6e85;
   --sq-text-inverse: #f8fafc;
 
   --sq-radius-sm: 8px;
@@ -58,7 +58,7 @@
 
   --sq-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
   --sq-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
-  --sq-bg-header: rgba(251, 252, 248, 0.94);
+  --sq-bg-header: rgba(233, 238, 228, 0.92);
 
   --sq-font-family:
     "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
@@ -68,14 +68,13 @@
     monospace;
 }
 
-[data-theme="dark"],
-[data-theme="dark"][data-palette="lime-frost"] {
+[data-theme="dark"] {
   --sq-bg-base: #020617;
   --sq-surface-card: #0f172a;
   --sq-surface-card-hover: #1e293b;
   --sq-surface-card-subtle: #1e293b;
   --sq-surface-muted: #1e293b;
-  --sq-surface-overlay: rgba(2, 6, 23, 0.94);
+  --sq-surface-overlay: rgba(2, 6, 23, 0.92);
 
   --sq-border: #1e293b;
   --sq-border-subtle: #293548;
@@ -103,7 +102,7 @@
   --sq-danger-raid: #ef4444;
   --sq-danger-raid-tint: #f87171;
   --sq-danger-raid-shade: #dc2626;
-  --sq-danger-raid-bg: rgba(239, 68, 68, 0.16);
+  --sq-danger-raid-bg: rgba(239, 68, 68, 0.15);
 
   --sq-accent-cyan: #38bdf8;
   --sq-accent-cyan-bg: rgba(56, 189, 248, 0.15);
@@ -114,143 +113,84 @@
   --sq-text-subtle: #64748b;
   --sq-text-inverse: #020617;
 
+  --sq-radius-sm: 8px;
+  --sq-radius-md: 12px;
+  --sq-radius-lg: 16px;
+  --sq-radius-full: 9999px;
+
   --sq-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
   --sq-shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
-  --sq-bg-header: rgba(2, 6, 23, 0.94);
-}
+  --sq-bg-header: rgba(2, 6, 23, 0.92);
 
-[data-palette="violet-bloom"] {
-  --sq-bg-base: #fdfdfd;
-  --sq-surface-card: #ffffff;
-  --sq-surface-card-hover: #f7f5ff;
-  --sq-surface-card-subtle: #f5f5f5;
-  --sq-surface-muted: #edf0f4;
-  --sq-surface-overlay: rgba(253, 253, 253, 0.94);
-  --sq-border: #e7e7ee;
-  --sq-border-subtle: rgba(112, 51, 255, 0.12);
-  --sq-border-highlight: rgba(112, 51, 255, 0.42);
-  --sq-border-focus: #7033ff;
-  --sq-green-athletic: #7033ff;
-  --sq-green-athletic-tint: #8c5cff;
-  --sq-green-athletic-shade: #5724d6;
-  --sq-green-athletic-bg: rgba(112, 51, 255, 0.12);
-  --sq-color-primary: #7033ff;
-  --sq-primary-rgb: 112, 51, 255;
-  --sq-accent-text: #5724d6;
-  --sq-primary-fg: #ffffff;
-  --sq-text-main: #000000;
-  --sq-text-muted: #525252;
-  --sq-text-secondary: #525252;
-  --sq-text-subtle: #737373;
-  --sq-bg-header: rgba(253, 253, 253, 0.94);
-}
-
-[data-theme="dark"][data-palette="violet-bloom"] {
-  --sq-bg-base: #1a1b1e;
-  --sq-surface-card: #222327;
-  --sq-surface-card-hover: #2a2c33;
-  --sq-surface-card-subtle: #2a2c33;
-  --sq-surface-muted: #2a2c33;
-  --sq-surface-overlay: rgba(26, 27, 30, 0.94);
-  --sq-border: #33353a;
-  --sq-border-subtle: rgba(140, 92, 255, 0.2);
-  --sq-border-highlight: rgba(140, 92, 255, 0.5);
-  --sq-border-focus: #8c5cff;
-  --sq-green-athletic: #8c5cff;
-  --sq-green-athletic-tint: #a98aff;
-  --sq-green-athletic-shade: #7033ff;
-  --sq-green-athletic-bg: rgba(140, 92, 255, 0.15);
-  --sq-color-primary: #8c5cff;
-  --sq-primary-rgb: 140, 92, 255;
-  --sq-accent-text: #a98aff;
-  --sq-primary-fg: #ffffff;
-  --sq-text-main: #f0f0f0;
-  --sq-text-muted: #a0a0a0;
-  --sq-text-secondary: #a0a0a0;
-  --sq-text-subtle: #737373;
-  --sq-bg-header: rgba(26, 27, 30, 0.94);
-}
-
-[data-palette="scarlet-snow"] {
-  --sq-bg-base: #fffafa;
-  --sq-surface-card: #ffffff;
-  --sq-surface-card-hover: #fff1f3;
-  --sq-surface-card-subtle: #fff1f3;
-  --sq-surface-muted: #ffe4e8;
-  --sq-surface-overlay: rgba(255, 250, 250, 0.94);
-  --sq-border: #f1d7dc;
-  --sq-border-subtle: rgba(225, 29, 72, 0.12);
-  --sq-border-highlight: rgba(225, 29, 72, 0.42);
-  --sq-border-focus: #e11d48;
-  --sq-green-athletic: #e11d48;
-  --sq-green-athletic-tint: #f43f5e;
-  --sq-green-athletic-shade: #be123c;
-  --sq-green-athletic-bg: rgba(225, 29, 72, 0.12);
-  --sq-color-primary: #e11d48;
-  --sq-primary-rgb: 225, 29, 72;
-  --sq-accent-text: #be123c;
-  --sq-primary-fg: #ffffff;
-  --sq-text-main: #1f1114;
-  --sq-text-muted: #6f4b53;
-  --sq-text-secondary: #6f4b53;
-  --sq-text-subtle: #9f737c;
-  --sq-bg-header: rgba(255, 250, 250, 0.94);
-}
-
-[data-theme="dark"][data-palette="scarlet-snow"] {
-  --sq-bg-base: #190d10;
-  --sq-surface-card: #251316;
-  --sq-surface-card-hover: #351b21;
-  --sq-surface-card-subtle: #351b21;
-  --sq-surface-muted: #351b21;
-  --sq-surface-overlay: rgba(25, 13, 16, 0.94);
-  --sq-border: #4a252d;
-  --sq-border-subtle: rgba(251, 113, 133, 0.2);
-  --sq-border-highlight: rgba(251, 113, 133, 0.5);
-  --sq-border-focus: #fb7185;
-  --sq-green-athletic: #fb7185;
-  --sq-green-athletic-tint: #fda4af;
-  --sq-green-athletic-shade: #f43f5e;
-  --sq-green-athletic-bg: rgba(251, 113, 133, 0.15);
-  --sq-color-primary: #fb7185;
-  --sq-primary-rgb: 251, 113, 133;
-  --sq-accent-text: #fda4af;
-  --sq-primary-fg: #190d10;
-  --sq-text-main: #fff1f2;
-  --sq-text-muted: #d6a5ae;
-  --sq-text-secondary: #d6a5ae;
-  --sq-text-subtle: #a86f7a;
-  --sq-bg-header: rgba(25, 13, 16, 0.94);
+  --sq-font-family:
+    "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", sans-serif;
+  --sq-font-mono:
+    "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not([data-palette="violet-bloom"]):not([data-palette="scarlet-snow"]) {
+  :root:not([data-theme="light"]) {
     --sq-bg-base: #020617;
     --sq-surface-card: #0f172a;
     --sq-surface-card-hover: #1e293b;
     --sq-surface-card-subtle: #1e293b;
     --sq-surface-muted: #1e293b;
-    --sq-bg-header: rgba(2, 6, 23, 0.94);
+    --sq-surface-overlay: rgba(2, 6, 23, 0.92);
+
     --sq-border: #1e293b;
     --sq-border-subtle: #293548;
     --sq-border-highlight: rgba(175, 243, 62, 0.45);
     --sq-border-focus: #aff33e;
-    --sq-text-main: #f8fafc;
-    --sq-text-muted: #94a3b8;
-    --sq-text-secondary: #94a3b8;
-    --sq-text-subtle: #64748b;
+
     --sq-green-athletic: #aff33e;
     --sq-green-athletic-tint: #c3f668;
     --sq-green-athletic-shade: #8ec72f;
     --sq-green-athletic-bg: rgba(175, 243, 62, 0.15);
-    --sq-color-primary: #aff33e;
+
+    --sq-color-primary: var(--sq-green-athletic);
+    --sq-primary-rgb: 175, 243, 62;
     --sq-primary-fg: #000000;
+
     --sq-gold-rpg: #f59e0b;
     --sq-gold-rpg-tint: #fbbf24;
+    --sq-gold-rpg-shade: #d97706;
+    --sq-gold-rpg-bg: rgba(245, 158, 11, 0.15);
+
     --sq-accent-text: #c3f668;
     --sq-gold-rpg-text: #fbbf24;
     --sq-danger-text: #fca5a5;
+
     --sq-danger-raid: #ef4444;
+    --sq-danger-raid-tint: #f87171;
+    --sq-danger-raid-shade: #dc2626;
+    --sq-danger-raid-bg: rgba(239, 68, 68, 0.15);
+
+    --sq-accent-cyan: #38bdf8;
+    --sq-accent-cyan-bg: rgba(56, 189, 248, 0.15);
+
+    --sq-text-main: #f8fafc;
+    --sq-text-muted: #94a3b8;
+    --sq-text-secondary: #94a3b8;
+    --sq-text-subtle: #64748b;
+    --sq-text-inverse: #020617;
+
+    --sq-radius-sm: 8px;
+    --sq-radius-md: 12px;
+    --sq-radius-lg: 16px;
+    --sq-radius-full: 9999px;
+
+    --sq-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+    --sq-shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
+    --sq-bg-header: rgba(2, 6, 23, 0.92);
+
+    --sq-font-family:
+      "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", sans-serif;
+    --sq-font-mono:
+      "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+      monospace;
   }
 }
 

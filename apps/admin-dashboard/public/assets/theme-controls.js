@@ -1,6 +1,5 @@
 (function () {
   var root = document.documentElement;
-  var paletteSelect = document.getElementById('sq-palette-select');
   var themeToggle = document.getElementById('sq-theme-toggle');
 
   function updateToggleLabel(theme) {
@@ -10,20 +9,6 @@
   }
 
   var currentTheme = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-  var currentPalette = root.getAttribute('data-palette') || 'lime-frost';
-
-  if (paletteSelect) {
-    paletteSelect.value = currentPalette;
-    paletteSelect.addEventListener('change', function () {
-      var next = paletteSelect.value;
-      root.setAttribute('data-palette', next);
-      try {
-        localStorage.setItem('sq_admin_palette', next);
-      } catch (_err) {
-        // Stockage local désactivé
-      }
-    });
-  }
 
   updateToggleLabel(currentTheme);
   if (themeToggle) {
