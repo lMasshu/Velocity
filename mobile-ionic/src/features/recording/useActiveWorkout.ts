@@ -211,17 +211,15 @@ export function useActiveWorkout(
     },
     [apply, maxTrackSpeed],
   );
-  const captureSignalLoss = useCallback(
-    (): void => apply({ type: "signalLost" }),
-    [apply],
-  );
   const tracker = useGeolocationTracker(
     // Les onglets Ionic restent montés : sans sortie en cours, on ne suit le GPS
     // que lorsque la carte est affichée (pas de veille à 1 Hz en arrière-plan).
     !simulating &&
       (pageActive || status === "recording" || status === "paused"),
     capturePosition,
-    captureSignalLoss,
+    // Pas de coupure du tracé sur une erreur GPS : le service Android peut continuer
+    // à livrer des points pendant que l'autre source signale une erreur passagère.
+    undefined,
     // Sortie en cours ou en pause : le suivi continue écran éteint sur téléphone.
     status === "recording" || status === "paused",
   );
@@ -253,11 +251,7 @@ export function useActiveWorkout(
 
   useEffect(() => {
     if (status !== "recording" || simulating) return;
-    if (tracker.status !== "tracking") {
-      apply({ type: "signalLost" });
-      return;
-    }
-    if (!currentPosition) return;
+    if (tracker.status !== "tracking" || !currentPosition) return;
     apply({
       type: "sample",
       receivedAtMs: Date.now(),
