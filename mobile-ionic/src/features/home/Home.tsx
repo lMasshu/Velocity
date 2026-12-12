@@ -1,10 +1,5 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
-import {
-  IonContent,
-  IonIcon,
-  IonPage,
-  useIonViewDidEnter,
-} from "@ionic/react";
+import { IonContent, IonIcon, IonPage, useIonViewDidEnter } from "@ionic/react";
 import { Link, useNavigate } from "react-router-dom";
 import { documentTextOutline, playCircle } from "ionicons/icons";
 import { coachOutline } from "../../components/customIcons";
