@@ -471,8 +471,8 @@ describe("mesures secondaires", () => {
       "Temps en pause",
       "Dénivelé positif",
       "Dénivelé négatif",
-      "Altitude minimale",
       "Altitude maximale",
+      "Altitude minimale",
       "Points de progression",
     ]);
     expect(measures.map(measureText)).toEqual([
@@ -481,8 +481,8 @@ describe("mesures secondaires", () => {
       "2 min 04 s",
       "3 m",
       "18 m",
-      "30 m",
       "46 m",
+      "30 m",
       `+14${NBSP}pts`,
     ]);
     // « pts » est une unité, affichée en plus petit comme « km » : le libellé la dit en entier.
