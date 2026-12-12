@@ -1741,7 +1741,7 @@ describe('discussions de groupe : amis réciproques, groupes et membres (HTTP, d
       expect(await seenBy(lea, group.id, mine.id)).toEqual(mine);
     });
 
-    it('supprime pour tout le monde, sans limite de temps et de façon idempotente', async () => {
+    it('supprime pour tout le monde, sans trace, sans limite de temps et de façon idempotente', async () => {
       const [lea, hugo, zoe] = [await newPlayer('Lea'), await newPlayer('Hugo'), await newPlayer('Zoe')];
       await befriend(lea, hugo, zoe);
       const group = await createGroup(lea, [hugo, zoe]);
@@ -1754,19 +1754,9 @@ describe('discussions de groupe : amis réciproques, groupes et membres (HTTP, d
       expectReply(await deleteMessage(hugo, group.id, answer.id), 204);
       expectReply(await deleteMessage(hugo, group.id, answer.id), 204);
 
-      const deleted = {
-        id: answer.id,
-        type: 'text',
-        sender: shortPlayer(hugo),
-        target: null,
-        text: 'Message supprimé',
-        createdAt: answer.createdAt,
-        editedAt: null,
-        deleted: true,
-        replyTo: null,
-      };
-      for (const member of [lea, hugo, zoe]) expect(await seenBy(member, group.id, answer.id)).toEqual(deleted);
-      expect(JSON.stringify((await summaryOf(zoe, group.id)).lastMessage)).toBe(JSON.stringify(deleted));
+      // Comme sur Instagram, le message disparaît : l'aperçu de la liste reprend le précédent.
+      for (const member of [lea, hugo, zoe]) expect(await seenBy(member, group.id, answer.id)).toBeUndefined();
+      expect((await summaryOf(zoe, group.id)).lastMessage).toEqual(question);
       // Texte et message cité effacés du stockage ; l'heure de modification reste.
       const stored = groupChats.storedMessages(group.id).find(({ id }) => id === answer.id);
       expect(stored).toMatchObject({ body: null, replyToId: null, editedAt: expect.any(Date), deletedAt: expect.any(Date) });
@@ -1780,6 +1770,20 @@ describe('discussions de groupe : amis réciproques, groupes et membres (HTTP, d
         replyToId: question.id,
       });
       expectReply(retry, 409, MESSAGE_CONFLICT);
+    });
+
+    it('pagine depuis un repère supprimé depuis son chargement', async () => {
+      const [lea, hugo, zoe] = [await newPlayer('Lea'), await newPlayer('Hugo'), await newPlayer('Zoe')];
+      await befriend(lea, hugo, zoe);
+      const group = await createGroup(lea, [hugo, zoe]);
+      const first = await write(lea, group.id, 'Premier');
+      const second = await write(lea, group.id, 'Second');
+      const newest = await readPage(hugo, group.id, '?limit=1');
+      expect(newest.messages.map(({ id }) => id)).toEqual([second.id]);
+
+      expectReply(await deleteMessage(lea, group.id, second.id), 204);
+      const previous = await readPage(hugo, group.id, `?before=${second.id}&limit=1`);
+      expect(previous.messages).toEqual([first]);
     });
 
     it('dédoublonne un réessai avec le même message cité, 409 pour une autre cible', async () => {

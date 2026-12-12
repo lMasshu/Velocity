@@ -92,6 +92,17 @@ function TypingBubble({
 /** Durée de la surbrillance d’un message cité retrouvé. */
 const HIGHLIGHT_MS = 1600;
 
+/** Durée de l’annonce « Message supprimé. » pour les lecteurs d’écran, rien n’étant affiché. */
+const ANNOUNCEMENT_MS = 3000;
+const REMOVED_ANNOUNCEMENT = "Message supprimé.";
+
+/** Message supprimé par le joueur, dont la bulle peut avoir eu le focus. */
+interface PendingRemoval {
+  messageId: string;
+  /** Bulle qui reprend le focus : la suivante, sinon la précédente. */
+  neighbourId: string | null;
+}
+
 function prefersReducedMotion(): boolean {
   return (
     typeof window.matchMedia === "function" &&
@@ -137,8 +148,15 @@ export default function ConversationThread<M extends { id: string }>({
   const { page, readError, denied, sending, failed, sendError, draft } = thread;
   const { reply, editing } = thread;
   const { showToast } = useToasts();
+  // Comme sur Instagram, un message supprimé disparaît sans trace. L’API ne les renvoie plus ;
+  // une API antérieure les renvoyait avec un texte de remplacement.
   const entries = useMemo(
-    () => (page ? page.messages.map(describe) : []),
+    () =>
+      page
+        ? page.messages
+            .map(describe)
+            .filter((entry) => entry.kind !== "message" || !entry.deleted)
+        : [],
     [describe, page],
   );
   const startsGroup = useMemo(() => groupStarts(entries), [entries]);
@@ -177,10 +195,13 @@ export default function ConversationThread<M extends { id: string }>({
   const [focusRequest, setFocusRequest] = useState(0);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const [rovingId, setRovingId] = useState<string | null>(null);
+  const pendingRemoval = useRef<PendingRemoval | null>(null);
+  const removing = useRef(false);
+  const [announcement, setAnnouncement] = useState("");
 
   // Une seule bulle est atteinte par Tab : la dernière visitée, sinon la plus récente.
   const actionableIds = entries.flatMap((entry) =>
-    entry.kind === "message" && !entry.deleted ? [entry.id] : [],
+    entry.kind === "message" ? [entry.id] : [],
   );
   const tabbableId =
     rovingId && actionableIds.includes(rovingId)
@@ -202,6 +223,30 @@ export default function ConversationThread<M extends { id: string }>({
     return () => window.clearTimeout(timer);
   }, [highlightId]);
 
+  useEffect(() => {
+    if (!announcement) return;
+    const timer = window.setTimeout(() => setAnnouncement(""), ANNOUNCEMENT_MS);
+    return () => window.clearTimeout(timer);
+  }, [announcement]);
+
+  // La bulle supprimée disparaît avec le focus qu’elle avait peut-être (clavier, lecteur
+  // d’écran) : il passe à sa voisine au lieu de retomber au début de la page.
+  useEffect(() => {
+    const removal = pendingRemoval.current;
+    if (!removal || loadedIds.has(removal.messageId)) return;
+    pendingRemoval.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    const lines =
+      thread.scrollRef.current?.querySelectorAll<HTMLElement>(
+        "[data-message-id]",
+      ) ?? [];
+    Array.from(lines)
+      .find((line) => line.dataset.messageId === removal.neighbourId)
+      ?.querySelector<HTMLElement>("[data-message-actions]")
+      ?.focus({ preventScroll: true });
+  }, [loadedIds, thread.scrollRef]);
+
   const focusDraft = () => setFocusRequest((count) => count + 1);
 
   function authorName(entry: ConversationMessageEntry): string {
@@ -209,7 +254,7 @@ export default function ConversationThread<M extends { id: string }>({
   }
 
   function startReply(entry: ConversationMessageEntry): void {
-    if (entry.deleted || sending) return;
+    if (sending) return;
     thread.startReply({
       id: entry.id,
       authorName: authorName(entry),
@@ -252,6 +297,34 @@ export default function ConversationThread<M extends { id: string }>({
     setHighlightId(messageId);
   }
 
+  /** Supprime le message ; sa bulle disparaît et le lecteur d’écran l’annonce. */
+  async function removeMessage(messageId: string): Promise<void> {
+    // Une suppression à la fois, comme le hook : une seconde, refusée par lui, remplacerait
+    // le repère de la première.
+    if (removing.current) return;
+    removing.current = true;
+    const index = actionableIds.indexOf(messageId);
+    // Le repère reste jusqu’à la disparition de la bulle, même après un refus : un message
+    // déjà supprimé ailleurs (MESSAGE_NOT_FOUND) disparaît à la relecture qui suit.
+    pendingRemoval.current = {
+      messageId,
+      neighbourId: actionableIds[index + 1] ?? actionableIds[index - 1] ?? null,
+    };
+    try {
+      if (await thread.remove(messageId)) {
+        // Un espace final distingue deux annonces de suite : un texte identique ne serait pas
+        // relu par le lecteur d’écran.
+        setAnnouncement((current) =>
+          current === REMOVED_ANNOUNCEMENT
+            ? `${REMOVED_ANNOUNCEMENT} `
+            : REMOVED_ANNOUNCEMENT,
+        );
+      }
+    } finally {
+      removing.current = false;
+    }
+  }
+
   function runAction(
     action: MessageAction,
     entry: ConversationMessageEntry,
@@ -277,7 +350,7 @@ export default function ConversationThread<M extends { id: string }>({
   }
 
   function openMenu(entry: ConversationMessageEntry): void {
-    if (entry.deleted || menuFor || deleteTarget) return;
+    if (menuFor || deleteTarget) return;
     setMenuFor(entry);
   }
 
@@ -383,6 +456,9 @@ export default function ConversationThread<M extends { id: string }>({
           jamais chaque signal reçu. */}
       <p className="sq-visually-hidden" role="status">
         {typingLabel ?? ""}
+      </p>
+      <p className="sq-visually-hidden" role="status">
+        {announcement}
       </p>
       {page && entries.length > 0 && (
         <div
@@ -588,7 +664,7 @@ export default function ConversationThread<M extends { id: string }>({
           const messageId = deleteConfirmed.current;
           deleteConfirmed.current = null;
           setDeleteTarget(null);
-          if (messageId) void thread.remove(messageId);
+          if (messageId) void removeMessage(messageId);
         }}
       />
     </main>

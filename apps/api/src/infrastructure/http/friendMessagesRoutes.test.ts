@@ -1047,7 +1047,8 @@ describe('conversation 1 à 1 : répondre, modifier et supprimer un message', ()
       expect(response.headers['cache-control']).toBe('no-store');
       expect(response.json()).toEqual(REPLY_UNAVAILABLE);
     }
-    expect(await history(alice, bob)).toHaveLength(1);
+    // Aucune réponse enregistrée, et le message supprimé n’apparaît plus.
+    expect(await history(alice, bob)).toEqual([]);
   });
 
   it('dédoublonne un réessai avec le même message cité, 409 pour une autre cible ou après une modification', async () => {
@@ -1142,7 +1143,7 @@ describe('conversation 1 à 1 : répondre, modifier et supprimer un message', ()
     expect((await remove(alice, bob, mine.id)).statusCode).toBe(403);
   });
 
-  it('supprime pour tout le monde, de façon idempotente, et efface texte et message cité', async () => {
+  it('supprime pour tout le monde, de façon idempotente et sans trace dans l’historique ni la boîte', async () => {
     const question = await write(bob, alice, 'Tu viens ?');
     const answer = await write(alice, bob, 'Oui', question.id);
     clockOffset = 5 * MINUTE;
@@ -1157,19 +1158,11 @@ describe('conversation 1 à 1 : répondre, modifier et supprimer un message', ()
       expect(response.headers['cache-control']).toBe('no-store');
     }
 
-    const deleted = {
-      id: answer.id,
-      senderId: alice.playerId,
-      text: 'Message supprimé',
-      createdAt: answer.createdAt,
-      editedAt: null,
-      deleted: true,
-      replyTo: null,
-    };
-    expect(await history(bob, alice)).toEqual([{ ...question, seen: false }, deleted]);
-    expect((await history(alice, bob))[1]).toEqual({ ...deleted, seen: false });
+    // Comme sur Instagram, le message disparaît : la boîte reprend le message précédent.
+    expect(await history(bob, alice)).toEqual([{ ...question, seen: false }]);
+    expect(await history(alice, bob)).toEqual([question]);
     const inbox = await app.inject({ url: '/api/messages/inbox', headers: bob.headers });
-    expect(inbox.json().conversations[0].lastMessage).toEqual(deleted);
+    expect(inbox.json().conversations[0].lastMessage).toEqual(question);
 
     const response = await edit(alice, bob, answer.id, 'Finalement non');
     expect([response.statusCode, response.json()]).toEqual([409, MESSAGE_DELETED]);
@@ -1183,6 +1176,27 @@ describe('conversation 1 à 1 : répondre, modifier et supprimer un message', ()
       text: null,
       deleted: true,
     });
+  });
+
+  it('pagine depuis un repère supprimé et retire de la boîte une conversation toute supprimée', async () => {
+    const first = await write(alice, bob, 'Premier');
+    const second = await write(alice, bob, 'Second');
+    const third = await write(alice, bob, 'Troisième');
+    const newest = await app.inject({ url: `${messagesUrl(bob)}?limit=1`, headers: alice.headers });
+    expect(newest.json().nextCursor).toBe(third.id);
+
+    // Le plus ancien message chargé est supprimé avant « Messages précédents ».
+    expect((await remove(alice, bob, third.id)).statusCode).toBe(204);
+    expect((await remove(alice, bob, second.id)).statusCode).toBe(204);
+    const previous = await app.inject({
+      url: `${messagesUrl(bob)}?before=${third.id}`, headers: alice.headers,
+    });
+    expect(previous.json()).toEqual({ messages: [{ ...first, seen: false }], nextCursor: null });
+
+    expect((await remove(alice, bob, first.id)).statusCode).toBe(204);
+    expect(await history(bob, alice)).toEqual([]);
+    const inbox = await app.inject({ url: '/api/messages/inbox', headers: bob.headers });
+    expect(inbox.json().conversations).toEqual([]);
   });
 
   it('ne compte plus un message supprimé avant d’être lu', async () => {

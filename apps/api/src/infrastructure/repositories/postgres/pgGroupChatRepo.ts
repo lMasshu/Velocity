@@ -366,13 +366,15 @@ export class PgGroupChatRepository implements IGroupChatRepository {
                 latest.reply_to_id AS latest_reply_to_id
            FROM mine
            JOIN group_chats g ON g.id = mine.group_id
-           -- Dernier message visible de son historique, événements compris.
+           -- Dernier message visible de son historique, événements compris. Un message supprimé
+           -- disparaît sans trace, comme sur Instagram : l'aperçu reprend le précédent.
            LEFT JOIN LATERAL (
              SELECT msg.id, msg.position, msg.type, msg.sender_id, msg.target_id, msg.body, msg.created_at,
                     msg.edited_at, msg.deleted_at, msg.reply_to_id
                FROM group_chat_messages msg
               WHERE msg.group_id = mine.group_id
                 AND msg.position >= mine.joined_position
+                AND msg.deleted_at IS NULL
                 AND ${visibleMessageSql('msg', '$1', '$2')}
               ORDER BY msg.position DESC
               LIMIT 1
@@ -613,7 +615,10 @@ export class PgGroupChatRepository implements IGroupChatRepository {
              FROM group_chat_messages msg
             WHERE msg.group_id = $1
               AND msg.position >= mine.joined_position
-              -- Repère cherché dans le groupe sans filtre de visibilité (#123) : inconnu, page vide.
+              -- Messages supprimés hors de la page, sans trace.
+              AND msg.deleted_at IS NULL
+              -- Repère cherché dans le groupe sans filtre de visibilité (#123) ni de suppression
+              -- (le plus ancien message chargé peut avoir été supprimé depuis) : inconnu, page vide.
               AND ($3::uuid IS NULL
                    OR msg.position < (SELECT anchor.position
                                         FROM group_chat_messages anchor

@@ -28,7 +28,10 @@ export interface PrivateMessageQuoteDto {
 export interface PrivateMessageDto {
   id: string;
   senderId: string;
-  /** Texte du message ; « Message supprimé » (texte fixe de l'API) s'il a été supprimé. */
+  /**
+   * Texte du message. L'API ne renvoie plus les messages supprimés ; une API antérieure les
+   * renvoyait avec « Message supprimé ».
+   */
   text: string;
   createdAt: string;
   /** « Vu » : lu par le destinataire, sur mes messages d'une conversation seulement. */

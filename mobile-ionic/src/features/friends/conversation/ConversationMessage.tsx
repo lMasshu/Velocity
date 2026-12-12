@@ -46,9 +46,10 @@ export interface ConversationMessageProps {
 }
 
 /**
- * Bulle d’un message, avec sa citation, la mention « Modifié » et « Vu ». Son menu s’ouvre par
- * appui long, clic droit ou clavier (Entrée, Espace, touche Menu, Maj+F10) ; glisser la bulle
- * vers la droite répond. Un message supprimé n’a ni menu ni geste.
+ * Bulle d’un message, avec sa citation, la mention « Modifié » au-dessus, comme sur Instagram,
+ * et « Vu ». Son menu s’ouvre par appui long, clic droit ou clavier (Entrée, Espace, touche
+ * Menu, Maj+F10) ; glisser la bulle vers la droite répond. Un message supprimé n’est jamais
+ * affiché : il disparaît de l’historique.
  */
 export default function ConversationMessage({
   entry,
@@ -69,9 +70,7 @@ export default function ConversationMessage({
 }: ConversationMessageProps) {
   const lineRef = useRef<HTMLLIElement>(null);
   const mine = entry.author.id === myId;
-  const actionable = !entry.deleted;
   const gestures = useMessageGestures({
-    enabled: actionable,
     lineRef,
     onLongPress: () => onOpenMenu(entry),
     onSwipe: () => onReply(entry),
@@ -128,11 +127,9 @@ export default function ConversationMessage({
         />
       )}
       <div className="friend-chat-message-copy" {...gestures}>
-        {actionable && (
-          <span className="friend-chat-swipe-hint" aria-hidden="true">
-            <IonIcon icon={arrowUndoOutline} />
-          </span>
-        )}
+        <span className="friend-chat-swipe-hint" aria-hidden="true">
+          <IonIcon icon={arrowUndoOutline} />
+        </span>
         {/* Comme sur Instagram, ni nom ni heure sous les bulles : les lecteurs d'écran les
             lisent pour chaque message. En groupe, le pseudo s'affiche au-dessus de la première
             bulle reçue de chaque groupe, sauf sur une réponse, dont la citation le nomme. */}
@@ -143,6 +140,7 @@ export default function ConversationMessage({
         >
           {mine ? "Toi" : entry.author.username}
         </span>
+        {entry.edited && <span className="friend-chat-edited">Modifié</span>}
         {quote && (
           <div
             className={`friend-chat-quote${canJump ? " friend-chat-quote-link" : ""}`}
@@ -156,37 +154,22 @@ export default function ConversationMessage({
             <span className="friend-chat-quote-text">{quoteText(quote)}</span>
           </div>
         )}
-        {actionable ? (
-          <p
-            className="friend-chat-bubble"
-            role="button"
-            tabIndex={tabbable ? 0 : -1}
-            aria-haspopup="dialog"
-            aria-describedby={menuHintId}
-            data-message-actions=""
-            onKeyDown={openWithKeyboard}
-            onClick={openWithAssistiveTechnology}
-            onFocus={() => onFocusBubble(entry.id)}
-          >
-            {entry.text}
-          </p>
-        ) : (
-          // Même élément que la bulle avant sa suppression (React le réutilise) : focalisable
-          // mais hors de l'ordre de tabulation, il garde le focus. Sans tabindex, le navigateur
-          // le renverrait sur la page et un lecteur d'écran perdrait sa place.
-          <p
-            className="friend-chat-bubble friend-chat-bubble-deleted"
-            tabIndex={-1}
-          >
-            Message supprimé
-          </p>
-        )}
+        <p
+          className="friend-chat-bubble"
+          role="button"
+          tabIndex={tabbable ? 0 : -1}
+          aria-haspopup="dialog"
+          aria-describedby={menuHintId}
+          data-message-actions=""
+          onKeyDown={openWithKeyboard}
+          onClick={openWithAssistiveTechnology}
+          onFocus={() => onFocusBubble(entry.id)}
+        >
+          {entry.text}
+        </p>
         <time className="sq-visually-hidden" dateTime={entry.createdAt}>
           {timeFormat.format(new Date(entry.createdAt))}
         </time>
-        {entry.edited && actionable && (
-          <span className="friend-chat-edited">Modifié</span>
-        )}
         {seen && <span className="friend-chat-seen">Vu</span>}
       </div>
     </li>

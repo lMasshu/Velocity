@@ -40,9 +40,6 @@ const EDIT_ERRORS: GroupChatErrorTexts = {
   fallback: "Cette modification ne peut pas être enregistrée.",
 };
 
-/** Texte d'un message supprimé, le même que celui de l'API. */
-const DELETED_TEXT = "Message supprimé";
-
 /** Texte normalisé comme le fait l'API, ou refus avant l'envoi. */
 function normalizedOrReject(text: string): Promise<string> {
   const normalized = normalizeGroupChatMessageText(text);
@@ -85,16 +82,6 @@ function groupConversation(
       ),
     remove: (messageId, signal) =>
       apiClient.deleteGroupChatMessage(groupId, messageId, signal),
-    asDeleted: (message) =>
-      message.type === "text"
-        ? {
-            ...message,
-            text: DELETED_TEXT,
-            editedAt: null,
-            deleted: true,
-            replyTo: null,
-          }
-        : message,
     // Le 404 du repère de lecture peut ne viser que le message : le relevé suivant tranchera.
     // Un refus propre à un message (`MESSAGE_NOT_FOUND`…) ne ferme pas non plus la discussion.
     refusal: (error, operation) =>

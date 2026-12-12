@@ -62,12 +62,10 @@ export interface MessageGestureHandlers {
  * le geste (`pointercancel`).
  */
 export function useMessageGestures({
-  enabled,
   lineRef,
   onLongPress,
   onSwipe,
 }: {
-  enabled: boolean;
   lineRef: RefObject<HTMLElement | null>;
   onLongPress: () => void;
   onSwipe: () => void;
@@ -100,13 +98,10 @@ export function useMessageGestures({
     press.current = null;
   }, [clearTimer, setOffset]);
 
-  useEffect(() => {
-    if (!enabled) end();
-    return clearTimer;
-  }, [clearTimer, enabled, end]);
+  useEffect(() => clearTimer, [clearTimer]);
 
   const onPointerDown = (event: PointerEvent<HTMLElement>): void => {
-    if (!enabled || event.pointerType === "mouse" || !event.isPrimary) return;
+    if (event.pointerType === "mouse" || !event.isPrimary) return;
     end();
     press.current = {
       pointerId: event.pointerId,
@@ -170,7 +165,6 @@ export function useMessageGestures({
   const onContextMenu = (event: MouseEvent<HTMLElement>): void => {
     // Ni menu natif ni sélection du navigateur : le menu du message les remplace.
     event.preventDefault();
-    if (!enabled) return;
     const longPressDone = press.current?.phase === "ignored";
     end();
     // L’appui long d’Android émet aussi `contextmenu` : le menu n’est ouvert qu’une fois.
