@@ -514,6 +514,44 @@ ion-tab-bar {
   background-color: var(--sq-surface-card);
 }
 
+/* Fond qui glisse sous l'option choisie d'un sélecteur à parts égales (onglets, périodes…).
+   Le conteneur fixe --sq-seg-count et --sq-seg-index (segmentStyle) et, s'ils diffèrent
+   de 4 px, --sq-seg-pad (marge intérieure) et --sq-seg-gap (espace entre options). */
+.sq-segment-indicator {
+  position: absolute;
+  top: var(--sq-seg-pad, 4px);
+  bottom: var(--sq-seg-pad, 4px);
+  left: var(--sq-seg-pad, 4px);
+  width: calc(
+    (
+        100% - 2 * var(--sq-seg-pad, 4px) - (var(--sq-seg-count, 2) - 1) *
+          var(--sq-seg-gap, 4px)
+      ) /
+      var(--sq-seg-count, 2)
+  );
+  background: var(--sq-seg-bg, var(--sq-green-athletic));
+  border-radius: var(--sq-seg-radius, calc(var(--sq-radius-md, 12px) - 4px));
+  box-shadow: var(--sq-seg-shadow, none);
+  transform: translateX(
+    calc(var(--sq-seg-index, 0) * (100% + var(--sq-seg-gap, 4px)))
+  );
+  transition: transform 300ms ease-out;
+  pointer-events: none;
+}
+
+/* Les options passent devant le fond qui glisse. */
+.sq-segment-indicator ~ * {
+  position: relative;
+  transition: color 300ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-segment-indicator,
+  .sq-segment-indicator ~ * {
+    transition: none;
+  }
+}
+
 .sq-button-gold {
   display: inline-flex;
   align-items: center;

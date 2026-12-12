@@ -15,6 +15,7 @@ import {
   StatsPeriod,
 } from "../../services/activityStats";
 import "./ProfileStatsPanel.css";
+import { segmentStyle } from "../../components/segmentIndicator";
 
 export interface ProfileStatsPanelProps {
   period: StatsPeriod;
@@ -123,7 +124,12 @@ const ProfileStatsPanel: React.FC<ProfileStatsPanelProps> = ({
           className="sq-stats-periods"
           role="group"
           aria-label="Période des statistiques"
+          style={segmentStyle(
+            PERIODS.length,
+            PERIODS.findIndex((option) => option.id === period),
+          )}
         >
+          <span className="sq-segment-indicator" aria-hidden="true" />
           {PERIODS.map((option) => (
             <button
               key={option.id}

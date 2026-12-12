@@ -1,55 +1,53 @@
+/* Comme le choix de la période des statistiques : parts égales, nom toujours visible. */
 .sq-profile-tabs {
   position: sticky;
   top: 0;
   z-index: 2;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(var(--sq-seg-count, 3), minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   background: var(--sq-surface-card);
   border: 1px solid var(--sq-border);
-  border-radius: var(--sq-radius-lg, 16px);
+  border-radius: var(--sq-radius-md, 12px);
   box-shadow: var(--sq-shadow-sm);
 }
 
-/* Onglet inactif : icône seule. */
 .sq-profile-tab {
   display: flex;
-  flex: 0 0 64px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
+  min-width: 0;
   min-height: 52px;
-  padding: 8px;
+  padding: 8px 4px;
   font: inherit;
   color: var(--sq-text-muted);
   background: transparent;
   border: none;
-  border-radius: var(--sq-radius-md, 12px);
+  border-radius: calc(var(--sq-radius-md, 12px) - 4px);
   cursor: pointer;
-  transition:
-    flex-grow 200ms ease,
-    background-color 150ms ease,
-    color 150ms ease;
 }
 
 .sq-profile-tab ion-icon {
   flex-shrink: 0;
-  font-size: 1.4rem;
+  font-size: 1.3rem;
 }
 
 .sq-profile-tab:hover {
   color: var(--sq-text-main);
 }
 
-/* Onglet actif : prend la place restante, nom complet sous l'icône. */
 .sq-profile-tab.is-active {
-  flex: 1 1 auto;
   color: var(--ion-color-primary-contrast, #0f172a);
-  background: var(--sq-green-athletic);
 }
 
 .sq-profile-tab-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.78rem;
   font-weight: 700;
   line-height: 1.2;

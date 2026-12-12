@@ -57,6 +57,9 @@
 }
 
 .sq-auth-switch {
+  --sq-seg-bg: var(--sq-surface-card);
+  --sq-seg-shadow: var(--sq-shadow-sm);
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
@@ -78,8 +81,6 @@
 
 .sq-auth-switch button.is-active {
   color: var(--sq-text-main);
-  background: var(--sq-surface-card);
-  box-shadow: var(--sq-shadow-sm);
 }
 
 .sq-auth-title {

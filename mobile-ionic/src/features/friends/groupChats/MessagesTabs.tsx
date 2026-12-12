@@ -5,6 +5,7 @@ import { panelId, tabId } from "../../../components/profileTabIds";
 import type { MessagesTab } from "./groupChatPaths";
 import { formatUnreadBadge } from "./groupChatText";
 import "./GroupChats.css";
+import { segmentStyle } from "../../../components/segmentIndicator";
 
 const TABS: { id: MessagesTab; label: string }[] = [
   { id: "conversations", label: "Conversations" },
@@ -62,7 +63,12 @@ export default function MessagesTabs({
       className="messages-tabs"
       role="tablist"
       aria-label="Sections de la messagerie"
+      style={segmentStyle(
+        TABS.length,
+        TABS.findIndex((tab) => tab.id === activeTab),
+      )}
     >
+      <span className="sq-segment-indicator" aria-hidden="true" />
       {TABS.map((tab, index) => {
         const selected = tab.id === activeTab;
         const count = unreadOf(tab.id, unread);
