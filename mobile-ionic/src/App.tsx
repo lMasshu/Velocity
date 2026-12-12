@@ -454,7 +454,12 @@ const AppTabs: React.FC = () => {
         <Route path="/Map" element={<Navigate to="/enregistrer" replace />} />
       </IonRouterOutlet>
 
-      <IonTabBar slot="bottom" className={hideTabBar ? "tab-bar-hidden" : ""}>
+      {/* Pas « tab-bar-hidden » : ion-tab-bar gère lui-même cette classe pendant la saisie et la
+          retire à la fermeture du clavier, ce qui réaffichait la barre sous une conversation. */}
+      <IonTabBar
+        slot="bottom"
+        className={hideTabBar ? "sq-tab-bar-hidden" : ""}
+      >
         <IonTabButton tab="accueil" href="/accueil">
           <IonIcon icon={isActive("/accueil") ? home : homeOutline} />
           <IonLabel>Accueil</IonLabel>
