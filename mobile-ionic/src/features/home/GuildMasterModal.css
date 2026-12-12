@@ -110,10 +110,8 @@
 }
 
 .coach-settings-btn {
+  width: 100%;
   margin-top: 8px;
-  --background: var(--sq-color-primary);
-  --color: var(--sq-primary-fg, #000000);
-  font-weight: 700;
 }
 
 .coach-retry-btn {
@@ -148,9 +146,6 @@
 .coach-report-badge {
   font-size: 0.8rem;
   font-weight: 700;
-  padding: 4px 8px;
-  border-radius: var(--sq-radius-full, 9999px);
-  background: color-mix(in srgb, var(--sq-color-primary) 18%, transparent);
   color: var(--sq-color-primary);
   text-transform: uppercase;
   letter-spacing: 0.04em;

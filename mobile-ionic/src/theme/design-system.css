@@ -602,8 +602,6 @@ ion-tab-bar {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px;
-  border-radius: var(--sq-radius-full);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -612,27 +610,19 @@ ion-tab-bar {
 }
 
 .sq-badge-green {
-  background-color: var(--sq-green-athletic-bg);
   color: var(--sq-green-athletic-tint);
-  border: 1px solid var(--sq-border-highlight);
 }
 
 .sq-badge-gold {
-  background-color: var(--sq-gold-rpg-bg);
   color: var(--sq-gold-rpg-tint);
-  border: 1px solid rgba(217, 119, 6, 0.35);
 }
 
 .sq-badge-danger {
-  background-color: var(--sq-danger-raid-bg);
   color: var(--sq-danger-raid-tint);
-  border: 1px solid rgba(239, 68, 68, 0.35);
 }
 
 .sq-badge-muted {
-  background-color: var(--sq-surface-muted);
   color: var(--sq-text-muted);
-  border: 1px solid var(--sq-border);
 }
 
 .sq-profile-team-label {
