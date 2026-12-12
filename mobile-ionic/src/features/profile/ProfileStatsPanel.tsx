@@ -217,30 +217,25 @@ const ProfileStatsPanel: React.FC<ProfileStatsPanelProps> = ({
 
         {sport ? (
           <>
-            <div
-              className="sq-stats-periods sq-stats-sports"
-              role="group"
-              aria-label="Sport affiché"
-            >
-              {SPORTS.map(({ id, label }) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={id === sport}
-                  className={id === sport ? "is-active" : ""}
-                  onClick={(event) => {
-                    setChosenSport(id);
-                    event.currentTarget.scrollIntoView?.({
-                      behavior: "smooth",
-                      block: "nearest",
-                      inline: "nearest",
-                    });
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <label className="sq-stats-sport-select">
+              <span className="sq-stats-sport-select-label">Sport</span>
+              <select
+                value={sport}
+                onChange={(event) => {
+                  const chosen = SPORTS.find(
+                    ({ id }) => id === event.target.value,
+                  );
+                  if (chosen) setChosenSport(chosen.id);
+                }}
+              >
+                {SPORTS.map(({ id, label }) => (
+                  <option key={id} value={id}>
+                    {label}
+                    {sports.includes(id) ? "" : " (aucune sortie)"}
+                  </option>
+                ))}
+              </select>
+            </label>
             <DistanceBarChart
               bars={sportBars}
               period={period}
