@@ -118,7 +118,7 @@ it.each(["watch-first", "initial-first"])(
   },
 );
 
-it("keeps every fix and signal interruption even when React batches native callbacks", async () => {
+it("keeps every fix, without cutting the track on a GPS error, even when React batches native callbacks", async () => {
   vi.spyOn(Date, "now").mockReturnValue(100000);
   let callback: WatchPositionCallback | undefined;
   vi.mocked(Geolocation.watchPosition).mockImplementation(
@@ -148,15 +148,15 @@ it("keeps every fix and signal interruption even when React batches native callb
     callback?.(position(101000, 48));
     callback?.(position(102000, 48.00003));
     callback?.(null, new Error("lost"));
-    callback?.(position(103000, 49));
+    callback?.(position(103000, 48.00006));
   });
   expect(
     result.current.metrics.recordingSnapshot?.recording.samples,
   ).toHaveLength(3);
   expect(
     result.current.metrics.trackSegments.map((segment) => segment.length),
-  ).toEqual([2, 1]);
-  expect(result.current.metrics.distanceMeters).toBe(3);
+  ).toEqual([3]);
+  expect(result.current.metrics.distanceMeters).toBe(7);
 });
 
 /** Cinq points espacés de 15 m chaque seconde (54 km/h) ; renvoie la distance retenue. */

@@ -6,8 +6,8 @@
      Allure maximale          Temps écoulé
                               Temps en pause
      ─ Relief ─
-     Dénivelé positif         Dénivelé négatif
-     Altitude minimale        Altitude maximale
+     Dénivelé positif         Altitude maximale
+     Dénivelé négatif         Altitude minimale
 
    Surface, bordure, rayon et ombre viennent de .sq-card. Espacements : échelle de
    8 px (--sq-space-*).
@@ -125,6 +125,12 @@
   margin-top: var(--sq-space-2);
   padding-top: var(--sq-space-2);
   border-top: 1px solid var(--sq-border);
+}
+
+/* Dénivelés en colonne 1, altitudes en colonne 2 : « dense » remonte les altitudes
+   en haut de leur colonne au lieu de les placer sous les dénivelés. */
+.sq-activity-detail-metrics--relief {
+  grid-auto-flow: row dense;
 }
 
 .sq-activity-detail-relief h3 {
