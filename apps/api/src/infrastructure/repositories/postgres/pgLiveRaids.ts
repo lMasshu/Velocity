@@ -5,7 +5,7 @@ import { scoreRaidPortion } from '../../../core/services/raidDamage.js';
 import { combineRaidScopes, selectRaidPortions, type RaidZoneInterval } from '../../../core/services/raidTarget.js';
 import { PgRaidCycles, raidGraceMs } from './pgRaidCycles.js';
 import { notifyLevelRewards, notifyObjectiveRewards } from './pgRewardRepo.js';
-import { findRaidZoneIntervals } from './pgRaidSegments.js';
+import { findRaidZoneIntervalsBatch } from './pgRaidSegments.js';
 import { raidRegionGeometries } from './raidRegionGeometries.js';
 import { achievements } from '../../../core/services/achievements.js';
 import { distanceMeters } from '../../../core/services/homeZone.js';
@@ -125,17 +125,35 @@ export class PgLiveRaids implements LiveRaidRepository {
       const newlyCompleted: string[] = [];
       const sport = sports[batch.sport];
       let targets: RaidZoneInterval[] = [];
+      // Premier passage : segments retenus, dans l'ordre ; `null` = point accepté sans segment,
+      // qui remet la cible à zéro. Les zones de tous les segments sont lues en une requête.
+      type Step = { start: RaidSample; point: RaidSample; duration: number; distance: number };
+      const steps: (Step | null)[] = [];
       for (const point of batch.samples) {
         const time = Date.parse(point.recordedAt);
         if (time > arrival + 5000 || (last && time <= Date.parse(last.recordedAt))) continue;
         const start = last;
         last = point;
-        targets = [];
-        if (!start || start.period !== point.period || Math.max(start.accuracyM, point.accuracyM) > 35) continue;
+        if (!start || start.period !== point.period || Math.max(start.accuracyM, point.accuracyM) > 35) {
+          steps.push(null);
+          continue;
+        }
         const duration = (time - Date.parse(start.recordedAt)) / 1000;
         const distance = distanceMeters(start, point);
-        if (duration > 20 || distance / duration < 0.3 || distance / duration > sport.maximum) continue;
-         const zones = await findRaidZoneIntervals(client, start, point, lockedIds);
+        if (duration > 20 || distance / duration < 0.3 || distance / duration > sport.maximum) {
+          steps.push(null);
+          continue;
+        }
+        steps.push({ start, point, duration, distance });
+      }
+      const segments = steps.filter((step): step is Step => step !== null);
+      const zonesBySegment = await findRaidZoneIntervalsBatch(
+        client, segments.map(({ start, point }) => ({ start, end: point })), lockedIds);
+      for (const step of steps) {
+        targets = [];
+        if (!step) continue;
+        const { start, point, duration, distance } = step;
+         const zones = zonesBySegment[segments.indexOf(step)];
          targets = zones.filter(({ to }) => to === 1);
          const delta = start.altitudeM === undefined || point.altitudeM === undefined ? 0 : point.altitudeM - start.altitudeM;
          const elevationDelta = Math.abs(delta) <= distance * 0.35 + 2 ? delta : 0;
