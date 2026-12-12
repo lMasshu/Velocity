@@ -1,11 +1,5 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
-import {
-  IonButton,
-  IonContent,
-  IonIcon,
-  IonPage,
-  useIonViewDidEnter,
-} from "@ionic/react";
+import { IonContent, IonIcon, IonPage, useIonViewDidEnter } from "@ionic/react";
 import { Link, useNavigate } from "react-router-dom";
 import { documentTextOutline, playCircle } from "ionicons/icons";
 import { coachOutline } from "../../components/customIcons";
@@ -252,9 +246,13 @@ const Home: React.FC = () => {
             {status === "error" ? (
               <div className="sq-home-state" role="alert">
                 <p>Impossible de charger ta semaine.</p>
-                <IonButton size="small" fill="outline" onClick={retryOverview}>
+                <button
+                  type="button"
+                  className="sq-button-secondary"
+                  onClick={retryOverview}
+                >
                   Réessayer
-                </IonButton>
+                </button>
               </div>
             ) : (
               <div className="sq-week-grid">
@@ -463,12 +461,13 @@ const Home: React.FC = () => {
                     Objectif collectif atteint
                   </span>
                 )}
-                <IonButton
-                  fill="clear"
+                <button
+                  type="button"
+                  className="sq-button-secondary"
                   onClick={() => navigate(`/defis#raid-${challenge.id}`)}
                 >
                   Voir le défi
-                </IonButton>
+                </button>
               </>
             ) : (
               <span className="sq-home-boss-sub">

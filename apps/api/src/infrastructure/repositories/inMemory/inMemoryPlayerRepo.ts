@@ -125,6 +125,14 @@ export class InMemoryPlayerRepository implements IPlayerRepository {
     this.update(id, (p) => ({ ...p, avatarUpdatedAt }));
   }
 
+  /** Graine du masquage des tracés (pour les tests) : rend le disque masqué reproductible. */
+  setTrackMaskSeed(id: string, seed: string): void {
+    this.update(id, (p) => ({
+      ...p,
+      trackPrivacy: { ...(p.trackPrivacy ?? { visibility: DEFAULT_TRACK_VISIBILITY, maskMeters: DEFAULT_TRACK_MASK_METERS }), seed },
+    }));
+  }
+
   /** État de modération du compte (pour les tests / aperçu en mémoire). */
   setModerationStatus(
     id: string,

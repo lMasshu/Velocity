@@ -803,6 +803,9 @@ describe('détail d’une sortie d’un ami', () => {
       return response.json().activities;
     };
 
+    // Graine fixe : avec une graine tirée au hasard, le disque de 1000 m laisse parfois plus de
+    // 200 m visibles sur ce parcours (environ 1,6 % des graines) et le test échouait au hasard.
+    playerRepo.setTrackMaskSeed(owner.playerId, 'graine-du-test-vignette');
     expect((await feed())[0]).toMatchObject({ id: activityId, trace: null });
 
     expect((await setTrackPrivacy(owner, 'followers', 100)).statusCode).toBe(200);

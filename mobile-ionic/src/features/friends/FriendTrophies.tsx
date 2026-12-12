@@ -1,4 +1,4 @@
-import { IonButton, IonIcon } from "@ionic/react";
+import { IonIcon } from "@ionic/react";
 import {
   chevronDownOutline,
   chevronUpOutline,
@@ -166,13 +166,13 @@ export default function FriendTrophies({
       ) : state.kind === "error" ? (
         <div className="friend-trophies-error">
           <p role="alert">Impossible de charger ses trophées.</p>
-          <IonButton
-            fill="outline"
-            size="small"
+          <button
+            type="button"
+            className="sq-button-secondary"
             onClick={() => setRetry((value) => value + 1)}
           >
             Réessayer
-          </IonButton>
+          </button>
         </div>
       ) : (
         <Showcase showcase={state.showcase} />

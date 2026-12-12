@@ -149,8 +149,8 @@
   border-radius: var(--sq-radius-lg, 12px);
   scroll-margin-top: 16px;
   transition:
-    border-color 320ms ease-in-out,
-    box-shadow 320ms ease-in-out;
+    border-color 320ms ease-out,
+    box-shadow 320ms ease-out;
 }
 
 .sq-duel-card p {
@@ -194,7 +194,7 @@
 /* Bouton de dépliage : le chevron tourne d'un demi-tour quand la carte est ouverte. */
 .sq-duel-card-toggle ion-icon {
   font-size: 1.05em;
-  transition: transform 320ms ease-in-out;
+  transition: transform 320ms ease-out;
 }
 
 .sq-duel-card-toggle[aria-expanded="true"] ion-icon {
@@ -208,9 +208,9 @@
   margin-top: -16px;
   opacity: 0;
   transition:
-    grid-template-rows 320ms ease-in-out,
-    margin-top 320ms ease-in-out,
-    opacity 240ms ease-in-out;
+    grid-template-rows 320ms ease-out,
+    margin-top 320ms ease-out,
+    opacity 240ms ease-out;
 }
 
 .sq-duel-card-more[data-open] {

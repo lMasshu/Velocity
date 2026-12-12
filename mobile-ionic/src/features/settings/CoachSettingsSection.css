@@ -15,13 +15,6 @@
 .coach-badge-tag {
   font-size: 0.72rem;
   font-weight: 700;
-  padding: 4px 8px;
-  border-radius: var(--sq-radius-full, 9999px);
-  background-color: color-mix(
-    in srgb,
-    var(--sq-color-primary) 18%,
-    transparent
-  );
   color: var(--sq-color-primary);
   letter-spacing: 0.04em;
   text-transform: uppercase;

@@ -50,14 +50,8 @@
 }
 
 .sq-home-level-badge {
-  /* Pastille qui s'élargit avec le niveau (« Niv. 1 », « Niv. 12 »). */
-  min-width: 48px;
   height: 48px;
-  padding: 0 16px;
-  border-radius: var(--sq-radius-full, 999px);
   white-space: nowrap;
-  background: var(--sq-surface-card);
-  border: 2px solid var(--sq-border-highlight);
   color: var(--sq-accent-text);
   font-family: var(--sq-font-mono, monospace);
   font-size: 1rem;
@@ -66,7 +60,6 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: var(--sq-shadow-sm);
 }
 
 /* ==========================================================================
