@@ -30,7 +30,26 @@
   color: var(--ion-color-primary-contrast, #0f172a);
 }
 
-/* Les sports peuvent passer à la ligne : pas de fond qui glisse, l'option garde le sien. */
+/* Tous les sports sur une ligne qui défile au doigt ; l'option choisie garde son fond. */
+.sq-stats-sports {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.sq-stats-sports::-webkit-scrollbar {
+  display: none;
+}
+
+.sq-stats-sports button {
+  flex: none;
+  padding: 0 14px;
+  white-space: nowrap;
+  scroll-snap-align: start;
+}
+
 .sq-stats-sports button.is-active {
   background: var(--sq-green-athletic);
 }

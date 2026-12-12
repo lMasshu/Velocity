@@ -92,9 +92,8 @@ const ProfileStatsPanel: React.FC<ProfileStatsPanelProps> = ({
   sports,
 }) => {
   const [chosenSport, setChosenSport] = useState<SportType | null>(null);
-  // Le sport choisi peut disparaître de la liste (rechargement) : on retombe sur le premier.
-  const sport =
-    chosenSport && sports.includes(chosenSport) ? chosenSport : sports[0];
+  // Tous les sports se choisissent ; sans choix, le premier sport pratiqué s'affiche.
+  const sport = sports.length > 0 ? (chosenSport ?? sports[0]) : undefined;
 
   const range = periodRange(period, now);
   const totals = computeTotals(activities, range);
@@ -222,19 +221,23 @@ const ProfileStatsPanel: React.FC<ProfileStatsPanelProps> = ({
               className="sq-stats-periods sq-stats-sports"
               role="group"
               aria-label="Sport affiché"
-              style={{
-                gridTemplateColumns: `repeat(${sports.length}, minmax(0, 1fr))`,
-              }}
             >
-              {sports.map((id) => (
+              {SPORTS.map(({ id, label }) => (
                 <button
                   key={id}
                   type="button"
                   aria-pressed={id === sport}
                   className={id === sport ? "is-active" : ""}
-                  onClick={() => setChosenSport(id)}
+                  onClick={(event) => {
+                    setChosenSport(id);
+                    event.currentTarget.scrollIntoView?.({
+                      behavior: "smooth",
+                      block: "nearest",
+                      inline: "nearest",
+                    });
+                  }}
                 >
-                  {SPORTS.find((s) => s.id === id)?.label}
+                  {label}
                 </button>
               ))}
             </div>
