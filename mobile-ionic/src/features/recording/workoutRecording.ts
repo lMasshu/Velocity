@@ -7,6 +7,10 @@ import type {
 import type { WorkoutStatus } from "./useActiveWorkout";
 import type { SportType } from "../../services/activityStats";
 import { haversineMeters } from "../../services/geo";
+import {
+  trackElevation,
+  type ElevationTracker,
+} from "../../services/elevationGain";
 
 export interface WorkoutRecordingState {
   status: WorkoutStatus;
@@ -14,7 +18,8 @@ export interface WorkoutRecordingState {
   distanceMeters: number;
   elevationGainMeters: number;
   lastTrackSample: RecordedSample | null;
-  lastAltitudeMeters: number | null;
+  /** Suivi du dénivelé dans le morceau en cours (voir `elevationGain.ts`). */
+  elevation: ElevationTracker | null;
   lastAccurateTimestampMs: number | null;
   pendingReason: TrackSegment["reason"] | null;
 }
@@ -78,7 +83,7 @@ export function createRecordingState(): WorkoutRecordingState {
     distanceMeters: 0,
     elevationGainMeters: 0,
     lastTrackSample: null,
-    lastAltitudeMeters: null,
+    elevation: null,
     lastAccurateTimestampMs: null,
     pendingReason: "start",
   };
@@ -98,7 +103,7 @@ export function reduceRecording(
     return {
       ...state,
       lastTrackSample: null,
-      lastAltitudeMeters: null,
+      elevation: null,
       lastAccurateTimestampMs: null,
       pendingReason: "gps-gap",
     };
@@ -140,7 +145,7 @@ export function reduceRecording(
         ],
       },
       lastTrackSample: null,
-      lastAltitudeMeters: null,
+      elevation: null,
       lastAccurateTimestampMs: null,
       pendingReason: action.type === "resume" ? "resume" : state.pendingReason,
     };
@@ -202,7 +207,7 @@ export function reduceRecording(
   let lastAccurateTimestampMs = state.lastAccurateTimestampMs;
   let distanceMeters = state.distanceMeters;
   let elevationGainMeters = state.elevationGainMeters;
-  let lastAltitudeMeters = pendingReason ? null : state.lastAltitudeMeters;
+  let elevation = pendingReason ? null : state.elevation;
   if (goodAccuracy) {
     lastAccurateTimestampMs = point.timestampMs;
     if (newOrigin) {
@@ -211,7 +216,11 @@ export function reduceRecording(
         { reason: pendingReason ?? "gps-gap", sampleIndices: [index] },
       ];
       lastTrackSample = point;
-      lastAltitudeMeters = point.altitudeMeters;
+      elevation =
+        point.altitudeMeters === null
+          ? null
+          : trackElevation(null, point.altitudeMeters, point.timestampMs / 1000)
+              .tracker;
       pendingReason = null;
     } else if (lastTrackSample) {
       const delta = haversineMeters(
@@ -225,16 +234,19 @@ export function reduceRecording(
       if (delta / seconds > maxSpeed) {
         pendingReason = "gps-gap";
         lastTrackSample = null;
-        lastAltitudeMeters = null;
+        elevation = null;
         lastAccurateTimestampMs = null;
       } else if (delta >= Math.max(2, point.horizontalAccuracyMeters! * 0.4)) {
         distanceMeters += delta;
-        if (point.altitudeMeters !== null && lastAltitudeMeters !== null) {
-          const gain = point.altitudeMeters - lastAltitudeMeters;
-          if (gain > 0.5) elevationGainMeters += Math.round(gain);
+        if (point.altitudeMeters !== null) {
+          const step = trackElevation(
+            elevation,
+            point.altitudeMeters,
+            point.timestampMs / 1000,
+          );
+          elevationGainMeters += Math.round(step.gainMeters);
+          elevation = step.tracker;
         }
-        if (point.altitudeMeters !== null)
-          lastAltitudeMeters = point.altitudeMeters;
         segments = [
           ...segments.slice(0, -1),
           {
@@ -254,7 +266,7 @@ export function reduceRecording(
     distanceMeters,
     elevationGainMeters,
     lastTrackSample,
-    lastAltitudeMeters,
+    elevation,
     lastAccurateTimestampMs,
     pendingReason,
     recording: {
