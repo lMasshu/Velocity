@@ -166,6 +166,23 @@ describe("useGeolocationTracker hook", () => {
     expect(Geolocation.watchPosition).not.toHaveBeenCalled();
   });
 
+  it("ramène l'altitude Android au niveau de la mer", async () => {
+    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+    vi.mocked(Capacitor.getPlatform).mockReturnValue("android");
+    const { result } = renderHook(() => useGeolocationTracker(true));
+    await waitFor(() => expect(watchCallback).not.toBeNull());
+    act(() => {
+      watchCallback?.(
+        createMockPosition(
+          { latitude: 49.451, longitude: 2.475, accuracy: 5, altitude: 204.1 },
+          1700000000000,
+        ),
+      );
+    });
+    expect(result.current.position?.altitude).toBeCloseTo(159, 0);
+    vi.mocked(Capacitor.getPlatform).mockReturnValue("ios");
+  });
+
   it("should start GPS tracking and handle successful positions with extended fields", async () => {
     const { result } = renderHook(() => useGeolocationTracker(true));
 
